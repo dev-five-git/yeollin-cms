@@ -326,6 +326,9 @@ function handleUsers(path: string, method: string, init?: RequestInit) {
       username: 'admin',
     })
   }
+  if (path.startsWith('/api/auth/names/') && method === 'GET') {
+    return json({ name: path.endsWith('/admin') ? '김하늘' : null })
+  }
   if (path === '/api/auth/otp/start' && method === 'POST') {
     return json({ enrollment: 'demo', secret: 'JBSWY3DPEHPK3PXP' })
   }

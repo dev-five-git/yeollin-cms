@@ -7,10 +7,12 @@ import { Suspense, useEffect, useId, useState } from 'react'
 
 import { LeaveDialog } from '@/components/common/LeaveDialog'
 import { LeaveGuard } from '@/components/common/LeaveGuard'
-import type {
-  ContentConflict,
-  ContentDeletion,
-  ContentEdit,
+import {
+  accountName,
+  type ContentConflict,
+  type ContentDeletion,
+  type ContentEdit,
+  withNames,
 } from '@/lib/content-edit'
 import { siteQuery } from '@/lib/site'
 
@@ -43,7 +45,8 @@ interface ContentEntry {
   updatedAt: string
   publishedAt: string | null
   contentEdit: ContentEdit
-  sharedEdit: ContentEdit
+  mediaEdit: ContentEdit
+  slugEdit: ContentEdit
 }
 
 interface ContentPage {
@@ -107,7 +110,8 @@ function parseEntry(value: unknown): ContentEntry | null {
     updatedAt: value.updatedAt,
     publishedAt: value.publishedAt,
     contentEdit: parseEdit(value.contentEdit),
-    sharedEdit: parseEdit(value.sharedEdit),
+    mediaEdit: parseEdit(value.mediaEdit),
+    slugEdit: parseEdit(value.slugEdit),
   }
 }
 
@@ -145,7 +149,7 @@ function changesOf(form: ContentForm, opened: ContentEntry) {
         images.length === 0
           ? 'content'
           : images.length === changed.length
-            ? 'shared'
+            ? 'media'
             : 'all',
     }),
   }
@@ -165,26 +169,21 @@ function differencesOf(
   conflicts: ContentConflict[],
 ): Difference[] {
   const all = [
-    { label: 'Title', latest: latest.title, mine: form.title },
-    { label: 'Slug', latest: latest.slug, mine: form.slug, shared: true },
+    { label: 'Title', latest: latest.title, mine: form.title, part: 'content' },
+    { label: 'Slug', latest: latest.slug, mine: form.slug, part: 'slug' },
     ...Object.entries(schema.properties ?? {}).map(([name, field]) => ({
       label: fieldLabel(name, concreteSchema(field)),
-      latest: latest.fields[name],
-      mine: form.fields[name],
-      shared: isImage(latest.fields[name], form.fields[name]),
+      latest: asText(latest.fields[name]),
+      mine: asText(form.fields[name]),
+      part: isImage(latest.fields[name], form.fields[name])
+        ? 'media'
+        : 'content',
     })),
-  ]
-  return all
-    .filter(({ latest, mine }) => !same(asText(latest), asText(mine)))
-    .map(({ label, latest, mine, ...rest }) => ({
-      label,
-      latest: asText(latest),
-      mine: asText(mine),
-      part: 'shared' in rest && rest.shared ? 'shared' : 'content',
-    }))
-    .filter(({ part }) =>
-      conflicts.some((conflict) => conflict.part === part),
-    ) as Difference[]
+  ] as Difference[]
+  return all.filter(
+    ({ latest: theirs, mine, part }) =>
+      theirs !== mine && conflicts.some((conflict) => conflict.part === part),
+  )
 }
 
 function parsePage(value: unknown, requestedPage: number): ContentPage {
@@ -625,17 +624,17 @@ function Entries({
   }
 
   /** True if a dialog explains the failure and what can be done. */
-  function explain(cause: unknown) {
+  async function explain(cause: unknown) {
     if (!(cause instanceof ContentRequestError)) return false
     const { body } = cause
     if (body.code === 'EDIT_CONFLICT' && Array.isArray(body.conflicts)) {
-      setConflicts(body.conflicts as ContentConflict[])
+      setConflicts(await withNames(body.conflicts as ContentConflict[]))
       return true
     }
     if (body.code === 'DELETED') {
       setDeletion({
         deletedAt: String(body.deletedAt),
-        deletedBy: String(body.deletedBy),
+        deletedBy: await accountName(String(body.deletedBy)),
       })
       return true
     }
@@ -652,16 +651,20 @@ function Entries({
       if (entry === null)
         throw new Error('The server returned invalid content data.')
       // The comparison names the edits that it shows, not the ones before.
-      setConflicts((current) =>
-        current.map(({ part }) => ({
-          edit: part === 'content' ? entry.contentEdit : entry.sharedEdit,
-          part,
-        })),
+      const edits = {
+        content: entry.contentEdit,
+        media: entry.mediaEdit,
+        slug: entry.slugEdit,
+      }
+      setConflicts(
+        await withNames(
+          conflicts.map(({ part }) => ({ edit: edits[part], part })),
+        ),
       )
       setLatest(entry)
     } catch (cause) {
       setConflicts([])
-      if (!explain(cause)) {
+      if (!(await explain(cause))) {
         setError(
           cause instanceof Error ? cause.message : 'Could not load content.',
         )
@@ -690,7 +693,8 @@ function Entries({
             ...(selected && changesOf(form, selected)),
             base: {
               content: selected?.contentEdit.revision,
-              shared: selected?.sharedEdit.revision,
+              media: selected?.mediaEdit.revision,
+              slug: selected?.slugEdit.revision,
               // Saving anyway undoes only the edits that were on screen.
               ...Object.fromEntries(
                 shown.map(({ edit, part }) => [part, edit.revision]),
@@ -706,7 +710,7 @@ function Entries({
       setNotice(creating ? 'Draft created.' : 'Changes saved.')
       reload()
     } catch (cause) {
-      if (!explain(cause)) {
+      if (!(await explain(cause))) {
         setError(
           cause instanceof Error ? cause.message : 'Could not save content.',
         )

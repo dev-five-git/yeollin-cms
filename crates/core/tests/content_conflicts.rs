@@ -46,7 +46,8 @@ fn nothing() -> ContentPatch<Page> {
 fn seen(record: &ContentRecord<Page>) -> ContentBase {
     ContentBase {
         content: Some(record.content_edit.revision),
-        shared: Some(record.shared_edit.revision),
+        slug: Some(record.slug_edit.revision),
+        media: Some(record.media_edit.revision),
     }
 }
 
@@ -152,37 +153,38 @@ async fn an_unseen_edit_is_not_overwritten() {
 }
 
 #[tokio::test]
-async fn texts_and_shared_values_do_not_get_in_each_others_way() {
+async fn different_values_do_not_get_in_each_others_way() {
     let site = Site::new().await;
     let base = seen(&site.opened);
-    let image = ContentPatch {
-        slug: Some("company".to_string()),
-        fields: Some(page("보낸 옛 본문", Some("b"))),
-        fields_to_save: FieldsToSave::Shared,
+    let slug = |slug: &str| ContentPatch {
+        slug: Some(slug.to_string()),
         base,
         ..nothing()
     };
-    let saved = site.save("lee", image).await.unwrap();
+    let write = |fields, fields_to_save| ContentPatch {
+        fields: Some(fields),
+        fields_to_save,
+        base,
+        ..nothing()
+    };
+    site.save("lee", slug("company")).await.unwrap();
+    let image = write(page("보낸 옛 본문", Some("b")), FieldsToSave::Media);
+    let saved = site.save("park", image).await.unwrap();
     assert_eq!(saved.fields, page("처음", Some("b")));
-
-    let text = ContentPatch {
-        fields: Some(page("새 본문", Some("a"))),
-        fields_to_save: FieldsToSave::Content,
-        base,
-        ..nothing()
-    };
+    let text = write(page("새 본문", Some("a")), FieldsToSave::Content);
     let saved = site.save("kim", text).await.unwrap();
     assert_eq!(saved.fields, page("새 본문", Some("b")));
     assert_eq!(saved.slug, "company");
 
-    let slug = ContentPatch {
-        slug: Some("us".to_string()),
-        base,
-        ..nothing()
-    };
-    let found = conflicts(site.save("kim", slug).await);
-    assert_eq!(found[0].part, ContentPart::Shared);
+    let found = conflicts(site.save("kim", slug("us")).await);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].part, ContentPart::Slug);
     assert_eq!(found[0].edit.edited_by.as_deref(), Some("lee"));
+    let image = write(page("", Some("c")), FieldsToSave::Media);
+    let found = conflicts(site.save("kim", image).await);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].part, ContentPart::Media);
+    assert_eq!(found[0].edit.edited_by.as_deref(), Some("park"));
 }
 
 #[tokio::test]

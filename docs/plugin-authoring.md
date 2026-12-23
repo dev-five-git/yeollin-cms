@@ -340,21 +340,22 @@ The example above owns these routes:
 
 ### Several editors
 
-Saving must not undo an edit that the person has not seen. An entry has two
+Saving must not undo an edit that the person has not seen. An entry has three
 parts, each with the revision, time, and account of its last edit:
 
 - `contentEdit`: the title and the fields in the default language.
-- `sharedEdit`: the slug, the old slugs, and the image, which all languages share.
+- `slugEdit`: the slug and the old slugs, which all languages share.
+- `mediaEdit`: the image, which all languages share.
 
 Send the revisions that were on screen as `base`, such as
-`{"title": "About us", "base": {"content": 3, "shared": 1}}`. If a part that the
+`{"title": "About us", "base": {"content": 3, "slug": 1}}`. If a part that the
 request changes has a newer revision, nothing is saved and the answer is `409`
 with the code `EDIT_CONFLICT`. `conflicts` names each part and its `edit`. To save
 anyway, repeat the request with the revisions from the answer. A part that is
 left out of `base` is not checked.
 
 Send only what the person changed. As the image is one of the fields,
-`fieldsToSave` can be `content` to leave the stored image alone, or `shared` to
+`fieldsToSave` can be `content` to leave the stored image alone, or `media` to
 store nothing but the image.
 
 A translation has one `revision`, which goes back in the same way.

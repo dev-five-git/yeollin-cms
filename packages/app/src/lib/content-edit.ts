@@ -9,8 +9,8 @@ export interface ContentEdit {
 
 export interface ContentConflict {
   edit: ContentEdit
-  /** `shared` holds what every language uses: the slug and the image. */
-  part: 'content' | 'shared'
+  /** `slug` and `media` are shared by every language. */
+  part: 'content' | 'media' | 'slug'
 }
 
 export interface ContentDeletion {
@@ -33,3 +33,28 @@ export function editTime(value: string, timeZone: string, now = new Date()) {
 export function languageName(code: string, locale: Locale) {
   return new Intl.DisplayNames(locale, { type: 'language' }).of(code) ?? code
 }
+
+/** What people call an account: its name, or the username without one. */
+export async function accountName(username: string) {
+  try {
+    const response = await fetch(
+      `/api/auth/names/${encodeURIComponent(username)}`,
+    )
+    const body = (await response.json()) as { name?: string | null }
+    return (response.ok && body.name) || username
+  } catch {
+    return username
+  }
+}
+
+/** Puts names in place of the usernames that the server knows people by. */
+export const withNames = (conflicts: ContentConflict[]) =>
+  Promise.all(
+    conflicts.map(async ({ edit, part }) => ({
+      edit: {
+        ...edit,
+        editedBy: edit.editedBy && (await accountName(edit.editedBy)),
+      },
+      part,
+    })),
+  )

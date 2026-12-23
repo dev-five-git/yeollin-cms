@@ -112,8 +112,10 @@ pub struct ContentEdit {
 pub enum ContentPart {
     /// Title and fields of one language.
     Content,
-    /// Slug, old slugs, and the image, which every language shares.
-    Shared,
+    /// Slug and old slugs, which every language shares.
+    Slug,
+    /// The image, which every language shares.
+    Media,
 }
 
 /// An edit that the caller had not seen.
@@ -129,7 +131,8 @@ pub struct ContentConflict {
 #[serde(rename_all = "camelCase")]
 pub struct ContentBase {
     pub content: Option<i32>,
-    pub shared: Option<i32>,
+    pub slug: Option<i32>,
+    pub media: Option<i32>,
 }
 
 /// Which of the sent fields to store. The rest stays as it is.
@@ -141,7 +144,7 @@ pub enum FieldsToSave {
     /// Everything but the image.
     Content,
     /// Only the image.
-    Shared,
+    Media,
 }
 
 /// One typed entry returned by a collection repository.
@@ -168,8 +171,10 @@ pub struct ContentRecord<T> {
     pub languages: Vec<LanguageStatus>,
     /// Last edit of the title and the fields in the default language.
     pub content_edit: ContentEdit,
-    /// Last edit of the slug, the old slugs, or the image.
-    pub shared_edit: ContentEdit,
+    /// Last edit of the slug or the old slugs.
+    pub slug_edit: ContentEdit,
+    /// Last edit of the image.
+    pub media_edit: ContentEdit,
 }
 
 /// An entry in one of the other languages.
@@ -552,9 +557,12 @@ where
             content_edit: Set(0),
             content_edited_at: Set(None),
             content_edited_by: Set(None),
-            shared_edit: Set(0),
-            shared_edited_at: Set(None),
-            shared_edited_by: Set(None),
+            slug_edit: Set(0),
+            slug_edited_at: Set(None),
+            slug_edited_by: Set(None),
+            media_edit: Set(0),
+            media_edited_at: Set(None),
+            media_edited_by: Set(None),
         }
         .insert(transaction.connection())
         .await?;
@@ -605,7 +613,7 @@ where
         match patch.fields_to_save {
             FieldsToSave::All => {}
             FieldsToSave::Content => fields.share_media(&before),
-            FieldsToSave::Shared => {
+            FieldsToSave::Media => {
                 let sent = std::mem::replace(&mut fields, before.clone());
                 fields.share_media(&sent);
             }
@@ -615,22 +623,21 @@ where
         own_fields.share_media(&before);
         let content_changed = title != model.title
             || serde_json::to_value(&own_fields)? != serde_json::to_value(&before)?;
-        let shared_changed = fields.media() != before.media()
-            || slug.as_ref().is_some_and(|slug| *slug != current_slug)
+        let media_changed = fields.media() != before.media();
+        let slug_changed = slug.as_ref().is_some_and(|slug| *slug != current_slug)
             || old_slugs != known;
-        let mut unseen = Vec::new();
-        if content_changed && patch.base.content.is_some_and(|seen| seen != model.content_edit) {
-            unseen.push(ContentConflict {
-                part: ContentPart::Content,
-                edit: content_edit(&model),
-            });
-        }
-        if shared_changed && patch.base.shared.is_some_and(|seen| seen != model.shared_edit) {
-            unseen.push(ContentConflict {
-                part: ContentPart::Shared,
-                edit: shared_edit(&model),
-            });
-        }
+        let base = patch.base;
+        let unseen: Vec<_> = [
+            (ContentPart::Content, content_changed, base.content, content_edit(&model)),
+            (ContentPart::Slug, slug_changed, base.slug, slug_edit(&model)),
+            (ContentPart::Media, media_changed, base.media, media_edit(&model)),
+        ]
+        .into_iter()
+        .filter(|(_, changed, seen, edit)| {
+            *changed && seen.is_some_and(|seen| seen != edit.revision)
+        })
+        .map(|(part, _, _, edit)| ContentConflict { part, edit })
+        .collect();
         if !unseen.is_empty() {
             return Err(ContentError::Conflict(unseen));
         }
@@ -641,17 +648,24 @@ where
         let now = chrono::Utc::now();
         let next_revision = source_revision(&model) + 1;
         let text_changed = title != model.title || fields.text()? != before.text()?;
-        let (next_content, next_shared) = (model.content_edit + 1, model.shared_edit + 1);
+        let next_content = model.content_edit + 1;
+        let next_slug = model.slug_edit + 1;
+        let next_media = model.media_edit + 1;
         let mut active = model.into_active_model();
         if content_changed {
             active.content_edit = Set(next_content);
             active.content_edited_at = Set(Some(now.into()));
             active.content_edited_by = Set(Some(actor.to_string()));
         }
-        if shared_changed {
-            active.shared_edit = Set(next_shared);
-            active.shared_edited_at = Set(Some(now.into()));
-            active.shared_edited_by = Set(Some(actor.to_string()));
+        if slug_changed {
+            active.slug_edit = Set(next_slug);
+            active.slug_edited_at = Set(Some(now.into()));
+            active.slug_edited_by = Set(Some(actor.to_string()));
+        }
+        if media_changed {
+            active.media_edit = Set(next_media);
+            active.media_edited_at = Set(Some(now.into()));
+            active.media_edited_by = Set(Some(actor.to_string()));
         }
         if text_changed {
             active.text_revision = Set(next_revision);
@@ -964,11 +978,19 @@ fn content_edit(entry: &content_entries::Model) -> ContentEdit {
     }
 }
 
-fn shared_edit(entry: &content_entries::Model) -> ContentEdit {
+fn slug_edit(entry: &content_entries::Model) -> ContentEdit {
     ContentEdit {
-        revision: entry.shared_edit,
-        edited_at: entry.shared_edited_at.map(|time| time.to_rfc3339()),
-        edited_by: entry.shared_edited_by.clone(),
+        revision: entry.slug_edit,
+        edited_at: entry.slug_edited_at.map(|time| time.to_rfc3339()),
+        edited_by: entry.slug_edited_by.clone(),
+    }
+}
+
+fn media_edit(entry: &content_entries::Model) -> ContentEdit {
+    ContentEdit {
+        revision: entry.media_edit,
+        edited_at: entry.media_edited_at.map(|time| time.to_rfc3339()),
+        edited_by: entry.media_edited_by.clone(),
     }
 }
 
@@ -1266,7 +1288,8 @@ where
     let first_published_at = first_published_at(&model).map(|time| time.to_rfc3339());
     Ok(ContentRecord {
         content_edit: content_edit(&model),
-        shared_edit: shared_edit(&model),
+        slug_edit: slug_edit(&model),
+        media_edit: media_edit(&model),
         id: model.id,
         collection: model.collection,
         title: model.title,

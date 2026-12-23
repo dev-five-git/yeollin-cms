@@ -18,10 +18,13 @@ export interface Difference {
 
 function Version({
   children,
+  empty,
   label,
   latest = false,
 }: {
   children: string
+  /** Stands in for a field without a value. */
+  empty: string
   label: string
   latest?: boolean
 }) {
@@ -39,12 +42,12 @@ function Version({
         py="10px"
       >
         <Text
-          color="$text"
+          color={children ? '$text' : '$caption'}
           overflowWrap="anywhere"
           typography="body"
           whiteSpace="pre-wrap"
         >
-          {children || '-'}
+          {children || empty}
         </Text>
       </Box>
     </VStack>
@@ -83,17 +86,16 @@ export function ConflictCompare({
     >
       <VStack gap="16px">
         <EditDescription id="compare-description">
-          {conflicts
-            .map((conflict) =>
+          {[
+            ...conflicts.map((conflict) =>
               text.compare(
                 who(conflict),
                 time(conflict.edit.editedAt ?? ''),
-                conflict.part === 'content'
-                  ? text.savedContent(languageName(language, locale))
-                  : text.savedShared,
+                text.savedPart[conflict.part](languageName(language, locale)),
               ),
-            )
-            .join(' ')}
+            ),
+            text.copy,
+          ].join(' ')}
         </EditDescription>
         {differences.length === 0 && (
           <Text color="$caption" typography="body">
@@ -108,8 +110,11 @@ export function ConflictCompare({
                 {label}
               </Text>
               <Flex flexDir={['column', 'row']} gap={['8px', '16px']}>
-                <Version label={text.mine}>{mine}</Version>
+                <Version empty={text.empty} label={text.mine}>
+                  {mine}
+                </Version>
                 <Version
+                  empty={text.empty}
                   label={
                     edit
                       ? `${text.latest} · ${who(edit)} ${time(edit.edit.editedAt ?? '')}`

@@ -185,8 +185,10 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
                 pub languages: Vec<yeollin_plugin::yeollin_core::LanguageStatus>,
                 /// Last edit of the title and the fields in the default language.
                 pub content_edit: yeollin_plugin::yeollin_core::ContentEdit,
-                /// Last edit of the slug, the old slugs, or the image.
-                pub shared_edit: yeollin_plugin::yeollin_core::ContentEdit,
+                /// Last edit of the slug or the old slugs.
+                pub slug_edit: yeollin_plugin::yeollin_core::ContentEdit,
+                /// Last edit of the image.
+                pub media_edit: yeollin_plugin::yeollin_core::ContentEdit,
             }
 
             /// An entry in one language, as anyone may read it. Accounts and
@@ -292,7 +294,8 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
                         first_published_by: record.first_published_by,
                         languages: record.languages,
                         content_edit: record.content_edit,
-                        shared_edit: record.shared_edit,
+                        slug_edit: record.slug_edit,
+                        media_edit: record.media_edit,
                     }
                 }
             }

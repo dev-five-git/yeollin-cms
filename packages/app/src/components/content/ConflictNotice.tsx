@@ -40,9 +40,7 @@ export function ConflictNotice({
             text.changed(
               who(conflict),
               time(conflict.edit.editedAt ?? ''),
-              conflict.part === 'content'
-                ? text.content(languageName(language, locale))
-                : text.shared,
+              text.changedPart[conflict.part](languageName(language, locale)),
             ),
           ),
           text.kept(everyone(conflicts)),

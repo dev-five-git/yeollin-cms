@@ -1042,7 +1042,7 @@ async fn assembled_system_manages_typed_content_publication() {
         .unwrap();
     let base = serde_json::json!({
         "content": opened["contentEdit"]["revision"],
-        "shared": opened["sharedEdit"]["revision"],
+        "slug": opened["slugEdit"]["revision"],
     });
     let save = |title: &'static str| {
         client
@@ -1614,6 +1614,25 @@ async fn assembled_system_manages_accounts() {
         .await
         .unwrap();
     let editor_token = editor["access_token"].as_str().expect("editor token");
+
+    for (username, name) in [("admin", Value::Null), ("nobody", Value::Null)] {
+        let answer: Value = client
+            .get(server.url(&format!("/api/auth/names/{username}")))
+            .bearer_auth(editor_token)
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(answer, serde_json::json!({ "name": name }));
+    }
+    let anonymous = client
+        .get(server.url("/api/auth/names/admin"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(anonymous.status(), 401, "names are for administrators");
 
     let refused = client
         .get(server.url("/api/auth/users"))
