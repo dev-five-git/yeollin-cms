@@ -1,19 +1,53 @@
 'use client'
 
-import { css, Flex, Text, VStack } from '@devup-ui/react'
+import { Box, css, Flex, Text, VStack } from '@devup-ui/react'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/ssr/ArrowLeft'
 import Link from 'next/link'
 import type { ReactNode } from 'react'
 
+import { Button } from '@/components/common/Button'
 import { useLocale } from '@/lib/locale'
+
+/** Secondary button for the title row. Only its icon fits on mobile. */
+export function PageAction({
+  icon,
+  label,
+  onClick,
+}: {
+  icon: ReactNode
+  label: string
+  onClick: () => void
+}) {
+  return (
+    <Box
+      flexShrink={0}
+      selectors={{
+        '& > button': { px: ['13px', '20px'] },
+        '& > button > span': { display: ['none', 'inline'] },
+      }}
+    >
+      <Button
+        aria-label={label}
+        icon={<Flex color={['$text', '$caption']}>{icon}</Flex>}
+        onClick={onClick}
+        variant="secondary"
+      >
+        <span>{label}</span>
+      </Button>
+    </Box>
+  )
+}
 
 /** Padding, width, and title of an admin page. */
 export function PageBody({
+  action,
   back,
   children,
   narrow = false,
   title,
 }: {
+  /** Button at the end of the title row. */
+  action?: ReactNode
   /** Page this one was opened from, for detail and edit pages. */
   back?: { href: string; label: string }
   children: ReactNode
@@ -58,12 +92,14 @@ export function PageBody({
         <Text
           as="h1"
           color="$title"
+          flex="1"
           fontSize={[back ? '18px' : '20px', '24px']}
           m="0"
           typography="h1"
         >
           {title}
         </Text>
+        {action}
       </Flex>
       {children}
     </VStack>

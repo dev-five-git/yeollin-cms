@@ -1,0 +1,59 @@
+//! What this plugin offers for the dashboard.
+
+use sea_orm::{
+    ColumnTrait, Condition, DatabaseConnection, EntityTrait, PaginatorTrait, QueryFilter,
+    QuerySelect,
+};
+use yeollin_plugin::{ChartData, DayRange, NumberData, Widget, WidgetText};
+
+use crate::submission;
+
+fn responses() -> WidgetText {
+    WidgetText::new("responses", "건")
+}
+
+fn within(days: &DayRange) -> Condition {
+    Condition::all()
+        .add(submission::Column::CreatedAt.gte(days.since()))
+        .add(submission::Column::CreatedAt.lt(days.until()))
+}
+
+pub(crate) fn new_responses() -> Widget {
+    Widget::number(
+        "new-responses",
+        WidgetText::new("New form responses", "새 폼 응답"),
+        "/forms",
+        |db: DatabaseConnection, today: DayRange| async move {
+            let count = submission::Entity::find()
+                .filter(within(&today))
+                .count(&db)
+                .await?;
+            Ok(NumberData {
+                value: count as f64,
+                unit: responses(),
+                note: Some(WidgetText::new("Received today", "오늘 접수")),
+            })
+        },
+    )
+}
+
+pub(crate) fn response_trend() -> Widget {
+    Widget::chart(
+        "response-trend",
+        WidgetText::new("Form response trend", "폼 응답 추이"),
+        |db: DatabaseConnection, days: DayRange| async move {
+            let moments: Vec<chrono::DateTime<chrono::FixedOffset>> = submission::Entity::find()
+                .select_only()
+                .column(submission::Column::CreatedAt)
+                .filter(within(&days))
+                .into_tuple()
+                .all(&db)
+                .await?;
+            Ok(ChartData {
+                subject: WidgetText::new("Form responses", "폼 응답"),
+                unit: responses(),
+                days: days.count(moments),
+            })
+        },
+    )
+}

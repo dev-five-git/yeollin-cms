@@ -23,7 +23,9 @@ use yeollin_core::{
     MenuGroup, RouteAccess, RouteEntry, RouteSource, RuntimeStorage, SettingsRegistration, SettingsStore,
     SubscriberRegistration, EXPORT_ENV_VAR, EXPORT_SCHEMA_VERSION,
 };
-use yeollin_plugin::{CommandContext, PluginCommand, PluginMetadata, RedirectResolver};
+use yeollin_plugin::{
+    CommandContext, PluginCommand, PluginMetadata, RedirectResolver, WidgetRegistry,
+};
 
 /// Shared menus for Extension layer
 #[derive(Clone)]
@@ -501,6 +503,7 @@ impl YeollinAppBuilder {
         let mut redirect_resolvers = vec![];
         let mut commands = vec![];
         let mut session_lookup = None;
+        let mut widgets = vec![];
         let mut request_body_limit = None;
         let mut collection_names = std::collections::HashSet::new();
 
@@ -607,6 +610,13 @@ impl YeollinAppBuilder {
                 );
             }
 
+            widgets.extend(
+                plugin
+                    .widgets
+                    .into_iter()
+                    .map(|widget| (plugin.name, widget)),
+            );
+
             commands.extend(
                 plugin
                     .commands
@@ -689,7 +699,8 @@ impl YeollinAppBuilder {
             .route("/api/menus", axum::routing::get(get_menus))
             .route("/api/plugins", axum::routing::get(get_plugins))
             .layer(Extension(shared_menus))
-            .layer(Extension(shared_plugins));
+            .layer(Extension(shared_plugins))
+            .layer(Extension(WidgetRegistry::new(widgets)));
 
         // Add database connection if configured
         if let Some(ref db) = self.database {

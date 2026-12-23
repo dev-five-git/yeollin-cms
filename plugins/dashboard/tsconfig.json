@@ -1,0 +1,15 @@
+{
+  "extends": "../../packages/app/tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "@/*": ["../../packages/app/src/*"]
+    },
+    "noEmit": true
+  },
+  "include": [
+    "../../packages/app/vite-env.d.ts",
+    "app/**/*.ts",
+    "app/**/*.tsx"
+  ],
+  "exclude": ["node_modules"]
+}

@@ -460,6 +460,7 @@ struct PluginDef {
     redirect_resolver: Option<Expr>,
     commands: Vec<Expr>,
     session_lookup: Option<Expr>,
+    widgets: Vec<Expr>,
 }
 
 impl Parse for PluginDef {
@@ -479,6 +480,7 @@ impl Parse for PluginDef {
         let mut redirect_resolver = None;
         let mut commands = vec![];
         let mut session_lookup = None;
+        let mut widgets = vec![];
 
         while !input.is_empty() {
             let key: Ident = input.parse()?;
@@ -542,6 +544,13 @@ impl Parse for PluginDef {
                 "session_lookup" => {
                     session_lookup = Some(input.parse()?);
                 }
+                "widgets" => {
+                    let content;
+                    bracketed!(content in input);
+                    widgets = Punctuated::<Expr, Token![,]>::parse_terminated(&content)?
+                        .into_iter()
+                        .collect();
+                }
                 "commands" => {
                     let content;
                     bracketed!(content in input);
@@ -581,6 +590,7 @@ impl Parse for PluginDef {
             redirect_resolver,
             commands,
             session_lookup,
+            widgets,
         })
     }
 }
@@ -863,15 +873,26 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
             pub async fn __yeollin_put_plugin_settings(
                 yeollin_plugin::vespera::axum::Extension(settings):
                     yeollin_plugin::vespera::axum::Extension<yeollin_plugin::SettingsStore>,
+                yeollin_plugin::vespera::axum::Extension(events):
+                    yeollin_plugin::vespera::axum::Extension<yeollin_plugin::EventBus>,
                 yeollin_plugin::vespera::axum::Extension(current):
                     yeollin_plugin::vespera::axum::Extension<yeollin_plugin::CurrentUser>,
                 yeollin_plugin::vespera::axum::Json(value):
                     yeollin_plugin::vespera::axum::Json<#settings_type>,
             ) -> Result<yeollin_plugin::vespera::axum::Json<#settings_type>, yeollin_plugin::PluginError> {
                 yeollin_plugin::Authorize::require_role(&current, "admin")?;
-                Ok(yeollin_plugin::vespera::axum::Json(
-                    settings.set::<#settings_type>(#name_lit, value).await?
-                ))
+                let mut transaction = events.begin().await?;
+                let saved = settings
+                    .set_in::<#settings_type>(transaction.connection(), #name_lit, value)
+                    .await?;
+                transaction
+                    .emit(&yeollin_plugin::SettingsChanged {
+                        plugin: #name_lit.to_string(),
+                        by: current.sub,
+                    })
+                    .await?;
+                transaction.commit().await?;
+                Ok(yeollin_plugin::vespera::axum::Json(saved))
             }
         }
     });
@@ -923,6 +944,9 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
     let session_lookup_setter = def.session_lookup.as_ref().map(|lookup| {
         quote! { .session_lookup(#lookup) }
     });
+    let widget_setters = def.widgets.iter().map(|widget| {
+        quote! { .widget(#widget) }
+    });
     let command_setters = def.commands.iter().map(|command| {
         quote! { .command(#command) }
     });
@@ -963,6 +987,7 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
                 #redirect_resolver_setter
                 #(#command_setters)*
                 #session_lookup_setter
+                #(#widget_setters)*
                 .build()
         }
     };

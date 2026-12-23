@@ -1,5 +1,7 @@
 //! Reference compile-time typed content collections.
 
+mod widgets;
+
 use serde::{Deserialize, Serialize};
 use vespera::Schema;
 use yeollin_plugin::ContentFields;
@@ -52,4 +54,5 @@ yeollin_plugin::yeollin_plugin! {
     description: "Compile-time typed content collections",
     frontend: false,
     collections: [pages::registration()],
+    widgets: [widgets::draft_pages()],
 }

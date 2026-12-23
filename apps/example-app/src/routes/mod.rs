@@ -1,2 +1,1 @@
-//! Dashboard plugin routes
-pub mod api;
+//! Routes of the application itself. Plugins bring their own.

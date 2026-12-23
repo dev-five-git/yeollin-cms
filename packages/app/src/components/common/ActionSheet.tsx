@@ -1,0 +1,81 @@
+'use client'
+
+import { BottomSheet } from '@devup-ui/components'
+import { Box, Button, css, Flex, Text } from '@devup-ui/react'
+import { Fragment, type ReactNode } from 'react'
+
+import { useLocale } from '@/lib/locale'
+
+export interface SheetAction {
+  disabled?: boolean
+  icon: ReactNode
+  label: string
+  onSelect: () => void
+  /** Starts a new group. */
+  separated?: boolean
+}
+
+/** What a ⋮ button offers on mobile. Figma: 행 메뉴 (215:35715). */
+export function ActionSheet({
+  actions,
+  label,
+  onClose,
+  open,
+}: {
+  actions: SheetAction[]
+  /** What the actions apply to. */
+  label: string
+  onClose: () => void
+  open: boolean
+}) {
+  const locale = useLocale()
+  return (
+    <BottomSheet
+      aria-label={label}
+      classNames={{ content: css({ px: '8px' }) }}
+      colors={{ backdrop: 'var(--overlay)' }}
+      handleLabel={locale === 'en' ? 'Close' : '닫기'}
+      onClose={onClose}
+      open={open}
+    >
+      {actions.map((action) => (
+        <Fragment key={action.label}>
+          {action.separated && <Box bg="$borderLight" h="1px" my="4px" />}
+          <Button
+            _disabled={{ color: '$gray400', cursor: 'not-allowed' }}
+            _focusVisible={{
+              boxShadow: 'inset 0 0 0 2px $primary',
+              outline: 'none',
+            }}
+            _hover={{ bg: '$gray100' }}
+            alignItems="center"
+            bg="transparent"
+            border="none"
+            borderRadius="8px"
+            color="$title"
+            cursor="pointer"
+            // The sheet moves the focus to the first of these.
+            data-option=""
+            disabled={action.disabled}
+            display="flex"
+            gap="8px"
+            minH="48px"
+            onClick={() => {
+              onClose()
+              action.onSelect()
+            }}
+            px="12px"
+            py="10px"
+            type="button"
+            w="100%"
+          >
+            <Flex aria-hidden="true" flexShrink={0}>
+              {action.icon}
+            </Flex>
+            <Text typography="body">{action.label}</Text>
+          </Button>
+        </Fragment>
+      ))}
+    </BottomSheet>
+  )
+}

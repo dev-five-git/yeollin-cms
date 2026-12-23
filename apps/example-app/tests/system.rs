@@ -2893,3 +2893,133 @@ async fn assembled_system_lets_standard_administrators_do_the_daily_work() {
         assert_eq!(status(Method::GET, path, None).await.0, 403, "{path}");
     }
 }
+
+#[tokio::test]
+async fn assembled_system_arranges_the_dashboard() {
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let (admin, _) = sign_in(&client, &server, ADMIN).await;
+    add_user(&client, &server, &admin, "haneul").await;
+    let (member, _) = sign_in(&client, &server, "haneul").await;
+    let get = async |path: &str, token: &str| {
+        let response = client
+            .get(server.url(path))
+            .bearer_auth(token)
+            .send()
+            .await
+            .unwrap();
+        (response.status().as_u16(), response.json::<Value>().await.unwrap_or_default())
+    };
+    let save = async |body: Value, token: &str| {
+        client
+            .put(server.url("/api/dashboard/settings"))
+            .bearer_auth(token)
+            .json(&body)
+            .send()
+            .await
+            .unwrap()
+            .status()
+            .as_u16()
+    };
+    let ids = |body: &Value| -> Vec<String> {
+        body["widgets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|widget| widget["id"].as_str().unwrap().to_string())
+            .collect()
+    };
+
+    // Numbers show at once. Charts and shortcuts wait for an administrator.
+    let numbers = ["content.draft-pages", "forms.new-responses", "media.usage"];
+    let (code, first) = get("/api/dashboard", &member).await;
+    assert_eq!(code, 200);
+    assert_eq!(ids(&first), numbers);
+
+    // Only administrators arrange it, and everyone sees the result.
+    let arrangement = serde_json::json!({
+        "widgets": [
+            { "id": "dashboard.shortcuts", "shown": true },
+            { "id": "forms.response-trend", "shown": true },
+            { "id": "media.usage", "shown": false },
+            { "id": "content.draft-pages", "shown": true },
+        ],
+        "shortcuts": [
+            { "name": "Visits", "address": "https://analytics.google.com/", "shown": true },
+            { "name": "Later", "address": "/forms", "shown": false },
+        ],
+    });
+    assert_eq!(get("/api/dashboard/arrangement", &member).await.0, 403);
+    assert_eq!(save(arrangement.clone(), &member).await, 403);
+    let mut unsafe_link = arrangement.clone();
+    unsafe_link["shortcuts"][0]["address"] = "javascript:alert(1)".into();
+    assert_eq!(save(unsafe_link, &admin).await, 422);
+    assert_eq!(save(arrangement, &admin).await, 200);
+
+    let (_, shown) = get("/api/dashboard", &member).await;
+    assert_eq!(
+        ids(&shown),
+        [
+            "dashboard.shortcuts",
+            "forms.response-trend",
+            "content.draft-pages",
+            // Not part of what was saved, so it counts as newly installed.
+            "forms.new-responses",
+        ]
+    );
+    assert_eq!(shown["shortcuts"].as_array().unwrap().len(), 1);
+    let (_, every) = get("/api/dashboard/arrangement", &admin).await;
+    let last = every["widgets"].as_array().unwrap().last().unwrap();
+    assert_eq!((&last["id"], &last["new"]), (&"forms.new-responses".into(), &true.into()));
+
+    let (_, history) = get("/api/audit-log?eventName=settings.changed", &admin).await;
+    assert_eq!(history["total"], 1);
+    assert_eq!(history["events"][0]["payload"]["plugin"], "dashboard");
+
+    // Responses of today show up in the number and at the end of the chart.
+    let form: Value = client
+        .post(server.url("/api/forms"))
+        .bearer_auth(&admin)
+        .json(&serde_json::json!({
+            "name": "Contact", "description": "", "successMessage": "Thanks",
+            "enabled": true, "maxSubmissionsPerHour": 10,
+            "fields": [{
+                "id": "email", "kind": "email", "label": "Email",
+                "options": [], "placeholder": "", "required": true,
+            }],
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    for _ in 0..2 {
+        let sent = client
+            .post(server.url("/api/forms/submit"))
+            .json(&serde_json::json!({
+                "formId": form["id"], "values": { "email": "visitor@example.com" },
+            }))
+            .send()
+            .await
+            .unwrap();
+        assert!(sent.status().is_success());
+    }
+    let (_, number) = get("/api/dashboard/widgets/forms.new-responses", &member).await;
+    assert_eq!(number["number"]["value"], 2.0);
+    let trend = "/api/dashboard/widgets/forms.response-trend";
+    let (_, chart) = get(trend, &member).await;
+    let days = chart["chart"]["days"].as_array().unwrap();
+    assert_eq!((days.len(), &days[29]["count"]), (30, &2.into()));
+    assert_eq!(chart["previousTotal"], 0);
+
+    // A period that ended before today leaves them out.
+    let (from, to) = (days[0]["date"].as_str().unwrap(), days[28]["date"].as_str().unwrap());
+    let (_, earlier) = get(&format!("{trend}?from={from}&to={to}"), &member).await;
+    let earlier = earlier["chart"]["days"].as_array().unwrap();
+    assert_eq!(earlier.len(), 29);
+    assert!(earlier.iter().all(|day| day["count"] == 0));
+
+    assert_eq!(get(&format!("{trend}?days=5000"), &member).await.0, 400);
+    assert_eq!(get("/api/dashboard/widgets/gone.widget", &member).await.0, 404);
+}

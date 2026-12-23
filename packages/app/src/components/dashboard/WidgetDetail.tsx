@@ -1,0 +1,225 @@
+'use client'
+
+import { Box, Flex, Text, VStack } from '@devup-ui/react'
+import { DotsThreeVerticalIcon } from '@phosphor-icons/react/dist/ssr/DotsThreeVertical'
+import { DownloadSimpleIcon } from '@phosphor-icons/react/dist/ssr/DownloadSimple'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { useSearchParams } from 'next/navigation'
+import { Suspense, useState } from 'react'
+
+import { ActionSheet } from '@/components/common/ActionSheet'
+import { Button } from '@/components/common/Button'
+import { SegmentedControl } from '@/components/common/SegmentedControl'
+import { ErrorPage } from '@/components/error/ErrorPage'
+import { PageBody } from '@/components/layout/PageBody'
+import {
+  chartQuery,
+  DashboardError,
+  dashboardQuery,
+  type Period,
+} from '@/lib/dashboard'
+import { downloadExcel } from '@/lib/excel'
+import { useLocale } from '@/lib/locale'
+import { showToast } from '@/lib/toast'
+
+import { BarChart } from './BarChart'
+import { groupingOf, toBars } from './bars'
+import { dashboardText } from './dashboard-text'
+import { PeriodBar } from './PeriodBar'
+import { PeriodSummary } from './PeriodSummary'
+import { PeriodTable } from './PeriodTable'
+import { WidgetFailure } from './WidgetFailure'
+
+const FIRST: Period = { days: 30 }
+
+/** Everything behind one chart of the dashboard. Figma: SA-01 (10:43877). */
+export function WidgetDetail() {
+  return (
+    // The address names the widget, and is only known in the browser.
+    <Suspense>
+      <Detail />
+    </Suspense>
+  )
+}
+
+function Detail() {
+  const id = useSearchParams().get('id') ?? ''
+  const locale = useLocale()
+  const text = dashboardText(locale)
+  const [period, setPeriod] = useState(FIRST)
+  const [view, setView] = useState<'chart' | 'table'>('chart')
+  const [menuOpen, setMenuOpen] = useState(false)
+
+  // Always asked for, because its last day tells what today is at the site.
+  const latest = useQuery(chartQuery(id, FIRST))
+  const { data, error, isPlaceholderData, refetch } = useQuery({
+    ...chartQuery(id, period),
+    placeholderData: keepPreviousData,
+  })
+  const listed = useQuery(dashboardQuery).data?.widgets.find(
+    (widget) => widget.id === id,
+  )
+
+  if (latest.error instanceof DashboardError) {
+    if (latest.error.status === 404) return <ErrorPage kind="missing" />
+    if (latest.error.status === 403) return <ErrorPage kind="forbidden" />
+  }
+  // A number has no details.
+  if (latest.data && !latest.data.chart) return <ErrorPage kind="missing" />
+
+  const failed = Boolean(error) && (!data || isPlaceholderData)
+  const chart = failed ? undefined : data?.chart
+  const title = (latest.data?.title ?? listed?.title)?.[locale] ?? ''
+  const unit = chart?.unit[locale] ?? ''
+  const bars = chart ? toBars(chart.days) : undefined
+  const grouping = text.groupings[groupingOf(chart?.days.length ?? 30)]
+  const subject = latest.data?.chart?.subject[locale] ?? ''
+  const heading = subject ? grouping.title(subject) : title
+
+  const download = async () => {
+    if (!chart) return
+    const { days } = chart
+    const from = days[0].date
+    const to = days[days.length - 1].date
+    try {
+      await downloadExcel(
+        `${title}_${from}_${to}`,
+        [text.groupings.day.column, `${subject} (${unit})`],
+        [
+          ...days.map((day) => [day.date, day.count]),
+          [text.detail.total, days.reduce((sum, day) => sum + day.count, 0)],
+        ],
+      )
+    } catch {
+      showToast(text.detail.downloadFailed, 'error')
+    }
+  }
+
+  return (
+    <PageBody
+      action={
+        <>
+          <Box display={['none', 'block']}>
+            <Button
+              disabled={!chart}
+              icon={<DownloadSimpleIcon aria-hidden="true" size={20} />}
+              onClick={() => void download()}
+              variant="secondary"
+            >
+              {text.detail.download}
+            </Button>
+          </Box>
+          <Box
+            display={['block', 'none']}
+            selectors={{ '& > button': { px: '13px' } }}
+          >
+            <Button
+              aria-haspopup="dialog"
+              aria-label={text.detail.menu}
+              onClick={() => setMenuOpen(true)}
+              variant="secondary"
+            >
+              <DotsThreeVerticalIcon aria-hidden="true" size={20} />
+            </Button>
+          </Box>
+          <ActionSheet
+            actions={[
+              {
+                disabled: !chart,
+                icon: <DownloadSimpleIcon size={16} />,
+                label: text.detail.download,
+                onSelect: () => void download(),
+              },
+            ]}
+            label={text.detail.menu}
+            onClose={() => setMenuOpen(false)}
+            open={menuOpen}
+          />
+        </>
+      }
+      back={{ href: '/', label: text.back }}
+      title={title || text.detail.title}
+    >
+      <PeriodBar
+        locale={locale}
+        onChange={setPeriod}
+        text={text}
+        today={latest.data?.chart?.days.at(-1)?.date}
+        value={period}
+      />
+      <VStack
+        aria-busy={isPlaceholderData && !failed}
+        gap="16px"
+        // The period before stays until the new one is there.
+        opacity={isPlaceholderData && !failed ? 0.5 : 1}
+        transition="opacity 160ms ease-out"
+      >
+        <PeriodSummary
+          chart={chart}
+          locale={locale}
+          previousTotal={data?.previousTotal ?? 0}
+          text={text}
+        />
+        <VStack
+          as="section"
+          bg="$containerBackground"
+          border="solid 1px $borderLight"
+          borderRadius="12px"
+          gap="16px"
+          p={['16px', '24px']}
+        >
+          <Flex alignItems="center" gap="12px" minH="40px">
+            <Text
+              as="h2"
+              color="$title"
+              flex="1"
+              m="0"
+              typography="h3"
+              wordBreak="keep-all"
+            >
+              {heading}
+            </Text>
+            <SegmentedControl
+              label={text.detail.view}
+              onChange={setView}
+              options={[
+                { label: text.detail.chart, value: 'chart' },
+                { label: text.detail.table, value: 'table' },
+              ]}
+              value={view}
+            />
+          </Flex>
+          {failed ? (
+            <VStack gap="16px" minH="200px">
+              <WidgetFailure
+                onRetry={() => {
+                  void refetch()
+                  if (latest.isError) void latest.refetch()
+                }}
+                text={text}
+                title={title || text.detail.title}
+              />
+            </VStack>
+          ) : view === 'table' && bars ? (
+            <PeriodTable
+              bars={bars}
+              column={grouping.column}
+              locale={locale}
+              text={text}
+              title={heading}
+              unit={unit}
+            />
+          ) : (
+            <BarChart
+              barHeight={144}
+              bars={bars}
+              locale={locale}
+              text={text}
+              unit={unit}
+            />
+          )}
+        </VStack>
+      </VStack>
+    </PageBody>
+  )
+}

@@ -46,7 +46,7 @@ async fn main() -> anyhow::Result<()> {
     // Create app builder using yeollin_app! macro
     // This macro handles both register_plugin() and vespera merge in one call
     let app = yeollin::yeollin_app! {
-        plugins: [audit_log, auth, content, example_memo_plugin, example_plugin, forms, media, redirects, search, site, webhooks],
+        plugins: [audit_log, auth, content, dashboard, example_memo_plugin, example_plugin, forms, media, redirects, search, site, webhooks],
         openapi: "openapi.json",
         title: "Example CMS API",
         version: "1.0.0",

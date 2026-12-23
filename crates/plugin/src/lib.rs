@@ -21,11 +21,13 @@ mod authorize;
 mod error;
 mod frontend;
 mod metadata;
+mod widget;
 
 pub use authorize::*;
 pub use error::*;
 pub use frontend::*;
 pub use metadata::*;
+pub use widget::*;
 
 // Re-export plugin declaration macros.
 pub use yeollin_plugin_macros::{yeollin_content_collection, yeollin_plugin};
@@ -39,10 +41,11 @@ pub use vespera;
 pub use yeollin_auth;
 pub use yeollin_core;
 pub use yeollin_core::{
+    count_content,
     ContentCollectionRegistration, ContentError, ContentFields, ContentPage, ContentPatch,
     ContentRecord, ContentRepository, ContentStatus, Event, EventBus, EventEnvelope, EventError,
     EventTransaction, InlineSubscriberFuture, NewContent, RuntimeStorage, SettingsError,
-    SettingsRegistration, SettingsStore, StorageError, SubscriberMode, SubscriberRegistration,
+    SettingsChanged, SettingsRegistration, SettingsStore, StorageError, SubscriberMode, SubscriberRegistration,
     DEFAULT_CONTENT_PAGE_SIZE,
 };
 

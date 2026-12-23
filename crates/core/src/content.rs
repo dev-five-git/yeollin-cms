@@ -228,6 +228,19 @@ fn assert_valid_collection_name(name: &str) {
     );
 }
 
+/// How many entries of a collection are in the given state.
+pub async fn count_content(
+    db: &DatabaseConnection,
+    collection: &str,
+    status: ContentStatus,
+) -> Result<u64, sea_orm::DbErr> {
+    content_entries::Entity::find()
+        .filter(content_entries::Column::Collection.eq(collection))
+        .filter(content_entries::Column::Status.eq(status.as_str()))
+        .count(db)
+        .await
+}
+
 /// Shared CRUD implementation used by concrete generated collection handlers.
 #[derive(Clone)]
 pub struct ContentRepository<T> {
