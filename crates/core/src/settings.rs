@@ -3,12 +3,12 @@
 use std::{any::TypeId, collections::HashMap, sync::Arc};
 
 use sea_orm::{
-    ActiveModelTrait, ConnectionTrait, DatabaseConnection, EntityTrait, Set, TransactionTrait,
+    ActiveModelTrait, ConnectionTrait, DatabaseConnection, EntityTrait, Set,
 };
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::Value;
 
-use crate::{models::settings, Event, PluginSettingsInfo};
+use crate::{events::begin_write, models::settings, Event, PluginSettingsInfo};
 
 type NormalizeFn = fn(Value) -> Result<Value, SettingsError>;
 
@@ -120,7 +120,7 @@ impl SettingsStore {
 
     /// Insert defaults for newly installed plugins without overwriting existing values.
     pub async fn initialize(&self) -> Result<(), SettingsError> {
-        let transaction = self.db.begin().await?;
+        let transaction = begin_write(&self.db).await?;
         for registration in self.registrations.values() {
             if settings::Entity::find_by_id(registration.plugin_name)
                 .one(&transaction)
@@ -159,7 +159,7 @@ impl SettingsStore {
     where
         T: Serialize + DeserializeOwned + 'static,
     {
-        let transaction = self.db.begin().await?;
+        let transaction = begin_write(&self.db).await?;
         let stored = self.set_in(&transaction, plugin_name, value).await?;
         transaction.commit().await?;
         Ok(stored)
@@ -212,7 +212,7 @@ impl SettingsStore {
 
     pub async fn set_json(&self, plugin_name: &str, value: Value) -> Result<Value, SettingsError> {
         let registration = self.registration(plugin_name)?;
-        let transaction = self.db.begin().await?;
+        let transaction = begin_write(&self.db).await?;
         let value = write(&transaction, registration, plugin_name, value).await?;
         transaction.commit().await?;
         Ok(value)

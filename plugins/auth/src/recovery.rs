@@ -15,6 +15,10 @@ const TEMPORARY_PASSWORD_DAYS: i64 = 7;
 
 /// Give an administrator a temporary password and turn off two-step verification.
 pub async fn recover_admin(context: CommandContext) -> anyhow::Result<()> {
+    // Hashing takes a while, and the server cannot write during the transaction.
+    let password = token::generate_temporary_password();
+    let password_hash = hash_password(&password).map_err(|error| anyhow::anyhow!("{error}"))?;
+
     let mut transaction = context.events.begin().await?;
 
     let administrators = user::Entity::find()
@@ -26,13 +30,11 @@ pub async fn recover_admin(context: CommandContext) -> anyhow::Result<()> {
     let user_id = account.id;
     let username = account.username.clone();
 
-    let password = token::generate_temporary_password();
     let now = chrono::Utc::now();
     let expires_at = now + chrono::Duration::days(TEMPORARY_PASSWORD_DAYS);
 
     let mut changed: user::ActiveModel = account.into();
-    changed.password_hash =
-        Set(hash_password(&password).map_err(|error| anyhow::anyhow!("{error}"))?);
+    changed.password_hash = Set(password_hash);
     changed.password_expires_at = Set(Some(expires_at.into()));
     changed.updated_at = Set(now.into());
     otp::disconnect(&mut changed);
