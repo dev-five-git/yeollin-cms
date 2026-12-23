@@ -1,0 +1,140 @@
+import { Button as ButtonBase } from '@devup-ui/react'
+import type { ComponentProps, ReactNode } from 'react'
+
+export interface ButtonProps extends Omit<ComponentProps<'button'>, 'color'> {
+  children: ReactNode
+  /** Fill the container instead of hugging the label. */
+  fullWidth?: boolean
+  /** Icon shown before the label. */
+  icon?: ReactNode
+  size?: 'md' | 'sm'
+  variant?: 'danger' | 'dangerSecondary' | 'primary' | 'secondary' | 'text'
+}
+
+/** Figma: 02_Components / Button (10:3672). `md` grows to 48px on mobile. */
+export function Button({
+  children,
+  fullWidth = false,
+  icon,
+  size = 'md',
+  type = 'button',
+  variant = 'primary',
+  ...props
+}: ButtonProps) {
+  return (
+    <ButtonBase
+      {...props}
+      _active={{
+        bg: {
+          primary: '$primaryDarkest',
+          secondary: '$gray200',
+          danger: '$errorDarkest',
+          text: '$primaryBgDark',
+          dangerSecondary: '$errorBg',
+        }[variant],
+        color: {
+          primary: '#FFF',
+          secondary: '$text',
+          danger: '#FFF',
+          text: '$primaryDark',
+          dangerSecondary: '$errorDark',
+        }[variant],
+      }}
+      _disabled={{
+        bg: {
+          primary: '$gray200',
+          secondary: '$gray100',
+          danger: '$gray200',
+          text: 'transparent',
+          dangerSecondary: '$errorBg',
+        }[variant],
+        borderColor: {
+          primary: 'transparent',
+          secondary: '$borderLight',
+          danger: 'transparent',
+          text: 'transparent',
+          dangerSecondary: '$borderLight',
+        }[variant],
+        color: '$gray400',
+        cursor: 'not-allowed',
+      }}
+      _focusVisible={{
+        boxShadow: '0 0 0 2px $containerBackground, 0 0 0 4px $primary',
+        outline: 'none',
+      }}
+      _hover={{
+        bg: {
+          primary: '$primaryDark',
+          secondary: '$gray100',
+          danger: '$errorDarkest',
+          text: '$primaryBg',
+          dangerSecondary: '$errorBg',
+        }[variant],
+      }}
+      alignItems="center"
+      bg={
+        {
+          primary: '$primary',
+          secondary: '$containerBackground',
+          danger: '$errorDark',
+          text: 'transparent',
+          dangerSecondary: '$containerBackground',
+        }[variant]
+      }
+      border="solid 1px"
+      borderColor={
+        {
+          primary: 'transparent',
+          secondary: '$border',
+          danger: 'transparent',
+          text: 'transparent',
+          dangerSecondary: '$border',
+        }[variant]
+      }
+      borderRadius="8px"
+      color={
+        {
+          primary: '#FFF',
+          secondary: '$text',
+          danger: '#FFF',
+          text: '$link',
+          dangerSecondary: '$error',
+        }[variant]
+      }
+      cursor="pointer"
+      display="inline-flex"
+      flexShrink={0}
+      gap="8px"
+      h={{ md: ['48px', '40px'], sm: ['40px', '32px'] }[size]}
+      justifyContent="center"
+      px={
+        // The 1px transparent border counts toward the padding of borderless variants.
+        {
+          md: {
+            primary: '19px',
+            secondary: '20px',
+            danger: '19px',
+            text: '15px',
+            dangerSecondary: '20px',
+          }[variant],
+          sm: {
+            primary: '7px',
+            secondary: '8px',
+            danger: '7px',
+            text: '7px',
+            dangerSecondary: '8px',
+          }[variant],
+        }[size]
+      }
+      transition="160ms ease-out"
+      transitionProperty="background-color, border-color, color, box-shadow"
+      type={type}
+      typography={({ md: 'body600', sm: 'caption600' } as const)[size]}
+      w={fullWidth ? '100%' : 'auto'}
+      whiteSpace="nowrap"
+    >
+      {icon}
+      {children}
+    </ButtonBase>
+  )
+}

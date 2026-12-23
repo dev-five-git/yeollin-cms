@@ -104,7 +104,7 @@ pub async fn auth_middleware(
             request.extensions_mut().insert(user);
             next.run(request).await
         }
-        None => unauthorized_response(&state.config, &path),
+        None => unauthorized_response(&state.config, &request),
     }
 }
 
@@ -155,24 +155,23 @@ pub fn extract_token(request: &Request) -> Option<String> {
         }
     }
 
-    // Try cookie
-    if let Some(cookie_header) = request.headers().get(header::COOKIE) {
-        if let Ok(cookie_str) = cookie_header.to_str() {
-            for cookie in cookie_str.split(';') {
-                let cookie = cookie.trim();
-                if let Some(token) = cookie.strip_prefix("access_token=") {
-                    return Some(token.to_string());
-                }
-            }
-        }
-    }
+    cookie(request, "access_token").map(str::to_string)
+}
 
-    None
+/// Value of a request cookie
+fn cookie<'a>(request: &'a Request, name: &str) -> Option<&'a str> {
+    request
+        .headers()
+        .get(header::COOKIE)?
+        .to_str()
+        .ok()?
+        .split(';')
+        .find_map(|pair| pair.trim().strip_prefix(name)?.strip_prefix('='))
 }
 
 /// Return unauthorized response (redirect for pages, 401 for API)
-fn unauthorized_response(config: &AuthConfig, path: &str) -> Response {
-    if path.starts_with("/api/") {
+fn unauthorized_response(config: &AuthConfig, request: &Request) -> Response {
+    if request.uri().path().starts_with("/api/") {
         (
             StatusCode::UNAUTHORIZED,
             axum::Json(serde_json::json!({
@@ -182,7 +181,39 @@ fn unauthorized_response(config: &AuthConfig, path: &str) -> Response {
         )
             .into_response()
     } else {
-        Redirect::temporary(&config.signin_redirect).into_response()
+        Redirect::temporary(&signin_location(config, request)).into_response()
+    }
+}
+
+/// Sign-in URL that lets the page explain itself and return the visitor.
+///
+/// `next` is set only for document navigations, since a client-side data request
+/// names a payload rather than a page. `reason=expired` means the browser still
+/// holds a session cookie, so the visitor was signed in before.
+fn signin_location(config: &AuthConfig, request: &Request) -> String {
+    let mut query = form_urlencoded::Serializer::new(String::new());
+
+    let is_navigation = request
+        .headers()
+        .get(header::ACCEPT)
+        .and_then(|accept| accept.to_str().ok())
+        .is_some_and(|accept| accept.contains("text/html"));
+    let target = request
+        .uri()
+        .path_and_query()
+        .map_or("/", |target| target.as_str());
+    if is_navigation && target != config.dashboard_redirect {
+        query.append_pair("next", target);
+    }
+    if extract_token(request).is_some() || cookie(request, "refresh_token").is_some() {
+        query.append_pair("reason", "expired");
+    }
+
+    let query = query.finish();
+    if query.is_empty() {
+        config.signin_redirect.clone()
+    } else {
+        format!("{}?{query}", config.signin_redirect)
     }
 }
 
@@ -205,11 +236,60 @@ fn guest_redirect(config: &AuthConfig, path: &str) -> Response {
 
 #[cfg(test)]
 mod tests {
-    use super::is_frontend_asset;
+    use super::{is_frontend_asset, signin_location};
     use crate::config::AuthConfig;
+    use axum::{body::Body, extract::Request};
 
     const DEV: bool = true;
     const PROD: bool = false;
+
+    fn location(uri: &str, headers: &[(&str, &str)]) -> String {
+        let mut request = Request::builder().uri(uri);
+        for (name, value) in headers {
+            request = request.header(*name, *value);
+        }
+        signin_location(
+            &AuthConfig::default(),
+            &request.body(Body::empty()).unwrap(),
+        )
+    }
+
+    const NAVIGATION: (&str, &str) = ("accept", "text/html,application/xhtml+xml");
+
+    #[test]
+    fn signin_redirect_carries_the_requested_page() {
+        assert_eq!(
+            location("/forms?page=2&q=a", &[NAVIGATION]),
+            "/signin?next=%2Fforms%3Fpage%3D2%26q%3Da"
+        );
+        // The dashboard is the default destination, so it is not repeated.
+        assert_eq!(location("/", &[NAVIGATION]), "/signin");
+        // A data request names a payload, which is not a page to return to.
+        assert_eq!(
+            location("/forms.rsc", &[("accept", "text/x-component")]),
+            "/signin"
+        );
+    }
+
+    #[test]
+    fn signin_redirect_reports_a_lapsed_session() {
+        for cookie in [
+            "refresh_token=abc",
+            "access_token=stale",
+            "theme=dark; refresh_token=abc",
+        ] {
+            assert_eq!(
+                location("/", &[NAVIGATION, ("cookie", cookie)]),
+                "/signin?reason=expired",
+                "{cookie}"
+            );
+        }
+        // A name that merely starts the same is a different cookie.
+        assert_eq!(
+            location("/", &[NAVIGATION, ("cookie", "refresh_token_old=abc")]),
+            "/signin"
+        );
+    }
 
     #[test]
     fn allows_built_assets_in_every_mode() {
