@@ -10,6 +10,7 @@ import { activePath, type Menu, visibleTo } from '@/lib/menu'
 import { useCurrentUser } from '@/lib/session'
 
 import { Header } from './Header'
+import { SessionKeeper } from './SessionKeeper'
 import { shellText } from './shell-text'
 import { Sidebar } from './Sidebar'
 import { TopMenu } from './TopMenu'
@@ -75,6 +76,9 @@ export function AppShell({
         </Box>
       </Flex>
       <Toaster />
+      {user?.idleTimeoutSeconds && (
+        <SessionKeeper idleSeconds={user.idleTimeoutSeconds} />
+      )}
     </VStack>
   )
 }

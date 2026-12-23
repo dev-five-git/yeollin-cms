@@ -1,10 +1,10 @@
 'use client'
 
-import { Flex, Text, VStack } from '@devup-ui/react'
+import { Text, VStack } from '@devup-ui/react'
 import { type FormEvent, useEffect, useState } from 'react'
 
 import { Button } from '@/components/common/Button'
-import { Modal, useCloseModal } from '@/components/common/Modal'
+import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
 import { PasswordField } from '@/components/common/PasswordField'
 
 import type { TwoStepText } from './account-text'
@@ -86,11 +86,7 @@ function PasswordForm({
           value={password}
         />
       </VStack>
-      <Flex
-        gap="12px"
-        justifyContent="flex-end"
-        selectors={{ '& > button': { flex: ['1', '0 0 auto'] } }}
-      >
+      <ModalActions>
         <Button onClick={close} variant="secondary">
           {text.cancel}
         </Button>
@@ -102,7 +98,7 @@ function PasswordForm({
         >
           {confirm}
         </Button>
-      </Flex>
+      </ModalActions>
     </VStack>
   )
 }

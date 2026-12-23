@@ -1,10 +1,12 @@
 //! Auth middleware for Axum
 
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::Arc;
 
 use axum::{
     extract::{Request, State},
-    http::{header, StatusCode},
+    http::{header, Extensions, StatusCode},
     middleware::Next,
     response::{IntoResponse, Redirect, Response},
 };
@@ -14,17 +16,39 @@ use crate::claims::Claims;
 use crate::config::AuthConfig;
 use crate::jwt::verify_token;
 
+/// The session could not be looked up, so nobody can say whether it is live.
+#[derive(Debug, Clone, Copy)]
+pub struct SessionUnavailable;
+
+type SessionAnswer =
+    Pin<Box<dyn Future<Output = Result<Option<CurrentUser>, SessionUnavailable>> + Send>>;
+
+/// Decides whether a verified token still belongs to a live session.
+///
+/// A signature only proves that this server issued the token. The check answers
+/// with the user as they are now, or `None` once the session has ended.
+pub type SessionCheck = Arc<dyn Fn(&Extensions, CurrentUser) -> SessionAnswer + Send + Sync>;
+
 /// Auth state for middleware
 #[derive(Clone)]
 pub struct AuthState {
     pub config: Arc<AuthConfig>,
+    session_check: Option<SessionCheck>,
 }
 
 impl AuthState {
     pub fn new(config: AuthConfig) -> Self {
         Self {
             config: Arc::new(config),
+            session_check: None,
         }
+    }
+
+    /// Look every token's session up instead of trusting the signature alone.
+    #[must_use]
+    pub fn with_session_check(mut self, check: SessionCheck) -> Self {
+        self.session_check = Some(check);
+        self
     }
 }
 
@@ -81,12 +105,24 @@ pub async fn auth_middleware(
 
     // Try to extract and verify token
     let token = extract_token(&request);
-    let valid_user = token.and_then(|t| {
+    let mut valid_user = token.and_then(|t| {
         verify_token(&state.config, &t)
             .ok()
             .filter(|claims| claims.is_access_token())
             .map(CurrentUser::from)
     });
+    if let Some(check) = &state.session_check {
+        if let Some(user) = valid_user.take() {
+            match check(request.extensions(), user).await {
+                Ok(user) => valid_user = user,
+                // Neither let the request through nor send the person to sign
+                // in: the session is probably fine and a retry will work.
+                Err(SessionUnavailable) => {
+                    return StatusCode::SERVICE_UNAVAILABLE.into_response()
+                }
+            }
+        }
+    }
 
     // Check if path is guest route (only accessible when NOT logged in)
     if state.config.is_guest_route(&path) {
@@ -174,6 +210,9 @@ fn unauthorized_response(config: &AuthConfig, request: &Request) -> Response {
     if request.uri().path().starts_with("/api/") {
         (
             StatusCode::UNAUTHORIZED,
+            // Tells an ended session apart from a 401 that a handler returns,
+            // for example for a wrong password.
+            [(header::WWW_AUTHENTICATE, "Bearer")],
             axum::Json(serde_json::json!({
                 "error": "Unauthorized",
                 "code": "UNAUTHORIZED"

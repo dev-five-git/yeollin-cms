@@ -31,12 +31,20 @@ export const useCloseModal = () => useContext(CloseContext)
  */
 export function Modal({
   children,
+  describedBy,
   onClose,
+  role,
+  small = false,
   title,
 }: {
   children: ReactNode
+  /** Id of the text to read out together with the title. */
+  describedBy?: string
   /** Called once the closing animation is over, to unmount the modal. */
   onClose: () => void
+  /** For a dialog that interrupts and needs an answer. */
+  role?: 'alertdialog'
+  small?: boolean
   title: string
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
@@ -66,6 +74,7 @@ export function Modal({
       animation={
         closing ? `${shrink} 160ms ease-in forwards` : `${grow} 200ms ease-out`
       }
+      aria-describedby={describedBy}
       aria-labelledby={titleId}
       as="dialog"
       bg="$containerBackground"
@@ -74,7 +83,7 @@ export function Modal({
       boxShadow="0 12px 32px $shadow"
       m="auto"
       maxH="calc(100dvh - 32px)"
-      maxW="480px"
+      maxW={small ? '440px' : '480px'}
       onAnimationEnd={(event: React.AnimationEvent<HTMLDialogElement>) => {
         if (closing && event.target === event.currentTarget) onClose()
       }}
@@ -83,6 +92,7 @@ export function Modal({
         close()
       }}
       p="24px"
+      role={role}
       w="calc(100% - 32px)"
     >
       <VStack gap="24px">
@@ -124,5 +134,18 @@ export function Modal({
         <CloseContext value={close}>{children}</CloseContext>
       </VStack>
     </Box>
+  )
+}
+
+/** Buttons at the end of a modal. They share the row evenly on mobile. */
+export function ModalActions({ children }: { children: ReactNode }) {
+  return (
+    <Flex
+      gap="12px"
+      justifyContent="flex-end"
+      selectors={{ '& > button': { flex: ['1', '0 0 auto'] } }}
+    >
+      {children}
+    </Flex>
   )
 }

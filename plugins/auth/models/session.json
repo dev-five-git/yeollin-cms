@@ -16,9 +16,20 @@
       "index": true
     },
     {
+      "name": "family",
+      "type": "text",
+      "nullable": true,
+      "index": true
+    },
+    {
       "name": "refresh_token_hash",
       "type": "text",
       "nullable": false
+    },
+    {
+      "name": "last_used_at",
+      "type": "timestamptz",
+      "nullable": true
     },
     {
       "name": "expires_at",

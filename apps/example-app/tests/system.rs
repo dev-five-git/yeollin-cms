@@ -215,7 +215,11 @@ async fn admin_token(client: &reqwest::Client, server: &Server) -> String {
 #[tokio::test]
 async fn assembled_system_enforces_authentication() {
     let server = start().await;
-    let client = reqwest::Client::new();
+    // Not followed: once the frontend is built, the sign-in page answers 200.
+    let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .unwrap();
 
     let health = client.get(server.url("/health")).send().await.unwrap();
     assert!(health.status().is_success(), "health must be public");
@@ -2477,7 +2481,7 @@ async fn assembled_system_recovers_a_locked_out_administrator_from_the_server() 
     assert_eq!(kept.status(), 200, "the new password is not temporary");
 
     let history: Value = client
-        .get(server.url("/api/audit-log?name=auth.admin.recovered"))
+        .get(server.url("/api/audit-log?eventName=auth.admin.recovered"))
         .bearer_auth(entered["access_token"].as_str().unwrap())
         .send()
         .await
@@ -2544,4 +2548,257 @@ async fn assembled_system_explains_commands_it_cannot_run() {
         .unwrap();
     assert!(!lost.status.success());
     assert!(!elsewhere.path().join("db.sqlite").exists());
+}
+
+/// Sign in and return the access and refresh tokens.
+async fn sign_in(client: &reqwest::Client, server: &Server, username: &str) -> (String, String) {
+    let tokens: Value = login_as(client, server, username, PASSWORD)
+        .await
+        .json()
+        .await
+        .unwrap();
+    let field = |name: &str| tokens[name].as_str().expect(name).to_string();
+    (field("access_token"), field("refresh_token"))
+}
+
+async fn me(client: &reqwest::Client, server: &Server, token: &str) -> reqwest::Response {
+    client
+        .get(server.url("/api/auth/me"))
+        .bearer_auth(token)
+        .send()
+        .await
+        .unwrap()
+}
+
+async fn add_user(client: &reqwest::Client, server: &Server, admin: &str, username: &str) -> i64 {
+    let created: Value = client
+        .post(server.url("/api/auth/users"))
+        .bearer_auth(admin)
+        .json(&serde_json::json!({
+            "username": username, "password": PASSWORD, "role": "user",
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    created["id"].as_i64().expect("user id")
+}
+
+#[tokio::test]
+async fn assembled_system_ends_sessions_at_once() {
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let (first, first_refresh) = sign_in(&client, &server, ADMIN).await;
+    let (second, _) = sign_in(&client, &server, ADMIN).await;
+
+    // Signing out ends that device only.
+    client
+        .post(server.url("/api/auth/logout"))
+        .json(&serde_json::json!({ "refresh_token": first_refresh }))
+        .send()
+        .await
+        .unwrap();
+    let ended = me(&client, &server, &first).await;
+    assert_eq!(ended.status(), 401);
+    assert!(ended.headers().contains_key("www-authenticate"));
+    assert_eq!(me(&client, &server, &second).await.status(), 200);
+
+    // Changing the password ends every other one.
+    let (third, _) = sign_in(&client, &server, ADMIN).await;
+    let renewed: Value = client
+        .post(server.url("/api/auth/password"))
+        .bearer_auth(&second)
+        .json(&serde_json::json!({
+            "currentPassword": PASSWORD, "newPassword": "a-brand-new-password",
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    for token in [&second, &third] {
+        assert_eq!(me(&client, &server, token).await.status(), 401);
+    }
+    let admin = renewed["access_token"].as_str().unwrap();
+    assert_eq!(me(&client, &server, admin).await.status(), 200);
+
+    // So do a reset and a deletion by an administrator.
+    let id = add_user(&client, &server, admin, "haneul").await;
+    let (member, _) = sign_in(&client, &server, "haneul").await;
+    assert_eq!(me(&client, &server, &member).await.status(), 200);
+    client
+        .post(server.url(&format!("/api/auth/users/{id}/password")))
+        .bearer_auth(admin)
+        .json(&serde_json::json!({ "newPassword": PASSWORD }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(me(&client, &server, &member).await.status(), 401);
+
+    let (member, _) = sign_in(&client, &server, "haneul").await;
+    client
+        .delete(server.url(&format!("/api/auth/users/{id}")))
+        .bearer_auth(admin)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(me(&client, &server, &member).await.status(), 401);
+
+    // And so does the recovery command, while the server runs.
+    assert!(run_command(&server, &["auth", "recover-admin"]).await.status.success());
+    assert_eq!(me(&client, &server, admin).await.status(), 401);
+}
+
+#[tokio::test]
+async fn assembled_system_applies_a_role_change_to_open_sessions() {
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let (admin, _) = sign_in(&client, &server, ADMIN).await;
+    let id = add_user(&client, &server, &admin, "haneul").await;
+    let (member, _) = sign_in(&client, &server, "haneul").await;
+    let roster = || {
+        client
+            .get(server.url("/api/auth/users"))
+            .bearer_auth(&member)
+            .send()
+    };
+    let set_role = |role: &'static str| {
+        client
+            .patch(server.url(&format!("/api/auth/users/{id}")))
+            .bearer_auth(&admin)
+            .json(&serde_json::json!({ "role": role }))
+            .send()
+    };
+
+    assert_eq!(roster().await.unwrap().status(), 403);
+    assert_eq!(set_role("admin").await.unwrap().status(), 200);
+    assert_eq!(roster().await.unwrap().status(), 200);
+    assert_eq!(set_role("user").await.unwrap().status(), 200);
+    assert_eq!(roster().await.unwrap().status(), 403);
+}
+
+#[tokio::test]
+async fn assembled_system_refuses_a_session_left_unused() {
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let (access, refresh) = sign_in(&client, &server, ADMIN).await;
+    let database = Database::connect(server.writable_database_url())
+        .await
+        .unwrap();
+    let last_used = async |minutes: i64| {
+        let at = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs() as i64
+            - minutes * 60;
+        database.execute_unprepared(&format!(
+            "UPDATE auth_sessions SET last_used_at = strftime('%Y-%m-%d %H:%M:%S +00:00', {at}, 'unixepoch')"
+        ))
+        .await
+        .unwrap();
+    };
+
+    // The page signs out after 30 minutes; the server allows it some slack.
+    last_used(35).await;
+    assert_eq!(me(&client, &server, &access).await.status(), 200);
+    last_used(45).await;
+    assert_eq!(me(&client, &server, &access).await.status(), 401);
+    let revived = client
+        .post(server.url("/api/auth/refresh"))
+        .json(&serde_json::json!({ "refresh_token": refresh }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(revived.status(), 401);
+}
+
+#[tokio::test]
+async fn assembled_system_renews_a_session_without_interrupting_it() {
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let (access, refresh) = sign_in(&client, &server, ADMIN).await;
+
+    // Two tabs renew at the same moment while a third keeps loading data.
+    let mut renewals = tokio::task::JoinSet::new();
+    for _ in 0..6 {
+        let request = client
+            .post(server.url("/api/auth/refresh"))
+            .json(&serde_json::json!({ "refresh_token": refresh }));
+        renewals.spawn(async move { request.send().await.unwrap().status().as_u16() });
+    }
+    let mut reads = tokio::task::JoinSet::new();
+    for _ in 0..20 {
+        let request = client.get(server.url("/api/auth/me")).bearer_auth(&access);
+        reads.spawn(async move { request.send().await.unwrap().status().as_u16() });
+    }
+
+    let renewals = renewals.join_all().await;
+    let renewed = renewals.iter().filter(|status| **status == 200).count();
+    assert_eq!(renewed, 1, "one token, one renewal: {renewals:?}");
+    let reads = reads.join_all().await;
+    assert!(reads.iter().all(|status| *status == 200), "{reads:?}");
+    assert_eq!(me(&client, &server, &access).await.status(), 200);
+
+    // Signing out with the token that was just replaced still ends the session.
+    client
+        .post(server.url("/api/auth/logout"))
+        .json(&serde_json::json!({ "refresh_token": refresh }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(me(&client, &server, &access).await.status(), 401);
+}
+
+#[tokio::test]
+async fn assembled_system_records_account_changes() {
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let (admin, _) = sign_in(&client, &server, ADMIN).await;
+    let id = add_user(&client, &server, &admin, "haneul").await;
+    let (member, _) = sign_in(&client, &server, "haneul").await;
+    enable_otp(&client, &server, &member).await;
+    client
+        .post(server.url("/api/auth/otp/disable"))
+        .bearer_auth(&member)
+        .json(&serde_json::json!({ "currentPassword": PASSWORD }))
+        .send()
+        .await
+        .unwrap();
+
+    let user = server.url(&format!("/api/auth/users/{id}"));
+    let patch = client.patch(&user).json(&serde_json::json!({ "role": "admin" }));
+    let reset = client
+        .post(format!("{user}/password"))
+        .json(&serde_json::json!({ "newPassword": "a-secret-to-keep" }));
+    for request in [patch, reset, client.delete(&user)] {
+        let response = request.bearer_auth(&admin).send().await.unwrap();
+        assert_eq!(response.status(), 200);
+    }
+
+    for (name, expected) in [
+        ("auth.user.created", serde_json::json!({ "username": "haneul", "role": "user", "by": ADMIN })),
+        ("auth.otp.disabled", serde_json::json!({ "username": "haneul" })),
+        (
+            "auth.user.role_changed",
+            serde_json::json!({ "username": "haneul", "from": "user", "to": "admin", "by": ADMIN }),
+        ),
+        ("auth.password.reset", serde_json::json!({ "username": "haneul", "by": ADMIN })),
+        ("auth.user.deleted", serde_json::json!({ "username": "haneul", "by": ADMIN })),
+    ] {
+        let history: Value = client
+            .get(server.url(&format!("/api/audit-log?eventName={name}")))
+            .bearer_auth(&admin)
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        let events = history["events"].as_array().expect("events");
+        assert_eq!(events.len(), 1, "{name}: {history}");
+        assert_eq!(events[0]["payload"], expected, "{name}");
+    }
 }

@@ -21,6 +21,11 @@ pub fn generate_refresh_token() -> String {
     to_hex(&rand::random::<[u8; REFRESH_TOKEN_BYTES]>())
 }
 
+/// Mint the id that ties the tokens of one sign-in together.
+pub fn generate_session_family() -> String {
+    to_hex(&rand::random::<[u8; 16]>())
+}
+
 /// Characters of a temporary password, without the easily confused 0, 1, l, o.
 /// 32 symbols keep the draw from a random byte uniform.
 const TEMPORARY_PASSWORD_ALPHABET: &[u8; 32] = b"23456789abcdefghijkmnpqrstuvwxyz";

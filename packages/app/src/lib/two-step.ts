@@ -25,8 +25,6 @@ async function post<T>(path: string, body: unknown): Promise<Answer<T>> {
     if (response.status === 429) return { refusal: 'locked' }
     if (answer.code === 'OTP_INVALID') return { refusal: 'code' }
     if (answer.code === 'INVALID_CREDENTIALS') return { refusal: 'mismatch' }
-    // Any other 401 is this session ending.
-    if (response.status === 401) window.location.reload()
     return { refusal: 'failed' }
   } catch {
     return { refusal: 'failed' }

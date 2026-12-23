@@ -25,6 +25,8 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 - First-run setup at `/setup`. While no account exists, the server prints a one-time key (or takes `YEOLLIN_SETUP_KEY`), and the page uses it to create the administrator and name the site. The environment variables for unattended installs keep working and leave setup closed.
 - The `site` plugin stores the site name, default content language, and time zone. `/api/site/public` serves them without a session, and the header and sign-in page show the name.
+- The admin signs people out after 30 minutes without use. It warns them a minute before, and they return to the same page after signing in again. While the admin is in use the session is renewed; it used to end after an hour whatever the person was doing.
+- The audit log records accounts that are created or deleted, role changes, password resets, and people turning off their own two-step verification.
 - `<app> auth recover-admin` lets a locked-out administrator back in from the server. It prints a temporary password that lasts seven days, and sign-in then asks for a new one.
 - Plugins can register server commands with `commands` in `yeollin_plugin!`. The application binary now treats its arguments as a command and lists the commands with `--help`.
 - Resetting someone's two-step verification and recovering an administrator are recorded in the audit log.
@@ -67,6 +69,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 - Deferred outbox failures now retry with exponential backoff capped at five minutes instead of a fixed polling delay.
 - Passwords must be at least 12 **characters** — counted as characters, not bytes, so a short multi-byte password cannot pass. This applies to the bootstrap administrator too, so a deployment whose `YEOLLIN_ADMIN_PASSWORD` is shorter now fails at startup with the reason rather than seeding a weak account.
 - Changing or resetting a password ends every session for that account. A refresh token minted before the change stops working, which is what makes a password change useful for containing a compromise.
+- Access tokens stop working as soon as their session ends, and role changes apply to open sessions at once. Tokens issued before this release carry no session, so everyone signs in again after the upgrade.
 - `POST /api/auth/password` now answers with a new token pair, so the device that changed the password stays signed in, and refuses with `429` for five minutes after five wrong current passwords.
 
 ### Fixed

@@ -459,6 +459,7 @@ struct PluginDef {
     request_body_limit: Option<Expr>,
     redirect_resolver: Option<Expr>,
     commands: Vec<Expr>,
+    session_lookup: Option<Expr>,
 }
 
 impl Parse for PluginDef {
@@ -477,6 +478,7 @@ impl Parse for PluginDef {
         let mut request_body_limit = None;
         let mut redirect_resolver = None;
         let mut commands = vec![];
+        let mut session_lookup = None;
 
         while !input.is_empty() {
             let key: Ident = input.parse()?;
@@ -537,6 +539,9 @@ impl Parse for PluginDef {
                 "redirect_resolver" => {
                     redirect_resolver = Some(input.parse()?);
                 }
+                "session_lookup" => {
+                    session_lookup = Some(input.parse()?);
+                }
                 "commands" => {
                     let content;
                     bracketed!(content in input);
@@ -575,6 +580,7 @@ impl Parse for PluginDef {
             request_body_limit,
             redirect_resolver,
             commands,
+            session_lookup,
         })
     }
 }
@@ -914,6 +920,9 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
     let subscriber_setters = def.subscribers.iter().map(|subscriber| {
         quote! { .subscriber(#subscriber) }
     });
+    let session_lookup_setter = def.session_lookup.as_ref().map(|lookup| {
+        quote! { .session_lookup(#lookup) }
+    });
     let command_setters = def.commands.iter().map(|command| {
         quote! { .command(#command) }
     });
@@ -953,6 +962,7 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
                 #request_body_limit_setter
                 #redirect_resolver_setter
                 #(#command_setters)*
+                #session_lookup_setter
                 .build()
         }
     };

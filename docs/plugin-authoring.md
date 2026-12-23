@@ -108,6 +108,7 @@ collected automatically.
 | `settings` | no | Rust type path | Register a typed settings contract and its generated API and page. |
 | `collections` | no | expression list | Register compile-time typed content collections and their generated CRUD surfaces. |
 | `subscribers` | no | expression list | Register observe-only Inline or Deferred event subscribers. |
+| `session_lookup` | no | function | Check every access token against the session it was issued for. For the one plugin that issues tokens. |
 | `commands` | no | expression list | Register tasks an operator runs on the server. See [Server commands](#server-commands). |
 | `public_api_routes` | no | string-literal list | Exact, fixed suffixes below this plugin's API namespace that do not require authentication. |
 | `runtime_storage` | no | bool literal | Require the host to configure a writable `RuntimeStorage` extension. |

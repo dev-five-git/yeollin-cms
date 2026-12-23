@@ -4,26 +4,14 @@
 //! administrator can reach it, so it asks for nothing but access to the server.
 
 use sea_orm::{ActiveModelTrait, ColumnTrait, EntityTrait, QueryFilter, QueryOrder, Set};
-use serde::Serialize;
-use yeollin_plugin::{yeollin_auth::hash_password, CommandContext, Event};
+use yeollin_plugin::{yeollin_auth::hash_password, CommandContext};
 
 use crate::models::user;
 use crate::routes::{otp, revoke_sessions};
-use crate::{normalize_username, token};
+use crate::{audit, normalize_username, token};
 
 /// How long a temporary password can be used for.
 const TEMPORARY_PASSWORD_DAYS: i64 = 7;
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct AdminRecovered {
-    username: String,
-}
-
-impl Event for AdminRecovered {
-    const NAME: &'static str = "auth.admin.recovered";
-    const AUDIT: bool = true;
-}
 
 /// Give an administrator a temporary password and turn off two-step verification.
 pub async fn recover_admin(context: CommandContext) -> anyhow::Result<()> {
@@ -53,7 +41,7 @@ pub async fn recover_admin(context: CommandContext) -> anyhow::Result<()> {
     revoke_sessions(transaction.connection(), user_id).await?;
 
     transaction
-        .emit(&AdminRecovered {
+        .emit(&audit::AdminRecovered {
             username: username.clone(),
         })
         .await?;
