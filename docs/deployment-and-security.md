@@ -62,6 +62,9 @@ is no way to sign in; the framework does not fall back to anything.
 | `/api/auth/logout` | POST | yes |
 | `/api/auth/me` | GET, PATCH | no |
 | `/api/auth/password` | POST | no |
+| `/api/auth/otp` | POST | no |
+| `/api/auth/otp/start` | POST | no |
+| `/api/auth/otp/disable` | POST | no |
 
 `logout` is deliberately reachable without a valid access token: it authenticates
 with the refresh token it carries, so a client whose access token has already
@@ -87,6 +90,35 @@ A change revokes every refresh token of the account and returns a new pair for t
 device that made it. Access tokens are not checked against the database, so one
 already issued to another device keeps working until it expires, one hour by
 default. Lower `access_token_expiry` if that window is too long.
+
+### Two-step verification
+
+Anyone can connect an authenticator app (TOTP, RFC 6238) at `/account/two-step`.
+From then on `/api/auth/login` answers a correct password with
+`401 OTP_REQUIRED`, and the client repeats the request with `otpCode` or
+`recoveryCode` added.
+
+| Property | How |
+|----------|-----|
+| No secret at rest | The database holds a random nonce. The app's secret is derived from it with `JWT_SECRET`, so a leaked database or backup is not enough to produce codes. |
+| Single-use codes | The time step of the last accepted code is stored, so a code that was seen or intercepted cannot be used again. |
+| Recovery codes | Ten codes, stored as Argon2 hashes and deleted when used. Connecting a new app replaces them. |
+| Limited guesses | Five wrong codes lock the second step of that account for five minutes, whatever address they came from. |
+| Changes need the password | Replacing or turning off the app asks for the current password again. |
+
+**Changing `JWT_SECRET` disconnects every authenticator app.** Recovery codes keep
+working, so tell people to have one ready, sign in with it, and connect the app
+again.
+
+An administrator can reset the second step of another account from the **Users**
+page. If the only administrator loses both the phone and the recovery codes, stop
+the server, back up the database, and turn it off there:
+
+```sql
+UPDATE auth_users
+SET otp_nonce = NULL, otp_enabled_at = NULL, otp_last_step = NULL
+WHERE username = 'admin';
+```
 
 ### Refresh tokens
 

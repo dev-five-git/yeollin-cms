@@ -146,9 +146,12 @@ The auth endpoints owned by `auth`:
 | `/api/auth/me` | GET | Describe the caller behind the access token. |
 | `/api/auth/me` | PATCH | Save the caller's interface language, `ko` or `en`. |
 | `/api/auth/password` | POST | Change the caller's password and return a new token pair. |
+| `/api/auth/otp/start` | POST | Create a secret for an authenticator app. |
+| `/api/auth/otp` | POST | Turn on two-step verification with the first code and return recovery codes. |
+| `/api/auth/otp/disable` | POST | Turn off two-step verification. |
 
-`login`, `refresh`, and `logout` are reachable without an access token; `me` and
-`password` are not.
+`login`, `refresh`, and `logout` are reachable without an access token. The others
+are not.
 
 Open **Settings** after signing in. The example plugin demonstrates a custom
 settings screen, while the memo plugin's form is generated from its Rust and

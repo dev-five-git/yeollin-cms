@@ -60,22 +60,22 @@ export function Field({
       )}
       {children}
       {hideLabel && !error && helpText}
-      {error && (
-        <Flex
-          alignItems="flex-start"
-          color="$error"
-          gap="4px"
-          id={`${id}-error`}
-        >
-          <Flex aria-hidden="true" flexShrink={0} mt="1px">
-            <WarningCircleIcon size={16} />
-          </Flex>
-          <Text flex="1" typography="caption600" wordBreak="keep-all">
-            {error}
-          </Text>
-        </Flex>
-      )}
+      {error && <FieldError id={id}>{error}</FieldError>}
     </VStack>
+  )
+}
+
+/** Why the control named `id` was refused. */
+export function FieldError({ children, id }: { children: string; id: string }) {
+  return (
+    <Flex alignItems="flex-start" color="$error" gap="4px" id={`${id}-error`}>
+      <Flex aria-hidden="true" flexShrink={0} mt="1px">
+        <WarningCircleIcon size={16} />
+      </Flex>
+      <Text flex="1" typography="caption600" wordBreak="keep-all">
+        {children}
+      </Text>
+    </Flex>
   )
 }
 

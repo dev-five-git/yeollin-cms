@@ -15,11 +15,13 @@ export const DEMO_MODE = import.meta.env.VITE_YEOLLIN_DEMO === 'true'
 export interface CurrentUser {
   locale?: Locale | null
   name?: string | null
+  /** When two-step verification was turned on, if it is. */
+  otpEnabledAt?: string | null
   role: string
   username: string
 }
 
-const currentUserQuery = queryOptions({
+export const currentUserQuery = queryOptions({
   queryFn: async (): Promise<CurrentUser> => {
     const response = await fetch('/api/auth/me')
     if (!response.ok) throw new Error(`auth/me answered ${response.status}`)
@@ -83,6 +85,56 @@ export async function changePassword(
     return 'failed'
   } catch {
     return 'failed'
+  }
+}
+
+export interface Credentials {
+  password: string
+  username: string
+}
+
+export type SecondStep = { otpCode: string } | { recoveryCode: string }
+
+export type SignInResult =
+  | { remaining: number; status: 'codeInvalid' }
+  | {
+      status:
+        | 'codeLocked'
+        | 'codeRequired'
+        | 'failed'
+        | 'invalid'
+        | 'locked'
+        | 'signedIn'
+    }
+
+export async function signIn(
+  credentials: Credentials,
+  secondStep?: SecondStep,
+): Promise<SignInResult> {
+  try {
+    const response = await fetch('/api/auth/login', {
+      body: JSON.stringify({ ...credentials, ...secondStep }),
+      headers: { 'Content-Type': 'application/json' },
+      method: 'POST',
+    })
+    if (response.ok) {
+      storeTokens((await response.json()) as Tokens)
+      return { status: 'signedIn' }
+    }
+    if (response.status !== 401 && response.status !== 429)
+      return { status: 'failed' }
+
+    const answer = (await response.json()) as {
+      code?: string
+      remainingAttempts?: number
+    }
+    if (answer.code === 'OTP_REQUIRED') return { status: 'codeRequired' }
+    if (answer.code === 'OTP_LOCKED') return { status: 'codeLocked' }
+    if (answer.code === 'OTP_INVALID')
+      return { remaining: answer.remainingAttempts ?? 0, status: 'codeInvalid' }
+    return { status: response.status === 429 ? 'locked' : 'invalid' }
+  } catch {
+    return { status: 'failed' }
   }
 }
 

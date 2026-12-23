@@ -16,6 +16,9 @@ chrono = { workspace = true }
 vespertide = { workspace = true }
 anyhow = { workspace = true }
 rand = { workspace = true }
+sha1 = { workspace = true }
 sha2 = { workspace = true }
+hmac = { workspace = true }
+data-encoding = { workspace = true }
 tracing = { workspace = true }
 tokio = { workspace = true }

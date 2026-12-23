@@ -4,6 +4,7 @@
 //! Argon2 PHC hashes and refresh tokens are opaque, hashed, and revocable.
 
 pub mod models;
+pub mod otp;
 pub mod routes;
 pub mod setup;
 pub mod throttle;

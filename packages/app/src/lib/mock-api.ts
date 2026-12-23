@@ -5,6 +5,7 @@ interface DemoState {
   forms: Array<Record<string, unknown>>
   media: Array<Record<string, unknown>>
   memos: Array<Record<string, unknown>>
+  otpEnabledAt: string | null
   redirects: Array<Record<string, unknown>>
   settings: Record<string, Record<string, unknown>>
   submissions: Record<string, Array<Record<string, unknown>>>
@@ -13,6 +14,18 @@ interface DemoState {
 }
 
 const DEMO_NOW = '2026-09-01T04:30:00.000Z'
+const DEMO_RECOVERY_CODES = [
+  '7KQ2-M9XA',
+  'P4ND-8WZL',
+  'J3RT-6YVC',
+  'B8HE-2QMU',
+  'X5LS-9KDF',
+  'N7WC-3PAR',
+  'F2YB-7TGE',
+  'R9MV-4HXN',
+  'D6QJ-5ZSK',
+  'H3TP-8LCW',
+]
 const DEMO_BASE_PATH = import.meta.env.VITE_YEOLLIN_BASE_PATH ?? ''
 
 let installed = false
@@ -188,6 +201,7 @@ function createDemoState(): DemoState {
         updatedAt: '2026-08-31T09:20:00.000Z',
       },
     ],
+    otpEnabledAt: null,
     redirects: [
       {
         createdAt: '2026-08-29T04:00:00.000Z',
@@ -307,12 +321,29 @@ function handleUsers(path: string, method: string, init?: RequestInit) {
     return json({
       locale: null,
       name: '김하늘',
+      otpEnabledAt: state.otpEnabledAt,
       role: 'admin',
       username: 'admin',
     })
   }
+  if (path === '/api/auth/otp/start' && method === 'POST') {
+    return json({ enrollment: 'demo', secret: 'JBSWY3DPEHPK3PXP' })
+  }
+  if (path === '/api/auth/otp' && method === 'POST') {
+    state.otpEnabledAt = new Date().toISOString()
+    return json({ recoveryCodes: DEMO_RECOVERY_CODES })
+  }
+  if (path === '/api/auth/otp/disable' && method === 'POST') {
+    state.otpEnabledAt = null
+    return json({ role: 'admin', username: 'admin' })
+  }
   if (path === '/api/auth/me' && method === 'PATCH') {
-    return json({ ...bodyOf(init), role: 'admin', username: 'admin' })
+    return json({
+      ...bodyOf(init),
+      otpEnabledAt: state.otpEnabledAt,
+      role: 'admin',
+      username: 'admin',
+    })
   }
   if (path === '/api/auth/password' && method === 'POST') {
     return json({
@@ -335,12 +366,15 @@ function handleUsers(path: string, method: string, init?: RequestInit) {
     sequence += 1
     return json(state.users.at(-1), 201)
   }
-  const match = path.match(/^\/api\/auth\/users\/(\d+)(\/password)?$/)
+  const match = path.match(/^\/api\/auth\/users\/(\d+)(\/password|\/otp)?$/)
   if (!match) return null
   const userId = Number(match[1])
   const user = state.users.find((entry) => entry.id === userId)
   if (!user) return json({ error: 'User not found.' }, 404)
   if (match[2] === '/password' && method === 'POST') return json({ ok: true })
+  if (match[2] === '/otp' && method === 'DELETE') {
+    return json(Object.assign(user, { otpEnabled: false }))
+  }
   if (method === 'PATCH') Object.assign(user, bodyOf(init))
   if (method === 'DELETE')
     state.users = state.users.filter((item) => item !== user)

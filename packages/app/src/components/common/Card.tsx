@@ -1,11 +1,14 @@
-import { Text, VStack } from '@devup-ui/react'
+import { Flex, Text, VStack } from '@devup-ui/react'
 import type { ReactNode } from 'react'
 
 /** Titled section of a form or settings page. */
 export function Card({
+  aside,
   children,
   title,
 }: {
+  /** Shown at the end of the title row, for example a status badge. */
+  aside?: ReactNode
   children: ReactNode
   title: string
 }) {
@@ -18,9 +21,12 @@ export function Card({
       gap="16px"
       p={['16px', '24px']}
     >
-      <Text as="h2" color="$title" m="0" typography="h3">
-        {title}
-      </Text>
+      <Flex alignItems="center" gap="12px">
+        <Text as="h2" color="$title" flex="1" m="0" typography="h3">
+          {title}
+        </Text>
+        {aside}
+      </Flex>
       {children}
     </VStack>
   )

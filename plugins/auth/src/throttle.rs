@@ -60,6 +60,24 @@ fn record_failure_at(state: &mut HashMap<String, Attempts>, key: &str, now: Inst
     entry.count = entry.count.saturating_add(1);
 }
 
+fn take_at(state: &mut HashMap<String, Attempts>, key: &str, now: Instant) -> Option<u32> {
+    if locked_at(state, key, now) {
+        return None;
+    }
+    record_failure_at(state, key, now);
+    state.get(key).map(|attempts| MAX_FAILURES - attempts.count)
+}
+
+/// Spend one attempt before checking it, and return how many are left.
+///
+/// Counting only after a check lets parallel requests all pass the limit first,
+/// which a six-digit code cannot afford. Returns `None` once the key is locked;
+/// [`clear`] gives the attempts back after a success.
+pub fn take(key: &str) -> Option<u32> {
+    let now = Instant::now();
+    with_state(|state| take_at(state, key, now))
+}
+
 /// Whether the key has exhausted its allowance
 pub fn is_locked(key: &str) -> bool {
     let now = Instant::now();
@@ -163,5 +181,18 @@ mod tests {
     fn key_separates_account_from_source() {
         assert_eq!(key("Admin", "10.0.0.1"), key("  admin ", "10.0.0.1"));
         assert_ne!(key("admin", "10.0.0.1"), key("admin", "10.0.0.2"));
+    }
+
+    #[test]
+    fn taking_attempts_counts_down_and_then_refuses() {
+        let mut state = state();
+        let now = Instant::now();
+
+        let left: Vec<_> = (0..=MAX_FAILURES)
+            .map(|_| take_at(&mut state, "k", now))
+            .collect();
+
+        assert_eq!(left, [Some(4), Some(3), Some(2), Some(1), Some(0), None]);
+        assert_eq!(take_at(&mut state, "k", now + WINDOW), Some(4));
     }
 }

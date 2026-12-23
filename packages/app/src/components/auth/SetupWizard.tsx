@@ -2,6 +2,7 @@
 
 import { Center, Flex, Text, VStack } from '@devup-ui/react'
 import { CheckCircleIcon } from '@phosphor-icons/react/dist/ssr/CheckCircle'
+import { ShieldCheckIcon } from '@phosphor-icons/react/dist/ssr/ShieldCheck'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRouter } from 'next/navigation'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
@@ -155,11 +156,11 @@ export function SetupWizard() {
   const summary = count > 1 ? text.errors.summary(count) : ''
 
   return (
-    <AuthCard centered locale={locale} wide>
+    <AuthCard centered dense locale={locale} wide>
       <StepIndicator current={step} label={text.progress} steps={text.steps} />
       {step === 3 ? (
         <Done
-          onLeave={() => window.location.assign('/')}
+          onLeave={(path) => window.location.assign(path)}
           rows={[
             [text.account, `${values.username} · ${values.name.trim()}`],
             [text.site.name, values.site.trim()],
@@ -328,7 +329,7 @@ function Done({
   text,
   username,
 }: {
-  onLeave: () => void
+  onLeave: (path: string) => void
   rows: [string, string][]
   text: ReturnType<typeof setupText>
   username: string
@@ -375,9 +376,18 @@ function Done({
           </Flex>
         ))}
       </VStack>
-      <Button fullWidth onClick={onLeave}>
-        {text.done.dashboard}
-      </Button>
+      <VStack gap="8px">
+        <Button
+          fullWidth
+          icon={<ShieldCheckIcon aria-hidden="true" size={20} />}
+          onClick={() => onLeave('/account/two-step')}
+        >
+          {text.done.twoStep}
+        </Button>
+        <Button fullWidth onClick={() => onLeave('/')} variant="secondary">
+          {text.done.dashboard}
+        </Button>
+      </VStack>
     </>
   )
 }
