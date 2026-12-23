@@ -3,6 +3,7 @@ name = "yeollin-cli"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 description = "CLI for Yeollin CMS - prebuild, dev, and build commands"
 
 [[bin]]
@@ -35,7 +36,6 @@ anyhow = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
-dunce = { workspace = true }
 rand = { workspace = true }
 toml_edit = { workspace = true }
 

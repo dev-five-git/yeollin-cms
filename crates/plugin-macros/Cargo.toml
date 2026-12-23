@@ -3,6 +3,7 @@ name = "yeollin-plugin-macros"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 description = "Procedural macros for Yeollin CMS plugins"
 
 [lib]

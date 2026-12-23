@@ -48,6 +48,8 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Changed
 
+- Dependencies moved to their latest releases, including vinext 1.4, devup-ui 1.1, Vespera 0.10, and jsonwebtoken 12. Vespera now writes `openapi.json` next to the crate that declares it (`apps/<app>/openapi.json`) instead of the workspace root.
+- A handler declared with `path = "/"` is served without a trailing slash, so `/api/example-plugin/items/` is now `/api/example-plugin/items`.
 - Deferred outbox failures now retry with exponential backoff capped at five minutes instead of a fixed polling delay.
 - Passwords must be at least 12 **characters** — counted as characters, not bytes, so a short multi-byte password cannot pass. This applies to the bootstrap administrator too, so a deployment whose `YEOLLIN_ADMIN_PASSWORD` is shorter now fails at startup with the reason rather than seeding a weak account.
 - Changing or resetting a password ends every session for that account. A refresh token minted before the change stops working, which is what makes a password change useful for containing a compromise.

@@ -11,10 +11,8 @@ use std::path::PathBuf;
 use serde_json::Value;
 
 fn spec() -> Value {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("..")
-        .join("openapi.json");
+    // Vespera resolves the `openapi` path against the crate that declares it.
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("openapi.json");
 
     let raw = std::fs::read_to_string(&path).unwrap_or_else(|error| {
         panic!(
@@ -123,7 +121,7 @@ fn every_plugin_route_lives_under_its_declared_namespace() {
             "/api/dashboard/stats",
             "/api/example-memo-plugin",
             "/api/example-memo-plugin/{id}",
-            "/api/example-plugin/items/",
+            "/api/example-plugin/items",
             "/api/example-plugin/items/{id}",
             "/api/forms",
             "/api/forms/public",
