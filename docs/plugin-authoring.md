@@ -690,6 +690,11 @@ one leaves the endpoint open to any authenticated user, which no test will catch
 unless you write it. `GET /api/auth/users` in the `auth` plugin is a worked
 example.
 
+The admin shows standard administrators a 403 page in place of pages in the
+`site`, `security`, and `system` menu groups and of every plugin's settings page.
+That only spares them a page that cannot load. The endpoints behind it still need
+their own check.
+
 A role check is not a sandbox. Plugins are statically linked and run with full
 process privileges, so this enforces *user* authorization, not isolation of
 plugin code.

@@ -7,7 +7,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 
-import { markRenewed, markUsed } from './activity'
+import { type Ending, markEnded, markRenewed, markUsed } from './activity'
 import { type Locale, setLocale } from './locale'
 import { resetMockApi } from './mock-api'
 
@@ -24,13 +24,19 @@ export interface CurrentUser {
   username: string
 }
 
+class SignedOutError extends Error {}
+
 export const currentUserQuery = queryOptions({
   queryFn: async (): Promise<CurrentUser> => {
     const response = await fetch('/api/auth/me')
+    if (response.status === 401) throw new SignedOutError()
     if (!response.ok) throw new Error(`auth/me answered ${response.status}`)
     return response.json()
   },
   queryKey: ['auth', 'me'],
+  // Asking again does not sign anyone in.
+  retry: (failures, error) =>
+    !(error instanceof SignedOutError) && failures < 3,
 })
 
 /** The signed-in account, or undefined until it is known. */
@@ -197,21 +203,33 @@ export async function signOut() {
     window.location.reload()
     return
   }
-  await dropSession()
-  // A full load drops everything the previous account left in memory.
-  window.location.assign('/signin')
+  await dropSession('signedOut')
+  goToSignIn('signedOut')
 }
 
-/** Leave a session that ended, and come back to this page after signing in. */
+/** Leave a session that ran out or was revoked. */
 export async function leaveExpiredSession() {
-  await dropSession()
-  const { pathname, search } = window.location
-  const query = new URLSearchParams({ reason: 'expired' })
-  if (pathname !== '/') query.set('next', pathname + search)
-  window.location.assign(`/signin?${query}`)
+  await dropSession('expired')
+  goToSignIn('expired')
 }
 
-async function dropSession() {
+/**
+ * Show the sign-in page. After an expired session it explains itself and leads
+ * back to this page.
+ *
+ * A full load drops everything the previous account left in memory.
+ */
+export function goToSignIn(ending: Ending) {
+  const { pathname, search } = window.location
+  const query = new URLSearchParams()
+  if (ending === 'expired') {
+    query.set('reason', 'expired')
+    if (pathname !== '/') query.set('next', pathname + search)
+  }
+  window.location.assign(`/signin${query.size ? `?${query}` : ''}`)
+}
+
+async function dropSession(ending: Ending) {
   const refreshToken = readCookie('refresh_token')
   if (refreshToken) {
     await fetch('/api/auth/logout', {
@@ -222,4 +240,5 @@ async function dropSession() {
   }
   document.cookie = 'access_token=; path=/; max-age=0'
   document.cookie = 'refresh_token=; path=/; max-age=0'
+  markEnded(ending)
 }

@@ -2802,3 +2802,38 @@ async fn assembled_system_records_account_changes() {
         assert_eq!(events[0]["payload"], expected, "{name}");
     }
 }
+
+#[tokio::test]
+async fn assembled_system_keeps_people_signed_in_while_sessions_cannot_be_read() {
+    let server = start().await;
+    let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .unwrap();
+    let (access, _) = sign_in(&client, &server, ADMIN).await;
+    let database = Database::connect(server.writable_database_url())
+        .await
+        .unwrap();
+    let rename = async |from: &str, to: &str| {
+        database
+            .execute_unprepared(&format!("ALTER TABLE {from} RENAME TO {to}"))
+            .await
+            .unwrap();
+    };
+
+    rename("auth_sessions", "auth_sessions_gone").await;
+    let refused = me(&client, &server, &access).await;
+    assert_eq!(refused.status(), 503);
+    let body: Value = refused.json().await.unwrap();
+    assert_eq!(body["code"], "UNAVAILABLE");
+    let page = client
+        .get(server.url("/account"))
+        .bearer_auth(&access)
+        .send()
+        .await
+        .unwrap();
+    assert!(!page.status().is_redirection(), "a page must not lead to sign-in");
+
+    rename("auth_sessions_gone", "auth_sessions").await;
+    assert_eq!(me(&client, &server, &access).await.status(), 200);
+}
