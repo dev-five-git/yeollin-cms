@@ -27,14 +27,9 @@ export function Switch({
         })}
         colors={{ bg: 'var(--gray400)', hoverBg: 'var(--gray400)' }}
         onChange={onChange}
-        style={{ height: 24, padding: 2, width: 40 }}
-        styles={{
-          toggle: {
-            // The words next to it tell the state, so the knob stays plain.
-            color: 'transparent',
-            transform: checked ? 'translateX(16px)' : 'none',
-          },
-        }}
+        // Between the sizes that the library has. The knob keeps 2px around it.
+        style={{ height: 24, width: 40 }}
+        styles={{ toggle: { height: 20, width: 20 } }}
         value={checked}
       />
       <Text aria-hidden="true" color="$text" typography="body">
