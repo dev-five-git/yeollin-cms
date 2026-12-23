@@ -16,13 +16,14 @@ export function SelectField({
   disabled,
   error,
   help,
+  hideLabel,
   id,
   label,
   onChange,
   options,
   value,
 }: SelectFieldProps) {
-  const field = { error, help, id, label }
+  const field = { error, help, hideLabel, id, label }
   return (
     <Field {...field}>
       <ControlBox disabled={disabled} invalid={Boolean(error)}>

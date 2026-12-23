@@ -29,6 +29,9 @@ use crate::{normalize_username, validate_password, throttle, token};
 /// written and discovered later.
 const KNOWN_ROLES: [&str; 2] = ["admin", "user"];
 
+/// Languages the admin interface is translated into.
+const INTERFACE_LOCALES: [&str; 2] = ["ko", "en"];
+
 #[derive(Deserialize, Schema)]
 #[serde(rename_all = "camelCase")]
 pub struct LoginRequest {
@@ -58,6 +61,14 @@ pub struct UserResponse {
     pub role: String,
     /// Name to greet the account by, when one was given.
     pub name: Option<String>,
+    /// Interface language the account chose, if it ever did.
+    pub locale: Option<String>,
+}
+
+#[derive(Deserialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateProfileRequest {
+    pub locale: String,
 }
 
 #[derive(Serialize, Schema)]
@@ -268,17 +279,47 @@ pub async fn me(
     Extension(current): Extension<CurrentUser>,
 ) -> Result<Json<UserResponse>, PluginError> {
     // Read rather than echoed from the token, which outlives a role change.
-    let account = user::Entity::find()
-        .filter(user::Column::Username.eq(normalize_username(&current.sub)))
-        .one(&db)
-        .await?
-        .ok_or_else(invalid_credentials)?;
+    Ok(Json(profile(current_account(&db, &current).await?)))
+}
 
-    Ok(Json(UserResponse {
+/// Save the caller's own preferences
+#[vespera::route(patch, path = "/me", tags = ["auth"])]
+pub async fn update_me(
+    Extension(db): Extension<DatabaseConnection>,
+    Extension(current): Extension<CurrentUser>,
+    Json(body): Json<UpdateProfileRequest>,
+) -> Result<Json<UserResponse>, PluginError> {
+    if !INTERFACE_LOCALES.contains(&body.locale.as_str()) {
+        return Err(PluginError::bad_request(format!(
+            "Locale must be one of: {}",
+            INTERFACE_LOCALES.join(", ")
+        )));
+    }
+
+    let mut changed: user::ActiveModel = current_account(&db, &current).await?.into();
+    changed.locale = Set(Some(body.locale));
+    changed.updated_at = Set(chrono::Utc::now().into());
+    Ok(Json(profile(changed.update(&db).await?)))
+}
+
+async fn current_account(
+    db: &DatabaseConnection,
+    current: &CurrentUser,
+) -> Result<user::Model, PluginError> {
+    user::Entity::find()
+        .filter(user::Column::Username.eq(normalize_username(&current.sub)))
+        .one(db)
+        .await?
+        .ok_or_else(invalid_credentials)
+}
+
+fn profile(account: user::Model) -> UserResponse {
+    UserResponse {
         username: account.username,
         role: account.role,
         name: account.name,
-    }))
+        locale: account.locale,
+    }
 }
 
 /// List every account. Administrators only.
@@ -456,20 +497,26 @@ pub async fn delete_user(
     Ok(Json(DeleteUserResponse { success: true }))
 }
 
-/// Change your own password. Every session ends, so sign in again afterwards.
+/// Change your own password. Every other session ends; the reply carries a new
+/// session for this one.
 #[vespera::route(post, path = "/password", tags = ["auth"])]
 pub async fn change_password(
     Extension(db): Extension<DatabaseConnection>,
+    Extension(config): Extension<Arc<AuthConfig>>,
     Extension(current): Extension<CurrentUser>,
     Json(body): Json<ChangePasswordRequest>,
-) -> Result<Json<DeleteUserResponse>, PluginError> {
+) -> Result<Json<TokenResponse>, PluginError> {
     validate_password(&body.new_password).map_err(PluginError::bad_request)?;
 
-    let account = user::Entity::find()
-        .filter(user::Column::Username.eq(normalize_username(&current.sub)))
-        .one(&db)
-        .await?
-        .ok_or_else(invalid_credentials)?;
+    let account = current_account(&db, &current).await?;
+
+    // Without a limit, a stolen access token could be used to guess the password.
+    let bucket = throttle::key(&account.username, "password-change");
+    if throttle::is_locked(&bucket) {
+        return Err(PluginError::too_many_requests(
+            "Too many attempts. Try again later.",
+        ));
+    }
 
     // Proving the current password is what stops a stolen access token from
     // becoming a permanent takeover.
@@ -480,10 +527,14 @@ pub async fn change_password(
         },
     )?;
     if !matches {
+        throttle::record_failure(&bucket);
         return Err(invalid_credentials());
     }
+    throttle::clear(&bucket);
 
-    apply_new_password(&db, account, &body.new_password).await
+    apply_new_password(&db, account.clone(), &body.new_password).await?;
+    // Every session is gone now, so give this device a new one.
+    issue_tokens(&db, &config, &account).await
 }
 
 /// Reset another account's password. Administrators only.
@@ -498,14 +549,16 @@ pub async fn reset_password(
     validate_password(&body.new_password).map_err(PluginError::bad_request)?;
 
     let account = find_account(&db, id).await?;
-    apply_new_password(&db, account, &body.new_password).await
+    apply_new_password(&db, account, &body.new_password).await?;
+
+    Ok(Json(DeleteUserResponse { success: true }))
 }
 
 async fn apply_new_password(
     db: &DatabaseConnection,
     account: user::Model,
     new_password: &str,
-) -> Result<Json<DeleteUserResponse>, PluginError> {
+) -> Result<(), PluginError> {
     let password_hash = hash_password(new_password).map_err(|error| {
         tracing::error!(%error, "could not hash password");
         PluginError::internal()
@@ -517,9 +570,7 @@ async fn apply_new_password(
     changed.updated_at = Set(chrono::Utc::now().into());
     changed.update(db).await?;
 
-    revoke_sessions(db, user_id).await?;
-
-    Ok(Json(DeleteUserResponse { success: true }))
+    revoke_sessions(db, user_id).await
 }
 
 #[cfg(test)]

@@ -37,6 +37,11 @@
       "nullable": true
     },
     {
+      "name": "locale",
+      "type": "text",
+      "nullable": true
+    },
+    {
       "name": "created_at",
       "type": "timestamptz",
       "nullable": false,

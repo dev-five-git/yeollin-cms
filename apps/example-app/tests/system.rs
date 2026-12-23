@@ -1659,6 +1659,14 @@ async fn assembled_system_ends_sessions_when_a_password_changes() {
         .await
         .unwrap();
     assert_eq!(changed.status(), 200);
+    let renewed: Value = changed.json().await.unwrap();
+    let kept = client
+        .post(server.url("/api/auth/refresh"))
+        .json(&serde_json::json!({ "refresh_token": renewed["refresh_token"] }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(kept.status(), 200, "the device that changed it stays signed in");
 
     let stale = client
         .post(server.url("/api/auth/refresh"))
@@ -2114,4 +2122,67 @@ async fn setup_stays_closed_when_the_environment_names_an_administrator() {
         .await
         .unwrap();
     assert_eq!(status["required"], false);
+}
+
+#[tokio::test]
+async fn assembled_system_limits_guesses_at_the_current_password() {
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let token = admin_token(&client, &server).await;
+    let change = |current: &'static str| {
+        client
+            .post(server.url("/api/auth/password"))
+            .bearer_auth(&token)
+            .json(&serde_json::json!({
+                "currentPassword": current,
+                "newPassword": "a-replacement-password",
+            }))
+            .send()
+    };
+
+    for _ in 0..5 {
+        assert_eq!(change("a-wrong-guess").await.unwrap().status(), 401);
+    }
+    assert_eq!(change(PASSWORD).await.unwrap().status(), 429);
+    // Guessing here must not lock the owner out of signing in.
+    assert_eq!(login(&client, &server, PASSWORD).await.status(), 200);
+}
+
+#[tokio::test]
+async fn assembled_system_remembers_the_interface_language() {
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let token = admin_token(&client, &server).await;
+    let me = server.url("/api/auth/me");
+    let save = |locale: &'static str| {
+        client
+            .patch(&me)
+            .bearer_auth(&token)
+            .json(&serde_json::json!({ "locale": locale }))
+            .send()
+    };
+
+    let fresh: Value = client
+        .get(&me)
+        .bearer_auth(&token)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(fresh["locale"], Value::Null);
+
+    assert_eq!(save("en").await.unwrap().status(), 200);
+    assert_eq!(save("xx").await.unwrap().status(), 400);
+    let saved: Value = client
+        .get(&me)
+        .bearer_auth(&token)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(saved["locale"], "en");
 }

@@ -60,7 +60,8 @@ is no way to sign in; the framework does not fall back to anything.
 | `/api/auth/login` | POST | yes |
 | `/api/auth/refresh` | POST | yes |
 | `/api/auth/logout` | POST | yes |
-| `/api/auth/me` | GET | no |
+| `/api/auth/me` | GET, PATCH | no |
+| `/api/auth/password` | POST | no |
 
 `logout` is deliberately reachable without a valid access token: it authenticates
 with the refresh token it carries, so a client whose access token has already
@@ -75,6 +76,17 @@ username, then verifies the presented password against the stored hash.
 A failed login returns the same `401 INVALID_CREDENTIALS` response whether the
 username does not exist or the password is wrong, so the endpoint cannot be used
 to enumerate valid usernames.
+
+### Changing a password
+
+`/api/auth/password` asks for the current password, so a stolen access token
+cannot take the account over. Five wrong answers lock the change for five minutes
+without affecting sign-in.
+
+A change revokes every refresh token of the account and returns a new pair for the
+device that made it. Access tokens are not checked against the database, so one
+already issued to another device keeps working until it expires, one hour by
+default. Lower `access_token_expiry` if that window is too long.
 
 ### Refresh tokens
 
