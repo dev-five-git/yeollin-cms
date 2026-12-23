@@ -59,6 +59,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Fixed
 
+- The example application now embeds and serves its exported frontend. The build produced the pages, but the binary never registered them, so every page answered 404 without a separate dev server.
 - The authenticated application shell now changes its sidebar into a horizontally scrollable top navigation on narrow screens, keeping plugin pages usable without horizontal page overflow.
 - Plugin `dependencies` from `package.json` are merged into the generated frontend. Previously only the host application's were, so a plugin's JavaScript dependency was never installed and its pages resolved against whatever the workspace happened to hoist. Conflicting requirements now fail the build instead of resolving silently; `devDependencies` stay local to each crate.
 - `api_base` on `yeollin_plugin!` for plugins whose URL namespace should differ from their name. It must not contain `api`, which is always prepended.

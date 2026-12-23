@@ -74,6 +74,21 @@ jobs:
         working-directory: apps/example-app
         run: cargo run -p yeollin-cli -- build --skip-backend
 
+      # An export that is never embedded still builds, so ask the server for a page.
+      - name: Serve the embedded frontend
+        working-directory: apps/example-app
+        env:
+          JWT_SECRET: ci-only-secret-of-at-least-32-bytes
+          YEOLLIN_ADMIN_USERNAME: admin
+          YEOLLIN_ADMIN_PASSWORD: ci-only-password
+          PORT: 3999
+        run: |
+          cargo build -p example-app
+          ../../target/debug/example-app &
+          curl --retry 30 --retry-connrefused --retry-delay 1 -fsS http://localhost:3999/signin -o signin.out
+          kill %1
+          grep -q 'type="password"' signin.out
+
       - name: Build release binary
         if: github.ref == 'refs/heads/main'
         run: cargo build --release -p example-app

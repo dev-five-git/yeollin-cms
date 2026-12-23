@@ -1356,6 +1356,7 @@ dependencies = [
  "example-plugin",
  "forms",
  "hmac",
+ "include_dir",
  "media",
  "redirects",
  "reqwest",

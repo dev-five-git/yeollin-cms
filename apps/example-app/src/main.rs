@@ -4,8 +4,12 @@
 
 mod routes;
 
+use include_dir::{include_dir, Dir};
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 use yeollin::AuthConfig;
+
+/// The exported frontend. Empty until `yeollin build` has run; see `build.rs`.
+static FRONTEND: Dir = include_dir!("$CARGO_MANIFEST_DIR/.yeollin/app/out");
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -53,6 +57,7 @@ async fn main() -> anyhow::Result<()> {
     .port(port)
     .with_auth(auth_config)
     .with_storage_dir(storage_dir)
+    .with_static(&FRONTEND)
     // `mode=rwc` creates the file on first run; vespertide provisions the schema
     // on plugin init. Connecting lazily keeps metadata exports side-effect free.
     .with_database_url("sqlite://./db.sqlite?mode=rwc")
