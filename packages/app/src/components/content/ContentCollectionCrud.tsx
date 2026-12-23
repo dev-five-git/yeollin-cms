@@ -3,10 +3,11 @@
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { Suspense } from 'react'
 
-import { ContentEditor, type ContentFieldSchema } from './ContentEditor'
+import { ContentEditor } from './ContentEditor'
 import { ContentList } from './ContentList'
+import type { ContentFieldSchema } from './FieldEditor'
 
-export type { ContentFieldSchema } from './ContentEditor'
+export type { ContentFieldSchema } from './FieldEditor'
 
 interface ContentCollectionCrudProps {
   apiPath: string
@@ -62,6 +63,9 @@ function Collection({
       apiPath={apiPath}
       defaultValue={defaultValue}
       id={edit === 'new' ? null : edit}
+      label={label}
+      labelKo={labelKo}
+      listAddress={address(null)}
       onClose={() => router.push(address(null))}
       onCreated={(id) => router.replace(address(id))}
       schema={schema}

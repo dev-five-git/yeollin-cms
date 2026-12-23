@@ -42,6 +42,7 @@ export function PageAction({
 export function PageBody({
   action,
   back,
+  badge,
   children,
   narrow = false,
   title,
@@ -50,6 +51,8 @@ export function PageBody({
   action?: ReactNode
   /** Page this one was opened from, for detail and edit pages. */
   back?: { href: string; label: string }
+  /** State of what the page is about, next to its title. */
+  badge?: ReactNode
   children: ReactNode
   /** Forms and settings stop at 1040px; lists may use 1440px. */
   narrow?: boolean
@@ -89,16 +92,25 @@ export function PageBody({
             <ArrowLeftIcon aria-hidden="true" size={20} />
           </Link>
         )}
-        <Text
-          as="h1"
-          color="$title"
+        <Flex
+          alignItems={['flex-start', 'center']}
           flex="1"
-          fontSize={[back ? '18px' : '20px', '24px']}
-          m="0"
-          typography="h1"
+          flexDirection={['column', 'row']}
+          gap={['4px', '12px']}
+          minW="0"
         >
-          {title}
-        </Text>
+          <Text
+            as="h1"
+            color="$title"
+            fontSize={[back ? '18px' : '20px', '24px']}
+            m="0"
+            overflowWrap="anywhere"
+            typography="h1"
+          >
+            {title}
+          </Text>
+          {badge}
+        </Flex>
         {action}
       </Flex>
       {children}

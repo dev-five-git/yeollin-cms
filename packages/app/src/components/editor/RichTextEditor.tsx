@@ -78,6 +78,7 @@ export function RichTextEditor({
   invalid = false,
   labelledBy,
   onChange,
+  placeholder,
   value,
 }: {
   disabled?: boolean
@@ -85,6 +86,8 @@ export function RichTextEditor({
   /** Id of the visible label. */
   labelledBy: string
   onChange: (value: RichText) => void
+  /** Shown while there is no text. */
+  placeholder?: string
   /** Read once. A new `key` starts with another text. */
   value: RichText
 }) {
@@ -103,6 +106,7 @@ export function RichTextEditor({
       attributes: {
         'aria-labelledby': labelledBy,
         'aria-multiline': 'true',
+        ...(placeholder && { 'data-placeholder': placeholder }),
         role: 'textbox',
       },
       handleDrop: (_, event, __, moved) => {
@@ -399,6 +403,13 @@ function EditorFrame({
             padding: '16px',
           },
           '& .ProseMirror > * + *': { marginTop: '12px' },
+          '& .ProseMirror:has(> p:only-child > br:only-child)::before': {
+            color: '$caption',
+            content: 'attr(data-placeholder)',
+            float: 'left',
+            height: '0',
+            pointerEvents: 'none',
+          },
           '& .ProseMirror a': {
             color: '$link',
             textDecoration: 'underline',

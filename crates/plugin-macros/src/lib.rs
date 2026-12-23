@@ -189,6 +189,8 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
                 pub slug_edit: yeollin_plugin::yeollin_core::ContentEdit,
                 /// Last edit of the image.
                 pub media_edit: yeollin_plugin::yeollin_core::ContentEdit,
+                /// State of the texts and the image that translations are made from.
+                pub source_revision: i32,
             }
 
             /// An entry in one language, as anyone may read it. Accounts and
@@ -296,6 +298,7 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
                         content_edit: record.content_edit,
                         slug_edit: record.slug_edit,
                         media_edit: record.media_edit,
+                        source_revision: record.source_revision,
                     }
                 }
             }

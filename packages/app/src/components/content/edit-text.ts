@@ -13,6 +13,8 @@ const TEXT = {
       `Shows only what differs from ${what} that ${who} saved at ${time}.`,
     copy: 'You can copy parts into your text.',
     empty: 'Empty',
+    compareAll:
+      'Shows only what differs from the latest version that others saved.',
     compareTitle: 'Compare with the latest version',
     changedPart: {
       content: (language: string) => `the ${language} content of this page`,
@@ -45,6 +47,7 @@ const TEXT = {
       `${who} 관리자가 ${time}에 저장한 ${what} 다른 칸만 보여 줍니다.`,
     copy: '필요한 부분은 복사해서 내 글에 넣을 수 있습니다.',
     empty: '비어 있음',
+    compareAll: '다른 관리자가 저장한 최신 내용과 다른 칸만 보여 줍니다.',
     compareTitle: '최신 내용과 비교',
     changedPart: {
       content: (language: string) => `이 페이지의 ${language} 내용을`,

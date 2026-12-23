@@ -35,3 +35,25 @@ export async function uploadMedia(file: File): Promise<MediaItem> {
   if (!response.ok) throw new Error(`media answered ${response.status}`)
   return response.json()
 }
+
+export interface MediaInfo extends MediaItem {
+  sizeBytes: number
+}
+
+export const mediaInfoQuery = (reference: string) =>
+  queryOptions({
+    queryFn: async (): Promise<MediaInfo> => {
+      const response = await fetch(
+        `/api/media/${reference.replace(/^media:/, '')}`,
+      )
+      if (!response.ok) throw new Error(`media answered ${response.status}`)
+      return response.json()
+    },
+    queryKey: ['media', 'info', reference],
+    staleTime: Infinity,
+  })
+
+export const fileSize = (bytes: number) =>
+  bytes < 1024 * 1024
+    ? `${Math.max(1, Math.round(bytes / 1024))}KB`
+    : `${(bytes / 1024 / 1024).toFixed(1)}MB`

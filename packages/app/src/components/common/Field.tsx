@@ -10,6 +10,8 @@ export interface FieldProps {
   hideLabel?: boolean
   id: string
   label: string
+  /** Said after the label, such as (optional). */
+  optional?: string
 }
 
 /** Ids that tie the help and error texts to the control. */
@@ -26,6 +28,7 @@ export function Field({
   hideLabel,
   id,
   label,
+  optional,
 }: FieldProps & { children: ReactNode }) {
   const helpText = help && (
     <Text
@@ -54,6 +57,11 @@ export function Field({
             wordBreak="keep-all"
           >
             {label}
+            {optional && (
+              <Text as="span" color="$caption" ml="4px" typography="body">
+                {optional}
+              </Text>
+            )}
           </Text>
           {helpText}
         </VStack>

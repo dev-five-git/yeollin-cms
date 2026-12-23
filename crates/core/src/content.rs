@@ -186,6 +186,8 @@ pub struct ContentRecord<T> {
     pub slug_edit: ContentEdit,
     /// Last edit of the image.
     pub media_edit: ContentEdit,
+    /// State of the texts and the image that translations are made from.
+    pub source_revision: i32,
 }
 
 /// An entry in one of the other languages.
@@ -1422,6 +1424,7 @@ where
         content_edit: content_edit(&model),
         slug_edit: slug_edit(&model),
         media_edit: media_edit(&model),
+        source_revision: source_revision(&model),
         id: model.id,
         collection: model.collection,
         title: model.title,
