@@ -344,7 +344,7 @@ Use `yeollin_core::RichText` for a text that people write in the editor. It is
 `{"html": "…"}` in JSON and in the database.
 
 - Whatever arrives passes a filter. It keeps `p`, `br`, `h2`, `h3`, `strong`, `em`,
-  `u`, `s`, `ul`, `ol`, `li`, `blockquote`, `a`, `img`, and tables with merged
+  `u`, `ul`, `ol`, `li`, `blockquote`, `a`, `img`, and tables with merged
   cells, and drops everything else, among it scripts, styles, and classes. There is
   no `h1`, because the title of the page is one.
 - Links lead to `https`, `http`, `mailto`, `tel`, or a path that starts with `/`.

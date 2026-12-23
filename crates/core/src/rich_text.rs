@@ -18,7 +18,7 @@ const LINK_SCHEMES: [&str; 4] = ["https:", "http:", "mailto:", "tel:"];
 /// without a migration.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Schema)]
 pub struct RichText {
-    /// Allowed are `p`, `br`, `h2`, `h3`, `strong`, `em`, `u`, `s`, `ul`, `ol`,
+    /// Allowed are `p`, `br`, `h2`, `h3`, `strong`, `em`, `u`, `ul`, `ol`,
     /// `li`, `blockquote`, `a`, `img`, and tables. Images refer to the media
     /// library with `media:` and an ID.
     html: String,
@@ -85,7 +85,7 @@ impl RichText {
                 Piece::Text(text) => words.push_str(&decode(text)),
                 Piece::Tag(tag) => match tag_name(tag) {
                     // Inline tags do not separate words.
-                    "strong" | "em" | "u" | "s" | "a" => {}
+                    "strong" | "em" | "u" | "a" => {}
                     "img" => {
                         words.push(' ');
                         words.push_str(&attribute(tag, "alt").unwrap_or_default());
@@ -121,7 +121,7 @@ static FILTER: LazyLock<Builder<'static>> = LazyLock::new(|| {
     let mut filter = Builder::empty();
     filter
         .add_tags([
-            "p", "br", "h2", "h3", "strong", "em", "u", "s", "ul", "ol", "li", "blockquote", "a",
+            "p", "br", "h2", "h3", "strong", "em", "u", "ul", "ol", "li", "blockquote", "a",
             "img", "table", "thead", "tbody", "tr", "th", "td",
         ])
         .add_clean_content_tags(["script", "style"])
@@ -271,6 +271,7 @@ mod tests {
     #[case::script("<p>a</p><script>alert(1)</script>", "<p>a</p>")]
     #[case::handler("<p onclick=\"x()\">a</p>", "<p>a</p>")]
     #[case::style("<p style=\"color:red\" class=\"x\">a</p>", "<p>a</p>")]
+    #[case::strike("<p><s>a</s></p>", "<p>a</p>")]
     #[case::font("<p><font face=\"x\">a</font></p>", "<p>a</p>")]
     #[case::frame("<iframe src=\"https://a.example\"></iframe><p>a</p>", "<p>a</p>")]
     #[case::outside_image("<p>a<img src=\"https://a.example/x.png\" alt=\"b\"></p>", "<p>a</p>")]
