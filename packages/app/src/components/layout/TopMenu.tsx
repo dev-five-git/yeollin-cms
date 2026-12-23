@@ -31,7 +31,8 @@ export function TopMenu({
     // Moves only this row; scrollIntoView could also scroll the page.
     row.scrollLeft =
       current.offsetLeft - (row.clientWidth - current.offsetWidth) / 2
-  }, [active])
+    // Links that need a role arrive later, the current one possibly among them.
+  }, [active, links.length])
 
   return (
     <Flex
