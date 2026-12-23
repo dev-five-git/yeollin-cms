@@ -338,6 +338,23 @@ The example above owns these routes:
 | `POST` | `/api/content/pages/{id}/unpublish` | administrator | Return published content to draft. |
 | `GET` | `/api/content/pages/published?slug=about` | public | Fetch one published entry by its exact slug. |
 
+### Formatted text
+
+Use `yeollin_core::RichText` for a text that people write in the editor. It is
+`{"html": "…"}` in JSON and in the database.
+
+- Whatever arrives passes a filter. It keeps `p`, `br`, `h2`, `h3`, `strong`, `em`,
+  `u`, `ul`, `ol`, `li`, `blockquote`, `a`, `img`, and tables with merged
+  cells, and drops everything else, among it scripts, styles, and classes. There is
+  no `h1`, because the title of the page is one.
+- Links lead to `https`, `http`, `mailto`, `tel`, or a path that starts with `/`.
+- Images refer to the media library, such as
+  `<img src="media:0123456789abcdef0123456789abcdef" alt="…">`. A website replaces
+  the reference with the address of the file. `media()` lists the references.
+- A plain string is accepted too. Its characters and line breaks stay as they are,
+  so a field can change from `String` to `RichText` without a migration.
+- `is_empty()` is true for empty paragraphs. An image or a table is not empty.
+
 ### Lists
 
 The list takes these conditions, which apply together and to the whole

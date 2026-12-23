@@ -64,6 +64,12 @@ sha2 = "0.11"
 data-encoding = "2"
 form_urlencoded = "1"
 
+# HTML that people write
+ammonia = "4.2"
+
+# Tests
+rstest = "0.29"
+
 # Internal crates
 yeollin-core = { path = "crates/core" }
 yeollin-auth = { path = "crates/auth" }

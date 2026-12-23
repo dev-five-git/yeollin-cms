@@ -903,7 +903,10 @@ async fn assembled_system_manages_typed_content_publication() {
         .unwrap();
     assert_eq!(public["slug"], "first-page");
     assert!(public.get("author").is_none(), "the public API names no accounts");
-    assert_eq!(public["fields"]["body"], "Draft body");
+    assert_eq!(
+        public["fields"]["body"],
+        serde_json::json!({ "html": "<p>Draft body</p>" })
+    );
 
     let updated = client
         .put(server.url(&format!("/api/content/pages/{first_id}")))
@@ -913,7 +916,7 @@ async fn assembled_system_manages_typed_content_publication() {
             "slug": "renamed-page",
             "fields": {
                 "excerpt": "Updated",
-                "body": "Published body",
+                "body": { "html": "<h2>Published</h2><p onclick=\"x()\">body</p><script>alert(1)</script>" },
                 "heroImage": "media:0123456789abcdef0123456789abcdef",
                 "heroAlt": "The main building",
             },
@@ -924,6 +927,10 @@ async fn assembled_system_manages_typed_content_publication() {
     assert_eq!(updated.status(), 200);
     let updated: Value = updated.json().await.unwrap();
     assert_eq!(updated["status"], "published");
+    assert_eq!(
+        updated["fields"]["body"]["html"], "<h2>Published</h2><p>body</p>",
+        "scripts never reach the site"
+    );
     assert_eq!(
         updated["fields"]["heroImage"],
         "media:0123456789abcdef0123456789abcdef"

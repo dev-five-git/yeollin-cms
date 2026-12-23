@@ -4,14 +4,14 @@ mod widgets;
 
 use serde::{Deserialize, Serialize};
 use vespera::Schema;
-use yeollin_plugin::ContentFields;
+use yeollin_plugin::{yeollin_core::RichText, ContentFields};
 
 /// Fields specific to the reference pages collection.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, Schema)]
 #[serde(rename_all = "camelCase")]
 pub struct PageFields {
     pub excerpt: String,
-    pub body: String,
+    pub body: RichText,
     /// Shared by every language.
     pub hero_image: Option<String>,
     /// Describes the image to people who cannot see it.
@@ -43,7 +43,7 @@ impl ContentFields for PageFields {
     }
 
     fn missing_text(&self) -> Vec<&'static str> {
-        if self.body.trim().is_empty() {
+        if self.body.is_empty() {
             vec!["body"]
         } else {
             vec![]

@@ -8,6 +8,7 @@ use sea_orm::{
 use serde::Deserialize;
 use serde_json::Value;
 use yeollin_plugin::yeollin_core::ContentSnapshot;
+use yeollin_plugin::yeollin_core::RichText;
 use yeollin_plugin::{EventEnvelope, InlineSubscriberFuture, SubscriberRegistration};
 
 const SUBJECT_CONTENT: &str = "content";
@@ -239,6 +240,11 @@ fn collect_json_text(value: &Value, output: &mut Vec<String>) {
             }
         }
         Value::Object(values) => {
+            if let (1, Some(Value::String(html))) = (values.len(), values.get("html")) {
+                // Formatted text. Its tags are not words that people look for.
+                output.push(RichText::from_html(html).plain_text());
+                return;
+            }
             for value in values.values() {
                 collect_json_text(value, output);
             }
@@ -276,6 +282,14 @@ mod tests {
         .into_iter()
         .map(|row| row.try_get("", "subject_id"))
         .collect()
+    }
+
+    #[test]
+    fn formatted_text_is_searched_by_its_words() {
+        let mut words = Vec::new();
+        let fields = serde_json::json!({ "body": { "html": "<p>한<strong>글</strong></p>" } });
+        collect_json_text(&fields, &mut words);
+        assert_eq!(words, ["한글"]);
     }
 
     #[tokio::test]
