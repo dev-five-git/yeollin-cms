@@ -1,0 +1,137 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/migration.schema.json",
+  "actions": [
+    {
+      "columns": [
+        {
+          "name": "entry_id",
+          "nullable": false,
+          "primary_key": true,
+          "type": "text"
+        },
+        {
+          "name": "deleted_by",
+          "nullable": false,
+          "type": "text"
+        },
+        {
+          "default": "NOW()",
+          "name": "deleted_at",
+          "nullable": false,
+          "type": "timestamptz"
+        }
+      ],
+      "constraints": [],
+      "table": "content_deletions",
+      "type": "create_table"
+    },
+    {
+      "column": {
+        "default": 0,
+        "name": "content_edit",
+        "nullable": false,
+        "type": "integer"
+      },
+      "fill_with": null,
+      "table": "content_entries",
+      "type": "add_column"
+    },
+    {
+      "column": {
+        "name": "content_edited_at",
+        "nullable": true,
+        "type": "timestamptz"
+      },
+      "fill_with": null,
+      "table": "content_entries",
+      "type": "add_column"
+    },
+    {
+      "column": {
+        "name": "content_edited_by",
+        "nullable": true,
+        "type": "text"
+      },
+      "fill_with": null,
+      "table": "content_entries",
+      "type": "add_column"
+    },
+    {
+      "column": {
+        "default": 0,
+        "name": "media_edit",
+        "nullable": false,
+        "type": "integer"
+      },
+      "fill_with": null,
+      "table": "content_entries",
+      "type": "add_column"
+    },
+    {
+      "column": {
+        "name": "media_edited_at",
+        "nullable": true,
+        "type": "timestamptz"
+      },
+      "fill_with": null,
+      "table": "content_entries",
+      "type": "add_column"
+    },
+    {
+      "column": {
+        "name": "media_edited_by",
+        "nullable": true,
+        "type": "text"
+      },
+      "fill_with": null,
+      "table": "content_entries",
+      "type": "add_column"
+    },
+    {
+      "column": {
+        "default": 0,
+        "name": "slug_edit",
+        "nullable": false,
+        "type": "integer"
+      },
+      "fill_with": null,
+      "table": "content_entries",
+      "type": "add_column"
+    },
+    {
+      "column": {
+        "name": "slug_edited_at",
+        "nullable": true,
+        "type": "timestamptz"
+      },
+      "fill_with": null,
+      "table": "content_entries",
+      "type": "add_column"
+    },
+    {
+      "column": {
+        "name": "slug_edited_by",
+        "nullable": true,
+        "type": "text"
+      },
+      "fill_with": null,
+      "table": "content_entries",
+      "type": "add_column"
+    },
+    {
+      "column": {
+        "default": 1,
+        "name": "content_edit",
+        "nullable": false,
+        "type": "integer"
+      },
+      "fill_with": null,
+      "table": "content_translations",
+      "type": "add_column"
+    }
+  ],
+  "comment": "compare content edits",
+  "created_at": "2026-12-23T17:35:19Z",
+  "id": "7acba2df-18b1-475b-b5c4-eb9f98212def",
+  "version": 7
+}

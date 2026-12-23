@@ -25,6 +25,9 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Added
 
+- Two people can no longer overwrite each other's edits without noticing. Entries and translations carry revisions, and saving with the ones that were on screen answers `409` with the code `EDIT_CONFLICT` and who changed what and when. Each language is compared on its own, and so are the slug and the image, which every language shares. An entry that is gone answers `410` with the code `DELETED`, `deletedBy`, and `deletedAt` instead of `404`; entries deleted before the upgrade still answer `404`.
+- `/api/auth/names/{username}` tells signed-in administrators of either role the name behind a username, for messages that say who did something.
+- The content editor tells who changed or deleted an entry first, shows both versions next to each other, and keeps what the person wrote. It saves only what they changed, and asks before unsaved changes are lost.
 - Content can be written in several languages. A translation is public once someone declares it complete, and is marked as outdated when the default language changes afterwards. The public endpoint takes a `locale` and says in `translated` whether the default language had to stand in. The languages are part of the `site` settings, where the default one can no longer change once there is content; the pages to manage them and to write translations follow.
 - Content entries tell who changed them last, and when and by whom they were first published.
 - Content entries can remember the slugs they had. The public endpoint answers an old slug with `410`, the code `MOVED`, and the current slug in `movedTo`, so a customer site can redirect its visitors. Until now a new slug turned every existing link into a `404`.
@@ -89,6 +92,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Fixed
 
+- The default language field has a red border when its change is refused, like every other field.
 - `auth recover-admin` no longer fails with "database is locked" when the server writes at the same moment. Saving in the admin could fail the same way. Both now wait for their turn.
 - Standard administrators no longer see the menu of administrators for a moment after signing in.
 - A redirect can no longer take over a page of the admin. A rule for `/signin` locked everyone out, because it ran before the sign-in page. Such rules are refused now, and existing ones no longer apply.

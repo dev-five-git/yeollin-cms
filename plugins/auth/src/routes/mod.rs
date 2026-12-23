@@ -406,6 +406,32 @@ fn profile(account: user::Model) -> UserResponse {
     }
 }
 
+/// What to call an account in a sentence.
+#[derive(Debug, Serialize, Schema)]
+pub struct AccountNameResponse {
+    /// Null if the account has no name or is gone.
+    pub name: Option<String>,
+}
+
+/// Tell the name behind a username that content or a record mentions
+#[vespera::route(get, path = "/names/{username}", tags = ["auth"])]
+pub async fn account_name(
+    Extension(db): Extension<DatabaseConnection>,
+    Extension(current): Extension<CurrentUser>,
+    Path(username): Path<String>,
+) -> Result<Json<AccountNameResponse>, PluginError> {
+    current.require_staff()?;
+    let account = user::Entity::find()
+        .filter(user::Column::Username.eq(normalize_username(&username)))
+        .one(&db)
+        .await?;
+    Ok(Json(AccountNameResponse {
+        name: account
+            .and_then(|account| account.name)
+            .filter(|name| !name.trim().is_empty()),
+    }))
+}
+
 /// List every account. Administrators only.
 #[vespera::route(get, path = "/users", tags = ["auth"])]
 pub async fn list_users(

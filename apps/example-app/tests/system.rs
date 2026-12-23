@@ -1030,6 +1030,35 @@ async fn assembled_system_manages_typed_content_publication() {
         "pages"
     );
 
+    let entry = server.url(&format!("/api/content/pages/{first_id}"));
+    let opened: Value = client
+        .get(&entry)
+        .bearer_auth(&token)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let base = serde_json::json!({
+        "content": opened["contentEdit"]["revision"],
+        "slug": opened["slugEdit"]["revision"],
+    });
+    let save = |title: &'static str| {
+        client
+            .put(&entry)
+            .bearer_auth(&token)
+            .json(&serde_json::json!({ "title": title, "base": base }))
+            .send()
+    };
+    assert_eq!(save("First edit").await.unwrap().status(), 200);
+    let refused = save("Second edit").await.unwrap();
+    assert_eq!(refused.status(), 409);
+    let refused: Value = refused.json().await.unwrap();
+    assert_eq!(refused["code"], "EDIT_CONFLICT");
+    assert_eq!(refused["conflicts"][0]["part"], "content");
+    assert_eq!(refused["conflicts"][0]["edit"]["editedBy"], "admin");
+
     let deleted = client
         .delete(server.url(&format!("/api/content/pages/{first_id}")))
         .bearer_auth(&token)
@@ -1043,7 +1072,11 @@ async fn assembled_system_manages_typed_content_publication() {
         .send()
         .await
         .unwrap();
-    assert_eq!(gone.status(), 404);
+    assert_eq!(gone.status(), 410);
+    let gone: Value = gone.json().await.unwrap();
+    assert_eq!(gone["code"], "DELETED");
+    assert_eq!(gone["deletedBy"], "admin");
+    assert!(gone["deletedAt"].is_string());
 }
 
 #[tokio::test]
@@ -1581,6 +1614,25 @@ async fn assembled_system_manages_accounts() {
         .await
         .unwrap();
     let editor_token = editor["access_token"].as_str().expect("editor token");
+
+    for (username, name) in [("admin", Value::Null), ("nobody", Value::Null)] {
+        let answer: Value = client
+            .get(server.url(&format!("/api/auth/names/{username}")))
+            .bearer_auth(editor_token)
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(answer, serde_json::json!({ "name": name }));
+    }
+    let anonymous = client
+        .get(server.url("/api/auth/names/admin"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(anonymous.status(), 401, "names are for administrators");
 
     let refused = client
         .get(server.url("/api/auth/users"))

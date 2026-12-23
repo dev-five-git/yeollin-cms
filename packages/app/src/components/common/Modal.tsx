@@ -36,6 +36,7 @@ export function Modal({
   role,
   small = false,
   title,
+  wide = false,
 }: {
   children: ReactNode
   /** Id of the text to read out together with the title. */
@@ -46,6 +47,8 @@ export function Modal({
   role?: 'alertdialog'
   small?: boolean
   title: string
+  /** Room for two columns. */
+  wide?: boolean
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [closing, setClosing] = useState(false)
@@ -83,7 +86,7 @@ export function Modal({
       boxShadow="0 12px 32px $shadow"
       m="auto"
       maxH="calc(100dvh - 32px)"
-      maxW={small ? '440px' : '480px'}
+      maxW={wide ? '880px' : small ? '440px' : '480px'}
       onAnimationEnd={(event: React.AnimationEvent<HTMLDialogElement>) => {
         if (closing && event.target === event.currentTarget) onClose()
       }}

@@ -1,50 +1,13 @@
 'use client'
 
-import { Text } from '@devup-ui/react'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 
-import { Button } from '@/components/common/Button'
-import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
-import { useLocale } from '@/lib/locale'
+import { LeaveDialog } from '@/components/common/LeaveDialog'
 import { SIGNING_OUT } from '@/lib/session'
-
-const TEXT = {
-  en: {
-    description: 'Your changes will be lost if you leave.',
-    leave: 'Leave',
-    stay: 'Keep editing',
-    title: 'Your changes are not saved',
-  },
-  ko: {
-    description: '나가면 바꾼 내용이 사라집니다.',
-    leave: '나가기',
-    stay: '계속 편집',
-    title: '저장하지 않은 변경이 있습니다',
-  },
-}
-
-function Choices({
-  onLeave,
-  text,
-}: {
-  onLeave: () => void
-  text: typeof TEXT.ko
-}) {
-  const close = useCloseModal()
-  return (
-    <ModalActions>
-      <Button onClick={onLeave} variant="secondary">
-        {text.leave}
-      </Button>
-      <Button onClick={close}>{text.stay}</Button>
-    </ModalActions>
-  )
-}
 
 /** Asks before a link or a closed tab throws edits away. Figma: MD-02. */
 export function LeaveGuard() {
-  const text = TEXT[useLocale()]
   const router = useRouter()
   const [target, setTarget] = useState<string | null>(null)
 
@@ -89,22 +52,9 @@ export function LeaveGuard() {
 
   if (target === null) return null
   return (
-    <Modal
-      describedBy="leave-description"
-      onClose={() => setTarget(null)}
-      role="alertdialog"
-      small
-      title={text.title}
-    >
-      <Text
-        color="$text"
-        id="leave-description"
-        typography="body"
-        wordBreak="keep-all"
-      >
-        {text.description}
-      </Text>
-      <Choices onLeave={() => router.push(target)} text={text} />
-    </Modal>
+    <LeaveDialog
+      onLeave={() => router.push(target)}
+      onStay={() => setTarget(null)}
+    />
   )
 }

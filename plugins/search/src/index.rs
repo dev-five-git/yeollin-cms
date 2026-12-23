@@ -251,7 +251,7 @@ mod tests {
     use sea_orm::{ConnectionTrait, Database, DatabaseBackend, Statement};
     use serde::{Deserialize, Serialize};
     use vespera::Schema;
-    use yeollin_plugin::{ContentFields, ContentPatch, ContentRepository, EventBus, NewContent};
+    use yeollin_plugin::{ContentFields, ContentBase, FieldsToSave, ContentPatch, ContentRepository, EventBus, NewContent};
 
     use super::*;
 
@@ -332,6 +332,8 @@ mod tests {
                 "editor",
                 &created.id,
                 ContentPatch {
+                    fields_to_save: FieldsToSave::All,
+                    base: ContentBase::default(),
                     title: Some("Launch checklist".to_string()),
                     slug: None,
                     remember_old_slug: false,
@@ -396,6 +398,8 @@ mod tests {
                 "editor",
                 &created.id,
                 ContentPatch {
+                    fields_to_save: FieldsToSave::All,
+                    base: ContentBase::default(),
                     title: Some("Must roll back".to_string()),
                     slug: None,
                     remember_old_slug: false,

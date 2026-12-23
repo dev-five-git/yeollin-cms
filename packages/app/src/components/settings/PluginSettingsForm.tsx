@@ -202,13 +202,16 @@ export function PluginSettingsForm({
                     </Box>
                   ) : (
                     <Box
-                      _focus={{ borderColor: '$primary' }}
+                      _focus={{ borderColor: error ? '$error' : '$primary' }}
                       aria-describedby={error ? `${id}-error` : undefined}
                       aria-invalid={error ? true : undefined}
                       as="input"
                       bg="$containerBackground"
-                      border="1px solid $border"
+                      border="1px solid"
+                      borderColor={error ? '$error' : '$border'}
                       borderRadius="8px"
+                      // Makes the border 2px without moving the text.
+                      boxShadow={error ? 'inset 0 0 0 1px $error' : 'none'}
                       color="$text"
                       id={id}
                       onChange={(event: React.ChangeEvent<HTMLInputElement>) =>

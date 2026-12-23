@@ -18,6 +18,8 @@ pub struct Model {
     pub updated_by: String,
     #[sea_orm(default_value = "NOW()")]
     pub updated_at: DateTimeWithTimeZone,
+    #[sea_orm(default_value = 1)]
+    pub content_edit: i32,
 }
 
 impl ActiveModelBehavior for ActiveModel {}

@@ -31,6 +31,18 @@ pub struct Model {
     #[sea_orm(default_value = 0)]
     pub media_revision: i32,
     pub media_changed_at: Option<DateTimeWithTimeZone>,
+    #[sea_orm(default_value = 0)]
+    pub content_edit: i32,
+    pub content_edited_at: Option<DateTimeWithTimeZone>,
+    pub content_edited_by: Option<String>,
+    #[sea_orm(default_value = 0)]
+    pub slug_edit: i32,
+    pub slug_edited_at: Option<DateTimeWithTimeZone>,
+    pub slug_edited_by: Option<String>,
+    #[sea_orm(default_value = 0)]
+    pub media_edit: i32,
+    pub media_edited_at: Option<DateTimeWithTimeZone>,
+    pub media_edited_by: Option<String>,
 }
 
 // Index definitions (SeaORM uses Statement builders externally)

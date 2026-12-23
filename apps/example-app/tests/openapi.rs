@@ -113,6 +113,7 @@ fn every_plugin_route_lives_under_its_declared_namespace() {
             "/api/auth/login",
             "/api/auth/logout",
             "/api/auth/me",
+            "/api/auth/names/{username}",
             "/api/auth/otp",
             "/api/auth/otp/disable",
             "/api/auth/otp/start",

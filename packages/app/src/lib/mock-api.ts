@@ -326,6 +326,9 @@ function handleUsers(path: string, method: string, init?: RequestInit) {
       username: 'admin',
     })
   }
+  if (path.startsWith('/api/auth/names/') && method === 'GET') {
+    return json({ name: path.endsWith('/admin') ? '김하늘' : null })
+  }
   if (path === '/api/auth/otp/start' && method === 'POST') {
     return json({ enrollment: 'demo', secret: 'JBSWY3DPEHPK3PXP' })
   }
@@ -812,7 +815,11 @@ function handleContent(
   const entry = state.contentEntries.find((item) => item.id === match[1])
   if (!entry) return json({ error: 'Content entry not found.' }, 404)
   if (method === 'PUT')
-    Object.assign(entry, bodyOf(init), { updatedAt: DEMO_NOW })
+    Object.assign(entry, bodyOf(init), {
+      base: undefined,
+      fieldsToSave: undefined,
+      updatedAt: DEMO_NOW,
+    })
   if (method === 'POST' && match[3]) {
     Object.assign(entry, {
       publishedAt: match[3] === 'publish' ? DEMO_NOW : null,

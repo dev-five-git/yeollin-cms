@@ -97,13 +97,64 @@
       "name": "media_changed_at",
       "type": "timestamptz",
       "nullable": true
+    },
+    {
+      "name": "content_edit",
+      "type": "integer",
+      "nullable": false,
+      "default": 0
+    },
+    {
+      "name": "content_edited_at",
+      "type": "timestamptz",
+      "nullable": true
+    },
+    {
+      "name": "content_edited_by",
+      "type": "text",
+      "nullable": true
+    },
+    {
+      "name": "slug_edit",
+      "type": "integer",
+      "nullable": false,
+      "default": 0
+    },
+    {
+      "name": "slug_edited_at",
+      "type": "timestamptz",
+      "nullable": true
+    },
+    {
+      "name": "slug_edited_by",
+      "type": "text",
+      "nullable": true
+    },
+    {
+      "name": "media_edit",
+      "type": "integer",
+      "nullable": false,
+      "default": 0
+    },
+    {
+      "name": "media_edited_at",
+      "type": "timestamptz",
+      "nullable": true
+    },
+    {
+      "name": "media_edited_by",
+      "type": "text",
+      "nullable": true
     }
   ],
   "constraints": [
     {
       "type": "unique",
       "name": "uq_content_entries_collection_slug",
-      "columns": ["collection", "slug"]
+      "columns": [
+        "collection",
+        "slug"
+      ]
     }
   ]
 }

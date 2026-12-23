@@ -4,7 +4,7 @@ use sea_orm::{ConnectionTrait, Database, DatabaseConnection, DbBackend, Statemen
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use yeollin_core::{
-    migrate_core, ContentError, ContentFields, ContentPatch, ContentRepository, EventBus,
+    migrate_core, ContentError, ContentFields, ContentBase, FieldsToSave, ContentPatch, ContentRepository, EventBus,
     LanguageState, NewContent, TranslationInput,
 };
 use LanguageState::{Complete, Draft, Missing, Outdated};
@@ -103,6 +103,8 @@ impl Site {
 
     async fn write(&self, title: Option<&str>, fields: Option<Page>) -> Result<(), ContentError> {
         let patch = ContentPatch {
+            fields_to_save: FieldsToSave::All,
+            base: ContentBase::default(),
             title: title.map(String::from),
             slug: title.is_none().then(|| "about".to_string()),
             remember_old_slug: false,
@@ -122,6 +124,7 @@ impl Site {
         complete: bool,
     ) -> Result<LanguageState, ContentError> {
         let input = TranslationInput {
+            revision: None,
             title: "About".to_string(),
             fields,
             complete,
@@ -220,6 +223,7 @@ async fn a_translator_who_has_not_seen_the_new_source_does_not_clear_the_mark() 
     site.write(None, Some(page("새 본문", None, ""))).await.unwrap();
 
     let input = TranslationInput {
+        revision: None,
         title: "About us".to_string(),
         fields: page("Body", None, ""),
         complete: true,

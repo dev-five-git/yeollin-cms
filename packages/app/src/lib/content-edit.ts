@@ -1,0 +1,60 @@
+import type { Locale } from './locale'
+
+/** Last edit of one part of an entry, as the content API answers it. */
+export interface ContentEdit {
+  editedAt: string | null
+  editedBy: string | null
+  revision: number
+}
+
+export interface ContentConflict {
+  edit: ContentEdit
+  /** `slug` and `media` are shared by every language. */
+  part: 'content' | 'media' | 'slug'
+}
+
+export interface ContentDeletion {
+  deletedAt: string
+  deletedBy: string
+}
+
+/** Time of an edit, with the date unless it was today. */
+export function editTime(value: string, timeZone: string, now = new Date()) {
+  // Swedish writes dates as 2026-10-26 13:42.
+  const format = new Intl.DateTimeFormat('sv-SE', {
+    dateStyle: 'short',
+    timeStyle: 'short',
+    timeZone,
+  })
+  const [day, time] = format.format(new Date(value)).split(' ')
+  return day === format.format(now).split(' ')[0] ? time : `${day} ${time}`
+}
+
+export function languageName(code: string, locale: Locale) {
+  return new Intl.DisplayNames(locale, { type: 'language' }).of(code) ?? code
+}
+
+/** What people call an account: its name, or the username without one. */
+export async function accountName(username: string) {
+  try {
+    const response = await fetch(
+      `/api/auth/names/${encodeURIComponent(username)}`,
+    )
+    const body = (await response.json()) as { name?: string | null }
+    return (response.ok && body.name) || username
+  } catch {
+    return username
+  }
+}
+
+/** Puts names in place of the usernames that the server knows people by. */
+export const withNames = (conflicts: ContentConflict[]) =>
+  Promise.all(
+    conflicts.map(async ({ edit, part }) => ({
+      edit: {
+        ...edit,
+        editedBy: edit.editedBy && (await accountName(edit.editedBy)),
+      },
+      part,
+    })),
+  )

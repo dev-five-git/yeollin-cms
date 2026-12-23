@@ -11,7 +11,7 @@ use serde_json::Value;
 use vespera::Schema;
 
 use crate::{
-    models::{content_entries, content_old_slugs, content_translations},
+    models::{content_deletions, content_entries, content_old_slugs, content_translations},
     ContentCollectionInfo, ContentLanguages, Event, EventBus, LanguageState, LanguageStatus,
 };
 
@@ -95,6 +95,58 @@ impl FromStr for ContentStatus {
     }
 }
 
+/// The last edit of one part of an entry. Send `revision` back when saving, so
+/// nobody overwrites an edit that they have not seen.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub struct ContentEdit {
+    pub revision: i32,
+    /// Absent until someone changes the part after its creation.
+    pub edited_at: Option<String>,
+    pub edited_by: Option<String>,
+}
+
+/// Parts of an entry that are compared on their own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Schema)]
+#[serde(rename_all = "lowercase")]
+pub enum ContentPart {
+    /// Title and fields of one language.
+    Content,
+    /// Slug and old slugs, which every language shares.
+    Slug,
+    /// The image, which every language shares.
+    Media,
+}
+
+/// An edit that the caller had not seen.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub struct ContentConflict {
+    pub part: ContentPart,
+    pub edit: ContentEdit,
+}
+
+/// Revisions that the caller had on screen. A part left out is not checked.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub struct ContentBase {
+    pub content: Option<i32>,
+    pub slug: Option<i32>,
+    pub media: Option<i32>,
+}
+
+/// Which of the sent fields to store. The rest stays as it is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Schema)]
+#[serde(rename_all = "lowercase")]
+pub enum FieldsToSave {
+    #[default]
+    All,
+    /// Everything but the image.
+    Content,
+    /// Only the image.
+    Media,
+}
+
 /// One typed entry returned by a collection repository.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -117,6 +169,12 @@ pub struct ContentRecord<T> {
     pub first_published_by: Option<String>,
     /// The default language first, then the others in the order of the site.
     pub languages: Vec<LanguageStatus>,
+    /// Last edit of the title and the fields in the default language.
+    pub content_edit: ContentEdit,
+    /// Last edit of the slug or the old slugs.
+    pub slug_edit: ContentEdit,
+    /// Last edit of the image.
+    pub media_edit: ContentEdit,
 }
 
 /// An entry in one of the other languages.
@@ -137,6 +195,8 @@ pub struct ContentTranslation<T> {
     pub media_changed_at: Option<String>,
     pub updated_at: Option<String>,
     pub updated_by: Option<String>,
+    /// Zero until someone writes the translation. Send it back when saving.
+    pub revision: i32,
 }
 
 /// Input shared by generated translation handlers.
@@ -146,6 +206,8 @@ pub struct TranslationInput<T> {
     pub complete: bool,
     /// State of the default language that the translator had on screen.
     pub source_revision: Option<i32>,
+    /// Revision of the translation that was on screen. Not checked if absent.
+    pub revision: Option<i32>,
 }
 
 /// What the public API serves for a slug.
@@ -183,6 +245,8 @@ pub struct ContentPatch<T> {
     /// Old slugs to keep. The entry forgets the others.
     pub old_slugs: Option<Vec<String>>,
     pub fields: Option<T>,
+    pub fields_to_save: FieldsToSave,
+    pub base: ContentBase,
 }
 
 /// Compile-time collection metadata retained for routing and prebuild.
@@ -394,11 +458,7 @@ where
     }
 
     pub async fn get(&self, id: &str) -> Result<ContentRecord<T>, ContentError> {
-        let model = content_entries::Entity::find_by_id(id)
-            .filter(content_entries::Column::Collection.eq(self.collection))
-            .one(&self.db)
-            .await?
-            .ok_or(ContentError::NotFound)?;
+        let model = find_entry(&self.db, self.collection, id).await?;
         let languages = ContentLanguages::load(&self.db).await?;
         decode_record(model, Attached::load(&self.db, id).await?, &languages)
     }
@@ -494,6 +554,15 @@ where
             text_changed_at: Set(None),
             media_revision: Set(0),
             media_changed_at: Set(None),
+            content_edit: Set(0),
+            content_edited_at: Set(None),
+            content_edited_by: Set(None),
+            slug_edit: Set(0),
+            slug_edited_at: Set(None),
+            slug_edited_by: Set(None),
+            media_edit: Set(0),
+            media_edited_at: Set(None),
+            media_edited_by: Set(None),
         }
         .insert(transaction.connection())
         .await?;
@@ -527,11 +596,7 @@ where
         }
 
         let mut transaction = events.begin().await?;
-        let model = content_entries::Entity::find_by_id(id)
-            .filter(content_entries::Column::Collection.eq(self.collection))
-            .one(transaction.connection())
-            .await?
-            .ok_or(ContentError::NotFound)?;
+        let model = find_entry(transaction.connection(), self.collection, id).await?;
         let current_slug = model.slug.clone();
         let mut attached = Attached::load(transaction.connection(), id).await?;
         let known = attached.old_slugs.clone();
@@ -544,7 +609,38 @@ where
             Some(title) => normalize_title(title)?,
             None => model.title.clone(),
         };
-        let fields = patch.fields.unwrap_or_else(|| before.clone());
+        let mut fields = patch.fields.unwrap_or_else(|| before.clone());
+        match patch.fields_to_save {
+            FieldsToSave::All => {}
+            FieldsToSave::Content => fields.share_media(&before),
+            FieldsToSave::Media => {
+                let sent = std::mem::replace(&mut fields, before.clone());
+                fields.share_media(&sent);
+            }
+        }
+        let slug = patch.slug.as_deref().map(normalize_slug).transpose()?;
+        let mut own_fields = fields.clone();
+        own_fields.share_media(&before);
+        let content_changed = title != model.title
+            || serde_json::to_value(&own_fields)? != serde_json::to_value(&before)?;
+        let media_changed = fields.media() != before.media();
+        let slug_changed = slug.as_ref().is_some_and(|slug| *slug != current_slug)
+            || old_slugs != known;
+        let base = patch.base;
+        let unseen: Vec<_> = [
+            (ContentPart::Content, content_changed, base.content, content_edit(&model)),
+            (ContentPart::Slug, slug_changed, base.slug, slug_edit(&model)),
+            (ContentPart::Media, media_changed, base.media, media_edit(&model)),
+        ]
+        .into_iter()
+        .filter(|(_, changed, seen, edit)| {
+            *changed && seen.is_some_and(|seen| seen != edit.revision)
+        })
+        .map(|(part, _, _, edit)| ContentConflict { part, edit })
+        .collect();
+        if !unseen.is_empty() {
+            return Err(ContentError::Conflict(unseen));
+        }
         fields.validate().map_err(ContentError::Invalid)?;
         if ContentStatus::from_str(&model.status)? == ContentStatus::Published {
             ensure_complete(&title, &fields)?;
@@ -552,7 +648,25 @@ where
         let now = chrono::Utc::now();
         let next_revision = source_revision(&model) + 1;
         let text_changed = title != model.title || fields.text()? != before.text()?;
+        let next_content = model.content_edit + 1;
+        let next_slug = model.slug_edit + 1;
+        let next_media = model.media_edit + 1;
         let mut active = model.into_active_model();
+        if content_changed {
+            active.content_edit = Set(next_content);
+            active.content_edited_at = Set(Some(now.into()));
+            active.content_edited_by = Set(Some(actor.to_string()));
+        }
+        if slug_changed {
+            active.slug_edit = Set(next_slug);
+            active.slug_edited_at = Set(Some(now.into()));
+            active.slug_edited_by = Set(Some(actor.to_string()));
+        }
+        if media_changed {
+            active.media_edit = Set(next_media);
+            active.media_edited_at = Set(Some(now.into()));
+            active.media_edited_by = Set(Some(actor.to_string()));
+        }
         if text_changed {
             active.text_revision = Set(next_revision);
             active.text_changed_at = Set(Some(now.into()));
@@ -569,8 +683,7 @@ where
         }
         active.title = Set(title);
         active.fields = Set(serde_json::to_value(&fields)?);
-        if let Some(slug) = patch.slug {
-            let slug = normalize_slug(&slug)?;
+        if let Some(slug) = slug {
             ensure_slug_available(transaction.connection(), self.collection, &slug, Some(id))
                 .await?;
             if slug != current_slug {
@@ -643,11 +756,7 @@ where
         status: ContentStatus,
     ) -> Result<ContentRecord<T>, ContentError> {
         let mut transaction = events.begin().await?;
-        let model = content_entries::Entity::find_by_id(id)
-            .filter(content_entries::Column::Collection.eq(self.collection))
-            .one(transaction.connection())
-            .await?
-            .ok_or(ContentError::NotFound)?;
+        let model = find_entry(transaction.connection(), self.collection, id).await?;
         let attached = Attached::load(transaction.connection(), id).await?;
         let languages = ContentLanguages::load(transaction.connection()).await?;
         if ContentStatus::from_str(&model.status)? == status {
@@ -708,11 +817,7 @@ where
         id: &str,
     ) -> Result<String, ContentError> {
         let mut transaction = events.begin().await?;
-        let model = content_entries::Entity::find_by_id(id)
-            .filter(content_entries::Column::Collection.eq(self.collection))
-            .one(transaction.connection())
-            .await?
-            .ok_or(ContentError::NotFound)?;
+        let model = find_entry(transaction.connection(), self.collection, id).await?;
         let languages = ContentLanguages::load(transaction.connection()).await?;
         let record: ContentRecord<T> =
             decode_record(model.clone(), Attached::default(), &languages)?;
@@ -726,6 +831,13 @@ where
             .filter(content_translations::Column::EntryId.eq(id))
             .exec(transaction.connection())
             .await?;
+        content_deletions::ActiveModel {
+            entry_id: Set(id.to_string()),
+            deleted_by: Set(actor.to_string()),
+            deleted_at: Set(chrono::Utc::now().into()),
+        }
+        .insert(transaction.connection())
+        .await?;
         transaction
             .emit(&ContentDeleted {
                 actor: actor.to_string(),
@@ -774,6 +886,21 @@ where
             ensure_complete(&title, &fields)?;
         }
 
+        let known = content_translations::Entity::find_by_id((id.to_string(), locale.clone()))
+            .one(transaction.connection())
+            .await?;
+        let edit = ContentEdit {
+            revision: known.as_ref().map_or(0, |known| known.content_edit),
+            edited_at: known.as_ref().map(|known| known.updated_at.to_rfc3339()),
+            edited_by: known.as_ref().map(|known| known.updated_by.clone()),
+        };
+        if input.revision.is_some_and(|seen| seen != edit.revision) {
+            return Err(ContentError::Conflict(vec![ContentConflict {
+                part: ContentPart::Content,
+                edit,
+            }]));
+        }
+
         let now = chrono::Utc::now();
         let current = source_revision(&entry);
         let row = content_translations::ActiveModel {
@@ -786,10 +913,8 @@ where
             source_revision: Set(input.source_revision.unwrap_or(current).min(current)),
             updated_by: Set(actor.to_string()),
             updated_at: Set(now.into()),
+            content_edit: Set(known.as_ref().map_or(0, |known| known.content_edit) + 1),
         };
-        let known = content_translations::Entity::find_by_id((id.to_string(), locale.clone()))
-            .one(transaction.connection())
-            .await?;
         let stored = match known {
             Some(_) => row.reset_all().update(transaction.connection()).await?,
             None => row.insert(transaction.connection()).await?,
@@ -819,11 +944,53 @@ where
         db: &impl ConnectionTrait,
         id: &str,
     ) -> Result<content_entries::Model, ContentError> {
-        content_entries::Entity::find_by_id(id)
-            .filter(content_entries::Column::Collection.eq(self.collection))
-            .one(db)
-            .await?
-            .ok_or(ContentError::NotFound)
+        find_entry(db, self.collection, id).await
+    }
+}
+
+/// Says who deleted the entry if it is gone.
+async fn find_entry(
+    db: &impl ConnectionTrait,
+    collection: &str,
+    id: &str,
+) -> Result<content_entries::Model, ContentError> {
+    if let Some(entry) = content_entries::Entity::find_by_id(id)
+        .filter(content_entries::Column::Collection.eq(collection))
+        .one(db)
+        .await?
+    {
+        return Ok(entry);
+    }
+    Err(content_deletions::Entity::find_by_id(id)
+        .one(db)
+        .await?
+        .map_or(ContentError::NotFound, |deletion| ContentError::Deleted {
+            by: deletion.deleted_by,
+            at: deletion.deleted_at.to_rfc3339(),
+        }))
+}
+
+fn content_edit(entry: &content_entries::Model) -> ContentEdit {
+    ContentEdit {
+        revision: entry.content_edit,
+        edited_at: entry.content_edited_at.map(|time| time.to_rfc3339()),
+        edited_by: entry.content_edited_by.clone(),
+    }
+}
+
+fn slug_edit(entry: &content_entries::Model) -> ContentEdit {
+    ContentEdit {
+        revision: entry.slug_edit,
+        edited_at: entry.slug_edited_at.map(|time| time.to_rfc3339()),
+        edited_by: entry.slug_edited_by.clone(),
+    }
+}
+
+fn media_edit(entry: &content_entries::Model) -> ContentEdit {
+    ContentEdit {
+        revision: entry.media_edit,
+        edited_at: entry.media_edited_at.map(|time| time.to_rfc3339()),
+        edited_by: entry.media_edited_by.clone(),
     }
 }
 
@@ -921,6 +1088,7 @@ fn decode_translation<T: ContentFields + Default>(
     };
     let text_changed_at = since(entry.text_revision, entry.text_changed_at);
     let media_changed_at = since(entry.media_revision, entry.media_changed_at);
+    let revision = stored.as_ref().map_or(0, |stored| stored.content_edit);
     let (title, mut fields, complete, updated) = match stored {
         Some(stored) => (
             stored.title,
@@ -943,6 +1111,7 @@ fn decode_translation<T: ContentFields + Default>(
         media_changed_at,
         updated_at,
         updated_by,
+        revision,
     })
 }
 
@@ -1118,6 +1287,9 @@ where
     }
     let first_published_at = first_published_at(&model).map(|time| time.to_rfc3339());
     Ok(ContentRecord {
+        content_edit: content_edit(&model),
+        slug_edit: slug_edit(&model),
+        media_edit: media_edit(&model),
         id: model.id,
         collection: model.collection,
         title: model.title,
@@ -1315,6 +1487,11 @@ pub enum ContentError {
     Invalid(String),
     #[error("content entry was not found")]
     NotFound,
+    #[error("content entry was deleted by `{by}` at {at}")]
+    Deleted { by: String, at: String },
+    /// Carries the edits that the caller had not seen.
+    #[error("content was changed by someone else in the meantime")]
+    Conflict(Vec<ContentConflict>),
     #[error("slug `{0}` is already used by this collection")]
     DuplicateSlug(String),
     #[error("slug `{slug}` used to belong to `{title}` and still leads there")]
@@ -1440,6 +1617,8 @@ mod tests {
                 "editor",
                 &created.id,
                 ContentPatch {
+                    fields_to_save: FieldsToSave::All,
+                    base: ContentBase::default(),
                     title: Some("Renamed".to_string()),
                     slug: Some("renamed".to_string()),
                     remember_old_slug: false,
@@ -1543,6 +1722,8 @@ mod tests {
         slug: &str,
     ) -> Result<ContentRecord<TestFields>, ContentError> {
         let patch = ContentPatch {
+            fields_to_save: FieldsToSave::All,
+            base: ContentBase::default(),
             title: None,
             slug: Some(slug.to_string()),
             remember_old_slug: true,
@@ -1599,6 +1780,8 @@ mod tests {
         );
 
         let forget = ContentPatch {
+            fields_to_save: FieldsToSave::All,
+            base: ContentBase::default(),
             title: None,
             slug: None,
             remember_old_slug: false,
@@ -1639,6 +1822,8 @@ mod tests {
         let (repository, events) = repository().await;
         let entry = article(&repository, &events, "typo").await.unwrap();
         let patch = ContentPatch {
+            fields_to_save: FieldsToSave::All,
+            base: ContentBase::default(),
             title: None,
             slug: Some("right".to_string()),
             remember_old_slug: false,
