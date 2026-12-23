@@ -1936,7 +1936,31 @@ async fn assembled_system_redirects_legacy_pages_before_authentication() {
         "API routes cannot be redirect sources"
     );
 
-    let db = Database::connect(server.database_url()).await.unwrap();
+    // Pages of the template, of a plugin, of a collection, and of settings.
+    for page in ["/signin", "/media", "/content/pages", "/media/settings"] {
+        let refused = client
+            .post(server.url("/api/redirects"))
+            .bearer_auth(&token)
+            .json(&serde_json::json!({ "sourcePath": page, "destinationPath": "/pricing" }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(refused.status(), 400, "{page} belongs to the admin");
+    }
+
+    let db = Database::connect(server.writable_database_url())
+        .await
+        .unwrap();
+    // Earlier versions accepted such a rule, which locked everyone out.
+    db.execute_raw(Statement::from_string(
+        DbBackend::Sqlite,
+        "UPDATE redirects_rules SET source_path = '/signin' WHERE source_path = '/legacy-pricing'",
+    ))
+    .await
+    .unwrap();
+    let sign_in = no_follow.get(server.url("/signin")).send().await.unwrap();
+    assert!(!sign_in.status().is_redirection(), "{}", sign_in.status());
+
     let event = db
         .query_one_raw(Statement::from_string(
             DbBackend::Sqlite,

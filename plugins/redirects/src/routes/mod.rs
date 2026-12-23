@@ -10,7 +10,7 @@ use sea_orm::{
 use serde::{Deserialize, Serialize};
 use vespera::Schema;
 use yeollin_plugin::{
-    Authorize, CurrentUser, Event, EventBus, PluginError, PluginResult, RedirectTarget,
+    AdminPages, Authorize, CurrentUser, Event, EventBus, PluginError, PluginResult, RedirectTarget,
 };
 
 use crate::models::rule;
@@ -109,11 +109,13 @@ pub async fn list_redirects(
 #[vespera::route(post, tags = ["redirects"])]
 pub async fn create_redirect(
     Extension(events): Extension<EventBus>,
+    Extension(admin_pages): Extension<AdminPages>,
     Extension(current): Extension<CurrentUser>,
     Json(request): Json<CreateRedirectRequest>,
 ) -> Result<Json<RedirectResponse>, PluginError> {
     current.require_role("admin")?;
     let values = validate_rule(
+        &admin_pages,
         request.source_path,
         request.destination_path,
         request.enabled,
@@ -161,6 +163,7 @@ pub async fn get_redirect(
 #[vespera::route(put, path = "/{id}", tags = ["redirects"])]
 pub async fn update_redirect(
     Extension(events): Extension<EventBus>,
+    Extension(admin_pages): Extension<AdminPages>,
     Extension(current): Extension<CurrentUser>,
     Path(id): Path<String>,
     Json(request): Json<UpdateRedirectRequest>,
@@ -168,6 +171,7 @@ pub async fn update_redirect(
     current.require_role("admin")?;
     let id = canonical_id(&id).ok_or_else(|| PluginError::not_found("Redirect not found"))?;
     let values = validate_rule(
+        &admin_pages,
         request.source_path,
         request.destination_path,
         request.enabled,
@@ -266,6 +270,7 @@ struct ValidatedRule {
 }
 
 fn validate_rule(
+    admin_pages: &AdminPages,
     source_path: String,
     destination_path: String,
     enabled: bool,
@@ -279,6 +284,11 @@ fn validate_rule(
     if is_reserved_source(&source_path) {
         return Err(PluginError::bad_request(
             "Source path cannot replace an API, health, or asset endpoint",
+        ));
+    }
+    if admin_pages.contains(&source_path) {
+        return Err(PluginError::bad_request(
+            "Source path belongs to a page of the admin",
         ));
     }
     let destination_path = canonical_destination(destination_path)?;

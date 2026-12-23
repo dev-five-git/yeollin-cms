@@ -24,7 +24,7 @@ use yeollin_core::{
     SubscriberRegistration, EXPORT_ENV_VAR, EXPORT_SCHEMA_VERSION,
 };
 use yeollin_plugin::{
-    CommandContext, PluginCommand, PluginMetadata, RedirectResolver, WidgetRegistry,
+    AdminPages, CommandContext, PluginCommand, PluginMetadata, RedirectResolver, WidgetRegistry,
 };
 
 /// Shared menus for Extension layer
@@ -53,7 +53,19 @@ pub struct PluginInitCallback {
 struct RedirectMiddlewareState {
     resolvers: Arc<Vec<RedirectResolver>>,
     database: Option<DatabaseConnection>,
+    admin_pages: AdminPages,
 }
+
+/// Pages that every application gets from the frontend template.
+const TEMPLATE_PAGES: [&str; 7] = [
+    "/",
+    "/account",
+    "/account/two-step",
+    "/settings",
+    "/settings/plugins",
+    "/setup",
+    "/signin",
+];
 
 /// Yeollin CMS Application
 pub struct YeollinApp {
@@ -688,6 +700,18 @@ impl YeollinAppBuilder {
             page_routes.extend(plugin_routes);
         }
 
+        let admin_pages = AdminPages::new(
+            TEMPLATE_PAGES
+                .into_iter()
+                .map(String::from)
+                .chain(page_routes.iter().map(|route| route.path.clone()))
+                .chain(
+                    plugins
+                        .iter()
+                        .filter_map(|plugin| plugin.settings.as_ref())
+                        .map(|settings| settings.page_path.clone()),
+                ),
+        );
         let state = AppState::new(self.host, self.port);
         let shared_menus = SharedMenus(Arc::new(menus.clone()));
         let shared_plugins = SharedPlugins(Arc::new(plugins.clone()));
@@ -700,7 +724,8 @@ impl YeollinAppBuilder {
             .route("/api/plugins", axum::routing::get(get_plugins))
             .layer(Extension(shared_menus))
             .layer(Extension(shared_plugins))
-            .layer(Extension(WidgetRegistry::new(widgets)));
+            .layer(Extension(WidgetRegistry::new(widgets)))
+            .layer(Extension(admin_pages.clone()));
 
         // Add database connection if configured
         if let Some(ref db) = self.database {
@@ -798,6 +823,7 @@ impl YeollinAppBuilder {
             let redirect_state = RedirectMiddlewareState {
                 resolvers: Arc::new(redirect_resolvers),
                 database: self.database.clone(),
+                admin_pages,
             };
             router = router.layer(middleware::from_fn_with_state(
                 redirect_state,
@@ -833,7 +859,10 @@ async fn redirect_middleware(
     request: Request,
     next: Next,
 ) -> Response {
-    if !is_redirect_candidate(request.method(), request.uri().path()) {
+    // A rule from before a page existed must not lock people out of it.
+    if !is_redirect_candidate(request.method(), request.uri().path())
+        || state.admin_pages.contains(request.uri().path())
+    {
         return next.run(request).await;
     }
 
@@ -928,8 +957,22 @@ fn humanize_identifier(value: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::is_redirect_candidate;
+    use super::{is_redirect_candidate, TEMPLATE_PAGES};
     use axum::http::Method;
+    use yeollin_core::{compile_route_manifest, RouteSource};
+
+    #[test]
+    fn template_pages_are_the_ones_the_template_has() {
+        let template = concat!(env!("CARGO_MANIFEST_DIR"), "/../../packages/app/src/app");
+        let mut pages: Vec<_> = compile_route_manifest(&[RouteSource::app(template)])
+            .unwrap()
+            .routes
+            .into_iter()
+            .map(|route| route.path)
+            .collect();
+        pages.sort();
+        assert_eq!(pages, TEMPLATE_PAGES);
+    }
 
     #[test]
     fn redirects_only_intercept_public_page_gets() {
