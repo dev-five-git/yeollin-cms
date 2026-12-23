@@ -433,7 +433,7 @@ export default function FormsPage() {
   return (
     <Flex
       alignItems="flex-start"
-      bg="$backgroundSecondary"
+      bg="$background"
       justifyContent="center"
       minH="100vh"
       px={4}
@@ -447,8 +447,8 @@ export default function FormsPage() {
           justifyContent="space-between"
         >
           <VStack alignItems="flex-start" gap={1}>
-            <Text typography="heading">Forms</Text>
-            <Text color="$textSecondary" typography="body">
+            <Text typography="h1">Forms</Text>
+            <Text color="$caption" typography="body">
               Build validated public forms and review submitted responses.
             </Text>
           </VStack>
@@ -467,7 +467,7 @@ export default function FormsPage() {
 
         {!forbidden ? (
           <Box
-            bg="$background"
+            bg="$containerBackground"
             border="1px solid $border"
             borderRadius="12px"
             p={5}
@@ -481,10 +481,10 @@ export default function FormsPage() {
                   justifyContent="space-between"
                 >
                   <VStack alignItems="flex-start" gap={1}>
-                    <Text typography="subheading">
+                    <Text typography="h3">
                       {editingId === '' ? 'Create a form' : 'Edit form'}
                     </Text>
-                    <Text color="$textSecondary" typography="label">
+                    <Text color="$caption" typography="caption">
                       Public clients load enabled forms from
                       /api/forms/public?id=… and submit to /api/forms/submit.
                     </Text>
@@ -553,7 +553,7 @@ export default function FormsPage() {
 
                 <VStack alignItems="stretch" gap={3}>
                   <Flex alignItems="center" justifyContent="space-between">
-                    <Text typography="subheading">Fields</Text>
+                    <Text typography="h3">Fields</Text>
                     <SecondaryButton
                       onClick={() =>
                         setDraft((current) => ({
@@ -568,7 +568,7 @@ export default function FormsPage() {
                   {draft.fields.map((field, index) => (
                     <Box
                       key={`${field.id}-${index}`}
-                      bg="$backgroundSecondary"
+                      bg="$background"
                       border="1px solid $border"
                       borderRadius="10px"
                       p={4}
@@ -708,7 +708,7 @@ export default function FormsPage() {
 
         {!forbidden ? (
           <VStack alignItems="stretch" gap={3}>
-            <Text typography="subheading">Configured forms</Text>
+            <Text typography="h3">Configured forms</Text>
             {loading && forms.length === 0 ? (
               <EmptyCard>Loading forms...</EmptyCard>
             ) : forms.length === 0 ? (
@@ -720,7 +720,7 @@ export default function FormsPage() {
                 {forms.map((form) => (
                   <Box
                     key={form.id}
-                    bg="$background"
+                    bg="$containerBackground"
                     border="1px solid $border"
                     borderRadius="12px"
                     p={5}
@@ -734,15 +734,15 @@ export default function FormsPage() {
                       >
                         <VStack alignItems="flex-start" flex={1} gap={1}>
                           <Flex alignItems="center" flexWrap="wrap" gap={2}>
-                            <Text typography="subheading">{form.name}</Text>
+                            <Text typography="h3">{form.name}</Text>
                             <StatusBadge enabled={form.enabled} />
                           </Flex>
                           {form.description !== '' ? (
-                            <Text color="$textSecondary" typography="body">
+                            <Text color="$caption" typography="body">
                               {form.description}
                             </Text>
                           ) : null}
-                          <Text color="$textTertiary" typography="label">
+                          <Text color="$caption" typography="caption">
                             {form.fields.length} fields ·{' '}
                             {form.maxSubmissionsPerHour} submissions/hour ·
                             updated {formatDate(form.updatedAt)}
@@ -777,9 +777,9 @@ export default function FormsPage() {
                       </Flex>
                       <Box
                         as="code"
-                        bg="$backgroundSecondary"
+                        bg="$background"
                         borderRadius="6px"
-                        color="$textSecondary"
+                        color="$caption"
                         fontSize="12px"
                         overflow="hidden"
                         p={3}
@@ -809,7 +809,7 @@ function SubmissionInbox({ page }: { page: SubmissionPage }) {
   }
   return (
     <VStack alignItems="stretch" gap={3}>
-      <Text color="$textSecondary" typography="label">
+      <Text color="$caption" typography="caption">
         {page.total} submissions
       </Text>
       {page.submissions.map((submission) => {
@@ -819,18 +819,18 @@ function SubmissionInbox({ page }: { page: SubmissionPage }) {
         return (
           <Box
             key={submission.id}
-            bg="$backgroundSecondary"
+            bg="$background"
             border="1px solid $border"
             borderRadius="8px"
             p={4}
           >
             <VStack alignItems="stretch" gap={2}>
-              <Text color="$textTertiary" typography="label">
+              <Text color="$caption" typography="caption">
                 {formatDate(submission.createdAt)}
               </Text>
               {Object.entries(submission.values).map(([key, value]) => (
                 <Flex key={key} alignItems="flex-start" gap={3}>
-                  <Text color="$textSecondary" minW="140px" typography="label">
+                  <Text color="$caption" minW="140px" typography="caption">
                     {labels.get(key) ?? key}
                   </Text>
                   <Text typography="body">{displayValue(value)}</Text>
@@ -857,12 +857,12 @@ function Field({
 }) {
   return (
     <VStack alignItems="stretch" gap={2}>
-      <Text as="label" htmlFor={htmlFor} typography="label">
+      <Text as="label" htmlFor={htmlFor} typography="body600">
         {label}
       </Text>
       {children}
       {hint === undefined ? null : (
-        <Text color="$textTertiary" typography="label">
+        <Text color="$caption" typography="caption">
           {hint}
         </Text>
       )}
@@ -881,7 +881,7 @@ function Input({
       {...props}
       _focus={{ borderColor: '$primary' }}
       as="input"
-      bg="$background"
+      bg="$containerBackground"
       border="1px solid $border"
       borderRadius="8px"
       color="$text"
@@ -905,7 +905,7 @@ function TextArea({
       {...props}
       _focus={{ borderColor: '$primary' }}
       as="textarea"
-      bg="$background"
+      bg="$containerBackground"
       border="1px solid $border"
       borderRadius="8px"
       color="$text"
@@ -933,7 +933,7 @@ function Select({
       {...props}
       _focus={{ borderColor: '$primary' }}
       as="select"
-      bg="$background"
+      bg="$containerBackground"
       border="1px solid $border"
       borderRadius="8px"
       color="$text"
@@ -983,7 +983,7 @@ function PrimaryButton({
 }) {
   return (
     <Box
-      _hover={{ bg: '$primaryHover' }}
+      _hover={{ bg: '$primaryDark' }}
       as="button"
       bg="$primary"
       border="none"
@@ -1015,7 +1015,7 @@ function SecondaryButton({
     <Box
       _hover={{ borderColor: '$primary', color: '$primary' }}
       as="button"
-      bg="$background"
+      bg="$containerBackground"
       border="1px solid $border"
       borderRadius="8px"
       color="$text"
@@ -1043,9 +1043,9 @@ function DangerButton({
 }) {
   return (
     <Box
-      _hover={{ bg: '$errorLight' }}
+      _hover={{ bg: '$errorBg' }}
       as="button"
-      bg="$background"
+      bg="$containerBackground"
       border="1px solid $error"
       borderRadius="8px"
       color="$error"
@@ -1065,13 +1065,13 @@ function DangerButton({
 function StatusBadge({ enabled }: { enabled: boolean }) {
   return (
     <Box
-      bg={enabled ? '$successLight' : '$warningLight'}
+      bg={enabled ? '$successBg' : '$warningBg'}
       borderRadius="999px"
       color={enabled ? '$success' : '$warning'}
       px={2}
       py={1}
     >
-      <Text typography="label">{enabled ? 'Public' : 'Paused'}</Text>
+      <Text typography="caption">{enabled ? 'Public' : 'Paused'}</Text>
     </Box>
   )
 }
@@ -1084,7 +1084,7 @@ function Message({
   tone: 'error' | 'success'
 }) {
   const color = tone === 'error' ? '$error' : '$success'
-  const background = tone === 'error' ? '$errorLight' : '$successLight'
+  const background = tone === 'error' ? '$errorBg' : '$successBg'
   return (
     <Box
       aria-live="polite"
@@ -1102,8 +1102,13 @@ function Message({
 
 function EmptyCard({ children }: { children: React.ReactNode }) {
   return (
-    <Box bg="$background" border="1px dashed $border" borderRadius="12px" p={7}>
-      <Text color="$textSecondary" textAlign="center" typography="body">
+    <Box
+      bg="$containerBackground"
+      border="1px dashed $border"
+      borderRadius="12px"
+      p={7}
+    >
+      <Text color="$caption" textAlign="center" typography="body">
         {children}
       </Text>
     </Box>

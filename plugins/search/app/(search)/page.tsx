@@ -195,7 +195,7 @@ export default function SearchPage() {
   return (
     <Flex
       alignItems="flex-start"
-      bg="$backgroundSecondary"
+      bg="$background"
       justifyContent="center"
       minH="100vh"
       px={4}
@@ -203,15 +203,15 @@ export default function SearchPage() {
     >
       <VStack alignItems="stretch" gap={6} maxW="1040px" w="100%">
         <VStack alignItems="flex-start" gap={1}>
-          <Text typography="heading">Search</Text>
-          <Text color="$textSecondary" typography="body">
+          <Text typography="h1">Search</Text>
+          <Text color="$caption" typography="body">
             Find content by title, slug, author, or any structured field.
           </Text>
         </VStack>
 
         <Box
           as="form"
-          bg="$background"
+          bg="$containerBackground"
           border="1px solid $border"
           borderRadius="12px"
           onSubmit={submitSearch}
@@ -223,14 +223,14 @@ export default function SearchPage() {
             gap={3}
           >
             <VStack alignItems="stretch" flex={1} gap={2}>
-              <Text as="label" htmlFor="search-query" typography="label">
+              <Text as="label" htmlFor="search-query" typography="body600">
                 Search content
               </Text>
               <Box
                 _focus={{ borderColor: '$primary' }}
                 as="input"
                 autoComplete="off"
-                bg="$background"
+                bg="$containerBackground"
                 border="1px solid $border"
                 borderRadius="8px"
                 fontSize="16px"
@@ -244,12 +244,12 @@ export default function SearchPage() {
               />
             </VStack>
             <VStack alignItems="stretch" gap={2} minW={['100%', null, '180px']}>
-              <Text as="label" htmlFor="search-status" typography="label">
+              <Text as="label" htmlFor="search-status" typography="body600">
                 Publication status
               </Text>
               <Box
                 as="select"
-                bg="$background"
+                bg="$containerBackground"
                 border="1px solid $border"
                 borderRadius="8px"
                 id="search-status"
@@ -265,7 +265,7 @@ export default function SearchPage() {
               </Box>
             </VStack>
             <Box
-              _hover={{ bg: '$primaryHover' }}
+              _hover={{ bg: '$primaryDark' }}
               as="button"
               bg="$primary"
               border="none"
@@ -281,7 +281,7 @@ export default function SearchPage() {
               {loading ? 'Searching…' : 'Search'}
             </Box>
           </Flex>
-          <Text color="$textTertiary" mt={3} typography="label">
+          <Text color="$caption" mt={3} typography="caption">
             Partial words are prefix-matched, and multiple terms are combined to
             narrow the result set.
           </Text>
@@ -290,34 +290,34 @@ export default function SearchPage() {
         {activeQuery === '' && !error ? (
           <Grid gap={4} gridTemplateColumns={['1fr', null, '1fr 1fr']}>
             <Box
-              bg="$background"
+              bg="$containerBackground"
               border="1px solid $border"
               borderRadius="12px"
               p={5}
             >
               <VStack alignItems="flex-start" gap={2}>
-                <Text color="$primary" typography="label">
+                <Text color="$primary" typography="caption">
                   INDEXED SOURCE
                 </Text>
-                <Text typography="subheading">Content</Text>
-                <Text color="$textSecondary" typography="body">
+                <Text typography="h3">Content</Text>
+                <Text color="$caption" typography="body">
                   Titles and every scalar field are searchable, including draft
                   and published entries.
                 </Text>
               </VStack>
             </Box>
             <Box
-              bg="$background"
+              bg="$containerBackground"
               border="1px solid $border"
               borderRadius="12px"
               p={5}
             >
               <VStack alignItems="flex-start" gap={2}>
-                <Text color="$primary" typography="label">
+                <Text color="$primary" typography="caption">
                   SEARCH ENGINE
                 </Text>
-                <Text typography="subheading">SQLite FTS5</Text>
-                <Text color="$textSecondary" typography="body">
+                <Text typography="h3">SQLite FTS5</Text>
+                <Text color="$caption" typography="body">
                   Ranked full-text results stay inside the CMS database and are
                   refreshed with every content write.
                 </Text>
@@ -328,14 +328,14 @@ export default function SearchPage() {
 
         {forbidden ? (
           <Box
-            bg="$errorLight"
+            bg="$errorBg"
             border="1px solid $error"
             borderRadius="12px"
             p={5}
             role="alert"
           >
             <VStack alignItems="flex-start" gap={1}>
-              <Text color="$error" typography="subheading">
+              <Text color="$error" typography="h3">
                 Administrator access required
               </Text>
               <Text color="$error" typography="body">
@@ -346,7 +346,7 @@ export default function SearchPage() {
           </Box>
         ) : error !== '' ? (
           <Box
-            bg="$errorLight"
+            bg="$errorBg"
             border="1px solid $error"
             borderRadius="12px"
             p={5}
@@ -362,9 +362,9 @@ export default function SearchPage() {
                 {error}
               </Text>
               <Box
-                _hover={{ bg: '$backgroundSecondary' }}
+                _hover={{ bg: '$background' }}
                 as="button"
-                bg="$background"
+                bg="$containerBackground"
                 border="1px solid $error"
                 borderRadius="8px"
                 color="$error"
@@ -388,14 +388,14 @@ export default function SearchPage() {
             {[0, 1, 2].map((item) => (
               <Box
                 key={item}
-                bg="$background"
+                bg="$containerBackground"
                 border="1px solid $border"
                 borderRadius="12px"
                 minH="132px"
                 opacity={0.65}
                 p={5}
               >
-                <Text color="$textTertiary" typography="body">
+                <Text color="$caption" typography="body">
                   Searching indexed content…
                 </Text>
               </Box>
@@ -410,29 +410,29 @@ export default function SearchPage() {
               justifyContent="space-between"
             >
               <VStack alignItems="flex-start" gap={1}>
-                <Text typography="subheading">
+                <Text typography="h3">
                   {searchResponse.total} result
                   {searchResponse.total === 1 ? '' : 's'}
                 </Text>
-                <Text color="$textSecondary" typography="body">
+                <Text color="$caption" typography="body">
                   Ranked matches for “{searchResponse.query}”
                 </Text>
               </VStack>
-              <Text color="$textTertiary" typography="label">
+              <Text color="$caption" typography="caption">
                 Page {searchResponse.page} of {pageCount}
               </Text>
             </Flex>
 
             {searchResponse.results.length === 0 ? (
               <Box
-                bg="$background"
+                bg="$containerBackground"
                 border="1px solid $border"
                 borderRadius="12px"
                 p={6}
               >
                 <VStack alignItems="flex-start" gap={2}>
-                  <Text typography="subheading">No content matched</Text>
-                  <Text color="$textSecondary" typography="body">
+                  <Text typography="h3">No content matched</Text>
+                  <Text color="$caption" typography="body">
                     Try fewer terms, a longer word prefix, or a different
                     status.
                   </Text>
@@ -443,7 +443,7 @@ export default function SearchPage() {
                 {searchResponse.results.map((result) => (
                   <Box
                     key={`${result.subject}:${result.id}`}
-                    bg="$background"
+                    bg="$containerBackground"
                     border="1px solid $border"
                     borderRadius="12px"
                     p={5}
@@ -455,15 +455,15 @@ export default function SearchPage() {
                     >
                       <VStack alignItems="flex-start" flex={1} gap={2}>
                         <Flex alignItems="center" flexWrap="wrap" gap={2}>
-                          <Text color="$primary" typography="label">
+                          <Text color="$primary" typography="caption">
                             CONTENT ·{' '}
                             {humanize(result.collection).toUpperCase()}
                           </Text>
                           <Box
                             bg={
                               result.status === 'published'
-                                ? '$successLight'
-                                : '$warningLight'
+                                ? '$successBg'
+                                : '$warningBg'
                             }
                             borderRadius="999px"
                             px={2}
@@ -475,23 +475,23 @@ export default function SearchPage() {
                                   ? '$success'
                                   : '$warning'
                               }
-                              typography="label"
+                              typography="caption"
                             >
                               {humanize(result.status)}
                             </Text>
                           </Box>
                         </Flex>
-                        <Text typography="subheading">{result.title}</Text>
-                        <Text color="$textSecondary" typography="body">
+                        <Text typography="h3">{result.title}</Text>
+                        <Text color="$caption" typography="body">
                           {result.excerpt ||
                             'The matching term appears in the title or metadata.'}
                         </Text>
-                        <Text color="$textTertiary" typography="label">
+                        <Text color="$caption" typography="caption">
                           Updated {formatDate(result.updatedAt)}
                         </Text>
                       </VStack>
                       <Box
-                        _hover={{ bg: '$primaryLight' }}
+                        _hover={{ bg: '$primaryBg' }}
                         as={Link}
                         border="1px solid $primary"
                         borderRadius="8px"
@@ -543,12 +543,12 @@ function PageButton({
 }) {
   return (
     <Box
-      _hover={disabled ? undefined : { bg: '$backgroundSecondary' }}
+      _hover={disabled ? undefined : { bg: '$background' }}
       as="button"
-      bg="$background"
+      bg="$containerBackground"
       border="1px solid $border"
       borderRadius="8px"
-      color={disabled ? '$textTertiary' : '$text'}
+      color={disabled ? '$caption' : '$text'}
       cursor={disabled ? 'not-allowed' : 'pointer'}
       disabled={disabled}
       onClick={onClick}

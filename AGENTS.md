@@ -85,7 +85,7 @@ yeollin_plugin::yeollin_plugin! {
 
 ## CONVENTIONS
 
-- **Typography tokens**: `heading`, `subheading`, `body`, `label` (NOT title/caption)
+- **Design tokens**: colors and typography in `packages/app/devup.json` mirror the Figma file. Typography: `display`, `h1`-`h3`, `bodyLg`, `body`, `bodySm`, `caption`, plus weight suffixes such as `body600`
 - **Plugin frontend**: `plugins/<name>/app/` with `(group)/` route groups
 - **Route metadata**: `route.meta.json` next to `page.tsx`. `access` is `authenticated`
   (default) / `public` / `guest`. Directory names grant nothing
@@ -105,7 +105,7 @@ yeollin_plugin::yeollin_plugin! {
 
 ## ANTI-PATTERNS
 
-- **NO** `typography="title"` or `typography="caption"` (use subheading/label)
+- **NO** color or typography token that is missing from `devup.json`; an unknown token renders nothing
 - **NO** fetch() in SSG pages (use file reads for build-time data)
 - **NO** direct edits to `.yeollin/` (regenerated at prebuild)
 - **NO** symlinks in dev mode (use proxy or copy mode)

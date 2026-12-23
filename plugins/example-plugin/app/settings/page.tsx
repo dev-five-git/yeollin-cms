@@ -63,8 +63,8 @@ export default function ExampleSettingsPage() {
     <Box p={6}>
       <VStack alignItems="stretch" gap={6} maxW="720px">
         <VStack alignItems="flex-start" gap={2}>
-          <Text typography="heading">Example plugin settings</Text>
-          <Text color="$textSecondary" typography="body">
+          <Text typography="h1">Example plugin settings</Text>
+          <Text color="$caption" typography="body">
             This tailored screen overrides Yeollin&apos;s generated settings
             form.
           </Text>
@@ -72,7 +72,7 @@ export default function ExampleSettingsPage() {
 
         <Box
           as="form"
-          bg="$background"
+          bg="$containerBackground"
           border="1px solid $border"
           borderRadius="12px"
           onSubmit={save}
@@ -80,13 +80,13 @@ export default function ExampleSettingsPage() {
         >
           <VStack alignItems="stretch" gap={5}>
             <VStack alignItems="stretch" gap={2}>
-              <Text as="label" htmlFor="homepage-message" typography="label">
+              <Text as="label" htmlFor="homepage-message" typography="body600">
                 Homepage message
               </Text>
               <Box
                 _focus={{ borderColor: '$primary' }}
                 as="input"
-                bg="$background"
+                bg="$containerBackground"
                 border="1px solid $border"
                 borderRadius="8px"
                 color="$text"
@@ -119,7 +119,7 @@ export default function ExampleSettingsPage() {
             </Box>
 
             <Box
-              _hover={{ bg: '$primaryHover' }}
+              _hover={{ bg: '$primaryDark' }}
               as="button"
               bg="$primary"
               border="none"
@@ -134,7 +134,7 @@ export default function ExampleSettingsPage() {
             </Box>
             <Text
               aria-live="polite"
-              color="$textSecondary"
+              color="$caption"
               minH="21px"
               typography="body"
             >

@@ -35,7 +35,7 @@ export async function Sidebar() {
 
   return (
     <Box
-      bg="$background"
+      bg="$containerBackground"
       borderBottom={['1px solid $border', null, 'none']}
       borderRight={['none', null, '1px solid $border']}
       display="flex"
@@ -68,7 +68,7 @@ export async function Sidebar() {
             Y
           </Text>
         </Box>
-        <Text typography="subheading">Yeollin CMS</Text>
+        <Text typography="h3">Yeollin CMS</Text>
       </Flex>
 
       {/* Plugin Navigation */}
@@ -88,11 +88,11 @@ export async function Sidebar() {
         pt={[0, null, 4]}
       >
         <Text
-          color="$textTertiary"
+          color="$caption"
           display={['none', null, 'block']}
           mb={2}
           px={2}
-          typography="label"
+          typography="caption"
         >
           System
         </Text>

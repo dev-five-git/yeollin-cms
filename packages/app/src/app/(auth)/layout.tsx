@@ -14,7 +14,7 @@ export default function AuthLayout({
       <Sidebar />
       <Flex flex={1} flexDirection="column" minH={0} minW={0} overflow="hidden">
         <Header />
-        <Box bg="$backgroundSecondary" flex={1} overflow="auto">
+        <Box bg="$background" flex={1} overflow="auto">
           {children}
         </Box>
       </Flex>

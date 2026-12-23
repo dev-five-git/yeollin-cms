@@ -226,7 +226,7 @@ export default function RedirectsPage() {
   return (
     <Flex
       alignItems="flex-start"
-      bg="$backgroundSecondary"
+      bg="$background"
       justifyContent="center"
       minH="100vh"
       px={4}
@@ -240,8 +240,8 @@ export default function RedirectsPage() {
           justifyContent="space-between"
         >
           <VStack alignItems="flex-start" gap={1}>
-            <Text typography="heading">Redirects</Text>
-            <Text color="$textSecondary" typography="body">
+            <Text typography="h1">Redirects</Text>
+            <Text color="$caption" typography="body">
               Permanently send retired page URLs to their replacement before
               authentication or static fallback.
             </Text>
@@ -262,7 +262,7 @@ export default function RedirectsPage() {
         {!forbidden ? (
           <Box
             as="form"
-            bg="$background"
+            bg="$containerBackground"
             border="1px solid $border"
             borderRadius="12px"
             onSubmit={save}
@@ -271,10 +271,10 @@ export default function RedirectsPage() {
             <VStack alignItems="stretch" gap={4}>
               <Flex alignItems="center" justifyContent="space-between">
                 <VStack alignItems="flex-start" gap={1}>
-                  <Text typography="subheading">
+                  <Text typography="h3">
                     {editingId === '' ? 'Create redirect' : 'Edit redirect'}
                   </Text>
-                  <Text color="$textTertiary" typography="label">
+                  <Text color="$caption" typography="caption">
                     Sources are exact root-relative paths. Destinations may be
                     another internal path or an https URL.
                   </Text>
@@ -331,7 +331,7 @@ export default function RedirectsPage() {
 
         {!forbidden ? (
           <VStack alignItems="stretch" gap={3}>
-            <Text typography="subheading">Configured redirects</Text>
+            <Text typography="h3">Configured redirects</Text>
             {loading && rules.length === 0 ? (
               <EmptyState>Loading redirects...</EmptyState>
             ) : rules.length === 0 ? (
@@ -344,7 +344,7 @@ export default function RedirectsPage() {
                 {rules.map((rule) => (
                   <Box
                     key={rule.id}
-                    bg="$background"
+                    bg="$containerBackground"
                     border="1px solid $border"
                     borderRadius="12px"
                     p={5}
@@ -357,13 +357,13 @@ export default function RedirectsPage() {
                     >
                       <VStack alignItems="flex-start" flex={1} gap={2}>
                         <Flex alignItems="center" flexWrap="wrap" gap={2}>
-                          <Text typography="subheading">{rule.sourcePath}</Text>
+                          <Text typography="h3">{rule.sourcePath}</Text>
                           <Status enabled={rule.enabled} />
                         </Flex>
-                        <Text color="$textSecondary" typography="body">
+                        <Text color="$caption" typography="body">
                           308 → {rule.destinationPath}
                         </Text>
-                        <Text color="$textTertiary" typography="label">
+                        <Text color="$caption" typography="caption">
                           Updated {formatDate(rule.updatedAt)} by{' '}
                           {rule.createdBy}
                         </Text>
@@ -406,7 +406,7 @@ function Field({
 }) {
   return (
     <VStack alignItems="stretch" gap={2}>
-      <Text as="label" htmlFor={htmlFor} typography="label">
+      <Text as="label" htmlFor={htmlFor} typography="body600">
         {label}
       </Text>
       {children}
@@ -425,7 +425,7 @@ function Input({
       {...props}
       _focus={{ borderColor: '$primary' }}
       as="input"
-      bg="$background"
+      bg="$containerBackground"
       border="1px solid $border"
       borderRadius="8px"
       color="$text"
@@ -475,7 +475,7 @@ function Button({
     <Box
       _hover={{ borderColor: '$primary', color: '$primary' }}
       as="button"
-      bg="$background"
+      bg="$containerBackground"
       border="1px solid $border"
       borderRadius="8px"
       color="$text"
@@ -503,7 +503,7 @@ function PrimaryButton({
 }) {
   return (
     <Box
-      _hover={{ bg: '$primaryHover' }}
+      _hover={{ bg: '$primaryDark' }}
       as="button"
       bg="$primary"
       border="none"
@@ -533,9 +533,9 @@ function DangerButton({
 }) {
   return (
     <Box
-      _hover={{ bg: '$errorLight' }}
+      _hover={{ bg: '$errorBg' }}
       as="button"
-      bg="$background"
+      bg="$containerBackground"
       border="1px solid $error"
       borderRadius="8px"
       color="$error"
@@ -554,10 +554,10 @@ function DangerButton({
 
 function Status({ enabled }: { enabled: boolean }) {
   const color = enabled ? '$success' : '$warning'
-  const background = enabled ? '$successLight' : '$warningLight'
+  const background = enabled ? '$successBg' : '$warningBg'
   return (
     <Box bg={background} borderRadius="999px" color={color} px={2} py={1}>
-      <Text typography="label">{enabled ? 'Enabled' : 'Paused'}</Text>
+      <Text typography="caption">{enabled ? 'Enabled' : 'Paused'}</Text>
     </Box>
   )
 }
@@ -570,7 +570,7 @@ function Message({
   tone: 'error' | 'success'
 }) {
   const color = tone === 'error' ? '$error' : '$success'
-  const background = tone === 'error' ? '$errorLight' : '$successLight'
+  const background = tone === 'error' ? '$errorBg' : '$successBg'
   return (
     <Box
       aria-live="polite"
@@ -588,8 +588,13 @@ function Message({
 
 function EmptyState({ children }: { children: React.ReactNode }) {
   return (
-    <Box bg="$background" border="1px dashed $border" borderRadius="12px" p={7}>
-      <Text color="$textSecondary" textAlign="center" typography="body">
+    <Box
+      bg="$containerBackground"
+      border="1px dashed $border"
+      borderRadius="12px"
+      p={7}
+    >
+      <Text color="$caption" textAlign="center" typography="body">
         {children}
       </Text>
     </Box>

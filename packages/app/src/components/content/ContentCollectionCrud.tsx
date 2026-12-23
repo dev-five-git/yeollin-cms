@@ -202,7 +202,7 @@ function JsonField({ id, onChange, required, value }: JsonFieldProps) {
       <Box
         aria-invalid={invalid}
         as="textarea"
-        bg="$background"
+        bg="$containerBackground"
         border={invalid ? '1px solid $error' : '1px solid $border'}
         borderRadius="8px"
         color="$text"
@@ -225,7 +225,7 @@ function JsonField({ id, onChange, required, value }: JsonFieldProps) {
         value={raw}
       />
       {invalid ? (
-        <Text color="$error" typography="label">
+        <Text color="$error" typography="caption">
           Enter valid JSON before saving.
         </Text>
       ) : null}
@@ -259,7 +259,7 @@ function FieldEditor({
     control = (
       <Box
         as="select"
-        bg="$background"
+        bg="$containerBackground"
         border="1px solid $border"
         borderRadius="8px"
         color="$text"
@@ -291,7 +291,7 @@ function FieldEditor({
           }
           type="checkbox"
         />
-        <Text color="$textSecondary" typography="body">
+        <Text color="$caption" typography="body">
           Enabled
         </Text>
       </Flex>
@@ -301,7 +301,7 @@ function FieldEditor({
       <Box
         _focus={{ borderColor: '$primary' }}
         as="input"
-        bg="$background"
+        bg="$containerBackground"
         border="1px solid $border"
         borderRadius="8px"
         color="$text"
@@ -336,7 +336,7 @@ function FieldEditor({
       <Box
         _focus={{ borderColor: '$primary' }}
         as="textarea"
-        bg="$background"
+        bg="$containerBackground"
         border="1px solid $border"
         borderRadius="8px"
         color="$text"
@@ -356,7 +356,7 @@ function FieldEditor({
       <Box
         _focus={{ borderColor: '$primary' }}
         as="input"
-        bg="$background"
+        bg="$containerBackground"
         border="1px solid $border"
         borderRadius="8px"
         color="$text"
@@ -378,13 +378,13 @@ function FieldEditor({
 
   return (
     <VStack alignItems="stretch" gap={2}>
-      <Text as="label" htmlFor={id} typography="label">
+      <Text as="label" htmlFor={id} typography="body600">
         {label}
         {required ? ' *' : ''}
       </Text>
       {control}
       {field.description ? (
-        <Text color="$textSecondary" typography="label">
+        <Text color="$caption" typography="caption">
           {field.description}
         </Text>
       ) : null}
@@ -568,8 +568,8 @@ export function ContentCollectionCrud({
           justifyContent="space-between"
         >
           <VStack alignItems="flex-start" gap={1}>
-            <Text typography="heading">{label}</Text>
-            <Text color="$textSecondary" typography="body">
+            <Text typography="h1">{label}</Text>
+            <Text color="$caption" typography="body">
               Manage typed drafts and make only reviewed entries public.
             </Text>
           </VStack>
@@ -577,7 +577,7 @@ export function ContentCollectionCrud({
             <Box
               _hover={{ borderColor: '$primary', color: '$primary' }}
               as="button"
-              bg="$background"
+              bg="$containerBackground"
               border="1px solid $border"
               borderRadius="8px"
               color="$text"
@@ -591,7 +591,7 @@ export function ContentCollectionCrud({
               {loading ? 'Refreshing...' : 'Refresh'}
             </Box>
             <Box
-              _hover={{ bg: '$primaryHover' }}
+              _hover={{ bg: '$primaryDark' }}
               as="button"
               bg="$primary"
               border="none"
@@ -611,12 +611,12 @@ export function ContentCollectionCrud({
 
         {forbidden ? (
           <Box
-            bg="$errorLight"
+            bg="$errorBg"
             border="1px solid $error"
             borderRadius="12px"
             p={6}
           >
-            <Text color="$error" typography="subheading">
+            <Text color="$error" typography="h3">
               Administrator access required
             </Text>
           </Box>
@@ -624,7 +624,7 @@ export function ContentCollectionCrud({
         {!forbidden && error !== '' ? (
           <Box
             aria-live="assertive"
-            bg="$errorLight"
+            bg="$errorBg"
             border="1px solid $error"
             borderRadius="12px"
             p={4}
@@ -637,7 +637,7 @@ export function ContentCollectionCrud({
         {notice !== '' ? (
           <Box
             aria-live="polite"
-            bg="$successLight"
+            bg="$successBg"
             border="1px solid $success"
             borderRadius="12px"
             p={4}
@@ -659,13 +659,13 @@ export function ContentCollectionCrud({
           >
             <VStack alignItems="stretch" gap={4}>
               <Flex alignItems="center" gap={3} justifyContent="space-between">
-                <Text typography="subheading">
+                <Text typography="h3">
                   {contentPage.total}{' '}
                   {contentPage.total === 1 ? 'entry' : 'entries'}
                 </Text>
                 <Box
                   as="select"
-                  bg="$background"
+                  bg="$containerBackground"
                   border="1px solid $border"
                   borderRadius="8px"
                   color="$text"
@@ -686,33 +686,25 @@ export function ContentCollectionCrud({
 
               {loading && contentPage.entries.length === 0 ? (
                 <Box
-                  bg="$background"
+                  bg="$containerBackground"
                   border="1px solid $border"
                   borderRadius="12px"
                   p={8}
                 >
-                  <Text
-                    color="$textSecondary"
-                    textAlign="center"
-                    typography="body"
-                  >
+                  <Text color="$caption" textAlign="center" typography="body">
                     Loading content...
                   </Text>
                 </Box>
               ) : contentPage.entries.length === 0 ? (
                 <Box
-                  bg="$background"
+                  bg="$containerBackground"
                   border="1px dashed $border"
                   borderRadius="12px"
                   p={8}
                 >
                   <VStack alignItems="center" gap={2}>
-                    <Text typography="subheading">No entries yet</Text>
-                    <Text
-                      color="$textSecondary"
-                      textAlign="center"
-                      typography="body"
-                    >
+                    <Text typography="h3">No entries yet</Text>
+                    <Text color="$caption" textAlign="center" typography="body">
                       Create the first draft in this collection.
                     </Text>
                   </VStack>
@@ -730,8 +722,8 @@ export function ContentCollectionCrud({
                       as="button"
                       bg={
                         selected?.id === entry.id
-                          ? '$primaryLight'
-                          : '$background'
+                          ? '$primaryBg'
+                          : '$containerBackground'
                       }
                       border={
                         selected?.id === entry.id
@@ -759,8 +751,8 @@ export function ContentCollectionCrud({
                           <Box
                             bg={
                               entry.status === 'published'
-                                ? '$successLight'
-                                : '$backgroundSecondary'
+                                ? '$successBg'
+                                : '$background'
                             }
                             borderRadius="999px"
                             px={2}
@@ -770,15 +762,15 @@ export function ContentCollectionCrud({
                               color={
                                 entry.status === 'published'
                                   ? '$success'
-                                  : '$textSecondary'
+                                  : '$caption'
                               }
-                              typography="label"
+                              typography="caption"
                             >
                               {entry.status}
                             </Text>
                           </Box>
                         </Flex>
-                        <Text color="$textTertiary" typography="label">
+                        <Text color="$caption" typography="caption">
                           /{entry.slug} / Updated {formatDate(entry.updatedAt)}
                         </Text>
                       </VStack>
@@ -795,7 +787,7 @@ export function ContentCollectionCrud({
                 >
                   <Box
                     as="button"
-                    bg="$background"
+                    bg="$containerBackground"
                     border="1px solid $border"
                     borderRadius="8px"
                     color="$text"
@@ -812,12 +804,12 @@ export function ContentCollectionCrud({
                   >
                     Previous
                   </Box>
-                  <Text color="$textSecondary" typography="label">
+                  <Text color="$caption" typography="caption">
                     Page {page} of {pageCount}
                   </Text>
                   <Box
                     as="button"
-                    bg="$background"
+                    bg="$containerBackground"
                     border="1px solid $border"
                     borderRadius="8px"
                     color="$text"
@@ -842,7 +834,7 @@ export function ContentCollectionCrud({
 
             {editorOpen ? (
               <Box
-                bg="$background"
+                bg="$containerBackground"
                 border="1px solid $border"
                 borderRadius="12px"
                 p={[4, null, 6]}
@@ -855,11 +847,11 @@ export function ContentCollectionCrud({
                       justifyContent="space-between"
                     >
                       <VStack alignItems="flex-start" gap={1}>
-                        <Text typography="subheading">
+                        <Text typography="h3">
                           {creating ? 'New draft' : 'Edit entry'}
                         </Text>
                         {!creating && selected ? (
-                          <Text color="$textTertiary" typography="label">
+                          <Text color="$caption" typography="caption">
                             Author {selected.author} / Published{' '}
                             {formatDate(selected.publishedAt)}
                           </Text>
@@ -869,7 +861,7 @@ export function ContentCollectionCrud({
                         as="button"
                         bg="transparent"
                         border="none"
-                        color="$textSecondary"
+                        color="$caption"
                         cursor="pointer"
                         onClick={() => {
                           setCreating(false)
@@ -885,14 +877,14 @@ export function ContentCollectionCrud({
                       <Text
                         as="label"
                         htmlFor="content-title"
-                        typography="label"
+                        typography="body600"
                       >
                         Title *
                       </Text>
                       <Box
                         _focus={{ borderColor: '$primary' }}
                         as="input"
-                        bg="$background"
+                        bg="$containerBackground"
                         border="1px solid $border"
                         borderRadius="8px"
                         color="$text"
@@ -915,14 +907,14 @@ export function ContentCollectionCrud({
                       <Text
                         as="label"
                         htmlFor="content-slug"
-                        typography="label"
+                        typography="body600"
                       >
                         Slug *
                       </Text>
                       <Box
                         _focus={{ borderColor: '$primary' }}
                         as="input"
-                        bg="$background"
+                        bg="$containerBackground"
                         border="1px solid $border"
                         borderRadius="8px"
                         color="$text"
@@ -956,7 +948,7 @@ export function ContentCollectionCrud({
 
                     <Flex flexWrap="wrap" gap={2}>
                       <Box
-                        _hover={{ bg: '$primaryHover' }}
+                        _hover={{ bg: '$primaryDark' }}
                         as="button"
                         bg="$primary"
                         border="none"
@@ -1012,7 +1004,7 @@ export function ContentCollectionCrud({
                       {!creating ? (
                         <Box
                           as="button"
-                          bg="$background"
+                          bg="$containerBackground"
                           border="1px solid $error"
                           borderRadius="8px"
                           color="$error"

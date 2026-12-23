@@ -242,7 +242,7 @@ export default function MediaPage() {
   return (
     <Flex
       alignItems="flex-start"
-      bg="$backgroundSecondary"
+      bg="$background"
       justifyContent="center"
       minH="100vh"
       px={4}
@@ -256,15 +256,15 @@ export default function MediaPage() {
           justifyContent="space-between"
         >
           <VStack alignItems="flex-start" gap={1}>
-            <Text typography="heading">Media library</Text>
-            <Text color="$textSecondary" typography="body">
+            <Text typography="h1">Media library</Text>
+            <Text color="$caption" typography="body">
               Upload images and copy stable references for use in content.
             </Text>
           </VStack>
           <Box
             _hover={{ borderColor: '$primary', color: '$primary' }}
             as="button"
-            bg="$background"
+            bg="$containerBackground"
             border="1px solid $border"
             borderRadius="8px"
             color="$text"
@@ -280,7 +280,7 @@ export default function MediaPage() {
         </Flex>
 
         <Box
-          bg="$background"
+          bg="$containerBackground"
           border="1px solid $border"
           borderRadius="12px"
           p={5}
@@ -292,14 +292,14 @@ export default function MediaPage() {
               gap={4}
             >
               <VStack alignItems="stretch" flex={1} gap={2}>
-                <Text as="label" htmlFor="media-file" typography="label">
+                <Text as="label" htmlFor="media-file" typography="body600">
                   Image file
                 </Text>
                 <Box
                   ref={fileInput}
                   accept="image/jpeg,image/png,image/gif,image/webp"
                   as="input"
-                  bg="$backgroundSecondary"
+                  bg="$background"
                   border="1px solid $border"
                   borderRadius="8px"
                   color="$text"
@@ -308,12 +308,12 @@ export default function MediaPage() {
                   required
                   type="file"
                 />
-                <Text color="$textTertiary" typography="label">
+                <Text color="$caption" typography="caption">
                   JPEG, PNG, GIF, or WebP. Maximum {maxUploadMegabytes} MiB.
                 </Text>
               </VStack>
               <Box
-                _hover={{ bg: '$primaryHover' }}
+                _hover={{ bg: '$primaryDark' }}
                 as="button"
                 bg="$primary"
                 border="none"
@@ -334,13 +334,13 @@ export default function MediaPage() {
 
         {forbidden ? (
           <Box
-            bg="$errorLight"
+            bg="$errorBg"
             border="1px solid $error"
             borderRadius="12px"
             p={6}
           >
             <VStack alignItems="flex-start" gap={2}>
-              <Text color="$error" typography="subheading">
+              <Text color="$error" typography="h3">
                 Administrator access required
               </Text>
               <Text color="$error" typography="body">
@@ -352,7 +352,7 @@ export default function MediaPage() {
         ) : error !== '' ? (
           <Box
             aria-live="polite"
-            bg="$errorLight"
+            bg="$errorBg"
             border="1px solid $error"
             borderRadius="12px"
             p={4}
@@ -365,25 +365,25 @@ export default function MediaPage() {
 
         {!forbidden && loading && mediaPage.media.length === 0 ? (
           <Box
-            bg="$background"
+            bg="$containerBackground"
             border="1px solid $border"
             borderRadius="12px"
             p={8}
           >
-            <Text color="$textSecondary" textAlign="center" typography="body">
+            <Text color="$caption" textAlign="center" typography="body">
               Loading media...
             </Text>
           </Box>
         ) : !forbidden && mediaPage.media.length === 0 ? (
           <Box
-            bg="$background"
+            bg="$containerBackground"
             border="1px dashed $border"
             borderRadius="12px"
             p={8}
           >
             <VStack alignItems="center" gap={2}>
-              <Text typography="subheading">No media yet</Text>
-              <Text color="$textSecondary" textAlign="center" typography="body">
+              <Text typography="h3">No media yet</Text>
+              <Text color="$caption" textAlign="center" typography="body">
                 Upload the first image to create a reusable media reference.
               </Text>
             </VStack>
@@ -397,7 +397,7 @@ export default function MediaPage() {
             {mediaPage.media.map((item) => (
               <Box
                 key={item.id}
-                bg="$background"
+                bg="$containerBackground"
                 border="1px solid $border"
                 borderRadius="12px"
                 overflow="hidden"
@@ -405,7 +405,7 @@ export default function MediaPage() {
                 <Box
                   alt={item.originalName}
                   as="img"
-                  bg="$backgroundSecondary"
+                  bg="$background"
                   h="190px"
                   objectFit="cover"
                   src={item.url}
@@ -416,16 +416,16 @@ export default function MediaPage() {
                     <Text fontWeight="600" typography="body">
                       {item.originalName}
                     </Text>
-                    <Text color="$textTertiary" typography="label">
+                    <Text color="$caption" typography="caption">
                       {formatBytes(item.sizeBytes)} ·{' '}
                       {formatDate(item.createdAt)}
                     </Text>
                   </VStack>
                   <Box
                     as="code"
-                    bg="$backgroundSecondary"
+                    bg="$background"
                     borderRadius="6px"
-                    color="$textSecondary"
+                    color="$caption"
                     fontSize="12px"
                     overflow="hidden"
                     p={2}
@@ -438,7 +438,7 @@ export default function MediaPage() {
                     <Box
                       _hover={{ borderColor: '$primary', color: '$primary' }}
                       as="button"
-                      bg="$background"
+                      bg="$containerBackground"
                       border="1px solid $border"
                       borderRadius="6px"
                       color="$text"
@@ -454,9 +454,9 @@ export default function MediaPage() {
                         : 'Copy reference'}
                     </Box>
                     <Box
-                      _hover={{ bg: '$errorLight' }}
+                      _hover={{ bg: '$errorBg' }}
                       as="button"
-                      bg="$background"
+                      bg="$containerBackground"
                       border="1px solid $error"
                       borderRadius="6px"
                       color="$error"
@@ -483,7 +483,7 @@ export default function MediaPage() {
             <Box
               _hover={{ borderColor: '$primary', color: '$primary' }}
               as="button"
-              bg="$background"
+              bg="$containerBackground"
               border="1px solid $border"
               borderRadius="8px"
               color="$text"
@@ -500,13 +500,13 @@ export default function MediaPage() {
             >
               Previous
             </Box>
-            <Text color="$textSecondary" typography="label">
+            <Text color="$caption" typography="caption">
               {mediaPage.total} items · Page {page} of {pageCount}
             </Text>
             <Box
               _hover={{ borderColor: '$primary', color: '$primary' }}
               as="button"
-              bg="$background"
+              bg="$containerBackground"
               border="1px solid $border"
               borderRadius="8px"
               color="$text"

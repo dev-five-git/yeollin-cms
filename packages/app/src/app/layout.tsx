@@ -1,6 +1,7 @@
-import { ThemeScript } from '@devup-ui/react'
+import { globalCss, ThemeScript } from '@devup-ui/react'
 import { resetCss } from '@devup-ui/reset-css'
 import type { Metadata } from 'next'
+import localFont from 'next/font/local'
 
 import { Providers } from '@/components/providers'
 import {
@@ -27,13 +28,34 @@ export const metadata: Metadata = {
 
 resetCss()
 
+// Pretendard 1.3.9 (SIL OFL 1.1) ships with the app so that installs without
+// internet access still render it. The theme reads it through --font-pretendard.
+const pretendard = localFont({
+  src: './fonts/PretendardVariable.woff2',
+  variable: '--font-pretendard',
+  weight: '45 920',
+  display: 'swap',
+})
+
+globalCss({
+  body: {
+    bg: '$background',
+    color: '$text',
+    typography: 'body',
+  },
+  'button, input, select, textarea': {
+    fontFamily: 'inherit',
+    letterSpacing: 'inherit',
+  },
+})
+
 export default function RootLayout({
   children,
 }: {
   children: React.ReactNode
 }) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html className={pretendard.variable} lang="en" suppressHydrationWarning>
       <head>
         {needsStaticExportRscTransport && (
           <script data-vinext-static-rsc-transport="">

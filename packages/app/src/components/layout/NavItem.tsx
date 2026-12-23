@@ -30,7 +30,7 @@ export function NavItem({ item }: NavItemProps) {
     <Box flexShrink={0}>
       <AppLink href={item.path}>
         <Flex
-          _hover={{ bg: isActive ? '$primary' : '$backgroundSecondary' }}
+          _hover={{ bg: isActive ? '$primary' : '$background' }}
           alignItems="center"
           bg={isActive ? '$primary' : 'transparent'}
           borderRadius="8px"
@@ -49,15 +49,11 @@ export function NavItem({ item }: NavItemProps) {
           {item.children!.map((child) => (
             <AppLink key={child.id} href={child.path}>
               <Flex
-                _hover={{ bg: '$backgroundSecondary' }}
+                _hover={{ bg: '$background' }}
                 alignItems="center"
-                bg={
-                  pathname === child.path
-                    ? '$backgroundSecondary'
-                    : 'transparent'
-                }
+                bg={pathname === child.path ? '$background' : 'transparent'}
                 borderRadius="8px"
-                color={pathname === child.path ? '$primary' : '$textSecondary'}
+                color={pathname === child.path ? '$primary' : '$caption'}
                 px={3}
                 py={2}
                 whiteSpace="nowrap"
