@@ -66,9 +66,9 @@ export function LanguageMarks({
               color={
                 {
                   complete: '$success',
-                  draft: '$info',
+                  draft: '$warning',
                   missing: '$caption',
-                  outdated: '$warning',
+                  outdated: '$error',
                 }[state]
               }
             >

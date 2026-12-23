@@ -46,24 +46,37 @@ import {
 import { downloadExcel } from '@/lib/excel'
 import { useListQuery } from '@/lib/list-query'
 import { useLocale } from '@/lib/locale'
-import { siteQuery } from '@/lib/site'
+import { siteLanguagesQuery, siteQuery } from '@/lib/site'
 import { showToast } from '@/lib/toast'
 
 import { ConfirmEntries } from './ConfirmEntries'
 import { LanguageMarks } from './LanguageMarks'
 import { contentText } from './list-words'
 
-const PAGE_SIZE = 20
 /** The most the server gives at once. */
 const EXPORT_SIZE = 100
 
 const cell = {
-  as: 'td',
   borderBottom: 'solid 1px $borderLight',
   px: '16px',
   py: '8px',
   textAlign: 'left',
 } as const
+
+function SkeletonLine({
+  typography,
+  width,
+}: {
+  typography: 'body600' | 'caption'
+  width: string
+}) {
+  return (
+    <Text alignItems="center" display="flex" typography={typography}>
+      {'\u200b'}
+      <Skeleton height="12px" width={width} />
+    </Text>
+  )
+}
 
 /** Everything in a collection. Figma: CT-05 (10:8624). */
 export function ContentList({
@@ -94,11 +107,11 @@ export function ContentList({
   const [menuOpen, setMenuOpen] = useState(false)
 
   const { data, error, isPlaceholderData, refetch } = useQuery(
-    contentPageQuery(apiPath, query, PAGE_SIZE),
+    contentPageQuery(apiPath, query),
   )
   const entries = data?.entries ?? []
   const total = data?.total ?? 0
-  const languages = data?.languages ?? []
+  const languages = useQuery(siteLanguagesQuery).data ?? []
   // Only what is on the page can be selected.
   const chosen = entries.filter(({ id }) => selected.includes(id))
   const filtered = Boolean(query.search || query.status || query.incomplete)
@@ -114,7 +127,7 @@ export function ContentList({
     )
 
   // The last page may be gone after deleting.
-  const lastPage = Math.max(1, Math.ceil(total / PAGE_SIZE))
+  const lastPage = Math.max(1, Math.ceil(total / query.pageSize))
   const outside = Boolean(data) && !isPlaceholderData && query.page > lastPage
   useEffect(() => {
     if (outside) change({ page: lastPage })
@@ -169,7 +182,8 @@ export function ContentList({
         cause.body.code === 'INCOMPLETE',
     )
     if (failures.length === 0) showToast(text.published(done))
-    else if (!incomplete) showToast(text.failed(failures.length), 'error')
+    else if (!incomplete)
+      showToast(text.failed.publish(failures.length), 'error')
     else if (done) {
       showToast(text.partly(done, failures.length, language), 'error')
     } else showToast(text.refused(failures.length, language), 'error')
@@ -189,7 +203,8 @@ export function ContentList({
         : mutate(`${apiPath}/${id}/unpublish`, 'POST'),
     )
     const done = targets.length - failures.length
-    if (failures.length) showToast(text.failed(failures.length), 'error')
+    if (failures.length)
+      showToast(text.failed[action](failures.length), 'error')
     else {
       showToast(
         action === 'delete' ? text.deleted(done) : text.unpublished(done),
@@ -201,7 +216,11 @@ export function ContentList({
     try {
       const all: ContentEntry[] = []
       for (let page = 1, more = true; more; page += 1) {
-        const next = await loadPage(apiPath, { ...query, page }, EXPORT_SIZE)
+        const next = await loadPage(apiPath, {
+          ...query,
+          page,
+          pageSize: EXPORT_SIZE,
+        })
         all.push(...next.entries)
         more = next.entries.length > 0 && all.length < next.total
       }
@@ -567,7 +586,7 @@ export function ContentList({
                   {!data &&
                     [0, 1, 2, 3, 4].map((row) => (
                       <Box key={row} as="tr" h="64px">
-                        <Box {...cell} colSpan={columns.length + 2}>
+                        <Box {...cell} as="td" colSpan={columns.length + 2}>
                           <Skeleton height="12px" width="320px" />
                         </Box>
                       </Box>
@@ -591,14 +610,14 @@ export function ContentList({
                         if (!control) router.push(addressOf(entry.id))
                       }}
                     >
-                      <Box {...cell} pr="0">
+                      <Box {...cell} as="td" pr="0">
                         <SelectBox
                           checked={selected.includes(entry.id)}
                           label={text.selectRow(entry.title || text.untitled)}
                           onChange={(on) => toggle([entry.id], on)}
                         />
                       </Box>
-                      <Box {...cell}>
+                      <Box {...cell} as="td">
                         <VStack gap="2px">
                           {titleLink(entry)}
                           <Text
@@ -612,7 +631,7 @@ export function ContentList({
                           </Text>
                         </VStack>
                       </Box>
-                      <Box {...cell}>
+                      <Box {...cell} as="td">
                         <Flex>
                           <Badge
                             tone={
@@ -626,18 +645,19 @@ export function ContentList({
                         </Flex>
                       </Box>
                       {languages.length > 1 && (
-                        <Box {...cell}>
+                        <Box {...cell} as="td">
                           <LanguageMarks
                             languages={entry.languages}
                             text={text}
                           />
                         </Box>
                       )}
-                      <Box {...cell} color="$text" typography="body">
+                      <Box {...cell} as="td" color="$text" typography="body">
                         {day(entry.updatedAt)}
                       </Box>
                       <Box
                         {...cell}
+                        as="td"
                         color="$text"
                         overflow="hidden"
                         textOverflow="ellipsis"
@@ -646,7 +666,7 @@ export function ContentList({
                       >
                         {nameOf(entry.updatedBy)}
                       </Box>
-                      <Box {...cell} px="12px">
+                      <Box {...cell} as="td" px="12px">
                         {removeButton(entry)}
                       </Box>
                     </Box>
@@ -665,16 +685,23 @@ export function ContentList({
             >
               {!data &&
                 [0, 1, 2].map((row) => (
-                  <Box
+                  <VStack
                     key={row}
                     as="li"
                     bg="$containerBackground"
                     border="solid 1px $borderLight"
                     borderRadius="12px"
+                    gap="6px"
                     p="16px"
                   >
-                    <Skeleton height="12px" width="200px" />
-                  </Box>
+                    {/* Lines as high as those of a card, so nothing moves. */}
+                    <SkeletonLine typography="body600" width="160px" />
+                    <SkeletonLine typography="caption" width="96px" />
+                    <SkeletonLine typography="caption" width="200px" />
+                    <Flex alignItems="center" h="24px">
+                      <Skeleton height="12px" width="120px" />
+                    </Flex>
+                  </VStack>
                 ))}
               {entries.map((entry) => (
                 <Flex
@@ -745,8 +772,9 @@ export function ContentList({
               setSelected([])
               change({ page })
             }}
+            onPageSize={(pageSize) => apply({ pageSize })}
             page={query.page}
-            pageSize={PAGE_SIZE}
+            pageSize={query.pageSize}
             total={total}
           />
         )}

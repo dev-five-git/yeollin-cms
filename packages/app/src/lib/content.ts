@@ -24,8 +24,6 @@ export interface ContentEntry {
 
 export interface ContentPage {
   entries: ContentEntry[]
-  /** Codes of every language of the site, the default one first. */
-  languages: string[]
   total: number
   page: number
   pageSize: number
@@ -100,7 +98,6 @@ export function parsePage(value: unknown, requestedPage: number): ContentPage {
     : []
   return {
     entries,
-    languages: Array.isArray(value.languages) ? value.languages : [],
     total: typeof value.total === 'number' ? value.total : 0,
     page: typeof value.page === 'number' ? value.page : requestedPage,
     pageSize: typeof value.pageSize === 'number' ? value.pageSize : 20,
@@ -126,6 +123,7 @@ export interface ListQuery {
   incomplete: string
   order: 'asc' | 'desc'
   page: number
+  pageSize: number
   search: string
   sort: 'title' | 'updatedAt'
   status: '' | 'draft' | 'published'
@@ -134,12 +132,11 @@ export interface ListQuery {
 export async function loadPage(
   apiPath: string,
   list: ListQuery,
-  pageSize = 20,
 ): Promise<ContentPage> {
   const query = new URLSearchParams({
     order: list.order,
     page: String(list.page),
-    pageSize: String(pageSize),
+    pageSize: String(list.pageSize),
     sort: list.sort,
   })
   if (list.status) query.set('status', list.status)
@@ -170,15 +167,11 @@ export async function mutate<T>(
 }
 
 /** A page of a list. The last one stays on screen until the next arrives. */
-export const contentPageQuery = (
-  apiPath: string,
-  list: ListQuery,
-  pageSize: number,
-) =>
+export const contentPageQuery = (apiPath: string, list: ListQuery) =>
   queryOptions({
     placeholderData: keepPreviousData,
-    queryFn: () => loadPage(apiPath, list, pageSize),
-    queryKey: ['content', apiPath, list, pageSize],
+    queryFn: () => loadPage(apiPath, list),
+    queryKey: ['content', apiPath, list],
     retry: (failures, cause) =>
       !(cause instanceof ContentRequestError && cause.status < 500) &&
       failures < 2,

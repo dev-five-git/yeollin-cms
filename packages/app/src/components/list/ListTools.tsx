@@ -1,7 +1,7 @@
 'use client'
 
 import { Box, Flex, Text } from '@devup-ui/react'
-import { FunnelSimpleIcon } from '@phosphor-icons/react/dist/ssr/FunnelSimple'
+import { FunnelIcon } from '@phosphor-icons/react/dist/ssr/Funnel'
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/ssr/MagnifyingGlass'
 import { type ReactNode, useEffect, useState } from 'react'
 
@@ -96,7 +96,7 @@ export function ListTools({
             onClick={() => setOpen(true)}
             variant="secondary"
           >
-            <FunnelSimpleIcon aria-hidden="true" size={20} />
+            <FunnelIcon aria-hidden="true" size={20} />
           </Button>
         </Box>
         <Box display={['none', 'block']} ml="auto">

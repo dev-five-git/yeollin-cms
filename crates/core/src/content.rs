@@ -257,8 +257,6 @@ pub struct ContentQuery {
 #[serde(rename_all = "camelCase")]
 pub struct ContentPage<T> {
     pub entries: Vec<ContentRecord<T>>,
-    /// Codes of every language of the site, the default one first.
-    pub languages: Vec<String>,
     pub total: u64,
     pub page: u64,
     pub page_size: u64,
@@ -498,7 +496,6 @@ where
             let models = paginator.fetch_page(page - 1).await?;
             return Ok(ContentPage {
                 entries: self.decode_all(models, &languages).await?,
-                languages: languages.codes(),
                 total,
                 page,
                 page_size,
@@ -526,7 +523,6 @@ where
                 .skip(skipped)
                 .take(page_size as usize)
                 .collect(),
-            languages: languages.codes(),
             total,
             page,
             page_size,

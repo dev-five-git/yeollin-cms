@@ -158,8 +158,6 @@ async fn unfinished_languages_are_found_across_the_collection() {
     };
     assert_eq!(site.list(second).await, (vec!["missing".into()], 3));
 
-    let languages = site.pages.list(by_title()).await.unwrap().languages;
-    assert_eq!(languages, ["ko", "en"], "also those that are not public");
     let unknown = site.pages.list(incomplete("fr")).await.unwrap_err();
     assert!(matches!(unknown, ContentError::UnknownLanguage(code) if code == "fr"));
 }

@@ -88,7 +88,11 @@ export function ConfirmEntries({
         <Text color="$text" typography="body" wordBreak="keep-all">
           {removing
             ? text.deleteNote +
-              (live.length ? text.deleteLive(live.length) : '')
+              (live.length === 0
+                ? ''
+                : entries.length === 1
+                  ? text.deleteLiveOne
+                  : text.deleteLive(live.length))
             : text.unpublishNote + (drafts ? text.unpublishDrafts(drafts) : '')}
         </Text>
       </VStack>

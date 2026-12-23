@@ -317,6 +317,7 @@ function handleUsers(path: string, method: string, init?: RequestInit) {
   if (path === '/api/site/public' && method === 'GET') {
     return json({ defaultLocale: 'ko', name: '', timeZone: 'Asia/Seoul' })
   }
+  if (path === '/api/site/languages') return json(['ko'])
   if (path === '/api/auth/me' && method === 'GET') {
     return json({
       locale: null,
@@ -801,7 +802,6 @@ function handleContent(
         ...entry,
         languages: [{ locale: 'ko', state: 'complete' }],
       })),
-      languages: ['ko'],
       page: page.page,
       pageSize: page.pageSize,
       total: filtered.length,

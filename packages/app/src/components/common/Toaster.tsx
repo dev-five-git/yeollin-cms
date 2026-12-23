@@ -33,7 +33,11 @@ export function Toaster() {
     // Always present, so screen readers announce what appears inside it.
     <Box
       aria-live="polite"
-      bottom={['16px', '42px']}
+      // A selection bar sets how high it reaches.
+      bottom={[
+        'max(16px, var(--above-bar, 0px))',
+        'max(42px, var(--above-bar, 0px))',
+      ]}
       lang={locale}
       left={['16px', 'auto']}
       pos="fixed"

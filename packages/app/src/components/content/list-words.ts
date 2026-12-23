@@ -28,6 +28,7 @@ export function contentText(locale: Locale, name: string) {
       deleteMany: (count: number) => `Delete ${count} from ${name}?`,
       deleteNote:
         'This cannot be undone. Translations and old slugs are deleted too.',
+      deleteLiveOne: ' It is published, so the site stops showing it too.',
       deleteOne: 'Delete this entry?',
       deleted: (count: number) => `Deleted ${count}.`,
       deleteRow: (title: string) => `Delete ${title}`,
@@ -35,7 +36,12 @@ export function contentText(locale: Locale, name: string) {
       downloadFailed: 'Could not create the Excel file.',
       editedBy: (person: string) => `Edited by ${person}`,
       empty: `Nothing in ${name} yet`,
-      failed: (count: number) => `Could not change ${count}. Try again.`,
+      failed: {
+        delete: (count: number) => `Could not delete ${count}. Try again.`,
+        publish: (count: number) => `Could not publish ${count}. Try again.`,
+        unpublish: (count: number) =>
+          `Could not unpublish ${count}. Try again.`,
+      },
       incomplete: (language: string) => `${language} incomplete`,
       language: 'Language',
       menu: 'More actions',
@@ -85,15 +91,22 @@ export function contentText(locale: Locale, name: string) {
     deleteMany: (count: number) => `${name} ${count}개를 삭제할까요?`,
     deleteNote:
       '삭제하면 되돌릴 수 없습니다. 번역과 옛 주소도 함께 지워집니다.',
-    deleteOne: `이 ${particle(name, '을', '를')} 삭제할까요?`,
+    deleteLiveOne: ` 게시 중인 ${particle(name, '이라', '라')} 사이트에서도 바로 사라집니다.`,
+    deleteOne: `${particle(name, '을', '를')} 삭제할까요?`,
     deleted: (count: number) => `${count}건을 삭제했습니다.`,
     deleteRow: (title: string) => `${title} 삭제`,
     download: '엑셀 내려받기',
     downloadFailed: '엑셀 파일을 만들지 못했습니다.',
     editedBy: (person: string) => `수정한 사람 ${person}`,
     empty: `아직 만든 ${particle(name, '이', '가')} 없습니다`,
-    failed: (count: number) =>
-      `${count}건을 처리하지 못했습니다. 다시 시도해 주세요.`,
+    failed: {
+      delete: (count: number) =>
+        `${count}건을 삭제하지 못했습니다. 다시 시도하세요.`,
+      publish: (count: number) =>
+        `${count}건을 게시하지 못했습니다. 다시 시도하세요.`,
+      unpublish: (count: number) =>
+        `${count}건의 게시를 내리지 못했습니다. 다시 시도하세요.`,
+    },
     incomplete: (language: string) => `${language} 미완료`,
     language: '언어',
     menu: '더 보기',

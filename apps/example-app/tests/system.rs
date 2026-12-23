@@ -1042,7 +1042,17 @@ async fn assembled_system_manages_typed_content_publication() {
         .json()
         .await
         .unwrap();
-    assert_eq!(everything["languages"], serde_json::json!(["ko"]));
+    assert!(everything["total"].as_u64().unwrap() > 0);
+    let languages: Value = client
+        .get(server.url("/api/site/languages"))
+        .bearer_auth(&token)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(languages, serde_json::json!(["ko"]));
     let nothing: Value = list("search=no-such-page&status=draft&incomplete=ko")
         .await
         .unwrap()

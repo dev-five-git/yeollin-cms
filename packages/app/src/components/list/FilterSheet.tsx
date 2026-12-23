@@ -1,10 +1,12 @@
 'use client'
 
 import { BottomSheet } from '@devup-ui/components'
-import { css, Flex, VStack } from '@devup-ui/react'
+import { css, Flex, Text, VStack } from '@devup-ui/react'
+import { XIcon } from '@phosphor-icons/react/dist/ssr/X'
 import { useState } from 'react'
 
 import { Button } from '@/components/common/Button'
+import { IconButton } from '@/components/common/IconButton'
 import { SelectField } from '@/components/common/SelectField'
 import { useLocale } from '@/lib/locale'
 
@@ -40,14 +42,25 @@ export function FilterSheet({
 
   return (
     <BottomSheet
+      aria-label={text.filter}
       classNames={{ content: css({ px: '16px' }) }}
       colors={{ backdrop: 'var(--overlay)' }}
       handleLabel={locale === 'en' ? 'Close' : '닫기'}
       onClose={onClose}
       open
-      title={text.filter}
     >
       <VStack gap="24px" pb="12px">
+        <Flex alignItems="center" gap="12px">
+          <Text as="h2" color="$title" flex="1" m="0" typography="h2">
+            {text.filter}
+          </Text>
+          <IconButton
+            aria-label={locale === 'en' ? 'Close' : '닫기'}
+            onClick={onClose}
+          >
+            <XIcon aria-hidden="true" size={20} />
+          </IconButton>
+        </Flex>
         <VStack gap="16px">
           {filters.map(({ id, label, options }) => (
             <SelectField
