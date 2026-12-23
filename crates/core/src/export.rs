@@ -26,6 +26,9 @@ pub struct ContentCollectionInfo {
     pub name: String,
     /// Human-readable navigation label.
     pub label: String,
+    /// The label in Korean, if the collection has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label_ko: Option<String>,
     /// Menu ordering weight within the owning plugin.
     pub order: i32,
     /// Exact Vespera-generated schema for the collection-specific fields.

@@ -143,6 +143,7 @@ fn every_plugin_route_lives_under_its_declared_namespace() {
             "/api/redirects",
             "/api/redirects/{id}",
             "/api/search",
+            "/api/site/languages",
             "/api/site/public",
             "/api/webhooks",
             "/api/webhooks/deliveries",

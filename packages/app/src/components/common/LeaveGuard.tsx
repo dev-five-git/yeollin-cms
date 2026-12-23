@@ -10,6 +10,7 @@ import { SIGNING_OUT } from '@/lib/session'
 export function LeaveGuard() {
   const router = useRouter()
   const [target, setTarget] = useState<string | null>(null)
+  const [goingBack, setGoingBack] = useState(false)
 
   useEffect(() => {
     const onUnload = (event: BeforeUnloadEvent) => event.preventDefault()
@@ -50,6 +51,32 @@ export function LeaveGuard() {
     }
   }, [])
 
+  useEffect(() => {
+    // A second entry for this page, so going back first arrives here again.
+    const stay = () =>
+      window.history.pushState(window.history.state, '', window.location.href)
+    const address = window.location.href
+    stay()
+    const onBack = (event: PopStateEvent) => {
+      if (window.location.href !== address) return
+      // The router would load the page again and drop what was typed.
+      event.stopImmediatePropagation()
+      stay()
+      setGoingBack(true)
+    }
+    window.addEventListener('popstate', onBack, true)
+    return () => window.removeEventListener('popstate', onBack, true)
+  }, [])
+
+  if (goingBack) {
+    return (
+      <LeaveDialog
+        // Past the second entry and this page.
+        onLeave={() => window.history.go(-2)}
+        onStay={() => setGoingBack(false)}
+      />
+    )
+  }
   if (target === null) return null
   return (
     <LeaveDialog

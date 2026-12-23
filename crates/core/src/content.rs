@@ -3,7 +3,9 @@
 use std::{collections::HashMap, marker::PhantomData, str::FromStr};
 
 use sea_orm::{
-    prelude::DateTimeWithTimeZone, ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection, EntityTrait,
+    prelude::DateTimeWithTimeZone,
+    sea_query::{Expr, Func, LikeExpr},
+    Condition, ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection, EntityTrait,
     IntoActiveModel, ModelTrait, Order, PaginatorTrait, QueryFilter, QueryOrder, Set,
 };
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
@@ -219,6 +221,37 @@ pub struct PublishedContent<T> {
     pub translated: bool,
 }
 
+/// Column that a list is ordered by.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub enum ContentSort {
+    Title,
+    #[default]
+    UpdatedAt,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Schema)]
+#[serde(rename_all = "lowercase")]
+pub enum SortOrder {
+    Asc,
+    #[default]
+    Desc,
+}
+
+/// Which entries to list. Conditions apply together, to the whole collection.
+#[derive(Clone, Debug, Default)]
+pub struct ContentQuery {
+    pub page: u64,
+    pub page_size: u64,
+    pub status: Option<ContentStatus>,
+    /// Part of the title or the slug.
+    pub search: Option<String>,
+    /// Language in which the entry is not complete, or complete but outdated.
+    pub incomplete: Option<String>,
+    pub sort: ContentSort,
+    pub order: SortOrder,
+}
+
 /// Paginated typed collection result.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -351,6 +384,7 @@ impl ContentCollectionRegistration {
         ContentCollectionInfo {
             name: self.name.to_string(),
             label: self.label.to_string(),
+            label_ko: self.label_ko.map(String::from),
             order: self.order,
             schema: self.schema.clone(),
             default_value: self.default_value.clone(),
@@ -420,41 +454,99 @@ where
         }
     }
 
-    pub async fn list(
-        &self,
-        page: u64,
-        page_size: u64,
-        status: Option<ContentStatus>,
-    ) -> Result<ContentPage<T>, ContentError> {
-        let page = page.max(1);
-        let page_size = page_size.clamp(1, MAX_CONTENT_PAGE_SIZE);
-        let mut query = content_entries::Entity::find()
+    pub async fn list(&self, query: ContentQuery) -> Result<ContentPage<T>, ContentError> {
+        let page = query.page.max(1);
+        let page_size = query.page_size.clamp(1, MAX_CONTENT_PAGE_SIZE);
+        let order = match query.order {
+            SortOrder::Asc => Order::Asc,
+            SortOrder::Desc => Order::Desc,
+        };
+        let mut found = content_entries::Entity::find()
             .filter(content_entries::Column::Collection.eq(self.collection));
-        if let Some(status) = status {
-            query = query.filter(content_entries::Column::Status.eq(status.as_str()));
+        if let Some(status) = query.status {
+            found = found.filter(content_entries::Column::Status.eq(status.as_str()));
         }
-        let paginator = query
-            .order_by(content_entries::Column::UpdatedAt, Order::Desc)
-            .paginate(&self.db, page_size);
-        let total = paginator.num_items().await?;
-        let models = paginator.fetch_page(page - 1).await?;
-        let languages = ContentLanguages::load(&self.db).await?;
-        let mut attached =
-            Attached::load_all(&self.db, models.iter().map(|model| model.id.clone())).await?;
-        let entries = models
-            .into_iter()
-            .map(|model| {
-                let attached = attached.remove(&model.id).unwrap_or_default();
-                decode_record(model, attached, &languages)
-            })
-            .collect::<Result<Vec<_>, _>>()?;
+        let search = query.search.as_deref().map(str::trim).unwrap_or_default();
+        if !search.is_empty() {
+            let pattern = format!("%{}%", escape_like(&search.to_lowercase()));
+            let contains = |column: content_entries::Column| {
+                // Named in full, as importing it makes `i32::max` ambiguous.
+                sea_orm::sea_query::ExprTrait::like(
+                    Expr::expr(Func::lower(Expr::col(column))),
+                    LikeExpr::new(pattern.clone()).escape('\\'),
+                )
+            };
+            found = found.filter(
+                Condition::any()
+                    .add(contains(content_entries::Column::Title))
+                    .add(contains(content_entries::Column::Slug)),
+            );
+        }
+        let found = match query.sort {
+            ContentSort::Title => found.order_by(content_entries::Column::Title, order),
+            ContentSort::UpdatedAt => found.order_by(content_entries::Column::UpdatedAt, order),
+        }
+        // Keeps entries with equal values from moving between pages.
+        .order_by(content_entries::Column::Id, Order::Asc);
 
+        let languages = ContentLanguages::load(&self.db).await?;
+        let Some(incomplete) = query.incomplete else {
+            let paginator = found.paginate(&self.db, page_size);
+            let total = paginator.num_items().await?;
+            let models = paginator.fetch_page(page - 1).await?;
+            return Ok(ContentPage {
+                entries: self.decode_all(models, &languages).await?,
+                total,
+                page,
+                page_size,
+            });
+        };
+
+        // Only the collection knows which of its fields have to be filled in,
+        // so the database cannot answer this.
+        if incomplete != languages.default && languages.other(&incomplete).is_none() {
+            return Err(ContentError::UnknownLanguage(incomplete));
+        }
+        let mut entries = self
+            .decode_all(found.all(&self.db).await?, &languages)
+            .await?;
+        entries.retain(|entry| {
+            entry.languages.iter().any(|language| {
+                language.locale == incomplete && language.state != LanguageState::Complete
+            })
+        });
+        let total = entries.len() as u64;
+        let skipped = usize::try_from((page - 1).saturating_mul(page_size)).unwrap_or(usize::MAX);
         Ok(ContentPage {
-            entries,
+            entries: entries
+                .into_iter()
+                .skip(skipped)
+                .take(page_size as usize)
+                .collect(),
             total,
             page,
             page_size,
         })
+    }
+
+    async fn decode_all(
+        &self,
+        models: Vec<content_entries::Model>,
+        languages: &ContentLanguages,
+    ) -> Result<Vec<ContentRecord<T>>, ContentError> {
+        let mut attached = HashMap::new();
+        // Databases limit how many values one statement may name.
+        for some in models.chunks(500) {
+            let ids = some.iter().map(|model| model.id.clone());
+            attached.extend(Attached::load_all(&self.db, ids).await?);
+        }
+        models
+            .into_iter()
+            .map(|model| {
+                let attached = attached.remove(&model.id).unwrap_or_default();
+                decode_record(model, attached, languages)
+            })
+            .collect()
     }
 
     pub async fn get(&self, id: &str) -> Result<ContentRecord<T>, ContentError> {
@@ -946,6 +1038,18 @@ where
     ) -> Result<content_entries::Model, ContentError> {
         find_entry(db, self.collection, id).await
     }
+}
+
+/// Makes the wildcards of `LIKE` stand for themselves.
+fn escape_like(text: &str) -> String {
+    let mut escaped = String::with_capacity(text.len());
+    for letter in text.chars() {
+        if matches!(letter, '%' | '_' | '\\') {
+            escaped.push('\\');
+        }
+        escaped.push(letter);
+    }
+    escaped
 }
 
 /// Says who deleted the entry if it is gone.
@@ -1631,7 +1735,7 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(updated.fields.body, "Published body");
-        assert_eq!(repository.list(1, 1, None).await.unwrap().total, 1);
+        assert_eq!(repository.list(ContentQuery { page_size: 1, ..ContentQuery::default() }).await.unwrap().total, 1);
 
         let draft = repository
             .unpublish(&events, "editor", &created.id)
@@ -1758,7 +1862,7 @@ mod tests {
         assert_eq!(back.old_slugs, ["b", "c"]);
         assert_eq!(answer(&repository, "a").await, "found a");
         assert_eq!(
-            repository.list(1, 10, None).await.unwrap().entries[0].old_slugs,
+            repository.list(ContentQuery { page_size: 10, ..ContentQuery::default() }).await.unwrap().entries[0].old_slugs,
             ["b", "c"]
         );
 

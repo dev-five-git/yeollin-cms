@@ -47,6 +47,15 @@ impl ContentLanguages {
         Ok(serde_json::from_value(row.value)?)
     }
 
+    /// Every code once, the default one first.
+    pub fn codes(&self) -> Vec<String> {
+        let others = self.others.iter().map(|language| &language.code);
+        std::iter::once(&self.default)
+            .chain(others.filter(|code| **code != self.default))
+            .cloned()
+            .collect()
+    }
+
     /// The language with this code, unless it is the default one.
     pub fn other(&self, code: &str) -> Option<&ContentLanguage> {
         self.others

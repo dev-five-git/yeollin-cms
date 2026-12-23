@@ -326,6 +326,14 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
                 pub page: Option<u64>,
                 pub page_size: Option<u64>,
                 pub status: Option<yeollin_plugin::ContentStatus>,
+                /// Part of the title or the slug.
+                pub search: Option<String>,
+                /// Code of a language in which entries are not complete, or outdated.
+                pub incomplete: Option<String>,
+                /// `updatedAt` when left out.
+                pub sort: Option<yeollin_plugin::yeollin_core::ContentSort>,
+                /// `desc` when left out.
+                pub order: Option<yeollin_plugin::yeollin_core::SortOrder>,
             }
 
             #[derive(Debug, yeollin_plugin::serde::Deserialize, yeollin_plugin::vespera::Schema)]
@@ -417,10 +425,16 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
                     yeollin_plugin::vespera::axum::extract::Query<#list_query>,
             ) -> Result<yeollin_plugin::vespera::axum::Json<#list_response>, yeollin_plugin::PluginError> {
                 yeollin_plugin::Authorize::require_staff(&current)?;
-                let page = query.page.unwrap_or(1);
-                let page_size = query.page_size.unwrap_or(yeollin_plugin::DEFAULT_CONTENT_PAGE_SIZE);
                 let result = yeollin_plugin::ContentRepository::<#fields>::new(db, #name)
-                    .list(page, page_size, query.status)
+                    .list(yeollin_plugin::yeollin_core::ContentQuery {
+                        page: query.page.unwrap_or(1),
+                        page_size: query.page_size.unwrap_or(yeollin_plugin::DEFAULT_CONTENT_PAGE_SIZE),
+                        status: query.status,
+                        search: query.search,
+                        incomplete: query.incomplete,
+                        sort: query.sort.unwrap_or_default(),
+                        order: query.order.unwrap_or_default(),
+                    })
                     .await?;
                 Ok(yeollin_plugin::vespera::axum::Json(result.into()))
             }

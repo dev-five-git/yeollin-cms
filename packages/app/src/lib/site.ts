@@ -19,6 +19,16 @@ export const siteQuery = queryOptions({
   queryKey: ['site'],
 })
 
+/** Codes of every content language, also those that are not public yet. */
+export const siteLanguagesQuery = queryOptions({
+  queryFn: async (): Promise<string[]> => {
+    const response = await fetch('/api/site/languages')
+    if (!response.ok) throw new Error(`languages answered ${response.status}`)
+    return response.json()
+  },
+  queryKey: ['site', 'languages'],
+})
+
 export interface BrandName {
   /** Single character that stands in for a logo. */
   mark: string

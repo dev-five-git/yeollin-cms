@@ -25,6 +25,9 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Added
 
+- Collections have a new list: search, filters by status and unfinished language, sorting, an Excel file, and publishing, unpublishing, or deleting several entries at once. The conditions stay in the address, so they are still there after editing an entry.
+- Going back in the browser asks before unsaved changes are lost, as links did already.
+- Content lists can be searched by title and slug (`search`), sorted (`sort`, `order`), and narrowed to entries that are not complete in a language (`incomplete`). The conditions apply to the whole collection, and `total` counts what is left. **Breaking** for plugins that call `ContentRepository::list`, which now takes a `ContentQuery`.
 - Two people can no longer overwrite each other's edits without noticing. Entries and translations carry revisions, and saving with the ones that were on screen answers `409` with the code `EDIT_CONFLICT` and who changed what and when. Each language is compared on its own, and so are the slug and the image, which every language shares. An entry that is gone answers `410` with the code `DELETED`, `deletedBy`, and `deletedAt` instead of `404`; entries deleted before the upgrade still answer `404`.
 - `/api/auth/names/{username}` tells signed-in administrators of either role the name behind a username, for messages that say who did something.
 - The content editor tells who changed or deleted an entry first, shows both versions next to each other, and keeps what the person wrote. It saves only what they changed, and asks before unsaved changes are lost.

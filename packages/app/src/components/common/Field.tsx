@@ -82,10 +82,13 @@ export function FieldError({ children, id }: { children: string; id: string }) {
 /** Bordered box that a text or select control sits in. Figma: Input (10:3822). */
 export function ControlBox({
   children,
+  compact = false,
   disabled,
   invalid,
 }: {
   children: ReactNode
+  /** 32px high, for a control that is not part of a form. */
+  compact?: boolean
   disabled?: boolean
   invalid?: boolean
 }) {
@@ -111,7 +114,7 @@ export function ControlBox({
       borderRadius="8px"
       boxShadow={invalid ? 'inset 0 0 0 1px $error' : 'none'}
       gap="8px"
-      h={['48px', '40px']}
+      h={compact ? '32px' : ['48px', '40px']}
       pos="relative"
       px="12px"
       transition="160ms ease-out"

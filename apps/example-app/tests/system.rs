@@ -1030,6 +1030,38 @@ async fn assembled_system_manages_typed_content_publication() {
         "pages"
     );
 
+    let list = |query: &'static str| {
+        client
+            .get(server.url(&format!("/api/content/pages?{query}")))
+            .bearer_auth(&token)
+            .send()
+    };
+    let everything: Value = list("sort=title&order=asc&pageSize=100")
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert!(everything["total"].as_u64().unwrap() > 0);
+    let languages: Value = client
+        .get(server.url("/api/site/languages"))
+        .bearer_auth(&token)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(languages, serde_json::json!(["ko"]));
+    let nothing: Value = list("search=no-such-page&status=draft&incomplete=ko")
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(nothing["total"], 0);
+    assert_eq!(list("incomplete=fr").await.unwrap().status(), 404);
+
     let entry = server.url(&format!("/api/content/pages/{first_id}"));
     let opened: Value = client
         .get(&entry)

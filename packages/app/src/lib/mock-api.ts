@@ -317,6 +317,7 @@ function handleUsers(path: string, method: string, init?: RequestInit) {
   if (path === '/api/site/public' && method === 'GET') {
     return json({ defaultLocale: 'ko', name: '', timeZone: 'Asia/Seoul' })
   }
+  if (path === '/api/site/languages') return json(['ko'])
   if (path === '/api/auth/me' && method === 'GET') {
     return json({
       locale: null,
@@ -781,14 +782,26 @@ function handleContent(
 ) {
   const root = '/api/content/pages'
   if (path === root && method === 'GET') {
-    const status = url.searchParams.get('status') ?? ''
-    const filtered =
-      status === '' || status === 'all'
-        ? state.contentEntries
-        : state.contentEntries.filter((entry) => entry.status === status)
+    const status = url.searchParams.get('status')
+    const search = (url.searchParams.get('search') ?? '').toLowerCase()
+    const sort = url.searchParams.get('sort') ?? 'updatedAt'
+    const direction = url.searchParams.get('order') === 'asc' ? 1 : -1
+    const filtered = state.contentEntries
+      .filter((entry) => !status || entry.status === status)
+      .filter((entry) =>
+        `${entry.title}\n${entry.slug}`.toLowerCase().includes(search),
+      )
+      // The demo has one language, and every entry in it is complete.
+      .filter(() => !url.searchParams.get('incomplete'))
+      .toSorted(
+        (a, b) => direction * String(a[sort]).localeCompare(String(b[sort])),
+      )
     const page = pageOf(filtered, url, 20)
     return json({
-      entries: page.items,
+      entries: page.items.map((entry) => ({
+        ...entry,
+        languages: [{ locale: 'ko', state: 'complete' }],
+      })),
       page: page.page,
       pageSize: page.pageSize,
       total: filtered.length,

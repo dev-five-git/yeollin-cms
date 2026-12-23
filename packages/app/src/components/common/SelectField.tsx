@@ -5,6 +5,7 @@ import type { ChangeEvent } from 'react'
 import { ControlBox, describedBy, Field, type FieldProps } from './Field'
 
 export interface SelectFieldProps extends FieldProps {
+  compact?: boolean
   disabled?: boolean
   onChange: (value: string) => void
   options: { label: string; value: string }[]
@@ -13,6 +14,7 @@ export interface SelectFieldProps extends FieldProps {
 
 /** Native select in the design's box. Figma: Select (10:3928). */
 export function SelectField({
+  compact = false,
   disabled,
   error,
   help,
@@ -26,11 +28,16 @@ export function SelectField({
   const field = { error, help, hideLabel, id, label }
   return (
     <Field {...field}>
-      <ControlBox disabled={disabled} invalid={Boolean(error)}>
+      <ControlBox
+        compact={compact}
+        disabled={disabled}
+        invalid={Boolean(error)}
+      >
         <Box
           appearance="none"
           aria-describedby={describedBy(field)}
           aria-invalid={error ? true : undefined}
+          aria-label={hideLabel ? label : undefined}
           as="select"
           bg="transparent"
           border="none"
@@ -48,7 +55,7 @@ export function SelectField({
           }
           outline="none"
           pr="28px"
-          typography="body"
+          typography={compact ? 'bodySm' : 'body'}
           value={value}
         >
           {options.map((option) => (

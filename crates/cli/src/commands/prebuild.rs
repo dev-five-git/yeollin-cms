@@ -969,6 +969,7 @@ async fn write_generated_content_page(
 ) -> Result<()> {
     let api_path = serde_json::to_string(&collection.api_path)?;
     let label = serde_json::to_string(&collection.label)?;
+    let label_ko = serde_json::to_string(collection.label_ko.as_ref().unwrap_or(&collection.label))?;
     let schema = serde_json::to_string_pretty(&collection.schema)?;
     let default_value = serde_json::to_string_pretty(&collection.default_value)?;
     let content = format!(
@@ -983,6 +984,7 @@ export default function ContentCollectionPage() {{
       apiPath={api_path}
       defaultValue={{defaultValue}}
       label={label}
+      labelKo={{{label_ko}}}
       schema={{schema}}
     />
   )
@@ -1368,6 +1370,7 @@ mod assembly_tests {
         metadata.plugins[0].collections.push(ContentCollectionInfo {
             name: "articles".to_string(),
             label: "Articles".to_string(),
+            label_ko: Some("글".to_string()),
             order: 30,
             schema: serde_json::json!({
                 "type": "object",
