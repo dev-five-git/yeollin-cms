@@ -3,6 +3,7 @@ name = "yeollin-auth"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 description = "Authentication utilities for Yeollin CMS - JWT, password hashing, middleware"
 
 [dependencies]

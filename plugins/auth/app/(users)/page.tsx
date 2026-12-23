@@ -137,34 +137,46 @@ export default function UsersPage() {
   const [resetTarget, setResetTarget] = useState<number | null>(null)
   const [resetPassword, setResetPassword] = useState('')
 
-  const loadAccounts = useCallback(async () => {
-    setLoading(true)
-    const result = await request('/api/auth/users')
+  const applyAccounts = useCallback(
+    (result: Awaited<ReturnType<typeof request>>) => {
+      if (!result.ok) {
+        setAccounts([])
+        setTotal(0)
+        setForbidden(result.status === 403)
+        setListError(result.message)
+        setLoading(false)
+        return
+      }
 
-    if (!result.ok) {
-      setAccounts([])
-      setTotal(0)
-      setForbidden(result.status === 403)
-      setListError(result.message)
+      const parsed = parseAccounts(result.data)
+      setAccounts(parsed)
+      setTotal(parseTotal(result.data, parsed.length))
+      setForbidden(false)
+      setListError('')
       setLoading(false)
-      return
-    }
+    },
+    [],
+  )
 
-    const parsed = parseAccounts(result.data)
-    setAccounts(parsed)
-    setTotal(parseTotal(result.data, parsed.length))
-    setForbidden(false)
-    setListError('')
-    setLoading(false)
-  }, [])
-
+  // `loading` starts true, so only later reloads have to raise it.
   useEffect(() => {
-    void loadAccounts()
-  }, [loadAccounts])
+    let cancelled = false
+    void request('/api/auth/users').then((result) => {
+      if (!cancelled) applyAccounts(result)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [applyAccounts])
+
+  const reloadAccounts = async () => {
+    setLoading(true)
+    applyAccounts(await request('/api/auth/users'))
+  }
 
   const handleRefresh = () => {
     setFeedback(null)
-    void loadAccounts()
+    void reloadAccounts()
   }
 
   const handleCreate = async (e: React.FormEvent) => {
@@ -189,7 +201,7 @@ export default function UsersPage() {
     setNewPassword('')
     setNewRole('user')
     setFeedback({ kind: 'success', text: `Created the account "${username}".` })
-    await loadAccounts()
+    await reloadAccounts()
     setCreating(false)
   }
 
@@ -215,7 +227,7 @@ export default function UsersPage() {
 
     // Re-read the roster either way: on failure this snaps the control back to
     // the role the server actually kept.
-    await loadAccounts()
+    await reloadAccounts()
     setBusyId(null)
   }
 
@@ -246,7 +258,7 @@ export default function UsersPage() {
       setResetPassword('')
     }
 
-    await loadAccounts()
+    await reloadAccounts()
     setBusyId(null)
   }
 
@@ -272,7 +284,7 @@ export default function UsersPage() {
       kind: 'success',
       text: `Set a new password for ${account.username}.`,
     })
-    await loadAccounts()
+    await reloadAccounts()
     setBusyId(null)
   }
 

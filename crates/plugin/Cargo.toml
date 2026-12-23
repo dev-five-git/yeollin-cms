@@ -3,6 +3,7 @@ name = "yeollin-plugin"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 description = "Plugin interface for Yeollin CMS"
 
 [dependencies]

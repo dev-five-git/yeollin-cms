@@ -576,7 +576,7 @@ For a plugin whose base resolves to `/api/example-plugin`:
 |---|---|---|
 | `src/routes/mod.rs` | omitted | `/api/example-plugin` |
 | `src/routes/mod.rs` | `/{id}` | `/api/example-plugin/{id}` |
-| `src/routes/items.rs` | `/` | `/api/example-plugin/items/` |
+| `src/routes/items.rs` | `/` | `/api/example-plugin/items` |
 | `src/routes/items.rs` | `/{id}` | `/api/example-plugin/items/{id}` |
 
 `example-memo-plugin` keeps all five CRUD handlers in `src/routes/mod.rs`, so

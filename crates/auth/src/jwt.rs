@@ -16,6 +16,18 @@ pub struct TokenPair {
     pub expires_in: i64,
 }
 
+/// Build the signing key, reporting a rejected secret instead of panicking.
+fn encoding_key(config: &AuthConfig) -> Result<EncodingKey, AuthError> {
+    EncodingKey::from_secret(config.jwt_secret.as_bytes())
+        .map_err(|e| AuthError::TokenCreation(e.to_string()))
+}
+
+/// Build the verification key. A secret the library rejects cannot have signed
+/// any token, so verification fails closed.
+fn decoding_key(config: &AuthConfig) -> Result<DecodingKey, AuthError> {
+    DecodingKey::from_secret(config.jwt_secret.as_bytes()).map_err(|_| AuthError::InvalidToken)
+}
+
 /// Generate access and refresh tokens for a user
 pub fn generate_token(
     config: &AuthConfig,
@@ -38,7 +50,7 @@ pub fn generate_token(
     let access_token = encode(
         &Header::default(),
         &access_claims,
-        &EncodingKey::from_secret(config.jwt_secret.as_bytes()),
+        &encoding_key(config)?,
     )
     .map_err(|e| AuthError::TokenCreation(e.to_string()))?;
 
@@ -55,7 +67,7 @@ pub fn generate_token(
     let refresh_token = encode(
         &Header::default(),
         &refresh_claims,
-        &EncodingKey::from_secret(config.jwt_secret.as_bytes()),
+        &encoding_key(config)?,
     )
     .map_err(|e| AuthError::TokenCreation(e.to_string()))?;
 
@@ -76,7 +88,7 @@ pub fn verify_token(config: &AuthConfig, token: &str) -> Result<Claims, AuthErro
 
     let token_data = decode::<Claims>(
         token,
-        &DecodingKey::from_secret(config.jwt_secret.as_bytes()),
+        &decoding_key(config)?,
         &validation,
     )
     .map_err(|e| match e.kind() {
@@ -108,7 +120,7 @@ pub fn generate_access_token(
     encode(
         &Header::default(),
         &claims,
-        &EncodingKey::from_secret(config.jwt_secret.as_bytes()),
+        &encoding_key(config)?,
     )
     .map_err(|e| AuthError::TokenCreation(e.to_string()))
 }
