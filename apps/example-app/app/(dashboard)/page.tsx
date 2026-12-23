@@ -16,24 +16,26 @@ export default function DashboardPage() {
 
   return (
     <Box p={6}>
-      <Text mb={4} typography="heading">
+      <Text color="$title" mb={4} typography="h1">
         Dashboard
       </Text>
       <Flex flexWrap="wrap" gap={4}>
         {stats.map((stat) => (
           <Box
             key={stat.label}
-            bg="$background"
+            bg="$containerBackground"
             border="1px solid $border"
             borderRadius="12px"
             flex={1}
             minW="200px"
             p={6}
           >
-            <Text color="$textSecondary" mb={2} typography="label">
+            <Text color="$caption" mb={2} typography="caption">
               {stat.label}
             </Text>
-            <Text typography="heading">{stat.value}</Text>
+            <Text color="$title" typography="h1">
+              {stat.value}
+            </Text>
           </Box>
         ))}
       </Flex>

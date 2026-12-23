@@ -94,15 +94,17 @@ export function PluginSettingsForm({
     <Box p={6}>
       <VStack alignItems="stretch" gap={6} maxW="720px">
         <VStack alignItems="flex-start" gap={2}>
-          <Text typography="heading">{pluginName} settings</Text>
-          <Text color="$textSecondary" typography="body">
+          <Text color="$title" typography="h1">
+            {pluginName} settings
+          </Text>
+          <Text color="$caption" typography="body">
             {schema.description ?? 'Configure this plugin.'}
           </Text>
         </VStack>
 
         <Box
           as="form"
-          bg="$background"
+          bg="$containerBackground"
           border="1px solid $border"
           borderRadius="12px"
           onSubmit={save}
@@ -139,13 +141,18 @@ export function PluginSettingsForm({
 
               return (
                 <VStack key={name} alignItems="stretch" gap={2}>
-                  <Text as="label" htmlFor={id} typography="label">
+                  <Text
+                    as="label"
+                    color="$title"
+                    htmlFor={id}
+                    typography="body600"
+                  >
                     {label}
                   </Text>
                   {field.enum ? (
                     <Box
                       as="select"
-                      bg="$background"
+                      bg="$containerBackground"
                       border="1px solid $border"
                       borderRadius="8px"
                       color="$text"
@@ -166,7 +173,7 @@ export function PluginSettingsForm({
                     <Box
                       _focus={{ borderColor: '$primary' }}
                       as="input"
-                      bg="$background"
+                      bg="$containerBackground"
                       border="1px solid $border"
                       borderRadius="8px"
                       color="$text"
@@ -191,7 +198,7 @@ export function PluginSettingsForm({
                     />
                   )}
                   {field.description ? (
-                    <Text color="$textSecondary" typography="label">
+                    <Text color="$caption" typography="caption">
                       {field.description}
                     </Text>
                   ) : null}
@@ -200,7 +207,7 @@ export function PluginSettingsForm({
             })}
 
             <Box
-              _hover={{ bg: '$primaryHover' }}
+              _hover={{ bg: '$primaryDark' }}
               as="button"
               bg="$primary"
               border="none"
@@ -215,7 +222,7 @@ export function PluginSettingsForm({
             </Box>
             <Text
               aria-live="polite"
-              color="$textSecondary"
+              color="$caption"
               minH="21px"
               typography="body"
             >

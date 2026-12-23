@@ -309,8 +309,10 @@ export default function UsersPage() {
           justifyContent="space-between"
         >
           <VStack alignItems="flex-start" gap={2}>
-            <Text typography="heading">Users</Text>
-            <Text color="$textSecondary" typography="body">
+            <Text color="$title" typography="h1">
+              Users
+            </Text>
+            <Text color="$caption" typography="body">
               Create accounts, change roles, reset passwords, and remove access.
             </Text>
           </VStack>
@@ -318,7 +320,7 @@ export default function UsersPage() {
           <Box
             _hover={{ borderColor: '$primary', color: '$primary' }}
             as="button"
-            bg="$background"
+            bg="$containerBackground"
             border="1px solid $border"
             borderRadius="8px"
             color="$text"
@@ -338,15 +340,17 @@ export default function UsersPage() {
         </Flex>
 
         <Box
-          bg="$background"
+          bg="$containerBackground"
           border="1px solid $border"
           borderRadius="12px"
           p={6}
         >
           <VStack alignItems="stretch" gap={4}>
             <VStack alignItems="flex-start" gap={1}>
-              <Text typography="subheading">Create an account</Text>
-              <Text color="$textSecondary" typography="body">
+              <Text color="$title" typography="h3">
+                Create an account
+              </Text>
+              <Text color="$caption" typography="body">
                 The new account can sign in right away with the password you set
                 here.
               </Text>
@@ -356,13 +360,17 @@ export default function UsersPage() {
               <VStack alignItems="stretch" gap={4}>
                 {createError && (
                   <Box
-                    bg="$errorLight"
+                    bg="$errorBg"
                     border="1px solid $error"
                     borderRadius="8px"
                     p={3}
                   >
                     <VStack alignItems="flex-start" gap={1}>
-                      <Text color="$error" fontWeight="600" typography="label">
+                      <Text
+                        color="$error"
+                        fontWeight="600"
+                        typography="caption"
+                      >
                         Could not create the account
                       </Text>
                       <Text color="$error" typography="body">
@@ -374,14 +382,19 @@ export default function UsersPage() {
 
                 <Grid columns={['1fr', '1fr 1fr', '1fr 1fr 1fr']} gap={4}>
                   <VStack alignItems="stretch" gap={2}>
-                    <Text as="label" htmlFor="new-username" typography="label">
+                    <Text
+                      as="label"
+                      color="$title"
+                      htmlFor="new-username"
+                      typography="body600"
+                    >
                       Username
                     </Text>
                     <Box
                       _focus={{ borderColor: '$primary' }}
-                      _placeholder={{ color: '$textTertiary' }}
+                      _placeholder={{ color: '$gray400' }}
                       as="input"
-                      bg="$background"
+                      bg="$containerBackground"
                       border="1px solid $border"
                       borderRadius="8px"
                       color="$text"
@@ -400,14 +413,19 @@ export default function UsersPage() {
                   </VStack>
 
                   <VStack alignItems="stretch" gap={2}>
-                    <Text as="label" htmlFor="new-password" typography="label">
+                    <Text
+                      as="label"
+                      color="$title"
+                      htmlFor="new-password"
+                      typography="body600"
+                    >
                       Password
                     </Text>
                     <Box
                       _focus={{ borderColor: '$primary' }}
-                      _placeholder={{ color: '$textTertiary' }}
+                      _placeholder={{ color: '$gray400' }}
                       as="input"
-                      bg="$background"
+                      bg="$containerBackground"
                       border="1px solid $border"
                       borderRadius="8px"
                       color="$text"
@@ -424,19 +442,24 @@ export default function UsersPage() {
                       type="password"
                       value={newPassword}
                     />
-                    <Text color="$textTertiary" typography="label">
+                    <Text color="$caption" typography="caption">
                       Must be at least {MIN_PASSWORD_LENGTH} characters long.
                     </Text>
                   </VStack>
 
                   <VStack alignItems="stretch" gap={2}>
-                    <Text as="label" htmlFor="new-role" typography="label">
+                    <Text
+                      as="label"
+                      color="$title"
+                      htmlFor="new-role"
+                      typography="body600"
+                    >
                       Role
                     </Text>
                     <Box
                       _focus={{ borderColor: '$primary' }}
                       as="select"
-                      bg="$background"
+                      bg="$containerBackground"
                       border="1px solid $border"
                       borderRadius="8px"
                       color="$text"
@@ -456,7 +479,7 @@ export default function UsersPage() {
                         </option>
                       ))}
                     </Box>
-                    <Text color="$textTertiary" typography="label">
+                    <Text color="$caption" typography="caption">
                       Administrators can manage every account.
                     </Text>
                   </VStack>
@@ -465,7 +488,7 @@ export default function UsersPage() {
                 <Flex justifyContent="flex-end">
                   <Box
                     _active={{ transform: 'scale(0.98)' }}
-                    _hover={{ bg: '$primaryHover' }}
+                    _hover={{ bg: '$primaryDark' }}
                     as="button"
                     bg="$primary"
                     border="none"
@@ -492,9 +515,11 @@ export default function UsersPage() {
 
         <VStack alignItems="stretch" gap={3}>
           <Flex alignItems="center" gap={3} justifyContent="space-between">
-            <Text typography="subheading">Accounts</Text>
+            <Text color="$title" typography="h3">
+              Accounts
+            </Text>
             {showRoster && (
-              <Text color="$textSecondary" typography="label">
+              <Text color="$caption" typography="caption">
                 {total} {total === 1 ? 'account' : 'accounts'}
                 {loading ? ' - refreshing...' : ''}
               </Text>
@@ -503,7 +528,7 @@ export default function UsersPage() {
 
           {feedback && (
             <Box
-              bg={feedback.kind === 'error' ? '$errorLight' : '$primaryLight'}
+              bg={feedback.kind === 'error' ? '$errorBg' : '$primaryBg'}
               border={
                 feedback.kind === 'error'
                   ? '1px solid $error'
@@ -516,7 +541,7 @@ export default function UsersPage() {
                 <Text
                   color={feedback.kind === 'error' ? '$error' : '$primary'}
                   fontWeight="600"
-                  typography="label"
+                  typography="caption"
                 >
                   {feedback.kind === 'error' ? 'Request refused' : 'Done'}
                 </Text>
@@ -532,13 +557,13 @@ export default function UsersPage() {
 
           {forbidden && (
             <Box
-              bg="$errorLight"
+              bg="$errorBg"
               border="1px solid $error"
               borderRadius="12px"
               p={6}
             >
               <VStack alignItems="flex-start" gap={2}>
-                <Text color="$error" typography="subheading">
+                <Text color="$error" typography="h3">
                   Administrator access required
                 </Text>
                 <Text color="$error" typography="body">
@@ -546,7 +571,7 @@ export default function UsersPage() {
                   administrator to promote you, then reload this page.
                 </Text>
                 {listError && (
-                  <Text color="$error" typography="label">
+                  <Text color="$error" typography="caption">
                     Server said: {listError}
                   </Text>
                 )}
@@ -556,20 +581,20 @@ export default function UsersPage() {
 
           {!forbidden && listError !== '' && (
             <Box
-              bg="$errorLight"
+              bg="$errorBg"
               border="1px solid $error"
               borderRadius="12px"
               p={6}
             >
               <VStack alignItems="flex-start" gap={3}>
-                <Text color="$error" typography="subheading">
+                <Text color="$error" typography="h3">
                   Could not load the accounts
                 </Text>
                 <Text color="$error" typography="body">
                   {listError}
                 </Text>
                 <Box
-                  _hover={{ bg: '$primaryHover' }}
+                  _hover={{ bg: '$primaryDark' }}
                   as="button"
                   bg="$primary"
                   border="none"
@@ -594,12 +619,12 @@ export default function UsersPage() {
 
           {showInitialLoading && (
             <Box
-              bg="$background"
+              bg="$containerBackground"
               border="1px solid $border"
               borderRadius="12px"
               p={6}
             >
-              <Text color="$textSecondary" typography="body">
+              <Text color="$caption" typography="body">
                 Loading accounts...
               </Text>
             </Box>
@@ -607,14 +632,16 @@ export default function UsersPage() {
 
           {showEmpty && (
             <Box
-              bg="$backgroundSecondary"
+              bg="$background"
               border="1px solid $border"
               borderRadius="12px"
               p={6}
             >
               <VStack alignItems="flex-start" gap={2}>
-                <Text typography="subheading">No accounts yet</Text>
-                <Text color="$textSecondary" typography="body">
+                <Text color="$title" typography="h3">
+                  No accounts yet
+                </Text>
+                <Text color="$caption" typography="body">
                   Use the form above to create the first account.
                 </Text>
               </VStack>
@@ -632,7 +659,7 @@ export default function UsersPage() {
                 <Box
                   key={account.id}
                   _hover={{ borderColor: '$primary' }}
-                  bg="$background"
+                  bg="$containerBackground"
                   border="1px solid $border"
                   borderRadius="8px"
                   p={4}
@@ -646,12 +673,14 @@ export default function UsersPage() {
                   >
                     <VStack alignItems="flex-start" gap={1}>
                       <Flex alignItems="center" flexWrap="wrap" gap={2}>
-                        <Text typography="subheading">{account.username}</Text>
+                        <Text color="$title" typography="h3">
+                          {account.username}
+                        </Text>
                         <Box
                           bg={
                             account.role === 'admin'
-                              ? '$primaryLight'
-                              : '$backgroundSecondary'
+                              ? '$primaryBg'
+                              : '$background'
                           }
                           borderRadius="6px"
                           px={2}
@@ -659,17 +688,15 @@ export default function UsersPage() {
                         >
                           <Text
                             color={
-                              account.role === 'admin'
-                                ? '$primary'
-                                : '$textSecondary'
+                              account.role === 'admin' ? '$primary' : '$caption'
                             }
-                            typography="label"
+                            typography="caption"
                           >
                             {roleLabel(account.role)}
                           </Text>
                         </Box>
                       </Flex>
-                      <Text color="$textTertiary" typography="label">
+                      <Text color="$caption" typography="caption">
                         Created {formatDate(account.createdAt)}
                       </Text>
                     </VStack>
@@ -683,16 +710,16 @@ export default function UsersPage() {
                       <VStack alignItems="stretch" gap={1}>
                         <Text
                           as="label"
-                          color="$textTertiary"
+                          color="$caption"
                           htmlFor={`role-${account.id}`}
-                          typography="label"
+                          typography="body600"
                         >
                           Role
                         </Text>
                         <Box
                           _focus={{ borderColor: '$primary' }}
                           as="select"
-                          bg="$background"
+                          bg="$containerBackground"
                           border="1px solid $border"
                           borderRadius="8px"
                           color="$text"
@@ -724,7 +751,7 @@ export default function UsersPage() {
                       <Box
                         _hover={{ borderColor: '$primary', color: '$primary' }}
                         as="button"
-                        bg="$background"
+                        bg="$containerBackground"
                         border="1px solid $border"
                         borderRadius="8px"
                         color="$text"
@@ -747,9 +774,9 @@ export default function UsersPage() {
                       </Box>
 
                       <Box
-                        _hover={{ bg: '$errorLight' }}
+                        _hover={{ bg: '$errorBg' }}
                         as="button"
-                        bg="$background"
+                        bg="$containerBackground"
                         border="1px solid $error"
                         borderRadius="8px"
                         color="$error"
@@ -779,8 +806,9 @@ export default function UsersPage() {
                         <VStack alignItems="stretch" gap={2}>
                           <Text
                             as="label"
+                            color="$title"
                             htmlFor={`reset-password-${account.id}`}
-                            typography="label"
+                            typography="body600"
                           >
                             New password for {account.username}
                           </Text>
@@ -791,9 +819,9 @@ export default function UsersPage() {
                           >
                             <Box
                               _focus={{ borderColor: '$primary' }}
-                              _placeholder={{ color: '$textTertiary' }}
+                              _placeholder={{ color: '$gray400' }}
                               as="input"
-                              bg="$background"
+                              bg="$containerBackground"
                               border="1px solid $border"
                               borderRadius="8px"
                               color="$text"
@@ -813,7 +841,7 @@ export default function UsersPage() {
                             />
                             <Box
                               _active={{ transform: 'scale(0.98)' }}
-                              _hover={{ bg: '$primaryHover' }}
+                              _hover={{ bg: '$primaryDark' }}
                               as="button"
                               bg="$primary"
                               border="none"
@@ -838,7 +866,7 @@ export default function UsersPage() {
                                 : 'Save password'}
                             </Box>
                           </Flex>
-                          <Text color="$textTertiary" typography="label">
+                          <Text color="$caption" typography="caption">
                             Must be at least {MIN_PASSWORD_LENGTH} characters
                             long. The account keeps its role and username.
                           </Text>

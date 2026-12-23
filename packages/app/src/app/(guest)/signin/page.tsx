@@ -49,25 +49,25 @@ export default function SignInPage() {
   return (
     <Flex
       alignItems="center"
-      bg="$backgroundSecondary"
+      bg="$background"
       h="100vh"
       justifyContent="center"
     >
       <Box
-        bg="$background"
+        bg="$containerBackground"
         border="1px solid $border"
         borderRadius="16px"
-        boxShadow="0 4px 24px rgba(0, 0, 0, 0.1)"
+        boxShadow="0 4px 24px $shadow"
         maxW="400px"
         p={8}
         w="100%"
       >
         <VStack alignItems="stretch" gap={6}>
           <VStack alignItems="center" gap={2}>
-            <Text textAlign="center" typography="heading">
+            <Text color="$title" textAlign="center" typography="h1">
               Yeollin CMS
             </Text>
-            <Text color="$textSecondary" textAlign="center" typography="body">
+            <Text color="$caption" textAlign="center" typography="body">
               Sign in to your account
             </Text>
           </VStack>
@@ -76,7 +76,7 @@ export default function SignInPage() {
             <VStack alignItems="stretch" gap={4}>
               {error && (
                 <Box
-                  bg="$errorLight"
+                  bg="$errorBg"
                   border="1px solid $error"
                   borderRadius="8px"
                   p={3}
@@ -88,14 +88,19 @@ export default function SignInPage() {
               )}
 
               <VStack alignItems="stretch" gap={2}>
-                <Text as="label" htmlFor="username" typography="label">
+                <Text
+                  as="label"
+                  color="$title"
+                  htmlFor="username"
+                  typography="body600"
+                >
                   Username
                 </Text>
                 <Box
                   _focus={{ borderColor: '$primary' }}
-                  _placeholder={{ color: '$textTertiary' }}
+                  _placeholder={{ color: '$gray400' }}
                   as="input"
-                  bg="$background"
+                  bg="$containerBackground"
                   border="1px solid $border"
                   borderRadius="8px"
                   color="$text"
@@ -114,14 +119,19 @@ export default function SignInPage() {
               </VStack>
 
               <VStack alignItems="stretch" gap={2}>
-                <Text as="label" htmlFor="password" typography="label">
+                <Text
+                  as="label"
+                  color="$title"
+                  htmlFor="password"
+                  typography="body600"
+                >
                   Password
                 </Text>
                 <Box
                   _focus={{ borderColor: '$primary' }}
-                  _placeholder={{ color: '$textTertiary' }}
+                  _placeholder={{ color: '$gray400' }}
                   as="input"
-                  bg="$background"
+                  bg="$containerBackground"
                   border="1px solid $border"
                   borderRadius="8px"
                   color="$text"
@@ -141,7 +151,7 @@ export default function SignInPage() {
 
               <Box
                 _active={{ transform: 'scale(0.98)' }}
-                _hover={{ bg: '$primaryHover' }}
+                _hover={{ bg: '$primaryDark' }}
                 as="button"
                 bg="$primary"
                 border="none"
@@ -161,7 +171,7 @@ export default function SignInPage() {
             </VStack>
           </form>
 
-          <Text color="$textTertiary" textAlign="center" typography="label">
+          <Text color="$caption" textAlign="center" typography="caption">
             Use superadmin credentials to sign in
           </Text>
         </VStack>

@@ -34,8 +34,10 @@ export default async function SettingsPage() {
     <Box p={6}>
       <VStack alignItems="flex-start" gap={6}>
         <VStack alignItems="flex-start" gap={2}>
-          <Text typography="heading">Settings</Text>
-          <Text color="$textSecondary" typography="body">
+          <Text color="$title" typography="h1">
+            Settings
+          </Text>
+          <Text color="$caption" typography="body">
             Configure installed plugins from their typed settings contracts.
           </Text>
         </VStack>
@@ -48,7 +50,7 @@ export default async function SettingsPage() {
                   borderColor: '$primary',
                   transform: 'translateY(-2px)',
                 }}
-                bg="$background"
+                bg="$containerBackground"
                 border="1px solid $border"
                 borderRadius="12px"
                 h="100%"
@@ -56,16 +58,16 @@ export default async function SettingsPage() {
                 transition="all 0.2s ease"
               >
                 <Flex alignItems="center" justifyContent="space-between" mb={3}>
-                  <Text color="$text" typography="subheading">
+                  <Text color="$title" typography="h3">
                     {plugin.name}
                   </Text>
                   {plugin.settings?.customPage ? (
-                    <Text color="$textSecondary" typography="label">
+                    <Text color="$caption" typography="caption">
                       Custom
                     </Text>
                   ) : null}
                 </Flex>
-                <Text color="$textSecondary" typography="body">
+                <Text color="$caption" typography="body">
                   {plugin.description ?? 'Configure plugin settings'}
                 </Text>
               </Box>
@@ -78,17 +80,17 @@ export default async function SettingsPage() {
                 borderColor: '$primary',
                 transform: 'translateY(-2px)',
               }}
-              bg="$background"
+              bg="$containerBackground"
               border="1px solid $border"
               borderRadius="12px"
               h="100%"
               p={6}
               transition="all 0.2s ease"
             >
-              <Text color="$text" mb={3} typography="subheading">
+              <Text color="$title" mb={3} typography="h3">
                 Installed plugins
               </Text>
-              <Text color="$textSecondary" typography="body">
+              <Text color="$caption" typography="body">
                 View versions, authors, and plugin metadata.
               </Text>
             </Box>

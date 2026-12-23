@@ -27,7 +27,9 @@ export default function ItemsPage() {
   return (
     <Box p={6}>
       <Flex alignItems="center" justifyContent="space-between" mb={4}>
-        <Text typography="heading">Items</Text>
+        <Text color="$title" typography="h1">
+          Items
+        </Text>
       </Flex>
 
       <Flex flexDirection="column" gap={3}>
@@ -35,23 +37,23 @@ export default function ItemsPage() {
           <Box
             key={item.id}
             _hover={{ borderColor: '$primary' }}
-            bg="$background"
+            bg="$containerBackground"
             border="1px solid $border"
             borderRadius="8px"
             p={4}
           >
             <Flex alignItems="flex-start" justifyContent="space-between">
               <Box>
-                <Text mb={1} typography="subheading">
+                <Text color="$title" mb={1} typography="h3">
                   {item.name}
                 </Text>
                 {item.description && (
-                  <Text color="$textSecondary" fontSize="14px">
+                  <Text color="$caption" fontSize="14px">
                     {item.description}
                   </Text>
                 )}
               </Box>
-              <Text color="$textTertiary" fontSize="12px">
+              <Text color="$caption" fontSize="12px">
                 {new Date(item.createdAt).toLocaleDateString()}
               </Text>
             </Flex>

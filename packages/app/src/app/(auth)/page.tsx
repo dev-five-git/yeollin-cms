@@ -3,48 +3,54 @@ import { Box, Flex, Text } from '@devup-ui/react'
 export default function HomePage() {
   return (
     <Box p={6}>
-      <Text mb={4} typography="heading">
+      <Text color="$title" mb={4} typography="h1">
         Dashboard
       </Text>
       <Flex flexWrap="wrap" gap={4}>
         <Box
-          bg="$background"
+          bg="$containerBackground"
           border="1px solid $border"
           borderRadius="12px"
           flex={1}
           minW="200px"
           p={6}
         >
-          <Text color="$textSecondary" mb={2} typography="label">
+          <Text color="$caption" mb={2} typography="caption">
             Total Content
           </Text>
-          <Text typography="heading">0</Text>
+          <Text color="$title" typography="h1">
+            0
+          </Text>
         </Box>
         <Box
-          bg="$background"
+          bg="$containerBackground"
           border="1px solid $border"
           borderRadius="12px"
           flex={1}
           minW="200px"
           p={6}
         >
-          <Text color="$textSecondary" mb={2} typography="label">
+          <Text color="$caption" mb={2} typography="caption">
             Published
           </Text>
-          <Text typography="heading">0</Text>
+          <Text color="$title" typography="h1">
+            0
+          </Text>
         </Box>
         <Box
-          bg="$background"
+          bg="$containerBackground"
           border="1px solid $border"
           borderRadius="12px"
           flex={1}
           minW="200px"
           p={6}
         >
-          <Text color="$textSecondary" mb={2} typography="label">
+          <Text color="$caption" mb={2} typography="caption">
             Drafts
           </Text>
-          <Text typography="heading">0</Text>
+          <Text color="$title" typography="h1">
+            0
+          </Text>
         </Box>
       </Flex>
     </Box>

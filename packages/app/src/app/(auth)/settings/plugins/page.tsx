@@ -30,7 +30,7 @@ function PluginCard({ plugin }: PluginCardProps) {
   return (
     <Box
       _hover={{ borderColor: '$primary' }}
-      bg="$background"
+      bg="$containerBackground"
       border="1px solid $border"
       borderRadius="12px"
       p={5}
@@ -40,7 +40,7 @@ function PluginCard({ plugin }: PluginCardProps) {
         <Flex alignItems="center" gap={3}>
           <Box
             alignItems="center"
-            bg="$primaryLight"
+            bg="$primaryBg"
             borderRadius="10px"
             display="flex"
             fontSize="24px"
@@ -51,28 +51,28 @@ function PluginCard({ plugin }: PluginCardProps) {
             🧩
           </Box>
           <VStack alignItems="flex-start" gap={1}>
-            <Text color="$text" typography="subheading">
+            <Text color="$title" typography="h3">
               {plugin.name}
             </Text>
             {plugin.author ? (
-              <Text color="$textSecondary" typography="label">
+              <Text color="$caption" typography="caption">
                 by {plugin.author}
               </Text>
             ) : null}
           </VStack>
         </Flex>
-        <Box bg="$backgroundSecondary" borderRadius="6px" px={2} py={1}>
-          <Text color="$textSecondary" typography="label">
+        <Box bg="$background" borderRadius="6px" px={2} py={1}>
+          <Text color="$caption" typography="caption">
             v{plugin.version}
           </Text>
         </Box>
       </Flex>
       {plugin.description ? (
-        <Text color="$textSecondary" typography="body">
+        <Text color="$caption" typography="body">
           {plugin.description}
         </Text>
       ) : (
-        <Text color="$textTertiary" fontStyle="italic" typography="body">
+        <Text color="$caption" fontStyle="italic" typography="body">
           No description provided
         </Text>
       )}
@@ -90,39 +90,41 @@ export default async function PluginsPage() {
           <AppLink href="/settings">
             <Text
               _hover={{ color: '$primary' }}
-              color="$textSecondary"
+              color="$caption"
               cursor="pointer"
               typography="body"
             >
               Settings
             </Text>
           </AppLink>
-          <Text color="$textTertiary">/</Text>
+          <Text color="$caption">/</Text>
           <Text color="$text" typography="body">
             Plugins
           </Text>
         </Flex>
 
         <VStack alignItems="flex-start" gap={2}>
-          <Text typography="heading">Installed Plugins</Text>
-          <Text color="$textSecondary" typography="body">
+          <Text color="$title" typography="h1">
+            Installed Plugins
+          </Text>
+          <Text color="$caption" typography="body">
             {plugins.length} plugin{plugins.length !== 1 ? 's' : ''} installed
           </Text>
         </VStack>
 
         {plugins.length === 0 ? (
           <Box
-            bg="$background"
+            bg="$containerBackground"
             border="1px solid $border"
             borderRadius="12px"
             p={8}
             textAlign="center"
             w="100%"
           >
-            <Text color="$textSecondary" mb={2} typography="subheading">
+            <Text color="$caption" mb={2} typography="h3">
               No plugins installed
             </Text>
-            <Text color="$textTertiary" typography="body">
+            <Text color="$caption" typography="body">
               Plugins extend the functionality of your CMS
             </Text>
           </Box>

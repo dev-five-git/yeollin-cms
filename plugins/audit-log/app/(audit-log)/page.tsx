@@ -164,7 +164,7 @@ export default function AuditLogPage() {
   return (
     <Flex
       alignItems="flex-start"
-      bg="$backgroundSecondary"
+      bg="$background"
       justifyContent="center"
       minH="100vh"
       px={4}
@@ -178,14 +178,16 @@ export default function AuditLogPage() {
           justifyContent="space-between"
         >
           <VStack alignItems="flex-start" gap={1}>
-            <Text typography="heading">Audit log</Text>
-            <Text color="$textSecondary" typography="body">
+            <Text color="$title" typography="h1">
+              Audit log
+            </Text>
+            <Text color="$caption" typography="body">
               Review events that explicitly opt into administrator audit
               history.
             </Text>
           </VStack>
           <Box
-            _hover={{ bg: '$primaryHover' }}
+            _hover={{ bg: '$primaryDark' }}
             as="button"
             bg="$primary"
             border="none"
@@ -208,29 +210,31 @@ export default function AuditLogPage() {
 
         <Grid gap={4} gridTemplateColumns={['1fr', '1fr 1fr']}>
           <Box
-            bg="$background"
+            bg="$containerBackground"
             border="1px solid $border"
             borderRadius="12px"
             p={5}
           >
             <VStack alignItems="flex-start" gap={1}>
-              <Text color="$textSecondary" typography="label">
+              <Text color="$caption" typography="caption">
                 Matching events
               </Text>
-              <Text typography="subheading">{auditPage.total}</Text>
+              <Text color="$title" typography="h3">
+                {auditPage.total}
+              </Text>
             </VStack>
           </Box>
           <Box
-            bg="$background"
+            bg="$containerBackground"
             border="1px solid $border"
             borderRadius="12px"
             p={5}
           >
             <VStack alignItems="flex-start" gap={1}>
-              <Text color="$textSecondary" typography="label">
+              <Text color="$caption" typography="caption">
                 Retention policy
               </Text>
-              <Text typography="subheading">
+              <Text color="$title" typography="h3">
                 {auditPage.retentionDays} days
               </Text>
             </VStack>
@@ -238,7 +242,7 @@ export default function AuditLogPage() {
         </Grid>
 
         <Box
-          bg="$background"
+          bg="$containerBackground"
           border="1px solid $border"
           borderRadius="12px"
           p={5}
@@ -250,13 +254,18 @@ export default function AuditLogPage() {
               gap={3}
             >
               <VStack alignItems="stretch" flex={1} gap={2}>
-                <Text as="label" htmlFor="event-name" typography="label">
+                <Text
+                  as="label"
+                  color="$title"
+                  htmlFor="event-name"
+                  typography="body600"
+                >
                   Exact event name
                 </Text>
                 <Box
                   _focus={{ borderColor: '$primary' }}
                   as="input"
-                  bg="$background"
+                  bg="$containerBackground"
                   border="1px solid $border"
                   borderRadius="8px"
                   color="$text"
@@ -273,7 +282,7 @@ export default function AuditLogPage() {
               </VStack>
               <Flex gap={2}>
                 <Box
-                  _hover={{ bg: '$primaryHover' }}
+                  _hover={{ bg: '$primaryDark' }}
                   as="button"
                   bg="$primary"
                   border="none"
@@ -290,7 +299,7 @@ export default function AuditLogPage() {
                 <Box
                   _hover={{ borderColor: '$primary', color: '$primary' }}
                   as="button"
-                  bg="$background"
+                  bg="$containerBackground"
                   border="1px solid $border"
                   borderRadius="8px"
                   color="$text"
@@ -309,13 +318,13 @@ export default function AuditLogPage() {
 
         {forbidden ? (
           <Box
-            bg="$errorLight"
+            bg="$errorBg"
             border="1px solid $error"
             borderRadius="12px"
             p={6}
           >
             <VStack alignItems="flex-start" gap={2}>
-              <Text color="$error" typography="subheading">
+              <Text color="$error" typography="h3">
                 Administrator access required
               </Text>
               <Text color="$error" typography="body">
@@ -325,7 +334,7 @@ export default function AuditLogPage() {
           </Box>
         ) : error !== '' ? (
           <Box
-            bg="$errorLight"
+            bg="$errorBg"
             border="1px solid $error"
             borderRadius="12px"
             p={6}
@@ -336,25 +345,27 @@ export default function AuditLogPage() {
           </Box>
         ) : loading && auditPage.events.length === 0 ? (
           <Box
-            bg="$background"
+            bg="$containerBackground"
             border="1px solid $border"
             borderRadius="12px"
             p={6}
           >
-            <Text aria-live="polite" color="$textSecondary" typography="body">
+            <Text aria-live="polite" color="$caption" typography="body">
               Loading audit history...
             </Text>
           </Box>
         ) : auditPage.events.length === 0 ? (
           <Box
-            bg="$background"
+            bg="$containerBackground"
             border="1px dashed $border"
             borderRadius="12px"
             p={8}
           >
             <VStack alignItems="center" gap={2}>
-              <Text typography="subheading">No matching audit events</Text>
-              <Text color="$textSecondary" textAlign="center" typography="body">
+              <Text color="$title" typography="h3">
+                No matching audit events
+              </Text>
+              <Text color="$caption" textAlign="center" typography="body">
                 Perform an auditable action or clear the event-name filter.
               </Text>
             </VStack>
@@ -364,7 +375,7 @@ export default function AuditLogPage() {
             {auditPage.events.map((auditEvent) => (
               <Box
                 key={auditEvent.id}
-                bg="$background"
+                bg="$containerBackground"
                 border="1px solid $border"
                 borderRadius="12px"
                 p={5}
@@ -376,22 +387,22 @@ export default function AuditLogPage() {
                     gap={2}
                     justifyContent="space-between"
                   >
-                    <Box bg="$primaryLight" borderRadius="6px" px={3} py={1}>
+                    <Box bg="$primaryBg" borderRadius="6px" px={3} py={1}>
                       <Text
                         color="$primary"
                         fontWeight="600"
-                        typography="label"
+                        typography="caption"
                       >
                         {auditEvent.name}
                       </Text>
                     </Box>
-                    <Text color="$textTertiary" typography="label">
+                    <Text color="$caption" typography="caption">
                       {formatDate(auditEvent.createdAt)} / #{auditEvent.id}
                     </Text>
                   </Flex>
                   <Box
                     as="pre"
-                    bg="$backgroundSecondary"
+                    bg="$background"
                     borderRadius="8px"
                     fontFamily="ui-monospace, SFMono-Regular, Consolas, monospace"
                     fontSize="13px"
@@ -414,7 +425,7 @@ export default function AuditLogPage() {
             <Box
               _hover={{ borderColor: '$primary', color: '$primary' }}
               as="button"
-              bg="$background"
+              bg="$containerBackground"
               border="1px solid $border"
               borderRadius="8px"
               color="$text"
@@ -428,13 +439,13 @@ export default function AuditLogPage() {
             >
               Previous
             </Box>
-            <Text color="$textSecondary" typography="label">
+            <Text color="$caption" typography="caption">
               Page {page} of {pageCount}
             </Text>
             <Box
               _hover={{ borderColor: '$primary', color: '$primary' }}
               as="button"
-              bg="$background"
+              bg="$containerBackground"
               border="1px solid $border"
               borderRadius="8px"
               color="$text"

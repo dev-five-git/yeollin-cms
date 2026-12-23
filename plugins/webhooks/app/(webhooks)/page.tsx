@@ -397,7 +397,7 @@ export default function WebhooksPage() {
   return (
     <Flex
       alignItems="flex-start"
-      bg="$backgroundSecondary"
+      bg="$background"
       justifyContent="center"
       minH="100vh"
       px={4}
@@ -411,15 +411,17 @@ export default function WebhooksPage() {
           justifyContent="space-between"
         >
           <VStack alignItems="flex-start" gap={1}>
-            <Text typography="heading">Webhooks</Text>
-            <Text color="$textSecondary" typography="body">
+            <Text color="$title" typography="h1">
+              Webhooks
+            </Text>
+            <Text color="$caption" typography="body">
               Send committed CMS events to signed HTTP endpoints.
             </Text>
           </VStack>
           <Box
             _hover={{ borderColor: '$primary', color: '$primary' }}
             as="button"
-            bg="$background"
+            bg="$containerBackground"
             border="1px solid $border"
             borderRadius="8px"
             color="$text"
@@ -436,13 +438,13 @@ export default function WebhooksPage() {
 
         {forbidden ? (
           <Box
-            bg="$errorLight"
+            bg="$errorBg"
             border="1px solid $error"
             borderRadius="12px"
             p={6}
           >
             <VStack alignItems="flex-start" gap={2}>
-              <Text color="$error" typography="subheading">
+              <Text color="$error" typography="h3">
                 Administrator access required
               </Text>
               <Text color="$error" typography="body">
@@ -460,7 +462,7 @@ export default function WebhooksPage() {
             </Grid>
 
             <Box
-              bg="$background"
+              bg="$containerBackground"
               border="1px solid $border"
               borderRadius="12px"
               p={[4, 6]}
@@ -469,10 +471,10 @@ export default function WebhooksPage() {
                 <VStack alignItems="stretch" gap={5}>
                   <Flex alignItems="center" justifyContent="space-between">
                     <VStack alignItems="flex-start" gap={1}>
-                      <Text typography="subheading">
+                      <Text color="$title" typography="h3">
                         {editingId === '' ? 'Add endpoint' : 'Edit endpoint'}
                       </Text>
-                      <Text color="$textSecondary" typography="body">
+                      <Text color="$caption" typography="body">
                         Secrets are write-only and must contain at least 32
                         bytes.
                       </Text>
@@ -547,7 +549,7 @@ export default function WebhooksPage() {
                       <Box
                         _focus={{ borderColor: '$primary' }}
                         as="textarea"
-                        bg="$background"
+                        bg="$containerBackground"
                         border="1px solid $border"
                         borderRadius="8px"
                         color="$text"
@@ -603,7 +605,7 @@ export default function WebhooksPage() {
                         }
                       />
                       <Box
-                        bg="$warningLight"
+                        bg="$warningBg"
                         border="1px solid $warning"
                         borderRadius="8px"
                         p={3}
@@ -618,7 +620,7 @@ export default function WebhooksPage() {
                             }))
                           }
                         />
-                        <Text color="$textSecondary" mt={2} typography="label">
+                        <Text color="$caption" mt={2} typography="caption">
                           Opt out of SSRF protection only for a trusted internal
                           receiver.
                         </Text>
@@ -642,7 +644,7 @@ export default function WebhooksPage() {
             {feedback !== null ? (
               <Box
                 aria-live="polite"
-                bg={feedback.kind === 'error' ? '$errorLight' : '$successLight'}
+                bg={feedback.kind === 'error' ? '$errorBg' : '$successBg'}
                 border={
                   feedback.kind === 'error'
                     ? '1px solid $error'
@@ -663,7 +665,7 @@ export default function WebhooksPage() {
             {loadError !== '' ? (
               <Box
                 aria-live="polite"
-                bg="$errorLight"
+                bg="$errorBg"
                 border="1px solid $error"
                 borderRadius="8px"
                 p={4}
@@ -675,7 +677,9 @@ export default function WebhooksPage() {
             ) : null}
 
             <VStack alignItems="stretch" gap={3}>
-              <Text typography="subheading">Configured endpoints</Text>
+              <Text color="$title" typography="h3">
+                Configured endpoints
+              </Text>
               {loading && webhooks.length === 0 ? (
                 <EmptyCard>Loading endpoints...</EmptyCard>
               ) : webhooks.length === 0 ? (
@@ -687,7 +691,7 @@ export default function WebhooksPage() {
                   {webhooks.map((webhook) => (
                     <Box
                       key={webhook.id}
-                      bg="$background"
+                      bg="$containerBackground"
                       border="1px solid $border"
                       borderRadius="12px"
                       p={5}
@@ -702,23 +706,21 @@ export default function WebhooksPage() {
                               {webhook.name}
                             </Text>
                             <Text
-                              color={
-                                webhook.enabled ? '$success' : '$textTertiary'
-                              }
-                              typography="label"
+                              color={webhook.enabled ? '$success' : '$caption'}
+                              typography="caption"
                             >
                               {webhook.enabled ? 'Enabled' : 'Disabled'}
                             </Text>
                           </VStack>
-                          <Text color="$textTertiary" typography="label">
+                          <Text color="$caption" typography="caption">
                             {webhook.timeoutSeconds}s timeout
                           </Text>
                         </Flex>
                         <Box
                           as="code"
-                          bg="$backgroundSecondary"
+                          bg="$background"
                           borderRadius="6px"
-                          color="$textSecondary"
+                          color="$caption"
                           fontSize="12px"
                           overflow="hidden"
                           p={3}
@@ -727,13 +729,13 @@ export default function WebhooksPage() {
                         >
                           {webhook.url}
                         </Box>
-                        <Text color="$textSecondary" typography="label">
+                        <Text color="$caption" typography="caption">
                           {webhook.eventNames.length === 0
                             ? 'All event names'
                             : webhook.eventNames.join(', ')}
                         </Text>
                         {webhook.allowPrivateNetworks ? (
-                          <Text color="$warning" typography="label">
+                          <Text color="$warning" typography="caption">
                             Private-network delivery allowed
                           </Text>
                         ) : null}
@@ -763,8 +765,10 @@ export default function WebhooksPage() {
                 justifyContent="space-between"
               >
                 <VStack alignItems="flex-start" gap={1}>
-                  <Text typography="subheading">Delivery history</Text>
-                  <Text color="$textSecondary" typography="body">
+                  <Text color="$title" typography="h3">
+                    Delivery history
+                  </Text>
+                  <Text color="$caption" typography="body">
                     Failed deliveries retry with exponential backoff and stop
                     after five attempts.
                   </Text>
@@ -772,7 +776,7 @@ export default function WebhooksPage() {
                 <Field htmlFor="delivery-status" label="Status">
                   <Box
                     as="select"
-                    bg="$background"
+                    bg="$containerBackground"
                     border="1px solid $border"
                     borderRadius="8px"
                     color="$text"
@@ -801,7 +805,7 @@ export default function WebhooksPage() {
                   {deliveryPage.deliveries.map((delivery) => (
                     <Box
                       key={delivery.id}
-                      bg="$background"
+                      bg="$containerBackground"
                       border="1px solid $border"
                       borderRadius="10px"
                       p={4}
@@ -820,10 +824,10 @@ export default function WebhooksPage() {
                             <Box
                               bg={
                                 delivery.status === 'delivered'
-                                  ? '$successLight'
+                                  ? '$successBg'
                                   : delivery.status === 'dead_letter'
-                                    ? '$errorLight'
-                                    : '$warningLight'
+                                    ? '$errorBg'
+                                    : '$warningBg'
                               }
                               borderRadius="999px"
                               color={
@@ -836,12 +840,12 @@ export default function WebhooksPage() {
                               px={2}
                               py={1}
                             >
-                              <Text typography="label">
+                              <Text typography="caption">
                                 {statusLabel(delivery.status)}
                               </Text>
                             </Box>
                           </Flex>
-                          <Text color="$textSecondary" typography="label">
+                          <Text color="$caption" typography="caption">
                             {webhookNames.get(delivery.webhookId) ??
                               'Deleted endpoint'}{' '}
                             · attempt {delivery.attempts}/{delivery.maxAttempts}
@@ -849,12 +853,12 @@ export default function WebhooksPage() {
                               ? ''
                               : ` · HTTP ${delivery.responseStatus}`}
                           </Text>
-                          <Text color="$textTertiary" typography="label">
+                          <Text color="$caption" typography="caption">
                             {formatDate(delivery.updatedAt)} · event #
                             {delivery.eventId}
                           </Text>
                           {delivery.lastError !== null ? (
-                            <Text color="$error" typography="label">
+                            <Text color="$error" typography="caption">
                               {delivery.lastError}
                             </Text>
                           ) : null}
@@ -885,7 +889,7 @@ export default function WebhooksPage() {
                   >
                     Previous
                   </SecondaryButton>
-                  <Text color="$textSecondary" typography="label">
+                  <Text color="$caption" typography="caption">
                     {deliveryPage.total} deliveries · Page {deliveryPageNumber}{' '}
                     of {pageCount}
                   </Text>
@@ -907,12 +911,19 @@ export default function WebhooksPage() {
 
 function Summary({ label, value }: { label: string; value: number }) {
   return (
-    <Box bg="$background" border="1px solid $border" borderRadius="12px" p={5}>
+    <Box
+      bg="$containerBackground"
+      border="1px solid $border"
+      borderRadius="12px"
+      p={5}
+    >
       <VStack alignItems="flex-start" gap={1}>
-        <Text color="$textSecondary" typography="label">
+        <Text color="$caption" typography="caption">
           {label}
         </Text>
-        <Text typography="subheading">{value}</Text>
+        <Text color="$title" typography="h3">
+          {value}
+        </Text>
       </VStack>
     </Box>
   )
@@ -931,12 +942,12 @@ function Field({
 }) {
   return (
     <VStack alignItems="stretch" gap={2}>
-      <Text as="label" htmlFor={htmlFor} typography="label">
+      <Text as="label" color="$title" htmlFor={htmlFor} typography="body600">
         {label}
       </Text>
       {children}
       {hint === undefined ? null : (
-        <Text color="$textTertiary" typography="label">
+        <Text color="$caption" typography="caption">
           {hint}
         </Text>
       )}
@@ -955,7 +966,7 @@ function Input({
       {...props}
       _focus={{ borderColor: '$primary' }}
       as="input"
-      bg="$background"
+      bg="$containerBackground"
       border="1px solid $border"
       borderRadius="8px"
       color="$text"
@@ -994,8 +1005,13 @@ function Checkbox({
 
 function EmptyCard({ children }: { children: React.ReactNode }) {
   return (
-    <Box bg="$background" border="1px dashed $border" borderRadius="12px" p={7}>
-      <Text color="$textSecondary" textAlign="center" typography="body">
+    <Box
+      bg="$containerBackground"
+      border="1px dashed $border"
+      borderRadius="12px"
+      p={7}
+    >
+      <Text color="$caption" textAlign="center" typography="body">
         {children}
       </Text>
     </Box>
@@ -1013,7 +1029,7 @@ function PrimaryButton({
 }) {
   return (
     <Box
-      _hover={{ bg: '$primaryHover' }}
+      _hover={{ bg: '$primaryDark' }}
       as="button"
       bg="$primary"
       border="none"
@@ -1045,7 +1061,7 @@ function SecondaryButton({
     <Box
       _hover={{ borderColor: '$primary', color: '$primary' }}
       as="button"
-      bg="$background"
+      bg="$containerBackground"
       border="1px solid $border"
       borderRadius="8px"
       color="$text"
@@ -1073,9 +1089,9 @@ function DangerButton({
 }) {
   return (
     <Box
-      _hover={{ bg: '$errorLight' }}
+      _hover={{ bg: '$errorBg' }}
       as="button"
-      bg="$background"
+      bg="$containerBackground"
       border="1px solid $error"
       borderRadius="8px"
       color="$error"

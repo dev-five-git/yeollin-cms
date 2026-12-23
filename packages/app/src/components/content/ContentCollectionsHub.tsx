@@ -28,8 +28,10 @@ export function ContentCollectionsHub({
     <Box p={[4, null, 8]}>
       <VStack alignItems="stretch" gap={6} maxW="960px">
         <VStack alignItems="flex-start" gap={1}>
-          <Text typography="heading">{humanize(pluginName)}</Text>
-          <Text color="$textSecondary" typography="body">
+          <Text color="$title" typography="h1">
+            {humanize(pluginName)}
+          </Text>
+          <Text color="$caption" typography="body">
             Choose a typed collection to manage its drafts and published
             entries.
           </Text>
@@ -45,15 +47,17 @@ export function ContentCollectionsHub({
                   borderColor: '$primary',
                   transform: 'translateY(-2px)',
                 }}
-                bg="$background"
+                bg="$containerBackground"
                 border="1px solid $border"
                 borderRadius="12px"
                 p={5}
                 transition="border-color 120ms ease, transform 120ms ease"
               >
                 <VStack alignItems="flex-start" gap={1}>
-                  <Text typography="subheading">{collection.label}</Text>
-                  <Text color="$textSecondary" typography="body">
+                  <Text color="$title" typography="h3">
+                    {collection.label}
+                  </Text>
+                  <Text color="$caption" typography="body">
                     Create, edit, publish, and unpublish entries.
                   </Text>
                 </VStack>

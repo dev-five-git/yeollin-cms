@@ -138,17 +138,17 @@ export default function MemoListPage() {
   return (
     <Flex
       alignItems="flex-start"
-      bg="$backgroundSecondary"
+      bg="$background"
       justifyContent="center"
       minH="100vh"
       px={4}
       py={8}
     >
       <Box
-        bg="$background"
+        bg="$containerBackground"
         border="1px solid $border"
         borderRadius="16px"
-        boxShadow="0 4px 24px rgba(0, 0, 0, 0.1)"
+        boxShadow="0 4px 24px $shadow"
         maxW="800px"
         p={8}
         w="100%"
@@ -156,14 +156,16 @@ export default function MemoListPage() {
         <VStack alignItems="stretch" gap={6}>
           <Flex alignItems="center" justifyContent="space-between">
             <VStack alignItems="flex-start" gap={1}>
-              <Text typography="heading">Memos</Text>
-              <Text color="$textSecondary" typography="body">
+              <Text color="$title" typography="h1">
+                Memos
+              </Text>
+              <Text color="$caption" typography="body">
                 Manage your memos
               </Text>
             </VStack>
             <Box
               _active={{ transform: 'scale(0.98)' }}
-              _hover={{ bg: '$primaryHover' }}
+              _hover={{ bg: '$primaryDark' }}
               as="button"
               bg="$primary"
               border="none"
@@ -184,7 +186,7 @@ export default function MemoListPage() {
 
           {error && (
             <Box
-              bg="$errorLight"
+              bg="$errorBg"
               border="1px solid $error"
               borderRadius="8px"
               p={3}
@@ -197,26 +199,31 @@ export default function MemoListPage() {
 
           {isFormOpen && (
             <Box
-              bg="$backgroundSecondary"
+              bg="$background"
               border="1px solid $border"
               borderRadius="12px"
               p={6}
             >
               <form onSubmit={handleSubmit}>
                 <VStack alignItems="stretch" gap={4}>
-                  <Text typography="subheading">
+                  <Text color="$title" typography="h3">
                     {editingMemo ? 'Edit Memo' : 'New Memo'}
                   </Text>
 
                   <VStack alignItems="stretch" gap={2}>
-                    <Text as="label" htmlFor="memo-title" typography="label">
+                    <Text
+                      as="label"
+                      color="$title"
+                      htmlFor="memo-title"
+                      typography="body600"
+                    >
                       Title
                     </Text>
                     <Box
                       _focus={{ borderColor: '$primary' }}
-                      _placeholder={{ color: '$textTertiary' }}
+                      _placeholder={{ color: '$gray400' }}
                       as="input"
-                      bg="$background"
+                      bg="$containerBackground"
                       border="1px solid $border"
                       borderRadius="8px"
                       color="$text"
@@ -238,14 +245,19 @@ export default function MemoListPage() {
                   </VStack>
 
                   <VStack alignItems="stretch" gap={2}>
-                    <Text as="label" htmlFor="memo-content" typography="label">
+                    <Text
+                      as="label"
+                      color="$title"
+                      htmlFor="memo-content"
+                      typography="body600"
+                    >
                       Content
                     </Text>
                     <Box
                       _focus={{ borderColor: '$primary' }}
-                      _placeholder={{ color: '$textTertiary' }}
+                      _placeholder={{ color: '$gray400' }}
                       as="textarea"
-                      bg="$background"
+                      bg="$containerBackground"
                       border="1px solid $border"
                       borderRadius="8px"
                       color="$text"
@@ -269,9 +281,9 @@ export default function MemoListPage() {
 
                   <Flex gap={3} justifyContent="flex-end">
                     <Box
-                      _hover={{ bg: '$backgroundSecondary' }}
+                      _hover={{ bg: '$background' }}
                       as="button"
-                      bg="$background"
+                      bg="$containerBackground"
                       border="1px solid $border"
                       borderRadius="8px"
                       color="$text"
@@ -288,7 +300,7 @@ export default function MemoListPage() {
                     </Box>
                     <Box
                       _active={{ transform: 'scale(0.98)' }}
-                      _hover={{ bg: '$primaryHover' }}
+                      _hover={{ bg: '$primaryDark' }}
                       as="button"
                       bg="$primary"
                       border="none"
@@ -318,7 +330,7 @@ export default function MemoListPage() {
 
           {loading ? (
             <Flex justifyContent="center" py={8}>
-              <Text color="$textSecondary" typography="body">
+              <Text color="$caption" typography="body">
                 Loading memos...
               </Text>
             </Flex>
@@ -331,10 +343,10 @@ export default function MemoListPage() {
               py={8}
             >
               <VStack alignItems="center" gap={2}>
-                <Text color="$textSecondary" typography="body">
+                <Text color="$caption" typography="body">
                   No memos yet
                 </Text>
-                <Text color="$textTertiary" typography="label">
+                <Text color="$caption" typography="caption">
                   Click &quot;Add Memo&quot; to create your first memo
                 </Text>
               </VStack>
@@ -346,9 +358,9 @@ export default function MemoListPage() {
                   key={memo.id}
                   _hover={{
                     borderColor: '$primary',
-                    boxShadow: '0 2px 8px rgba(0, 0, 0, 0.05)',
+                    boxShadow: '0 2px 8px $shadow',
                   }}
-                  bg="$backgroundSecondary"
+                  bg="$background"
                   border="1px solid $border"
                   borderRadius="12px"
                   p={4}
@@ -360,11 +372,11 @@ export default function MemoListPage() {
                     justifyContent="space-between"
                   >
                     <VStack alignItems="flex-start" flex={1} gap={2}>
-                      <Text color="$text" typography="subheading">
+                      <Text color="$title" typography="h3">
                         {memo.title}
                       </Text>
                       <Text
-                        color="$textSecondary"
+                        color="$caption"
                         maxW="100%"
                         overflow="hidden"
                         textOverflow="ellipsis"
@@ -375,18 +387,18 @@ export default function MemoListPage() {
                           ? `${memo.content.substring(0, 100)}...`
                           : memo.content}
                       </Text>
-                      <Text color="$textTertiary" typography="label">
+                      <Text color="$caption" typography="caption">
                         {new Date(memo.updatedAt).toLocaleDateString()}
                       </Text>
                     </VStack>
                     <Flex gap={2}>
                       <Box
                         _hover={{
-                          bg: '$backgroundSecondary',
+                          bg: '$background',
                           borderColor: '$primary',
                         }}
                         as="button"
-                        bg="$background"
+                        bg="$containerBackground"
                         border="1px solid $border"
                         borderRadius="6px"
                         color="$text"
@@ -402,9 +414,9 @@ export default function MemoListPage() {
                         Edit
                       </Box>
                       <Box
-                        _hover={{ bg: '$errorLight' }}
+                        _hover={{ bg: '$errorBg' }}
                         as="button"
-                        bg="$background"
+                        bg="$containerBackground"
                         border="1px solid $error"
                         borderRadius="6px"
                         color="$error"

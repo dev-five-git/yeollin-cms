@@ -701,7 +701,7 @@ async function fetchMemoList(): Promise<Memo[]> {
 }
 ```
 
-Typography tokens are `heading`, `subheading`, `body`, and `label`.
+Typography tokens are `display`, `h1` to `h3`, `bodyLg`, `body`, `bodySm`, and `caption`, with weight suffixes such as `body600`. Page titles use `h1`, card titles `h3`, form labels `body600`, and helper text `caption`.
 
 Do not put a `next.config.*` file in a plugin's `app/`: that marks the directory
 as a complete application rather than a set of pages to merge.

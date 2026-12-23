@@ -31,7 +31,7 @@ export function Header() {
   return (
     <Box
       alignItems="center"
-      bg="$background"
+      bg="$containerBackground"
       borderBottom="1px solid $border"
       display="flex"
       h="56px"
@@ -41,15 +41,15 @@ export function Header() {
     >
       {DEMO_MODE ? (
         <Flex alignItems="center" gap={2}>
-          <Box bg="$primaryLight" borderRadius="999px" px={3} py={1}>
-            <Text color="$primary" typography="label">
+          <Box bg="$primaryBg" borderRadius="999px" px={3} py={1}>
+            <Text color="$primary" typography="caption">
               Interactive demo
             </Text>
           </Box>
           <Text
-            color="$textTertiary"
+            color="$caption"
             display={['none', null, 'block']}
-            typography="label"
+            typography="caption"
           >
             Data stays in this browser tab
           </Text>
@@ -58,16 +58,16 @@ export function Header() {
         <Box />
       )}
       <Flex
-        _hover={{ bg: '$backgroundSecondary', color: '$text' }}
+        _hover={{ bg: '$background', color: '$text' }}
         alignItems="center"
         borderRadius="6px"
-        color="$textSecondary"
+        color="$caption"
         cursor="pointer"
         onClick={DEMO_MODE ? handleReset : handleLogout}
         px={3}
         py={2}
       >
-        <Text typography="label">{DEMO_MODE ? 'Reset demo' : 'Logout'}</Text>
+        <Text typography="caption">{DEMO_MODE ? 'Reset demo' : 'Logout'}</Text>
       </Flex>
     </Box>
   )
