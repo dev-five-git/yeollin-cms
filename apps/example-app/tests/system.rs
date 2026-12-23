@@ -4,9 +4,11 @@
 //! plugin registration, migrations, the auth middleware, and the auth
 //! routes all have to agree for these to pass.
 
+use std::collections::BTreeSet;
 use std::fmt::Write;
 use std::net::TcpListener;
 use std::process::Stdio;
+use std::sync::Mutex;
 use std::time::Duration;
 
 use axum::{
@@ -115,9 +117,21 @@ impl Drop for Server {
     }
 }
 
+/// Ports already handed to a server in this run.
+static CLAIMED_PORTS: Mutex<BTreeSet<u16>> = Mutex::new(BTreeSet::new());
+
+/// A free port no other test in this run was given.
+///
+/// The probe closes before the server binds, so the system may offer the same
+/// port again in between. Two tests would then share one server.
 fn free_port() -> u16 {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("bind ephemeral port");
-    listener.local_addr().expect("read bound port").port()
+    loop {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind ephemeral port");
+        let port = listener.local_addr().expect("read bound port").port();
+        if CLAIMED_PORTS.lock().expect("claimed ports").insert(port) {
+            return port;
+        }
+    }
 }
 
 async fn start() -> Server {
@@ -129,6 +143,18 @@ async fn start() -> Server {
 }
 
 async fn start_with(environment: &[(&str, &str)]) -> Server {
+    for _ in 0..3 {
+        if let Some(server) = try_start(environment).await {
+            return server;
+        }
+    }
+
+    panic!("server exited before it became ready");
+}
+
+/// Start a server, or return `None` when it exits early, as it does when
+/// something else took its port first.
+async fn try_start(environment: &[(&str, &str)]) -> Option<Server> {
     let workdir = TempDir::new().expect("temp working directory");
     let port = free_port();
 
@@ -147,17 +173,24 @@ async fn start_with(environment: &[(&str, &str)]) -> Server {
         .spawn()
         .expect("spawn example-app");
 
-    let server = Server {
+    let mut server = Server {
         child,
         base: format!("http://127.0.0.1:{port}"),
         _workdir: workdir,
     };
 
-    let client = reqwest::Client::new();
+    // Whatever else holds the port may accept the connection and never answer.
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(2))
+        .build()
+        .expect("health client");
     for _ in 0..120 {
+        if server.child.try_wait().expect("server status").is_some() {
+            return None;
+        }
         if let Ok(response) = client.get(server.url("/health")).send().await {
             if response.status().is_success() {
-                return server;
+                return Some(server);
             }
         }
         tokio::time::sleep(Duration::from_millis(250)).await;
