@@ -6,7 +6,7 @@ import { type RefObject, useEffect } from 'react'
 const ABOVE_BAR = '--above-bar'
 
 /** Keeps toasts off a bar at the bottom of the screen while it is there. */
-export function useAboveBar(bar: RefObject<HTMLElement | null>) {
+export function useAboveBar(bar: RefObject<HTMLElement | null>, gap: number) {
   useEffect(() => {
     const root = document.documentElement
     const measure = () => {
@@ -17,7 +17,6 @@ export function useAboveBar(bar: RefObject<HTMLElement | null>) {
         root.style.removeProperty(ABOVE_BAR)
         return
       }
-      const gap = window.innerWidth < 640 ? 8 : 16
       root.style.setProperty(ABOVE_BAR, `${window.innerHeight - top + gap}px`)
     }
     const observer = new ResizeObserver(measure)
@@ -31,5 +30,5 @@ export function useAboveBar(bar: RefObject<HTMLElement | null>) {
       window.removeEventListener('scroll', measure, true)
       root.style.removeProperty(ABOVE_BAR)
     }
-  }, [bar])
+  }, [bar, gap])
 }

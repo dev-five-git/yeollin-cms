@@ -23,7 +23,7 @@ export function SelectionBar({
   const text = listText(useLocale())
   const bar = useRef<HTMLElement>(null)
 
-  useAboveBar(bar)
+  useAboveBar(bar, 16)
 
   return (
     <>
