@@ -31,6 +31,7 @@ export function SelectField({
           appearance="none"
           aria-describedby={describedBy(field)}
           aria-invalid={error ? true : undefined}
+          aria-label={hideLabel ? label : undefined}
           as="select"
           bg="transparent"
           border="none"

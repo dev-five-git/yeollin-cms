@@ -1,0 +1,38 @@
+'use client'
+
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+
+import type { ListQuery } from './content'
+
+/** Conditions of the list in the address, so they are still there on return. */
+export function useListQuery() {
+  const router = useRouter()
+  const pathname = usePathname()
+  const params = useSearchParams()
+
+  const status = params.get('status')
+  const query: ListQuery = {
+    incomplete: params.get('incomplete') ?? '',
+    order: params.get('order') === 'asc' ? 'asc' : 'desc',
+    page: Math.max(1, Math.trunc(Number(params.get('page'))) || 1),
+    search: params.get('search') ?? '',
+    sort: params.get('sort') === 'title' ? 'title' : 'updatedAt',
+    status: status === 'draft' || status === 'published' ? status : '',
+  }
+
+  /** Other conditions start at the first page again. */
+  const change = (changes: Partial<ListQuery>) => {
+    const next = { ...query, page: 1, ...changes }
+    const search = new URLSearchParams()
+    if (next.search) search.set('search', next.search)
+    if (next.status) search.set('status', next.status)
+    if (next.incomplete) search.set('incomplete', next.incomplete)
+    if (next.sort !== 'updatedAt') search.set('sort', next.sort)
+    if (next.order !== 'desc') search.set('order', next.order)
+    if (next.page > 1) search.set('page', String(next.page))
+    const address = search.toString()
+    router.replace(address ? `${pathname}?${address}` : pathname)
+  }
+
+  return { change, query }
+}

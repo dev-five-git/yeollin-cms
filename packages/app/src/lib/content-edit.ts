@@ -1,3 +1,5 @@
+import { queryOptions } from '@tanstack/react-query'
+
 import type { Locale } from './locale'
 
 /** Last edit of one part of an entry, as the content API answers it. */
@@ -30,6 +32,10 @@ export function editTime(value: string, timeZone: string, now = new Date()) {
   return day === format.format(now).split(' ')[0] ? time : `${day} ${time}`
 }
 
+/** What a language calls itself, as on its tab: 한국어, English. */
+export const nativeName = (code: string) =>
+  new Intl.DisplayNames(code, { type: 'language' }).of(code) ?? code
+
 export function languageName(code: string, locale: Locale) {
   return new Intl.DisplayNames(locale, { type: 'language' }).of(code) ?? code
 }
@@ -58,3 +64,10 @@ export const withNames = (conflicts: ContentConflict[]) =>
       part,
     })),
   )
+
+export const accountNameQuery = (username: string) =>
+  queryOptions({
+    queryFn: () => accountName(username),
+    queryKey: ['account-name', username],
+    staleTime: 60_000,
+  })

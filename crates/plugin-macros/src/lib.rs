@@ -304,6 +304,8 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
             #[serde(rename_all = "camelCase")]
             pub struct #list_response {
                 pub entries: Vec<#response>,
+                /// Codes of every language of the site, the default one first.
+                pub languages: Vec<String>,
                 pub total: u64,
                 pub page: u64,
                 pub page_size: u64,
@@ -313,6 +315,7 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
                 fn from(page: yeollin_plugin::ContentPage<#fields>) -> Self {
                     Self {
                         entries: page.entries.into_iter().map(#response::from).collect(),
+                        languages: page.languages,
                         total: page.total,
                         page: page.page,
                         page_size: page.page_size,

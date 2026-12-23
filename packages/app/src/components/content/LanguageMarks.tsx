@@ -1,0 +1,87 @@
+import { Tooltip } from '@devup-ui/components'
+import { Flex, Text } from '@devup-ui/react'
+import { CheckCircleIcon } from '@phosphor-icons/react/dist/ssr/CheckCircle'
+import { CircleIcon } from '@phosphor-icons/react/dist/ssr/Circle'
+import { CircleHalfIcon } from '@phosphor-icons/react/dist/ssr/CircleHalf'
+import { WarningCircleIcon } from '@phosphor-icons/react/dist/ssr/WarningCircle'
+
+import type { ContentEntry, LanguageState } from '@/lib/content'
+import { nativeName } from '@/lib/content-edit'
+
+import type { ContentText } from './list-words'
+
+function StateIcon({ state }: { state: LanguageState }) {
+  if (state === 'complete') return <CheckCircleIcon size={14} weight="fill" />
+  if (state === 'draft') return <CircleHalfIcon size={14} weight="fill" />
+  if (state === 'outdated') {
+    return <WarningCircleIcon size={14} weight="fill" />
+  }
+  return <CircleIcon size={14} />
+}
+
+/** How far each language is. The shapes differ, not only the colors. */
+export function LanguageMarks({
+  languages,
+  text,
+}: {
+  languages: ContentEntry['languages']
+  text: ContentText
+}) {
+  const shown = languages.length > 6 ? languages.slice(0, 5) : languages
+  const description = languages
+    .map(
+      (language) =>
+        `${nativeName(language.locale)} ${text.states[language.state]}`,
+    )
+    .join(', ')
+
+  return (
+    <Tooltip content={description}>
+      <Flex
+        _focusVisible={{ boxShadow: '0 0 0 2px $primary', outline: 'none' }}
+        alignItems="center"
+        borderRadius="4px"
+        gap="8px"
+        tabIndex={0}
+        w="fit-content"
+      >
+        <Text
+          h="1px"
+          overflow="hidden"
+          pos="absolute"
+          w="1px"
+          whiteSpace="nowrap"
+        >
+          {description}
+        </Text>
+        {shown.map(({ locale: code, state }) => (
+          <Flex key={code} alignItems="center" aria-hidden="true" gap="2px">
+            <Text
+              color={state === 'missing' ? '$caption' : '$text'}
+              typography="caption600"
+            >
+              {code.toUpperCase()}
+            </Text>
+            <Flex
+              color={
+                {
+                  complete: '$success',
+                  draft: '$info',
+                  missing: '$caption',
+                  outdated: '$warning',
+                }[state]
+              }
+            >
+              <StateIcon state={state} />
+            </Flex>
+          </Flex>
+        ))}
+        {shown.length < languages.length && (
+          <Text aria-hidden="true" color="$caption" typography="caption600">
+            +{languages.length - shown.length}
+          </Text>
+        )}
+      </Flex>
+    </Tooltip>
+  )
+}
