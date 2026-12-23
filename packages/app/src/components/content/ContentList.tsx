@@ -594,7 +594,11 @@ export function ContentList({
                   {entries.map((entry) => (
                     <Box
                       key={entry.id}
-                      _hover={{ bg: '$gray100' }}
+                      _hover={{
+                        bg: selected.includes(entry.id)
+                          ? '$primaryBg'
+                          : '$gray100',
+                      }}
                       as="tr"
                       bg={
                         selected.includes(entry.id)
