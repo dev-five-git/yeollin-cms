@@ -1,7 +1,7 @@
 import type { WidgetKind } from '@/lib/dashboard'
 import type { Locale } from '@/lib/locale'
 
-import type { Grouping } from './bars'
+import type { Bar, Grouping } from './bars'
 
 /** Korean topic particle for a quoted name. Other scripts get both forms. */
 const topic = (name: string) => {
@@ -18,6 +18,9 @@ const ko = {
   chart: {
     bar: (period: string, count: string) => `${period}: ${count}`,
     empty: '아직 데이터가 없습니다',
+    first: (days: number) => `첫 막대는 ${days}일치`,
+    last: (days: number) => `마지막 막대는 ${days}일치`,
+    sentence: (note: string) => `${note}입니다`,
     total: (days: number, count: string) => `최근 ${days}일 · ${count}`,
   },
   detail: {
@@ -158,6 +161,9 @@ const en: typeof ko = {
   chart: {
     bar: (period, count) => `${period}: ${count}`,
     empty: 'No data yet',
+    first: (days) => `first bar covers ${days} ${days === 1 ? 'day' : 'days'}`,
+    last: (days) => `last bar covers ${days} ${days === 1 ? 'day' : 'days'}`,
+    sentence: (note) => note[0].toUpperCase() + note.slice(1),
     total: (days, count) => `Last ${days} days · ${count}`,
   },
   detail: {
@@ -282,6 +288,18 @@ export type DashboardText = typeof ko
 
 export const dashboardText = (locale: Locale): DashboardText =>
   locale === 'en' ? en : ko
+
+/** Why the bars at the ends look different, if they cover fewer days. */
+export const shortBars = (bars: Bar[], { chart }: DashboardText) => {
+  const first = bars.at(0)
+  const last = bars.at(-1)
+  return [
+    first?.partial && chart.first(first.days),
+    last !== first && last?.partial && chart.last(last.days),
+  ]
+    .filter(Boolean)
+    .join(', ')
+}
 
 /** Korean counts follow the number directly; English needs a space. */
 export const withUnit = (count: number, unit: string, locale: Locale) =>

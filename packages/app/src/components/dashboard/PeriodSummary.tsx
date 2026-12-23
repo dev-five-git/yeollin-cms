@@ -11,10 +11,13 @@ function Fact({
   name,
   note,
   value,
+  wide = false,
 }: {
   name: string
   note?: string
   value: string
+  /** Takes a whole row on mobile, for a value that needs the room. */
+  wide?: boolean
 }) {
   return (
     <VStack
@@ -22,6 +25,7 @@ function Fact({
       border="solid 1px $borderLight"
       borderRadius="12px"
       gap="8px"
+      gridColumn={wide ? ['1 / -1', 'auto'] : undefined}
       minW="0"
       p={['16px', '24px']}
     >
@@ -121,6 +125,7 @@ export function PeriodSummary({
               })} · ${count(busiest.count)}`
             : NOTHING
         }
+        wide
       />
     </Grid>
   )

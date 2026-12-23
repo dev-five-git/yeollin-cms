@@ -8,8 +8,14 @@ import { useRouter } from 'next/navigation'
 
 import { Button } from '@/components/common/Button'
 import { PageAction, PageBody } from '@/components/layout/PageBody'
-import { DashboardError, dashboardQuery } from '@/lib/dashboard'
+import {
+  DashboardError,
+  dashboardQuery,
+  isOutside,
+  type Shortcut,
+} from '@/lib/dashboard'
 import { useLocale } from '@/lib/locale'
+import { isAdminOnly, type Menu } from '@/lib/menu'
 import { useCurrentUser } from '@/lib/session'
 
 import { ChartWidget } from './ChartWidget'
@@ -20,8 +26,16 @@ import { WidgetFailure } from './WidgetFailure'
 
 const SETTINGS = '/dashboard/settings'
 
+const leadsToAdminPage = (menu: Menu, { address }: Shortcut) =>
+  !isOutside(address) &&
+  isAdminOnly(
+    menu,
+    // Without the query and a closing slash, as the menu has it.
+    new URL(address, 'https://admin').pathname.replace(/(?<=.)\/+$/, ''),
+  )
+
 /** Figma: DB-01 (10:6801). */
-export function Dashboard() {
+export function Dashboard({ menu }: { menu: Menu }) {
   const locale = useLocale()
   const text = dashboardText(locale)
   const router = useRouter()
@@ -29,7 +43,14 @@ export function Dashboard() {
   const { data, error, refetch } = useQuery(dashboardQuery)
   // An application may be built without the dashboard plugin.
   const absent = error instanceof DashboardError && error.status === 404
-  const empty = absent || (data && !data.widgets.length)
+  // Do not offer standard administrators a page that would refuse them.
+  const shortcuts = data?.shortcuts.filter(
+    (shortcut) => isAdmin || !leadsToAdminPage(menu, shortcut),
+  )
+  const widgets = data?.widgets.filter(
+    (widget) => widget.kind !== 'shortcuts' || shortcuts?.length,
+  )
+  const empty = absent || (widgets && !widgets.length)
 
   return (
     <PageBody
@@ -98,7 +119,7 @@ export function Dashboard() {
           )}
         </VStack>
       )}
-      {data && !empty && (
+      {widgets && shortcuts && !empty && (
         <Grid
           columnGap="20px"
           gridTemplateColumns={[
@@ -108,13 +129,13 @@ export function Dashboard() {
           ]}
           rowGap={['20px', '24px']}
         >
-          {data.widgets.map((widget) => {
+          {widgets.map((widget) => {
             if (widget.kind === 'shortcuts') {
               return (
                 <ShortcutsWidget
                   key={widget.id}
                   editable={isAdmin}
-                  shortcuts={data.shortcuts}
+                  shortcuts={shortcuts}
                   text={text}
                 />
               )
