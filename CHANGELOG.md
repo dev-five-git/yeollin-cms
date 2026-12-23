@@ -100,6 +100,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Fixed
 
+- On mobile, messages appear above the buttons at the bottom of the page editor instead of over them.
 - The list of pages and the dashboard show a page as it was just saved, published, or deleted. They could show the old title and state for up to a minute.
 - The help below the address of a page says that every language uses it only if the site has more than one language.
 - Pages in the online demo have two languages, a changed original, an old address, images, and formatted text, so every state of the editor can be tried.
