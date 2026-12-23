@@ -4,7 +4,7 @@ use std::{collections::HashMap, marker::PhantomData, str::FromStr};
 
 use sea_orm::{
     prelude::DateTimeWithTimeZone,
-    sea_query::{Expr, ExprTrait, Func, LikeExpr},
+    sea_query::{Expr, Func, LikeExpr},
     Condition, ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection, EntityTrait,
     IntoActiveModel, ModelTrait, Order, PaginatorTrait, QueryFilter, QueryOrder, Set,
 };
@@ -469,8 +469,11 @@ where
         if !search.is_empty() {
             let pattern = format!("%{}%", escape_like(&search.to_lowercase()));
             let contains = |column: content_entries::Column| {
-                Expr::expr(Func::lower(Expr::col(column)))
-                    .like(LikeExpr::new(pattern.clone()).escape('\\'))
+                // Named in full, as importing it makes `i32::max` ambiguous.
+                sea_orm::sea_query::ExprTrait::like(
+                    Expr::expr(Func::lower(Expr::col(column))),
+                    LikeExpr::new(pattern.clone()).escape('\\'),
+                )
             };
             found = found.filter(
                 Condition::any()
