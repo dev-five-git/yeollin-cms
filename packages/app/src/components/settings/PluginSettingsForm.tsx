@@ -88,7 +88,10 @@ export function PluginSettingsForm({
     }
   }
 
-  const properties = schema.properties ?? {}
+  // Lists have pages of their own. Their value goes back as it came.
+  const fields = Object.entries(schema.properties ?? {}).filter(
+    ([, field]) => field.type !== 'array' && field.type !== 'object',
+  )
 
   return (
     <Box p={6}>
@@ -111,7 +114,7 @@ export function PluginSettingsForm({
           p={6}
         >
           <VStack alignItems="stretch" gap={5}>
-            {Object.entries(properties).map(([name, field]) => {
+            {fields.map(([name, field]) => {
               const id = `setting-${name}`
               const label = fieldLabel(name, field)
               const current = value[name]

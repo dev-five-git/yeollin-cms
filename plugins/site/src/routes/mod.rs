@@ -10,5 +10,7 @@ use crate::{SiteSettings, PLUGIN_NAME};
 pub async fn public_site(
     Extension(settings): Extension<SettingsStore>,
 ) -> Result<Json<SiteSettings>, PluginError> {
-    Ok(Json(settings.get::<SiteSettings>(PLUGIN_NAME).await?))
+    let mut site = settings.get::<SiteSettings>(PLUGIN_NAME).await?;
+    site.languages.retain(|language| language.public);
+    Ok(Json(site))
 }

@@ -25,6 +25,9 @@ pub struct ErrorBody {
     /// Title of the content that a slug still leads to, with the code `OLD_SLUG`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub used_by: Option<String>,
+    /// JSON names of the texts that are still empty, with the code `INCOMPLETE`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub missing: Option<Vec<String>>,
 }
 
 /// A failure from a plugin route handler.
@@ -33,9 +36,17 @@ pub struct PluginError {
     status: StatusCode,
     code: &'static str,
     message: String,
+    /// Boxed, because every handler returns room for it.
+    details: Box<ErrorDetails>,
+}
+
+/// What a caller can act on beyond the code.
+#[derive(Debug, Default)]
+struct ErrorDetails {
     remaining_attempts: Option<u32>,
     moved_to: Option<String>,
     used_by: Option<String>,
+    missing: Option<Vec<String>>,
 }
 
 impl PluginError {
@@ -44,9 +55,7 @@ impl PluginError {
             status,
             code,
             message: message.into(),
-            remaining_attempts: None,
-            moved_to: None,
-            used_by: None,
+            details: Box::default(),
         }
     }
 
@@ -73,7 +82,7 @@ impl PluginError {
     /// The content is still there, but under another slug.
     pub fn moved(slug: impl Into<String>) -> Self {
         let mut error = Self::new(StatusCode::GONE, "MOVED", "This content has a new slug");
-        error.moved_to = Some(slug.into());
+        error.details.moved_to = Some(slug.into());
         error
     }
 
@@ -119,7 +128,7 @@ impl PluginError {
     /// Tell the caller how many attempts are left.
     #[must_use]
     pub fn with_remaining_attempts(mut self, remaining: u32) -> Self {
-        self.remaining_attempts = Some(remaining);
+        self.details.remaining_attempts = Some(remaining);
         self
     }
 
@@ -139,9 +148,10 @@ impl IntoResponse for PluginError {
             axum::Json(ErrorBody {
                 error: self.message,
                 code: self.code.to_string(),
-                remaining_attempts: self.remaining_attempts,
-                moved_to: self.moved_to,
-                used_by: self.used_by,
+                remaining_attempts: self.details.remaining_attempts,
+                moved_to: self.details.moved_to,
+                used_by: self.details.used_by,
+                missing: self.details.missing,
             }),
         )
             .into_response()
@@ -204,10 +214,20 @@ impl From<yeollin_core::ContentError> for PluginError {
                 let mut error =
                     Self::conflict(format!("Slug `{slug}` still leads to `{title}`"))
                         .with_code("OLD_SLUG");
-                error.used_by = Some(title);
+                error.details.used_by = Some(title);
                 error
             }
             yeollin_core::ContentError::Moved(slug) => Self::moved(slug),
+            yeollin_core::ContentError::Incomplete(missing) => {
+                let mut error = Self::bad_request(format!("Still empty: {}", missing.join(", ")))
+                    .with_code("INCOMPLETE");
+                error.details.missing = Some(missing);
+                error
+            }
+            yeollin_core::ContentError::UnknownLanguage(locale) => {
+                Self::not_found(format!("This site has no other language `{locale}`"))
+                    .with_code("UNKNOWN_LANGUAGE")
+            }
             yeollin_core::ContentError::InvalidStoredStatus(status) => {
                 tracing::error!(%status, "content entry has invalid stored status");
                 Self::internal()

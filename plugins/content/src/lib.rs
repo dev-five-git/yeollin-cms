@@ -12,7 +12,11 @@ use yeollin_plugin::ContentFields;
 pub struct PageFields {
     pub excerpt: String,
     pub body: String,
+    /// Shared by every language.
     pub hero_image: Option<String>,
+    /// Describes the image to people who cannot see it.
+    #[serde(default)]
+    pub hero_alt: String,
 }
 
 impl ContentFields for PageFields {
@@ -20,8 +24,8 @@ impl ContentFields for PageFields {
         if self.excerpt.chars().count() > 240 {
             return Err("excerpt must be at most 240 characters".to_string());
         }
-        if self.body.trim().is_empty() {
-            return Err("body must not be empty".to_string());
+        if self.hero_alt.chars().count() > 240 {
+            return Err("heroAlt must be at most 240 characters".to_string());
         }
         if let Some(reference) = self.hero_image.as_deref() {
             let id = reference
@@ -36,6 +40,38 @@ impl ContentFields for PageFields {
             }
         }
         Ok(())
+    }
+
+    fn missing_text(&self) -> Vec<&'static str> {
+        if self.body.trim().is_empty() {
+            vec!["body"]
+        } else {
+            vec![]
+        }
+    }
+
+    fn missing_media_text(&self) -> Vec<&'static str> {
+        if self.hero_image.is_some() && self.hero_alt.trim().is_empty() {
+            vec!["heroAlt"]
+        } else {
+            vec![]
+        }
+    }
+
+    fn text(&self) -> Result<serde_json::Value, serde_json::Error> {
+        Ok(serde_json::json!([self.excerpt, self.body]))
+    }
+
+    fn media(&self) -> Option<&str> {
+        self.hero_image.as_deref()
+    }
+
+    fn share_media(&mut self, source: &Self) {
+        self.hero_image.clone_from(&source.hero_image);
+    }
+
+    fn clear_media_text(&mut self) {
+        self.hero_alt.clear();
     }
 }
 

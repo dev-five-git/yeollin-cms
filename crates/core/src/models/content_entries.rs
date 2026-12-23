@@ -22,6 +22,15 @@ pub struct Model {
     pub updated_at: DateTimeWithTimeZone,
     #[sea_orm(indexed)]
     pub published_at: Option<DateTimeWithTimeZone>,
+    pub updated_by: Option<String>,
+    pub first_published_at: Option<DateTimeWithTimeZone>,
+    pub first_published_by: Option<String>,
+    #[sea_orm(default_value = 0)]
+    pub text_revision: i32,
+    pub text_changed_at: Option<DateTimeWithTimeZone>,
+    #[sea_orm(default_value = 0)]
+    pub media_revision: i32,
+    pub media_changed_at: Option<DateTimeWithTimeZone>,
 }
 
 // Index definitions (SeaORM uses Statement builders externally)

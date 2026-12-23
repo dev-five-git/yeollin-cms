@@ -287,10 +287,18 @@ pub struct PageFields {
 
 impl ContentFields for PageFields {
     fn validate(&self) -> Result<(), String> {
-        if self.body.trim().is_empty() {
-            return Err("body must not be empty".to_string());
+        if self.excerpt.chars().count() > 240 {
+            return Err("excerpt must be at most 240 characters".to_string());
         }
         Ok(())
+    }
+
+    fn missing_text(&self) -> Vec<&'static str> {
+        if self.body.trim().is_empty() {
+            vec!["body"]
+        } else {
+            vec![]
+        }
     }
 }
 
@@ -313,7 +321,11 @@ Collection names are stable lowercase kebab-case identifiers. The macro emits
 concrete request, response, query, and list types for `PageFields`; there is no
 untyped route payload. `Default` seeds the generated editor, `Schema` describes
 its controls at build time, and `ContentFields::validate` runs before every
-create or field update. Keep validation deterministic and free of I/O.
+write. Keep validation deterministic and free of I/O.
+
+A draft may lack its title and any text that `missing_text` names. Publishing it,
+or saving it while it is published, then answers `400` with the code `INCOMPLETE`
+and the names in `missing`.
 
 The example above owns these routes:
 
@@ -324,6 +336,42 @@ The example above owns these routes:
 | `POST` | `/api/content/pages/{id}/publish` | administrator | Publish a draft. |
 | `POST` | `/api/content/pages/{id}/unpublish` | administrator | Return published content to draft. |
 | `GET` | `/api/content/pages/published?slug=about` | public | Fetch one published entry by its exact slug. |
+
+### Languages
+
+The `site` plugin holds the default language and the ones content is translated
+into. An entry carries the default language itself. The others have an endpoint:
+
+| Method | Path | Access | Purpose |
+|--------|------|--------|---------|
+| `GET`, `PUT` | `/api/content/pages/{id}/translations/{locale}` | staff | Read or save one translation. |
+| `GET` | `/api/content/pages/published?slug=about&locale=en` | public | Fetch an entry in one language. |
+
+`languages` of an entry tells how far each one is:
+
+- `missing`: nothing has been written.
+- `draft`: someone has started. A translation stays a draft, whatever it contains,
+  until it is saved with `"complete": true`, which needs every required text.
+- `complete`: the translation is public.
+- `outdated`: complete and still public, but the default language has changed
+  since. Saving the translation again clears the mark, with or without a change.
+  Send back the `sourceRevision` that came with it, so that saving does not clear
+  a change nobody has seen.
+
+The public answer has the `locale` of its content and `translated`. Without a
+complete translation, or while the language is not public, the default language
+stands in and `translated` is `false`.
+
+A collection says what belongs to all languages by implementing more of
+`ContentFields`:
+
+| Method | Meaning |
+|--------|---------|
+| `text` | What translators work from. A change outdates the translations. Everything by default. |
+| `media` | The image that all languages show. Replacing it outdates them as well. |
+| `share_media` | Copies that image from the default language into a translation. |
+| `missing_media_text` | Descriptions the image still needs, such as its alternative text. |
+| `clear_media_text` | Empties those descriptions once there is another image. |
 
 ### Old slugs
 

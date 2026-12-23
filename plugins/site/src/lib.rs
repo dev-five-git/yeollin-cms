@@ -7,6 +7,7 @@ mod routes;
 
 use serde::{de, Deserialize, Deserializer, Serialize};
 use vespera::Schema;
+use yeollin_plugin::yeollin_core::ContentLanguage;
 
 pub const PLUGIN_NAME: &str = "site";
 const MAX_NAME_CHARS: usize = 50;
@@ -18,6 +19,8 @@ pub struct SiteSettings {
     pub name: String,
     /// Language the public API answers in when the caller names none.
     pub default_locale: String,
+    /// Languages that content is translated into.
+    pub languages: Vec<ContentLanguage>,
     /// IANA name, such as `Asia/Seoul`.
     pub time_zone: String,
 }
@@ -27,6 +30,7 @@ impl Default for SiteSettings {
         Self {
             name: String::new(),
             default_locale: "ko".to_string(),
+            languages: vec![],
             time_zone: "Asia/Seoul".to_string(),
         }
     }
@@ -37,6 +41,8 @@ impl Default for SiteSettings {
 struct RawSiteSettings {
     name: String,
     default_locale: String,
+    #[serde(default)]
+    languages: Vec<ContentLanguage>,
     time_zone: String,
 }
 
@@ -57,6 +63,22 @@ impl<'de> Deserialize<'de> for SiteSettings {
                 "defaultLocale must be a language code such as `ko` or `en-US`",
             ));
         }
+        for (index, language) in raw.languages.iter().enumerate() {
+            if !is_locale(&language.code) {
+                return Err(de::Error::custom(format!(
+                    "`{}` must be a language code such as `ko` or `en-US`",
+                    language.code
+                )));
+            }
+            if raw.languages[..index].iter().any(|other| other.code == language.code)
+                || language.code == raw.default_locale
+            {
+                return Err(de::Error::custom(format!(
+                    "`{}` is listed twice",
+                    language.code
+                )));
+            }
+        }
         if raw.time_zone.parse::<chrono_tz::Tz>().is_err() {
             return Err(de::Error::custom(
                 "timeZone must be an IANA name such as `Asia/Seoul`",
@@ -65,6 +87,7 @@ impl<'de> Deserialize<'de> for SiteSettings {
         Ok(Self {
             name: name.to_string(),
             default_locale: raw.default_locale,
+            languages: raw.languages,
             time_zone: raw.time_zone,
         })
     }
@@ -119,6 +142,23 @@ mod tests {
         }
         for zone in ["", "Seoul", "UTC+9", "Asia/Nowhere"] {
             assert!(parse("", "ko", zone).is_err(), "{zone}");
+        }
+    }
+
+    #[test]
+    fn languages_are_listed_once() {
+        let parse = |languages: &[&str]| {
+            let languages: Vec<_> = languages
+                .iter()
+                .map(|code| serde_json::json!({ "code": code, "public": false }))
+                .collect();
+            serde_json::from_value::<SiteSettings>(serde_json::json!({
+                "name": "", "defaultLocale": "ko", "timeZone": "UTC", "languages": languages,
+            }))
+        };
+        assert_eq!(parse(&["en", "ja"]).unwrap().languages.len(), 2);
+        for wrong in [&["en", "en"][..], &["ko"], &["english"]] {
+            assert!(parse(wrong).is_err(), "{wrong:?}");
         }
     }
 

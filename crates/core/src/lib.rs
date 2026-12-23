@@ -3,6 +3,7 @@
 //! Shared types and structures used across the CMS.
 
 mod content;
+mod content_languages;
 mod error;
 mod events;
 mod export;
@@ -14,6 +15,7 @@ mod settings;
 mod storage;
 
 pub use content::*;
+pub use content_languages::*;
 pub use error::*;
 pub use events::*;
 pub use export::*;

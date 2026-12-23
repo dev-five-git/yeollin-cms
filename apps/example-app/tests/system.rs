@@ -914,6 +914,7 @@ async fn assembled_system_manages_typed_content_publication() {
                 "excerpt": "Updated",
                 "body": "Published body",
                 "heroImage": "media:0123456789abcdef0123456789abcdef",
+                "heroAlt": "The main building",
             },
         }))
         .send()
@@ -3085,4 +3086,103 @@ async fn assembled_system_arranges_the_dashboard() {
 
     assert_eq!(get(&format!("{trend}?days=5000"), &member).await.0, 400);
     assert_eq!(get("/api/dashboard/widgets/gone.widget", &member).await.0, 404);
+}
+
+#[tokio::test]
+async fn assembled_system_translates_content() {
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let (admin, _) = sign_in(&client, &server, ADMIN).await;
+    add_user(&client, &server, &admin, "haneul").await;
+    let (member, _) = sign_in(&client, &server, "haneul").await;
+    let send = async |method: reqwest::Method, path: &str, token: &str, body: Value| {
+        let response = client
+            .request(method, server.url(path))
+            .bearer_auth(token)
+            .json(&body)
+            .send()
+            .await
+            .unwrap();
+        (response.status().as_u16(), response.json::<Value>().await.unwrap_or_default())
+    };
+    use reqwest::Method;
+
+    let site = serde_json::json!({
+        "name": "한빛문화재단", "defaultLocale": "ko", "timeZone": "Asia/Seoul",
+        "languages": [{ "code": "en", "public": true }, { "code": "ja", "public": false }],
+    });
+    let (code, _) = send(Method::PUT, "/api/site/settings", &admin, site).await;
+    assert_eq!(code, 200);
+    let public_site: Value = client
+        .get(server.url("/api/site/public"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(public_site["languages"].as_array().unwrap().len(), 1);
+
+    // A draft may lack everything but its slug.
+    let empty = serde_json::json!({ "excerpt": "", "body": "", "heroImage": null });
+    let draft = serde_json::json!({ "title": "", "slug": "about", "fields": empty });
+    let (code, draft) = send(Method::POST, "/api/content/pages", &member, draft).await;
+    assert_eq!(code, 200, "{draft}");
+    let entry = format!("/api/content/pages/{}", draft["id"].as_str().unwrap());
+    let (code, refused) =
+        send(Method::POST, &format!("{entry}/publish"), &member, Value::Null).await;
+    assert_eq!((code, &refused["code"]), (400, &"INCOMPLETE".into()));
+    assert_eq!(refused["missing"], serde_json::json!(["title", "body"]));
+
+    let korean = serde_json::json!({
+        "title": "기관 소개",
+        "fields": { "excerpt": "요약", "body": "본문", "heroImage": null },
+    });
+    assert_eq!(send(Method::PUT, &entry, &member, korean).await.0, 200);
+    let (code, _) = send(Method::POST, &format!("{entry}/publish"), &member, Value::Null).await;
+    assert_eq!(code, 200);
+
+    let english = format!("{entry}/translations/en");
+    let (code, blank) = send(Method::GET, &english, &member, Value::Null).await;
+    assert_eq!((code, &blank["state"]), (200, &"missing".into()));
+    let translation = serde_json::json!({
+        "title": "About us", "complete": true, "sourceRevision": blank["sourceRevision"],
+        "fields": { "excerpt": "", "body": "Body", "heroImage": null },
+    });
+    let (code, saved) = send(Method::PUT, &english, &member, translation).await;
+    assert_eq!((code, &saved["state"]), (200, &"complete".into()), "{saved}");
+    let unknown = format!("{entry}/translations/fr");
+    let (code, unknown) = send(Method::GET, &unknown, &member, Value::Null).await;
+    assert_eq!((code, &unknown["code"]), (404, &"UNKNOWN_LANGUAGE".into()));
+
+    let public = async |locale: &str| -> Value {
+        client
+            .get(server.url(&format!("/api/content/pages/published?slug=about{locale}")))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap()
+    };
+    let english = public("&locale=en").await;
+    assert_eq!((&english["title"], &english["translated"]), (&"About us".into(), &true.into()));
+    let japanese = public("&locale=ja").await;
+    assert_eq!((&japanese["locale"], &japanese["translated"]), (&"ko".into(), &false.into()));
+    assert_eq!(public("").await["title"], "기관 소개");
+    assert!(english.get("updatedBy").is_none(), "names of editors stay inside");
+
+    let (_, listed) = send(Method::GET, "/api/content/pages", &member, Value::Null).await;
+    assert_eq!(
+        listed["entries"][0]["languages"],
+        serde_json::json!([
+            { "locale": "ko", "state": "complete" },
+            { "locale": "en", "state": "complete" },
+            { "locale": "ja", "state": "missing" },
+        ])
+    );
+    assert_eq!(listed["entries"][0]["updatedBy"], "haneul");
+    let history = "/api/audit-log?eventName=content.translation_saved";
+    let (_, history) = send(Method::GET, history, &admin, Value::Null).await;
+    assert_eq!(history["events"][0]["payload"]["locale"], "en");
 }

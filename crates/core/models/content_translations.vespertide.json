@@ -1,0 +1,52 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/model.schema.json",
+  "name": "content_translations",
+  "description": "Content entries in the languages other than the default one, which the entry itself holds",
+  "columns": [
+    {
+      "name": "entry_id",
+      "type": "text",
+      "nullable": false,
+      "primary_key": true
+    },
+    {
+      "name": "locale",
+      "type": "text",
+      "nullable": false,
+      "primary_key": true
+    },
+    {
+      "name": "title",
+      "type": "text",
+      "nullable": false
+    },
+    {
+      "name": "fields",
+      "type": "json",
+      "nullable": false
+    },
+    {
+      "name": "complete",
+      "type": "boolean",
+      "nullable": false,
+      "default": false
+    },
+    {
+      "name": "source_revision",
+      "type": "integer",
+      "nullable": false,
+      "default": 0
+    },
+    {
+      "name": "updated_by",
+      "type": "text",
+      "nullable": false
+    },
+    {
+      "name": "updated_at",
+      "type": "timestamptz",
+      "nullable": false,
+      "default": "NOW()"
+    }
+  ]
+}

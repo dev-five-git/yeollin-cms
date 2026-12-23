@@ -1,9 +1,9 @@
 //! Compile-time typed content collections and their shared persistence layer.
 
-use std::{marker::PhantomData, str::FromStr};
+use std::{collections::HashMap, marker::PhantomData, str::FromStr};
 
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection, EntityTrait,
+    prelude::DateTimeWithTimeZone, ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection, EntityTrait,
     IntoActiveModel, ModelTrait, Order, PaginatorTrait, QueryFilter, QueryOrder, Set,
 };
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
@@ -11,8 +11,8 @@ use serde_json::Value;
 use vespera::Schema;
 
 use crate::{
-    models::{content_entries, content_old_slugs},
-    ContentCollectionInfo, Event, EventBus,
+    models::{content_entries, content_old_slugs, content_translations},
+    ContentCollectionInfo, ContentLanguages, Event, EventBus, LanguageState, LanguageStatus,
 };
 
 pub const DEFAULT_CONTENT_PAGE_SIZE: u64 = 20;
@@ -23,6 +23,7 @@ pub const CONTENT_PUBLISHED_EVENT: &str = "content.published";
 pub const CONTENT_UNPUBLISHED_EVENT: &str = "content.unpublished";
 pub const CONTENT_DELETED_EVENT: &str = "content.deleted";
 pub const CONTENT_OLD_SLUGS_CHANGED_EVENT: &str = "content.old_slugs_changed";
+pub const CONTENT_TRANSLATION_SAVED_EVENT: &str = "content.translation_saved";
 
 /// Fields supplied by a collection author.
 ///
@@ -30,9 +31,38 @@ pub const CONTENT_OLD_SLUGS_CHANGED_EVENT: &str = "content.old_slugs_changed";
 /// and OpenAPI remain compile-time checked even though the shared table stores
 /// the fields as JSON.
 pub trait ContentFields: Serialize + DeserializeOwned + Clone + Send + Sync + 'static {
+    /// Refuse values that may never be stored. Runs on every write, so leave
+    /// texts that a draft may lack to [`Self::missing_text`].
     fn validate(&self) -> Result<(), String> {
         Ok(())
     }
+
+    /// JSON names of required texts that are still empty. An entry with any
+    /// cannot be published, and a translation cannot be complete.
+    fn missing_text(&self) -> Vec<&'static str> {
+        vec![]
+    }
+
+    /// Like [`Self::missing_text`], for descriptions of [`Self::media`].
+    fn missing_media_text(&self) -> Vec<&'static str> {
+        vec![]
+    }
+
+    /// What translators work from. Translations are outdated once it changes.
+    fn text(&self) -> Result<Value, serde_json::Error> {
+        serde_json::to_value(self)
+    }
+
+    /// Image that every language shows. Replacing it outdates translations.
+    fn media(&self) -> Option<&str> {
+        None
+    }
+
+    /// Take the values that every language shares from the default language.
+    fn share_media(&mut self, _source: &Self) {}
+
+    /// Drop the description of an image that is no longer there.
+    fn clear_media_text(&mut self) {}
 }
 
 /// The only two publication states exposed by the reusable workflow.
@@ -80,7 +110,51 @@ pub struct ContentRecord<T> {
     pub fields: T,
     pub created_at: String,
     pub updated_at: String,
+    pub updated_by: String,
     pub published_at: Option<String>,
+    /// Stays when the entry goes back to draft.
+    pub first_published_at: Option<String>,
+    pub first_published_by: Option<String>,
+    /// The default language first, then the others in the order of the site.
+    pub languages: Vec<LanguageStatus>,
+}
+
+/// An entry in one of the other languages.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContentTranslation<T> {
+    pub locale: String,
+    pub state: LanguageState,
+    pub title: String,
+    pub fields: T,
+    /// Declared complete by a person. Only then is it public.
+    pub complete: bool,
+    /// State of the default language now. Send it back when saving.
+    pub source_revision: i32,
+    /// Set while the texts of the default language are newer.
+    pub text_changed_at: Option<String>,
+    /// Set while the image is newer.
+    pub media_changed_at: Option<String>,
+    pub updated_at: Option<String>,
+    pub updated_by: Option<String>,
+}
+
+/// Input shared by generated translation handlers.
+pub struct TranslationInput<T> {
+    pub title: String,
+    pub fields: T,
+    pub complete: bool,
+    /// State of the default language that the translator had on screen.
+    pub source_revision: Option<i32>,
+}
+
+/// What the public API serves for a slug.
+#[derive(Clone, Debug)]
+pub struct PublishedContent<T> {
+    pub record: ContentRecord<T>,
+    pub locale: String,
+    /// False when the default language stands in for the one asked for.
+    pub translated: bool,
 }
 
 /// Paginated typed collection result.
@@ -295,22 +369,14 @@ where
             .paginate(&self.db, page_size);
         let total = paginator.num_items().await?;
         let models = paginator.fetch_page(page - 1).await?;
-        let mut old_slugs = std::collections::HashMap::<String, Vec<String>>::new();
-        for old in content_old_slugs::Entity::find()
-            .filter(
-                content_old_slugs::Column::EntryId.is_in(models.iter().map(|model| &model.id)),
-            )
-            .order_by(content_old_slugs::Column::CreatedAt, Order::Asc)
-            .all(&self.db)
-            .await?
-        {
-            old_slugs.entry(old.entry_id).or_default().push(old.slug);
-        }
+        let languages = ContentLanguages::load(&self.db).await?;
+        let mut attached =
+            Attached::load_all(&self.db, models.iter().map(|model| model.id.clone())).await?;
         let entries = models
             .into_iter()
             .map(|model| {
-                let old_slugs = old_slugs.remove(&model.id).unwrap_or_default();
-                decode_record(model, old_slugs)
+                let attached = attached.remove(&model.id).unwrap_or_default();
+                decode_record(model, attached, &languages)
             })
             .collect::<Result<Vec<_>, _>>()?;
 
@@ -328,13 +394,20 @@ where
             .one(&self.db)
             .await?
             .ok_or(ContentError::NotFound)?;
-        let old_slugs = load_old_slugs(&self.db, id).await?;
-        decode_record(model, old_slugs)
+        let languages = ContentLanguages::load(&self.db).await?;
+        decode_record(model, Attached::load(&self.db, id).await?, &languages)
     }
 
     /// The published entry with this slug, or [`ContentError::Moved`] when a
     /// published entry used to have it.
-    pub async fn published(&self, slug: &str) -> Result<ContentRecord<T>, ContentError> {
+    ///
+    /// Without a complete translation into `locale` the default language stands
+    /// in for it.
+    pub async fn published(
+        &self,
+        slug: &str,
+        locale: Option<&str>,
+    ) -> Result<PublishedContent<T>, ContentError> {
         let slug = normalize_slug(slug)?;
         let published = content_entries::Entity::find()
             .filter(content_entries::Column::Collection.eq(self.collection))
@@ -345,8 +418,31 @@ where
             .one(&self.db)
             .await?
         {
-            let old_slugs = load_old_slugs(&self.db, &model.id).await?;
-            return decode_record(model, old_slugs);
+            let languages = ContentLanguages::load(&self.db).await?;
+            let attached = Attached::load(&self.db, &model.id).await?;
+            let translation = locale
+                .and_then(|locale| languages.other(locale))
+                .filter(|language| language.public)
+                .and_then(|language| attached.translation(&language.code))
+                .filter(|translation| translation.complete)
+                .cloned();
+            let mut record: ContentRecord<T> = decode_record(model, attached, &languages)?;
+            if let Some(translation) = translation {
+                let mut fields: T = serde_json::from_value(translation.fields)?;
+                fields.share_media(&record.fields);
+                record.title = translation.title;
+                record.fields = fields;
+                return Ok(PublishedContent {
+                    record,
+                    locale: translation.locale,
+                    translated: true,
+                });
+            }
+            return Ok(PublishedContent {
+                record,
+                translated: locale.is_none_or(|locale| locale == languages.default),
+                locale: languages.default,
+            });
         }
 
         let old = content_old_slugs::Entity::find_by_id((self.collection.to_string(), slug))
@@ -386,10 +482,18 @@ where
             created_at: Set(now.into()),
             updated_at: Set(now.into()),
             published_at: Set(None),
+            updated_by: Set(Some(actor.to_string())),
+            first_published_at: Set(None),
+            first_published_by: Set(None),
+            text_revision: Set(0),
+            text_changed_at: Set(None),
+            media_revision: Set(0),
+            media_changed_at: Set(None),
         }
         .insert(transaction.connection())
         .await?;
-        let record = decode_record(stored, vec![])?;
+        let languages = ContentLanguages::load(transaction.connection()).await?;
+        let record = decode_record(stored, Attached::default(), &languages)?;
         transaction
             .emit(&ContentCreated {
                 actor: actor.to_string(),
@@ -424,16 +528,42 @@ where
             .await?
             .ok_or(ContentError::NotFound)?;
         let current_slug = model.slug.clone();
-        let known = load_old_slugs(transaction.connection(), id).await?;
+        let mut attached = Attached::load(transaction.connection(), id).await?;
+        let known = attached.old_slugs.clone();
         let mut old_slugs = known.clone();
         if let Some(keep) = &patch.old_slugs {
             old_slugs.retain(|slug| keep.contains(slug));
         }
-        let mut active = model.into_active_model();
-
-        if let Some(title) = patch.title {
-            active.title = Set(normalize_title(&title)?);
+        let before: T = serde_json::from_value(model.fields.clone())?;
+        let title = match &patch.title {
+            Some(title) => normalize_title(title)?,
+            None => model.title.clone(),
+        };
+        let fields = patch.fields.unwrap_or_else(|| before.clone());
+        fields.validate().map_err(ContentError::Invalid)?;
+        if ContentStatus::from_str(&model.status)? == ContentStatus::Published {
+            ensure_complete(&title, &fields)?;
         }
+        let now = chrono::Utc::now();
+        let next_revision = source_revision(&model) + 1;
+        let text_changed = title != model.title || fields.text()? != before.text()?;
+        let mut active = model.into_active_model();
+        if text_changed {
+            active.text_revision = Set(next_revision);
+            active.text_changed_at = Set(Some(now.into()));
+        }
+        if fields.media() != before.media() {
+            // What people wrote about the image no longer fits.
+            attached
+                .clear_media_text::<T>(transaction.connection())
+                .await?;
+            if fields.media().is_some() {
+                active.media_revision = Set(next_revision);
+                active.media_changed_at = Set(Some(now.into()));
+            }
+        }
+        active.title = Set(title);
+        active.fields = Set(serde_json::to_value(&fields)?);
         if let Some(slug) = patch.slug {
             let slug = normalize_slug(&slug)?;
             ensure_slug_available(transaction.connection(), self.collection, &slug, Some(id))
@@ -447,17 +577,16 @@ where
             }
             active.slug = Set(slug);
         }
-        if let Some(fields) = patch.fields {
-            fields.validate().map_err(ContentError::Invalid)?;
-            active.fields = Set(serde_json::to_value(fields)?);
-        }
-        active.updated_at = Set(chrono::Utc::now().into());
+        active.updated_at = Set(now.into());
+        active.updated_by = Set(Some(actor.to_string()));
         let stored = active.update(transaction.connection()).await?;
         let changes = OldSlugChanges::between(&known, &old_slugs);
         changes
             .store(transaction.connection(), self.collection, id)
             .await?;
-        let record = decode_record(stored, old_slugs)?;
+        attached.old_slugs = old_slugs;
+        let languages = ContentLanguages::load(transaction.connection()).await?;
+        let record = decode_record(stored, attached, &languages)?;
         transaction
             .emit(&ContentUpdated {
                 actor: actor.to_string(),
@@ -514,14 +643,28 @@ where
             .one(transaction.connection())
             .await?
             .ok_or(ContentError::NotFound)?;
-        let old_slugs = load_old_slugs(transaction.connection(), id).await?;
+        let attached = Attached::load(transaction.connection(), id).await?;
+        let languages = ContentLanguages::load(transaction.connection()).await?;
         if ContentStatus::from_str(&model.status)? == status {
             transaction.rollback().await?;
-            return decode_record(model, old_slugs);
+            return decode_record(model, attached, &languages);
+        }
+        if status == ContentStatus::Published {
+            let fields: T = serde_json::from_value(model.fields.clone())?;
+            ensure_complete(&model.title, &fields)?;
         }
 
         let now = chrono::Utc::now();
+        let first_published_at = first_published_at(&model);
         let mut active = model.into_active_model();
+        active.updated_by = Set(Some(actor.to_string()));
+        if first_published_at.is_some() {
+            // Entries from before this was kept only know the current period.
+            active.first_published_at = Set(first_published_at);
+        } else {
+            active.first_published_at = Set(Some(now.into()));
+            active.first_published_by = Set(Some(actor.to_string()));
+        }
         active.status = Set(status.as_str().to_string());
         active.updated_at = Set(now.into());
         active.published_at = Set(match status {
@@ -529,7 +672,7 @@ where
             ContentStatus::Published => Some(now.into()),
         });
         let stored = active.update(transaction.connection()).await?;
-        let record = decode_record(stored, old_slugs)?;
+        let record = decode_record(stored, attached, &languages)?;
         let snapshot = ContentSnapshot::from_record(&record)?;
         match status {
             ContentStatus::Draft => {
@@ -565,11 +708,17 @@ where
             .one(transaction.connection())
             .await?
             .ok_or(ContentError::NotFound)?;
-        let record: ContentRecord<T> = decode_record(model.clone(), vec![])?;
+        let languages = ContentLanguages::load(transaction.connection()).await?;
+        let record: ContentRecord<T> =
+            decode_record(model.clone(), Attached::default(), &languages)?;
         model.delete(transaction.connection()).await?;
         // Other entries may use them from now on.
         content_old_slugs::Entity::delete_many()
             .filter(content_old_slugs::Column::EntryId.eq(id))
+            .exec(transaction.connection())
+            .await?;
+        content_translations::Entity::delete_many()
+            .filter(content_translations::Column::EntryId.eq(id))
             .exec(transaction.connection())
             .await?;
         transaction
@@ -580,6 +729,276 @@ where
             .await?;
         transaction.commit().await?;
         Ok(id.to_string())
+    }
+}
+
+impl<T> ContentRepository<T>
+where
+    T: ContentFields + Default,
+{
+    /// An entry in one of the other languages, empty until someone writes it.
+    pub async fn translation(
+        &self,
+        id: &str,
+        locale: &str,
+    ) -> Result<ContentTranslation<T>, ContentError> {
+        let entry = self.entry(&self.db, id).await?;
+        let locale = other_language(&self.db, locale).await?;
+        let stored = content_translations::Entity::find_by_id((id.to_string(), locale.clone()))
+            .one(&self.db)
+            .await?;
+        decode_translation(&entry, locale, stored)
+    }
+
+    pub async fn save_translation(
+        &self,
+        events: &EventBus,
+        actor: &str,
+        id: &str,
+        locale: &str,
+        input: TranslationInput<T>,
+    ) -> Result<ContentTranslation<T>, ContentError> {
+        let mut transaction = events.begin().await?;
+        let entry = self.entry(transaction.connection(), id).await?;
+        let locale = other_language(transaction.connection(), locale).await?;
+        let title = normalize_title(&input.title)?;
+        let mut fields = input.fields;
+        fields.share_media(&serde_json::from_value(entry.fields.clone())?);
+        fields.validate().map_err(ContentError::Invalid)?;
+        if input.complete {
+            ensure_complete(&title, &fields)?;
+        }
+
+        let now = chrono::Utc::now();
+        let current = source_revision(&entry);
+        let row = content_translations::ActiveModel {
+            entry_id: Set(id.to_string()),
+            locale: Set(locale.clone()),
+            title: Set(title),
+            fields: Set(serde_json::to_value(&fields)?),
+            complete: Set(input.complete),
+            // Someone who had an older text on screen has not seen the new one.
+            source_revision: Set(input.source_revision.unwrap_or(current).min(current)),
+            updated_by: Set(actor.to_string()),
+            updated_at: Set(now.into()),
+        };
+        let known = content_translations::Entity::find_by_id((id.to_string(), locale.clone()))
+            .one(transaction.connection())
+            .await?;
+        let stored = match known {
+            Some(_) => row.reset_all().update(transaction.connection()).await?,
+            None => row.insert(transaction.connection()).await?,
+        };
+        let mut active = entry.into_active_model();
+        active.updated_at = Set(now.into());
+        active.updated_by = Set(Some(actor.to_string()));
+        let entry = active.update(transaction.connection()).await?;
+
+        transaction
+            .emit(&ContentTranslationSaved {
+                actor: actor.to_string(),
+                content_id: entry.id.clone(),
+                collection: entry.collection.clone(),
+                locale: locale.clone(),
+                title: stored.title.clone(),
+                complete: stored.complete,
+            })
+            .await?;
+        let translation = decode_translation(&entry, locale, Some(stored))?;
+        transaction.commit().await?;
+        Ok(translation)
+    }
+
+    async fn entry(
+        &self,
+        db: &impl ConnectionTrait,
+        id: &str,
+    ) -> Result<content_entries::Model, ContentError> {
+        content_entries::Entity::find_by_id(id)
+            .filter(content_entries::Column::Collection.eq(self.collection))
+            .one(db)
+            .await?
+            .ok_or(ContentError::NotFound)
+    }
+}
+
+async fn other_language(
+    db: &impl ConnectionTrait,
+    locale: &str,
+) -> Result<String, ContentError> {
+    ContentLanguages::load(db)
+        .await?
+        .other(locale)
+        .map(|language| language.code.clone())
+        .ok_or_else(|| ContentError::UnknownLanguage(locale.to_string()))
+}
+
+fn ensure_complete(title: &str, fields: &impl ContentFields) -> Result<(), ContentError> {
+    let missing: Vec<_> = title
+        .is_empty()
+        .then_some("title")
+        .into_iter()
+        .chain(fields.missing_text())
+        .chain(fields.missing_media_text())
+        .map(String::from)
+        .collect();
+    if missing.is_empty() {
+        Ok(())
+    } else {
+        Err(ContentError::Incomplete(missing))
+    }
+}
+
+/// Grows with every change that translators have to look at.
+fn source_revision(entry: &content_entries::Model) -> i32 {
+    entry.text_revision.max(entry.media_revision)
+}
+
+fn first_published_at(entry: &content_entries::Model) -> Option<DateTimeWithTimeZone> {
+    entry.first_published_at.or(entry.published_at)
+}
+
+fn is_blank(title: &str, fields: &impl ContentFields) -> Result<bool, serde_json::Error> {
+    fn has_text(value: &Value) -> bool {
+        match value {
+            Value::String(text) => !text.trim().is_empty(),
+            Value::Array(values) => values.iter().any(has_text),
+            Value::Object(values) => values.values().any(has_text),
+            _ => false,
+        }
+    }
+    Ok(title.is_empty() && !has_text(&fields.text()?))
+}
+
+fn source_state(title: &str, fields: &impl ContentFields) -> Result<LanguageState, ContentError> {
+    Ok(if is_blank(title, fields)? {
+        LanguageState::Missing
+    } else if title.is_empty() || !fields.missing_text().is_empty() {
+        LanguageState::Draft
+    } else {
+        LanguageState::Complete
+    })
+}
+
+fn translation_state<T: ContentFields>(
+    entry: &content_entries::Model,
+    translation: &content_translations::Model,
+) -> Result<LanguageState, ContentError> {
+    if translation.complete {
+        return Ok(if source_revision(entry) > translation.source_revision {
+            LanguageState::Outdated
+        } else {
+            LanguageState::Complete
+        });
+    }
+    let fields: T = serde_json::from_value(translation.fields.clone())?;
+    Ok(if is_blank(&translation.title, &fields)? {
+        LanguageState::Missing
+    } else {
+        LanguageState::Draft
+    })
+}
+
+fn decode_translation<T: ContentFields + Default>(
+    entry: &content_entries::Model,
+    locale: String,
+    stored: Option<content_translations::Model>,
+) -> Result<ContentTranslation<T>, ContentError> {
+    let state = match &stored {
+        Some(stored) => translation_state::<T>(entry, stored)?,
+        None => LanguageState::Missing,
+    };
+    let since = |revision: i32, changed_at: Option<DateTimeWithTimeZone>| {
+        let seen = stored.as_ref().map_or(0, |stored| stored.source_revision);
+        changed_at
+            .filter(|_| state == LanguageState::Outdated && revision > seen)
+            .map(|time| time.to_rfc3339())
+    };
+    let text_changed_at = since(entry.text_revision, entry.text_changed_at);
+    let media_changed_at = since(entry.media_revision, entry.media_changed_at);
+    let (title, mut fields, complete, updated) = match stored {
+        Some(stored) => (
+            stored.title,
+            serde_json::from_value(stored.fields)?,
+            stored.complete,
+            Some((stored.updated_at.to_rfc3339(), stored.updated_by)),
+        ),
+        None => (String::new(), T::default(), false, None),
+    };
+    fields.share_media(&serde_json::from_value(entry.fields.clone())?);
+    let (updated_at, updated_by) = updated.unzip();
+    Ok(ContentTranslation {
+        locale,
+        state,
+        title,
+        fields,
+        complete,
+        source_revision: source_revision(entry),
+        text_changed_at,
+        media_changed_at,
+        updated_at,
+        updated_by,
+    })
+}
+
+/// What belongs to an entry but has a table of its own.
+#[derive(Default)]
+struct Attached {
+    old_slugs: Vec<String>,
+    translations: Vec<content_translations::Model>,
+}
+
+impl Attached {
+    async fn load(db: &impl ConnectionTrait, id: &str) -> Result<Self, sea_orm::DbErr> {
+        let mut all = Self::load_all(db, [id.to_string()]).await?;
+        Ok(all.remove(id).unwrap_or_default())
+    }
+
+    async fn load_all(
+        db: &impl ConnectionTrait,
+        ids: impl IntoIterator<Item = String>,
+    ) -> Result<HashMap<String, Self>, sea_orm::DbErr> {
+        let ids: Vec<_> = ids.into_iter().collect();
+        let mut all = HashMap::<String, Self>::new();
+        let old_slugs = content_old_slugs::Entity::find()
+            .filter(content_old_slugs::Column::EntryId.is_in(&ids))
+            .order_by(content_old_slugs::Column::CreatedAt, Order::Asc)
+            .all(db)
+            .await?;
+        for old in old_slugs {
+            all.entry(old.entry_id).or_default().old_slugs.push(old.slug);
+        }
+        let translations = content_translations::Entity::find()
+            .filter(content_translations::Column::EntryId.is_in(&ids))
+            .all(db)
+            .await?;
+        for translation in translations {
+            all.entry(translation.entry_id.clone())
+                .or_default()
+                .translations
+                .push(translation);
+        }
+        Ok(all)
+    }
+
+    fn translation(&self, locale: &str) -> Option<&content_translations::Model> {
+        self.translations
+            .iter()
+            .find(|translation| translation.locale == locale)
+    }
+
+    async fn clear_media_text<T: ContentFields>(
+        &mut self,
+        db: &impl ConnectionTrait,
+    ) -> Result<(), ContentError> {
+        for translation in &mut self.translations {
+            let mut fields: T = serde_json::from_value(translation.fields.clone())?;
+            fields.clear_media_text();
+            let mut active = translation.clone().into_active_model();
+            active.fields = Set(serde_json::to_value(&fields)?);
+            *translation = active.update(db).await?;
+        }
+        Ok(())
     }
 }
 
@@ -614,20 +1033,6 @@ async fn ensure_slug_available(
         });
     }
     Ok(())
-}
-
-async fn load_old_slugs(
-    db: &impl ConnectionTrait,
-    entry_id: &str,
-) -> Result<Vec<String>, sea_orm::DbErr> {
-    Ok(content_old_slugs::Entity::find()
-        .filter(content_old_slugs::Column::EntryId.eq(entry_id))
-        .order_by(content_old_slugs::Column::CreatedAt, Order::Asc)
-        .all(db)
-        .await?
-        .into_iter()
-        .map(|old| old.slug)
-        .collect())
 }
 
 struct OldSlugChanges {
@@ -682,31 +1087,52 @@ impl OldSlugChanges {
 
 fn decode_record<T>(
     model: content_entries::Model,
-    old_slugs: Vec<String>,
+    attached: Attached,
+    languages: &ContentLanguages,
 ) -> Result<ContentRecord<T>, ContentError>
 where
-    T: DeserializeOwned,
+    T: ContentFields,
 {
+    let fields: T = serde_json::from_value(model.fields.clone())?;
+    let mut states = vec![LanguageStatus {
+        locale: languages.default.clone(),
+        state: source_state(&model.title, &fields)?,
+    }];
+    for language in &languages.others {
+        if language.code == languages.default {
+            continue;
+        }
+        let state = match attached.translation(&language.code) {
+            Some(translation) => translation_state::<T>(&model, translation)?,
+            None => LanguageState::Missing,
+        };
+        states.push(LanguageStatus {
+            locale: language.code.clone(),
+            state,
+        });
+    }
+    let first_published_at = first_published_at(&model).map(|time| time.to_rfc3339());
     Ok(ContentRecord {
         id: model.id,
         collection: model.collection,
         title: model.title,
         slug: model.slug,
-        old_slugs,
+        old_slugs: attached.old_slugs,
         status: ContentStatus::from_str(&model.status)?,
+        updated_by: model.updated_by.unwrap_or_else(|| model.author.clone()),
         author: model.author,
-        fields: serde_json::from_value(model.fields)?,
+        fields,
         created_at: model.created_at.to_rfc3339(),
         updated_at: model.updated_at.to_rfc3339(),
         published_at: model.published_at.map(|value| value.to_rfc3339()),
+        first_published_at,
+        first_published_by: model.first_published_by,
+        languages: states,
     })
 }
 
 fn normalize_title(value: &str) -> Result<String, ContentError> {
     let value = value.trim();
-    if value.is_empty() {
-        return Err(ContentError::Invalid("title must not be empty".to_string()));
-    }
     if value.chars().count() > 200 {
         return Err(ContentError::Invalid(
             "title must be at most 200 characters".to_string(),
@@ -843,6 +1269,23 @@ content_event!(ContentPublished, CONTENT_PUBLISHED_EVENT);
 content_event!(ContentUnpublished, CONTENT_UNPUBLISHED_EVENT);
 content_event!(ContentDeleted, CONTENT_DELETED_EVENT);
 
+/// Someone saved an entry in one of the other languages.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContentTranslationSaved {
+    pub actor: String,
+    pub content_id: String,
+    pub collection: String,
+    pub locale: String,
+    pub title: String,
+    pub complete: bool,
+}
+
+impl Event for ContentTranslationSaved {
+    const NAME: &'static str = CONTENT_TRANSLATION_SAVED_EVENT;
+    const AUDIT: bool = true;
+}
+
 /// An entry started or stopped answering to slugs it had before.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -871,6 +1314,11 @@ pub enum ContentError {
     DuplicateSlug(String),
     #[error("slug `{slug}` used to belong to `{title}` and still leads there")]
     OldSlug { slug: String, title: String },
+    /// Carries the JSON names of the texts that are still empty.
+    #[error("content is incomplete: {}", .0.join(", "))]
+    Incomplete(Vec<String>),
+    #[error("`{0}` is not one of the other languages of this site")]
+    UnknownLanguage(String),
     /// Carries the slug that the entry has now.
     #[error("content entry moved to `{0}`")]
     Moved(String),
@@ -968,7 +1416,7 @@ mod tests {
             .unwrap();
         assert_eq!(created.status, ContentStatus::Draft);
         assert_eq!(created.slug, "first-article");
-        assert!(repository.published(&created.slug).await.is_err());
+        assert!(repository.published(&created.slug, None).await.is_err());
 
         let published = repository
             .publish(&events, "publisher", &created.id)
@@ -977,7 +1425,7 @@ mod tests {
         assert_eq!(published.status, ContentStatus::Published);
         assert!(published.published_at.is_some());
         assert_eq!(
-            repository.published("first-article").await.unwrap().id,
+            repository.published("first-article", None).await.unwrap().record.id,
             created.id
         );
 
@@ -1006,7 +1454,7 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(draft.status, ContentStatus::Draft);
-        assert!(repository.published("renamed").await.is_err());
+        assert!(repository.published("renamed", None).await.is_err());
 
         repository
             .delete(&events, "admin", &created.id)
@@ -1100,8 +1548,8 @@ mod tests {
     }
 
     async fn answer(repository: &ContentRepository<TestFields>, slug: &str) -> String {
-        match repository.published(slug).await {
-            Ok(record) => format!("found {}", record.slug),
+        match repository.published(slug, None).await {
+            Ok(found) => format!("found {}", found.record.slug),
             Err(ContentError::Moved(slug)) => format!("moved to {slug}"),
             Err(ContentError::NotFound) => "missing".to_string(),
             Err(error) => panic!("{error}"),
