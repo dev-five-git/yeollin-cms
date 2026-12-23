@@ -13,6 +13,7 @@ interface Account {
   id: number
   username: string
   role: Role
+  otpEnabled: boolean
   createdAt: string
 }
 
@@ -58,6 +59,7 @@ function parseAccounts(body: unknown): Account[] {
     id: typeof raw.id === 'number' ? raw.id : 0,
     username: typeof raw.username === 'string' ? raw.username : '',
     role: isRole(raw.role) ? raw.role : 'user',
+    otpEnabled: raw.otpEnabled === true,
     createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : '',
   }))
 }
@@ -258,6 +260,31 @@ export default function UsersPage() {
       setResetPassword('')
     }
 
+    await reloadAccounts()
+    setBusyId(null)
+  }
+
+  const handleResetOtp = async (account: Account) => {
+    const confirmed = window.confirm(
+      `Turn off two-step verification for "${account.username}"? Do this only after checking that the request really came from them.`,
+    )
+    if (!confirmed) return
+
+    setFeedback(null)
+    setBusyId(account.id)
+
+    const result = await request(`/api/auth/users/${account.id}/otp`, {
+      method: 'DELETE',
+    })
+
+    setFeedback(
+      result.ok
+        ? {
+            kind: 'success',
+            text: `${account.username} can now sign in with the password alone.`,
+          }
+        : { kind: 'error', text: result.message },
+    )
     await reloadAccounts()
     setBusyId(null)
   }
@@ -698,6 +725,7 @@ export default function UsersPage() {
                       </Flex>
                       <Text color="$caption" typography="caption">
                         Created {formatDate(account.createdAt)}
+                        {account.otpEnabled && ' · Two-step verification on'}
                       </Text>
                     </VStack>
 
@@ -772,6 +800,34 @@ export default function UsersPage() {
                           ? 'Cancel reset'
                           : 'Reset password'}
                       </Box>
+
+                      {account.otpEnabled && (
+                        <Box
+                          _hover={{
+                            borderColor: '$primary',
+                            color: '$primary',
+                          }}
+                          as="button"
+                          bg="$containerBackground"
+                          border="1px solid $border"
+                          borderRadius="8px"
+                          color="$text"
+                          cursor={
+                            busyId === account.id ? 'not-allowed' : 'pointer'
+                          }
+                          disabled={busyId === account.id}
+                          fontSize="14px"
+                          fontWeight="500"
+                          onClick={() => void handleResetOtp(account)}
+                          opacity={busyId === account.id ? 0.6 : 1}
+                          px={3}
+                          py={2}
+                          transition="all 0.2s ease"
+                          type="button"
+                        >
+                          Reset two-step
+                        </Box>
+                      )}
 
                       <Box
                         _hover={{ bg: '$errorBg' }}

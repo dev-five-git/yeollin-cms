@@ -25,6 +25,8 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 - First-run setup at `/setup`. While no account exists, the server prints a one-time key (or takes `YEOLLIN_SETUP_KEY`), and the page uses it to create the administrator and name the site. The environment variables for unattended installs keep working and leave setup closed.
 - The `site` plugin stores the site name, default content language, and time zone. `/api/site/public` serves them without a session, and the header and sign-in page show the name.
+- Two-step verification with an authenticator app (TOTP). People turn it on at `/account/two-step`, sign-in then asks for a code, and ten single-use recovery codes cover a lost phone. An administrator can reset it for someone else from the **Users** page.
+- `POST /api/auth/login` accepts `otpCode` or `recoveryCode`. Accounts without two-step verification sign in as before.
 - The **My account** page at `/account` shows the signed-in account, changes its password, and picks the interface language. `PATCH /api/auth/me` saves the language on the account, so it follows the person to other devices.
 - Accounts have an optional name and email, and `/api/auth/me` returns the name. It now reads the account instead of repeating the token, so a role change shows at once and a deleted account is refused.
 - The `redirects` plugin adds administrator-managed, exact permanent redirects for legacy page paths. Redirect resolution is deliberately outside authentication and static fallback, cannot claim API or framework asset paths, supports canonical internal targets and HTTPS targets, and audit-records every rule change without adding a redirect to public API authorization.

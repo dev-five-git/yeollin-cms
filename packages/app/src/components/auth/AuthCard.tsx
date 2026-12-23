@@ -10,12 +10,15 @@ import { useBrand } from '@/lib/site'
 export function AuthCard({
   centered = false,
   children,
+  dense = false,
   locale,
   wide = false,
 }: {
   /** Center vertically. Otherwise the top edge stays put as content grows. */
   centered?: boolean
   children: ReactNode
+  /** Keep the desktop spacing on mobile. */
+  dense?: boolean
   locale: Locale
   wide?: boolean
 }) {
@@ -36,7 +39,7 @@ export function AuthCard({
         bg="$containerBackground"
         border={['none', 'solid 1px $borderLight']}
         borderRadius={['0', '16px']}
-        gap={[wide ? '24px' : '28px', '24px']}
+        gap={[dense ? '24px' : '28px', '24px']}
         maxW={['none', wide ? '520px' : '440px']}
         p={['0', '40px']}
         w="100%"

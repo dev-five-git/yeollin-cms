@@ -42,6 +42,21 @@
       "nullable": true
     },
     {
+      "name": "otp_nonce",
+      "type": "text",
+      "nullable": true
+    },
+    {
+      "name": "otp_enabled_at",
+      "type": "timestamptz",
+      "nullable": true
+    },
+    {
+      "name": "otp_last_step",
+      "type": "big_int",
+      "nullable": true
+    },
+    {
       "name": "created_at",
       "type": "timestamptz",
       "nullable": false,

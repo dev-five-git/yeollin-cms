@@ -15,6 +15,11 @@ pub struct Model {
     pub name: Option<String>,
     pub email: Option<String>,
     pub locale: Option<String>,
+    /// Set while two-step verification is on. See [`crate::otp`].
+    pub otp_nonce: Option<String>,
+    pub otp_enabled_at: Option<DateTimeWithTimeZone>,
+    /// Time step of the last accepted code, so no code works twice.
+    pub otp_last_step: Option<i64>,
     #[sea_orm(default_value = "NOW()")]
     pub created_at: DateTimeWithTimeZone,
     #[sea_orm(default_value = "NOW()")]

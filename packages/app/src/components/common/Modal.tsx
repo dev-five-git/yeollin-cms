@@ -1,0 +1,93 @@
+'use client'
+
+import { Box, Button, Flex, keyframes, Text, VStack } from '@devup-ui/react'
+import { XIcon } from '@phosphor-icons/react/dist/ssr/X'
+import { type ReactNode, useId, useLayoutEffect, useRef } from 'react'
+
+import { useLocale } from '@/lib/locale'
+
+const appear = keyframes({ from: { opacity: 0 } })
+
+/** Dialog that is open while it is mounted. Figma: MD-01 to MD-03 (10:23344). */
+export function Modal({
+  children,
+  onClose,
+  title,
+}: {
+  children: ReactNode
+  onClose: () => void
+  title: string
+}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
+  const locale = useLocale()
+
+  // Before the dialog leaves the page, close it so focus returns to the button
+  // that opened it.
+  useLayoutEffect(() => {
+    const element = dialog.current
+    element?.showModal()
+    return () => element?.close()
+  }, [])
+
+  return (
+    <Box
+      ref={dialog}
+      _backdrop={{ animation: `${appear} 160ms ease-out`, bg: '$overlay' }}
+      _motionReduce={{ animationDuration: '1ms' }}
+      animation={`${appear} 160ms ease-out`}
+      aria-labelledby={titleId}
+      as="dialog"
+      bg="$containerBackground"
+      border="none"
+      borderRadius="16px"
+      boxShadow="0 12px 32px $shadow"
+      m="auto"
+      maxH="calc(100dvh - 32px)"
+      maxW="480px"
+      onCancel={(event: React.SyntheticEvent<HTMLDialogElement>) => {
+        event.preventDefault()
+        onClose()
+      }}
+      p="24px"
+      w="calc(100% - 32px)"
+    >
+      <VStack gap="24px">
+        <Flex alignItems="center" gap="12px">
+          <Text
+            as="h2"
+            color="$title"
+            flex="1"
+            id={titleId}
+            m="0"
+            typography="h2"
+            wordBreak="keep-all"
+          >
+            {title}
+          </Text>
+          <Button
+            _focusVisible={{ boxShadow: '0 0 0 2px $primary', outline: 'none' }}
+            _hover={{ bg: '$gray100' }}
+            alignItems="center"
+            aria-label={locale === 'en' ? 'Close' : '닫기'}
+            bg="transparent"
+            border="none"
+            borderRadius="8px"
+            boxSize="36px"
+            color="$text"
+            cursor="pointer"
+            display="flex"
+            flexShrink={0}
+            justifyContent="center"
+            onClick={onClose}
+            p="0"
+            type="button"
+          >
+            <XIcon aria-hidden="true" size={20} />
+          </Button>
+        </Flex>
+        {children}
+      </VStack>
+    </Box>
+  )
+}

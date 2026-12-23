@@ -1,0 +1,304 @@
+//! Two-step verification with an authenticator app.
+
+use std::sync::Arc;
+
+use axum::{Extension, Json};
+use sea_orm::{
+    sea_query::Expr, ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection,
+    EntityTrait, QueryFilter, Set, TransactionTrait,
+};
+use serde::{Deserialize, Serialize};
+use vespera::Schema;
+use yeollin_plugin::{
+    yeollin_auth::{hash_password, verify_password},
+    AuthConfig, CurrentUser, PluginError,
+};
+
+use super::{confirm_password, current_account, profile, UserResponse};
+use crate::models::{recovery_code, user};
+use crate::{otp, throttle};
+
+#[derive(Deserialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub struct StartOtpRequest {
+    /// Required to replace an app that is already connected.
+    pub current_password: Option<String>,
+}
+
+#[derive(Serialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub struct StartOtpResponse {
+    /// Send this back with the first code to finish.
+    pub enrollment: String,
+    /// Base32 secret to put in the app.
+    pub secret: String,
+}
+
+#[derive(Deserialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub struct EnableOtpRequest {
+    pub enrollment: String,
+    pub code: String,
+    /// Required to replace an app that is already connected.
+    pub current_password: Option<String>,
+}
+
+#[derive(Serialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub struct EnableOtpResponse {
+    /// Shown once. Each one signs in a single time without the app.
+    pub recovery_codes: Vec<String>,
+}
+
+#[derive(Deserialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub struct DisableOtpRequest {
+    pub current_password: String,
+}
+
+/// Ask for the second factor of an account whose password was right.
+pub(super) async fn verify_second_step(
+    db: &DatabaseConnection,
+    config: &AuthConfig,
+    account: &user::Model,
+    nonce: &str,
+    otp_code: Option<&str>,
+    recovery_code: Option<&str>,
+) -> Result<(), PluginError> {
+    let locked = || {
+        PluginError::too_many_requests("Too many attempts. Try again later.")
+            .with_code("OTP_LOCKED")
+    };
+    // Per account and not per address: whoever gets here knows the password, and
+    // changing addresses must not buy more guesses at six digits.
+    let bucket = throttle::key(&account.username, "otp");
+
+    if otp_code.is_none() && recovery_code.is_none() {
+        if throttle::is_locked(&bucket) {
+            return Err(locked());
+        }
+        return Err(PluginError::unauthorized("Enter the code from your app")
+            .with_code("OTP_REQUIRED"));
+    }
+
+    let remaining = throttle::take(&bucket).ok_or_else(locked)?;
+    let accepted = match (otp_code, recovery_code) {
+        (Some(code), _) => spend_code(db, config, account, nonce, code).await?,
+        (None, Some(code)) => spend_recovery_code(db, account.id, code).await?,
+        (None, None) => false,
+    };
+    if accepted {
+        throttle::clear(&bucket);
+        return Ok(());
+    }
+
+    tracing::warn!(username = %account.username, "second step refused");
+    if remaining == 0 {
+        return Err(locked());
+    }
+    Err(PluginError::unauthorized("The code is wrong or has expired")
+        .with_code("OTP_INVALID")
+        .with_remaining_attempts(remaining))
+}
+
+async fn spend_code(
+    db: &DatabaseConnection,
+    config: &AuthConfig,
+    account: &user::Model,
+    nonce: &str,
+    code: &str,
+) -> Result<bool, PluginError> {
+    let secret = otp::secret(&config.jwt_secret, account.id, nonce);
+    let Some(step) = otp::matching_step(&secret, code, chrono::Utc::now().timestamp()) else {
+        return Ok(false);
+    };
+
+    // Checked and recorded in one statement, so two requests cannot both use it.
+    let spent = user::Entity::update_many()
+        .col_expr(user::Column::OtpLastStep, Expr::value(step))
+        .filter(user::Column::Id.eq(account.id))
+        .filter(user::Column::OtpNonce.eq(nonce))
+        .filter(user::Column::OtpLastStep.lt(step))
+        .exec(db)
+        .await?;
+    Ok(spent.rows_affected == 1)
+}
+
+async fn spend_recovery_code(
+    db: &DatabaseConnection,
+    user_id: i32,
+    code: &str,
+) -> Result<bool, PluginError> {
+    let Some(code) = otp::normalize_recovery_code(code) else {
+        return Ok(false);
+    };
+    let stored = recovery_code::Entity::find()
+        .filter(recovery_code::Column::UserId.eq(user_id))
+        .all(db)
+        .await?;
+
+    let matched = blocking(move || {
+        for row in stored {
+            if verify_password(&code, &row.code_hash)? {
+                return Ok(Some(row.id));
+            }
+        }
+        Ok(None)
+    })
+    .await?;
+    let Some(id) = matched else {
+        return Ok(false);
+    };
+
+    // The delete decides, so two requests cannot both use the code.
+    let spent = recovery_code::Entity::delete_by_id(id).exec(db).await?;
+    Ok(spent.rows_affected == 1)
+}
+
+/// Run a batch of password hashes off the async threads.
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, yeollin_plugin::yeollin_auth::AuthError> + Send + 'static,
+) -> Result<T, PluginError> {
+    let failed = |error: &dyn std::fmt::Display| {
+        tracing::error!(%error, "recovery code hashing failed");
+        PluginError::internal()
+    };
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|error| failed(&error))?
+        .map_err(|error| failed(&error))
+}
+
+/// Replacing a connected app needs the password, so a stolen access token cannot
+/// move the second factor to someone else's phone.
+fn confirm_replacement(
+    account: &user::Model,
+    current_password: Option<&str>,
+) -> Result<(), PluginError> {
+    if account.otp_nonce.is_none() {
+        return Ok(());
+    }
+    let password = current_password.ok_or_else(|| {
+        PluginError::conflict("Two-step verification is already on").with_code("OTP_ENABLED")
+    })?;
+    confirm_password(account, password)
+}
+
+/// Create a secret for an authenticator app. Nothing changes until it is confirmed.
+#[vespera::route(post, path = "/start", tags = ["auth"])]
+pub async fn start_otp(
+    Extension(db): Extension<DatabaseConnection>,
+    Extension(config): Extension<Arc<AuthConfig>>,
+    Extension(current): Extension<CurrentUser>,
+    Json(body): Json<StartOtpRequest>,
+) -> Result<Json<StartOtpResponse>, PluginError> {
+    let account = current_account(&db, &current).await?;
+    confirm_replacement(&account, body.current_password.as_deref())?;
+
+    let enrollment = otp::new_nonce();
+    let secret = otp::secret(&config.jwt_secret, account.id, &enrollment);
+    Ok(Json(StartOtpResponse {
+        secret: otp::encode_secret(&secret),
+        enrollment,
+    }))
+}
+
+/// Turn two-step verification on with the first code from the app
+#[vespera::route(post, path = "/", tags = ["auth"])]
+pub async fn enable_otp(
+    Extension(db): Extension<DatabaseConnection>,
+    Extension(config): Extension<Arc<AuthConfig>>,
+    Extension(current): Extension<CurrentUser>,
+    Json(body): Json<EnableOtpRequest>,
+) -> Result<Json<EnableOtpResponse>, PluginError> {
+    let account = current_account(&db, &current).await?;
+    confirm_replacement(&account, body.current_password.as_deref())?;
+
+    let now = chrono::Utc::now();
+    let secret = otp::secret(&config.jwt_secret, account.id, &body.enrollment);
+    let step = otp::matching_step(&secret, &body.code, now.timestamp()).ok_or_else(|| {
+        PluginError::bad_request("The code is wrong or has expired").with_code("OTP_INVALID")
+    })?;
+
+    let codes = otp::new_recovery_codes();
+    let shown = codes
+        .iter()
+        .map(|code| otp::display_recovery_code(code))
+        .collect();
+    let hashes = blocking(move || {
+        codes
+            .iter()
+            .map(|code| hash_password(code))
+            .collect::<Result<Vec<_>, _>>()
+    })
+    .await?;
+
+    let user_id = account.id;
+    let transaction = db.begin().await?;
+    let mut changed: user::ActiveModel = account.into();
+    changed.otp_nonce = Set(Some(body.enrollment));
+    changed.otp_enabled_at = Set(Some(now.into()));
+    // The code that confirmed the app must not sign anyone in as well.
+    changed.otp_last_step = Set(Some(step));
+    changed.updated_at = Set(now.into());
+    changed.update(&transaction).await?;
+    delete_recovery_codes(&transaction, user_id).await?;
+    recovery_code::Entity::insert_many(hashes.into_iter().map(|code_hash| {
+        recovery_code::ActiveModel {
+            user_id: Set(user_id),
+            code_hash: Set(code_hash),
+            ..Default::default()
+        }
+    }))
+    .exec(&transaction)
+    .await?;
+    transaction.commit().await?;
+
+    tracing::info!(username = %current.sub, "two-step verification turned on");
+    Ok(Json(EnableOtpResponse {
+        recovery_codes: shown,
+    }))
+}
+
+/// Turn two-step verification off
+#[vespera::route(post, path = "/disable", tags = ["auth"])]
+pub async fn disable_otp(
+    Extension(db): Extension<DatabaseConnection>,
+    Extension(current): Extension<CurrentUser>,
+    Json(body): Json<DisableOtpRequest>,
+) -> Result<Json<UserResponse>, PluginError> {
+    let account = current_account(&db, &current).await?;
+    confirm_password(&account, &body.current_password)?;
+
+    Ok(Json(profile(remove(&db, account).await?)))
+}
+
+/// Disconnect the app of an account and drop its recovery codes.
+pub(super) async fn remove(
+    db: &DatabaseConnection,
+    account: user::Model,
+) -> Result<user::Model, PluginError> {
+    let transaction = db.begin().await?;
+    delete_recovery_codes(&transaction, account.id).await?;
+    let mut changed: user::ActiveModel = account.into();
+    changed.otp_nonce = Set(None);
+    changed.otp_enabled_at = Set(None);
+    changed.otp_last_step = Set(None);
+    changed.updated_at = Set(chrono::Utc::now().into());
+    let account = changed.update(&transaction).await?;
+    transaction.commit().await?;
+
+    tracing::info!(username = %account.username, "two-step verification turned off");
+    Ok(account)
+}
+
+pub(super) async fn delete_recovery_codes(
+    db: &impl ConnectionTrait,
+    user_id: i32,
+) -> Result<(), PluginError> {
+    recovery_code::Entity::delete_many()
+        .filter(recovery_code::Column::UserId.eq(user_id))
+        .exec(db)
+        .await?;
+    Ok(())
+}

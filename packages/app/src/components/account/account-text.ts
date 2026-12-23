@@ -33,6 +33,71 @@ const ko = {
     title: '비밀번호 변경',
   },
   title: '내 계정',
+  twoStep: {
+    add: '등록하기',
+    addHelp:
+      'Google OTP 같은 OTP 앱을 연결해 두면, 로그인할 때 비밀번호와 함께 앱에 뜬 6자리 번호를 입력합니다.',
+    app: 'OTP 앱',
+    cancel: '취소',
+    code: {
+      copied: '키를 복사했습니다.',
+      copy: '키 복사',
+      empty: '6자리 번호를 입력하세요.',
+      heading: '2. 앱에 뜬 6자리 번호를 입력해 연결을 확인하세요',
+      invalid: '번호가 맞지 않습니다. 앱에 뜬 새 번호를 입력하세요.',
+      placeholder: '6자리 번호',
+      submit: '등록',
+    },
+    connected: (date: string) => `${date}에 OTP 앱을 연결했습니다`,
+    copyFailed: '복사하지 못했습니다. 직접 선택해 복사하세요.',
+    done: '2단계 인증을 등록했습니다.',
+    failed: '저장하지 못했습니다. 잠시 뒤 다시 시도하세요.',
+    loadFailed: 'QR 코드를 불러오지 못했습니다',
+    locked: '비밀번호를 5번 틀렸습니다. 5분 뒤에 다시 시도하세요.',
+    manage: '관리',
+    manageHelp: (date: string) =>
+      `${date}에 OTP 앱을 연결했습니다. 다시 연결하거나 해제하려면 [관리]를 누르세요.`,
+    mismatch: '비밀번호가 맞지 않습니다.',
+    off: '사용 안 함',
+    on: '사용 중',
+    pageTitle: '2단계 인증 등록',
+    password: '현재 비밀번호',
+    passwordEmpty: '현재 비밀번호를 입력하세요.',
+    qr: {
+      description:
+        'Google OTP, Microsoft Authenticator 같은 앱을 쓰면 됩니다. QR 코드를 찍을 수 없으면 아래 키를 앱에 직접 입력하세요.',
+      heading: '1. OTP 앱으로 QR 코드를 찍어 연결하세요',
+      label: 'OTP 앱 연결용 QR 코드',
+    },
+    recovery: {
+      copied: '복구 코드를 복사했습니다.',
+      copy: '복사',
+      description:
+        '휴대폰을 잃어버렸을 때 코드 하나로 한 번 로그인할 수 있습니다. 안전한 곳에 보관하세요.',
+      download: '내려받기',
+      file: '복구-코드.txt',
+      finish: '완료',
+      once: '복구 코드는 지금 한 번만 보여 드립니다',
+      title: '복구 코드',
+    },
+    remove: {
+      confirm: '해제',
+      description:
+        '앞으로 비밀번호만으로 로그인합니다. 받아 둔 복구 코드도 쓸 수 없게 됩니다.',
+      done: '2단계 인증을 해제했습니다.',
+      title: '2단계 인증을 해제할까요?',
+    },
+    replace: {
+      confirm: '계속',
+      description:
+        '새 앱을 연결하기 전에 본인인지 확인합니다. 등록을 마칠 때까지는 지금 앱을 그대로 씁니다.',
+      open: '다시 등록',
+      title: 'OTP 앱을 다시 등록할까요?',
+    },
+    retry: '다시 시도',
+    status: '상태',
+    title: '2단계 인증',
+  },
 }
 
 const en: typeof ko = {
@@ -65,6 +130,73 @@ const en: typeof ko = {
     title: 'Change password',
   },
   title: 'My account',
+  twoStep: {
+    add: 'Set up',
+    addHelp:
+      'Connect an authenticator app to enter its 6-digit code along with your password when you sign in.',
+    app: 'Authenticator app',
+    cancel: 'Cancel',
+    code: {
+      copied: 'The key has been copied.',
+      copy: 'Copy key',
+      empty: 'Enter the 6-digit code.',
+      heading: '2. Enter the 6-digit code from the app to confirm',
+      invalid: 'The code is wrong. Enter the new code from the app.',
+      placeholder: '6-digit code',
+      submit: 'Connect',
+    },
+    connected: (date) => `App connected on ${date}`,
+    copyFailed: 'Could not copy. Select the text and copy it yourself.',
+    done: 'Two-step verification is on.',
+    failed: 'Could not save. Try again in a moment.',
+    loadFailed: 'Could not load the QR code',
+    locked: 'Wrong password 5 times. Try again in 5 minutes.',
+    manage: 'Manage',
+    manageHelp: (date) =>
+      `App connected on ${date}. Select Manage to replace or remove it.`,
+    mismatch: 'The password is incorrect.',
+    off: 'Off',
+    on: 'On',
+    pageTitle: 'Set up two-step verification',
+    password: 'Current password',
+    passwordEmpty: 'Enter your current password.',
+    qr: {
+      description:
+        'Use an app such as Google Authenticator or Microsoft Authenticator. If you cannot scan the code, type the key below into the app.',
+      heading: '1. Scan the QR code with your authenticator app',
+      label: 'QR code for your authenticator app',
+    },
+    recovery: {
+      copied: 'The recovery codes have been copied.',
+      copy: 'Copy',
+      description:
+        'If you lose your phone, each code signs you in once. Keep them somewhere safe.',
+      download: 'Download',
+      file: 'recovery-codes.txt',
+      finish: 'Done',
+      once: 'These recovery codes are shown only once',
+      title: 'Recovery codes',
+    },
+    remove: {
+      confirm: 'Turn off',
+      description:
+        'You will sign in with your password alone. Your recovery codes stop working too.',
+      done: 'Two-step verification is off.',
+      title: 'Turn off two-step verification?',
+    },
+    replace: {
+      confirm: 'Continue',
+      description:
+        'Confirm it is you before connecting a new app. The current app keeps working until you finish.',
+      open: 'Connect a new app',
+      title: 'Connect a new authenticator app?',
+    },
+    retry: 'Try again',
+    status: 'Status',
+    title: 'Two-step verification',
+  },
 }
+
+export type TwoStepText = typeof ko.twoStep
 
 export const accountText = (locale: Locale) => (locale === 'en' ? en : ko)

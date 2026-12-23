@@ -12,6 +12,7 @@ import { useCurrentUser, useSwitchLocale } from '@/lib/session'
 
 import { accountText } from './account-text'
 import { PasswordCard } from './PasswordCard'
+import { TwoStepCard } from './TwoStepCard'
 
 /** Figma: CM-04 (10:21813). */
 export function AccountSettings() {
@@ -64,6 +65,7 @@ export function AccountSettings() {
           </InfoRow>
         </InfoTable>
       </Card>
+      <TwoStepCard text={text.twoStep} user={user} />
     </PageBody>
   )
 }

@@ -1,0 +1,65 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/migration.schema.json",
+  "actions": [
+    {
+      "columns": [
+        {
+          "name": "id",
+          "nullable": false,
+          "primary_key": {
+            "auto_increment": true
+          },
+          "type": "integer"
+        },
+        {
+          "index": true,
+          "name": "user_id",
+          "nullable": false,
+          "type": "integer"
+        },
+        {
+          "name": "code_hash",
+          "nullable": false,
+          "type": "text"
+        }
+      ],
+      "constraints": [],
+      "table": "recovery_codes",
+      "type": "create_table"
+    },
+    {
+      "column": {
+        "name": "otp_enabled_at",
+        "nullable": true,
+        "type": "timestamptz"
+      },
+      "fill_with": null,
+      "table": "users",
+      "type": "add_column"
+    },
+    {
+      "column": {
+        "name": "otp_last_step",
+        "nullable": true,
+        "type": "big_int"
+      },
+      "fill_with": null,
+      "table": "users",
+      "type": "add_column"
+    },
+    {
+      "column": {
+        "name": "otp_nonce",
+        "nullable": true,
+        "type": "text"
+      },
+      "fill_with": null,
+      "table": "users",
+      "type": "add_column"
+    }
+  ],
+  "comment": "add two step verification",
+  "created_at": "2026-12-23T11:07:38Z",
+  "id": "cf52b57e-0bce-46d6-8ac3-ce2d9087abdd",
+  "version": 4
+}

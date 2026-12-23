@@ -1,5 +1,6 @@
 //! auth plugin routes, mounted under the plugin API namespace.
 
+pub mod otp;
 pub mod setup;
 
 use std::net::SocketAddr;
@@ -37,6 +38,10 @@ const INTERFACE_LOCALES: [&str; 2] = ["ko", "en"];
 pub struct LoginRequest {
     pub username: String,
     pub password: String,
+    /// Code from the authenticator app, for accounts with two-step verification.
+    pub otp_code: Option<String>,
+    /// Recovery code to use instead of the app.
+    pub recovery_code: Option<String>,
 }
 
 // Snake_case on the wire, unlike the rest of the API: these two types keep the
@@ -63,6 +68,8 @@ pub struct UserResponse {
     pub name: Option<String>,
     /// Interface language the account chose, if it ever did.
     pub locale: Option<String>,
+    /// When two-step verification was turned on, if it is.
+    pub otp_enabled_at: Option<String>,
 }
 
 #[derive(Deserialize, Schema)]
@@ -83,6 +90,7 @@ pub struct UserSummary {
     pub id: i32,
     pub username: String,
     pub role: String,
+    pub otp_enabled: bool,
     pub created_at: String,
 }
 
@@ -171,7 +179,10 @@ async fn issue_tokens(
     }))
 }
 
-/// Exchange a username and password for a token pair
+/// Exchange a username and password for a token pair.
+///
+/// An account with two-step verification answers `OTP_REQUIRED` until the same
+/// request also carries a code.
 #[vespera::route(post, path = "/login", tags = ["auth"])]
 pub async fn login(
     Extension(db): Extension<DatabaseConnection>,
@@ -210,6 +221,17 @@ pub async fn login(
     }
 
     throttle::clear(&bucket);
+    if let Some(nonce) = &account.otp_nonce {
+        otp::verify_second_step(
+            &db,
+            &config,
+            &account,
+            nonce,
+            body.otp_code.as_deref(),
+            body.recovery_code.as_deref(),
+        )
+        .await?;
+    }
     issue_tokens(&db, &config, &account).await
 }
 
@@ -319,6 +341,7 @@ fn profile(account: user::Model) -> UserResponse {
         role: account.role,
         name: account.name,
         locale: account.locale,
+        otp_enabled_at: account.otp_enabled_at.map(|at| at.to_rfc3339()),
     }
 }
 
@@ -344,6 +367,7 @@ fn summarize(account: user::Model) -> UserSummary {
         id: account.id,
         username: account.username,
         role: account.role,
+        otp_enabled: account.otp_nonce.is_some(),
         created_at: account.created_at.to_rfc3339(),
     }
 }
@@ -492,9 +516,32 @@ pub async fn delete_user(
     guard_last_administrator(&db, &account).await?;
 
     revoke_sessions(&db, account.id).await?;
+    otp::delete_recovery_codes(&db, account.id).await?;
     user::Entity::delete_by_id(account.id).exec(&db).await?;
 
     Ok(Json(DeleteUserResponse { success: true }))
+}
+
+/// Check the caller's own password again before a sensitive change.
+fn confirm_password(account: &user::Model, password: &str) -> Result<(), PluginError> {
+    // Without a limit, a stolen access token could be used to guess the password.
+    let bucket = throttle::key(&account.username, "password-check");
+    if throttle::is_locked(&bucket) {
+        return Err(PluginError::too_many_requests(
+            "Too many attempts. Try again later.",
+        ));
+    }
+
+    let matches = verify_password(password, &account.password_hash).map_err(|error| {
+        tracing::error!(%error, "password verification failed");
+        PluginError::internal()
+    })?;
+    if !matches {
+        throttle::record_failure(&bucket);
+        return Err(invalid_credentials());
+    }
+    throttle::clear(&bucket);
+    Ok(())
 }
 
 /// Change your own password. Every other session ends; the reply carries a new
@@ -510,27 +557,9 @@ pub async fn change_password(
 
     let account = current_account(&db, &current).await?;
 
-    // Without a limit, a stolen access token could be used to guess the password.
-    let bucket = throttle::key(&account.username, "password-change");
-    if throttle::is_locked(&bucket) {
-        return Err(PluginError::too_many_requests(
-            "Too many attempts. Try again later.",
-        ));
-    }
-
     // Proving the current password is what stops a stolen access token from
     // becoming a permanent takeover.
-    let matches = verify_password(&body.current_password, &account.password_hash).map_err(
-        |error| {
-            tracing::error!(%error, "password verification failed");
-            PluginError::internal()
-        },
-    )?;
-    if !matches {
-        throttle::record_failure(&bucket);
-        return Err(invalid_credentials());
-    }
-    throttle::clear(&bucket);
+    confirm_password(&account, &body.current_password)?;
 
     apply_new_password(&db, account.clone(), &body.new_password).await?;
     // Every session is gone now, so give this device a new one.
@@ -552,6 +581,26 @@ pub async fn reset_password(
     apply_new_password(&db, account, &body.new_password).await?;
 
     Ok(Json(DeleteUserResponse { success: true }))
+}
+
+/// Turn off two-step verification for someone who lost their app and recovery
+/// codes. Administrators only.
+#[vespera::route(delete, path = "/users/{id}/otp", tags = ["auth"])]
+pub async fn reset_user_otp(
+    Extension(db): Extension<DatabaseConnection>,
+    Extension(current): Extension<CurrentUser>,
+    Path(id): Path<i32>,
+) -> Result<Json<UserSummary>, PluginError> {
+    current.require_role("admin")?;
+
+    let account = find_account(&db, id).await?;
+    // Turning off your own asks for the password, which this route does not.
+    if account.username == normalize_username(&current.sub) {
+        return Err(PluginError::conflict(
+            "Turn off your own two-step verification from your account page.",
+        ));
+    }
+    Ok(Json(summarize(otp::remove(&db, account).await?)))
 }
 
 async fn apply_new_password(

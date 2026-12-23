@@ -17,10 +17,11 @@ import { PasswordField } from '@/components/common/PasswordField'
 import { TextField } from '@/components/common/TextField'
 import { type Locale, useLocale } from '@/lib/locale'
 import { returnPath } from '@/lib/return-path'
-import { storeTokens } from '@/lib/session'
+import { type Credentials, signIn } from '@/lib/session'
 import { setupQuery } from '@/lib/setup'
 
 import { AuthCard } from './AuthCard'
+import { TwoStepForm } from './TwoStepForm'
 
 /** Matches the server's throttle window. */
 const LOCK_MS = 5 * 60 * 1000
@@ -103,6 +104,10 @@ export function SignInForm() {
   )
   const [outcome, setOutcome] = useState<Outcome | null>(null)
   const [pending, setPending] = useState(false)
+  const [secondStep, setSecondStep] = useState<{
+    credentials: Credentials
+    locked: boolean
+  } | null>(null)
   const unlockTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
 
   useEffect(() => () => clearTimeout(unlockTimer.current), [])
@@ -117,40 +122,47 @@ export function SignInForm() {
       ? text.notices.expired
       : null
 
+  const enter = () => {
+    router.push(returnPath(window.location.search, window.location.origin))
+    router.refresh()
+  }
+
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
+    const credentials = {
+      password: String(form.get('password')),
+      username: String(form.get('username')),
+    }
     setOutcome(null)
     setPending(true)
+    const { status } = await signIn(credentials)
+    setPending(false)
 
-    try {
-      const response = await fetch('/api/auth/login', {
-        body: JSON.stringify({
-          password: form.get('password'),
-          username: form.get('username'),
-        }),
-        headers: { 'Content-Type': 'application/json' },
-        method: 'POST',
-      })
+    if (status === 'signedIn') enter()
+    else if (status === 'codeRequired' || status === 'codeLocked')
+      setSecondStep({ credentials, locked: status === 'codeLocked' })
+    else if (status === 'locked') {
+      setOutcome('locked')
+      unlockTimer.current = setTimeout(() => setOutcome(null), LOCK_MS)
+    } else setOutcome(status === 'invalid' ? 'invalid' : 'failed')
+  }
 
-      if (response.status === 429) {
-        setOutcome('locked')
-        unlockTimer.current = setTimeout(() => setOutcome(null), LOCK_MS)
-        return
-      }
-      if (!response.ok) {
-        setOutcome(response.status === 401 ? 'invalid' : 'failed')
-        return
-      }
-
-      storeTokens(await response.json())
-      router.push(returnPath(window.location.search, window.location.origin))
-      router.refresh()
-    } catch {
-      setOutcome('failed')
-    } finally {
-      setPending(false)
-    }
+  if (secondStep) {
+    return (
+      <AuthCard dense locale={locale}>
+        <TwoStepForm
+          {...secondStep}
+          locale={locale}
+          onBack={() => setSecondStep(null)}
+          onRefused={() => {
+            setSecondStep(null)
+            setOutcome('invalid')
+          }}
+          onSignedIn={enter}
+        />
+      </AuthCard>
+    )
   }
 
   return (

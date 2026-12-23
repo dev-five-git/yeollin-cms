@@ -2186,3 +2186,231 @@ async fn assembled_system_remembers_the_interface_language() {
         .unwrap();
     assert_eq!(saved["locale"], "en");
 }
+
+/// Connect an authenticator app and return its secret and the recovery codes.
+///
+/// Confirms with the previous step's code, which leaves the current one free
+/// for signing in.
+async fn enable_otp(
+    client: &reqwest::Client,
+    server: &Server,
+    token: &str,
+) -> (Vec<u8>, Vec<String>) {
+    let started: Value = client
+        .post(server.url("/api/auth/otp/start"))
+        .bearer_auth(token)
+        .json(&serde_json::json!({}))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let secret = data_encoding::BASE32_NOPAD
+        .decode(started["secret"].as_str().unwrap().as_bytes())
+        .unwrap();
+
+    let enabled = client
+        .post(server.url("/api/auth/otp"))
+        .bearer_auth(token)
+        .json(&serde_json::json!({
+            "enrollment": started["enrollment"],
+            "code": otp_code(&secret, -1),
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(enabled.status(), 200);
+    let body: Value = enabled.json().await.unwrap();
+    let codes: Vec<String> = serde_json::from_value(body["recoveryCodes"].clone()).unwrap();
+    assert_eq!(codes.len(), 10);
+    (secret, codes)
+}
+
+fn otp_code(secret: &[u8], drift: i64) -> String {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    auth::otp::code_at(secret, auth::otp::step_at(now as i64) + drift)
+}
+
+async fn login_with(
+    client: &reqwest::Client,
+    server: &Server,
+    username: &str,
+    second_step: Value,
+) -> (u16, Value) {
+    let mut body = serde_json::json!({ "username": username, "password": PASSWORD });
+    body.as_object_mut()
+        .unwrap()
+        .extend(second_step.as_object().unwrap().clone());
+    let response = client
+        .post(server.url("/api/auth/login"))
+        .json(&body)
+        .send()
+        .await
+        .unwrap();
+    (response.status().as_u16(), response.json().await.unwrap())
+}
+
+#[tokio::test]
+async fn assembled_system_asks_for_the_second_step_once_it_is_on() {
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let token = admin_token(&client, &server).await;
+    let (secret, codes) = enable_otp(&client, &server, &token).await;
+
+    let (status, body) = login_with(&client, &server, ADMIN, serde_json::json!({})).await;
+    assert_eq!((status, &body["code"]), (401, &"OTP_REQUIRED".into()));
+
+    let code = serde_json::json!({ "otpCode": otp_code(&secret, 0) });
+    let (status, body) = login_with(&client, &server, ADMIN, code.clone()).await;
+    assert_eq!(status, 200);
+    assert!(body["access_token"].is_string());
+
+    let (status, body) = login_with(&client, &server, ADMIN, code).await;
+    assert_eq!((status, &body["code"]), (401, &"OTP_INVALID".into()));
+    assert_eq!(body["remainingAttempts"], 4, "a used code is a wrong code");
+
+    let recovery = serde_json::json!({ "recoveryCode": codes[3].to_lowercase() });
+    let (status, _) = login_with(&client, &server, ADMIN, recovery.clone()).await;
+    assert_eq!(status, 200);
+    let (status, body) = login_with(&client, &server, ADMIN, recovery).await;
+    assert_eq!((status, &body["code"]), (401, &"OTP_INVALID".into()));
+
+    // The database must not hold anything an authenticator app could use.
+    let database = std::fs::read(server._workdir.path().join("db.sqlite")).unwrap();
+    let encoded = data_encoding::BASE32_NOPAD.encode(&secret);
+    let plain = codes[0].replace('-', "");
+    for leaked in [encoded.as_bytes(), plain.as_bytes(), codes[0].as_bytes()] {
+        assert!(!database.windows(leaked.len()).any(|part| part == leaked));
+    }
+}
+
+#[tokio::test]
+async fn assembled_system_locks_the_second_step_against_parallel_guesses() {
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let token = admin_token(&client, &server).await;
+    let (secret, codes) = enable_otp(&client, &server, &token).await;
+
+    let mut guesses = tokio::task::JoinSet::new();
+    for _ in 0..12 {
+        let client = client.clone();
+        let url = server.url("/api/auth/login");
+        guesses.spawn(async move {
+            client
+                .post(url)
+                .json(&serde_json::json!({
+                    "username": ADMIN,
+                    "password": PASSWORD,
+                    "otpCode": "not-a-code",
+                }))
+                .send()
+                .await
+                .unwrap()
+                .status()
+                .as_u16()
+        });
+    }
+    let refused = guesses.join_all().await;
+    let checked = refused.iter().filter(|status| **status == 401).count();
+    assert_eq!(checked, 4, "the fifth guess locks: {refused:?}");
+
+    // Neither factor gets through while it is locked, and the form can say so.
+    for second_step in [
+        serde_json::json!({ "otpCode": otp_code(&secret, 0) }),
+        serde_json::json!({ "recoveryCode": codes[0] }),
+        serde_json::json!({}),
+    ] {
+        let (status, body) = login_with(&client, &server, ADMIN, second_step).await;
+        assert_eq!((status, &body["code"]), (429, &"OTP_LOCKED".into()));
+    }
+}
+
+#[tokio::test]
+async fn assembled_system_needs_the_password_to_replace_or_remove_the_app() {
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let token = admin_token(&client, &server).await;
+    let post = |path: &'static str, body: Value| {
+        client
+            .post(server.url(path))
+            .bearer_auth(&token)
+            .json(&body)
+            .send()
+    };
+
+    let wrong = post(
+        "/api/auth/otp",
+        serde_json::json!({ "enrollment": "made-up", "code": "000000" }),
+    );
+    assert_eq!(wrong.await.unwrap().status(), 400);
+
+    enable_otp(&client, &server, &token).await;
+    let bare = post("/api/auth/otp/start", serde_json::json!({}));
+    assert_eq!(bare.await.unwrap().status(), 409);
+    let guessed = serde_json::json!({ "currentPassword": "a-wrong-guess" });
+    for path in ["/api/auth/otp/start", "/api/auth/otp/disable"] {
+        assert_eq!(post(path, guessed.clone()).await.unwrap().status(), 401);
+    }
+
+    // Starting over leaves the connected app in charge until it is confirmed.
+    let right = serde_json::json!({ "currentPassword": PASSWORD });
+    let started = post("/api/auth/otp/start", right.clone()).await.unwrap();
+    assert_eq!(started.status(), 200);
+    let (status, _) = login_with(&client, &server, ADMIN, serde_json::json!({})).await;
+    assert_eq!(status, 401);
+
+    let removed = post("/api/auth/otp/disable", right).await.unwrap();
+    assert_eq!(removed.status(), 200);
+    let me: Value = removed.json().await.unwrap();
+    assert_eq!(me["otpEnabledAt"], Value::Null);
+    let (status, _) = login_with(&client, &server, ADMIN, serde_json::json!({})).await;
+    assert_eq!(status, 200);
+}
+
+#[tokio::test]
+async fn assembled_system_lets_an_administrator_reset_someone_elses_second_step() {
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let admin = admin_token(&client, &server).await;
+    let created: Value = client
+        .post(server.url("/api/auth/users"))
+        .bearer_auth(&admin)
+        .json(&serde_json::json!({
+            "username": "haneul", "password": PASSWORD, "role": "user",
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(created["otpEnabled"], false);
+    let member: Value = login_as(&client, &server, "haneul", PASSWORD)
+        .await
+        .json()
+        .await
+        .unwrap();
+    let member = member["access_token"].as_str().unwrap();
+    enable_otp(&client, &server, member).await;
+    enable_otp(&client, &server, &admin).await;
+
+    let reset = |token: &str, id: &Value| {
+        client
+            .delete(server.url(&format!("/api/auth/users/{id}/otp")))
+            .bearer_auth(token)
+            .send()
+    };
+    let own = serde_json::json!(1);
+    assert_eq!(reset(member, &own).await.unwrap().status(), 403);
+    assert_eq!(reset(&admin, &own).await.unwrap().status(), 409);
+    assert_eq!(reset(&admin, &created["id"]).await.unwrap().status(), 200);
+
+    let (status, _) = login_with(&client, &server, "haneul", serde_json::json!({})).await;
+    assert_eq!(status, 200);
+    let (status, _) = login_with(&client, &server, ADMIN, serde_json::json!({})).await;
+    assert_eq!(status, 401);
+}

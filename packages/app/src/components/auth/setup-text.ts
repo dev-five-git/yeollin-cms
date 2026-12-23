@@ -17,10 +17,12 @@ const ko = {
   },
   back: '이전',
   done: {
-    dashboard: '대시보드로',
-    description: (username: string) => `${username} 계정으로 로그인했습니다.`,
+    dashboard: '나중에 하고 대시보드로',
+    description: (username: string) =>
+      `${username} 계정으로 로그인했습니다. 계정을 지키려면 2단계 인증을 먼저 등록하세요.`,
     language: '기본 언어 · 시간대',
     title: '처음 설정을 마쳤습니다',
+    twoStep: '2단계 인증 등록',
   },
   errors: {
     closed: '이미 관리자 계정이 있습니다. 로그인 화면으로 이동해 주세요.',
@@ -82,10 +84,12 @@ const en: typeof ko = {
   },
   back: 'Back',
   done: {
-    dashboard: 'Go to dashboard',
-    description: (username) => `You are signed in as ${username}.`,
+    dashboard: 'Later, go to dashboard',
+    description: (username) =>
+      `You are signed in as ${username}. Set up two-step verification first to protect your account.`,
     language: 'Language · Time zone',
     title: 'Setup is complete',
+    twoStep: 'Set up two-step verification',
   },
   errors: {
     closed: 'An administrator already exists. Go to the sign-in page.',

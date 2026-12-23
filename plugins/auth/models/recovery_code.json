@@ -1,0 +1,26 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/model.schema.json",
+  "name": "recovery_codes",
+  "description": "Unused two-step recovery codes for the auth plugin",
+  "columns": [
+    {
+      "name": "id",
+      "type": "integer",
+      "nullable": false,
+      "primary_key": {
+        "auto_increment": true
+      }
+    },
+    {
+      "name": "user_id",
+      "type": "integer",
+      "nullable": false,
+      "index": true
+    },
+    {
+      "name": "code_hash",
+      "type": "text",
+      "nullable": false
+    }
+  ]
+}

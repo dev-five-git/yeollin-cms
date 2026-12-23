@@ -16,6 +16,9 @@ use vespera::Schema;
 pub struct ErrorBody {
     pub error: String,
     pub code: String,
+    /// Attempts left before the caller has to wait, when attempts are limited.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remaining_attempts: Option<u32>,
 }
 
 /// A failure from a plugin route handler.
@@ -24,6 +27,7 @@ pub struct PluginError {
     status: StatusCode,
     code: &'static str,
     message: String,
+    remaining_attempts: Option<u32>,
 }
 
 impl PluginError {
@@ -32,6 +36,7 @@ impl PluginError {
             status,
             code,
             message: message.into(),
+            remaining_attempts: None,
         }
     }
 
@@ -94,6 +99,13 @@ impl PluginError {
         self
     }
 
+    /// Tell the caller how many attempts are left.
+    #[must_use]
+    pub fn with_remaining_attempts(mut self, remaining: u32) -> Self {
+        self.remaining_attempts = Some(remaining);
+        self
+    }
+
     pub fn status(&self) -> StatusCode {
         self.status
     }
@@ -110,6 +122,7 @@ impl IntoResponse for PluginError {
             axum::Json(ErrorBody {
                 error: self.message,
                 code: self.code.to_string(),
+                remaining_attempts: self.remaining_attempts,
             }),
         )
             .into_response()
