@@ -5,6 +5,7 @@
 
 pub mod models;
 pub mod otp;
+mod recovery;
 pub mod routes;
 pub mod setup;
 pub mod throttle;
@@ -52,6 +53,11 @@ yeollin_plugin::yeollin_plugin! {
     description: "Database-backed users and sessions",
     on_init: initialize,
     public_api_routes: ["/setup", "/setup/verify"],
+    commands: [yeollin_plugin::PluginCommand::new(
+        "recover-admin",
+        "[username]  Give a locked-out administrator a temporary password",
+        recovery::recover_admin,
+    )],
 }
 
 async fn initialize(db: DatabaseConnection) -> anyhow::Result<()> {

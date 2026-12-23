@@ -2414,3 +2414,134 @@ async fn assembled_system_lets_an_administrator_reset_someone_elses_second_step(
     let (status, _) = login_with(&client, &server, ADMIN, serde_json::json!({})).await;
     assert_eq!(status, 401);
 }
+
+async fn run_command(server: &Server, args: &[&str]) -> std::process::Output {
+    Command::new(env!("CARGO_BIN_EXE_example-app"))
+        .current_dir(server._workdir.path())
+        .env_remove("JWT_SECRET")
+        .args(args)
+        .output()
+        .await
+        .expect("run command")
+}
+
+#[tokio::test]
+async fn assembled_system_recovers_a_locked_out_administrator_from_the_server() {
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let session: Value = login(&client, &server, PASSWORD).await.json().await.unwrap();
+    let token = session["access_token"].as_str().unwrap();
+    enable_otp(&client, &server, token).await;
+
+    // The site keeps serving meanwhile.
+    let recovered = run_command(&server, &["auth", "recover-admin"]).await;
+    assert!(recovered.status.success(), "{recovered:?}");
+    let printed = String::from_utf8(recovered.stdout).unwrap();
+    assert!(printed.contains(ADMIN), "{printed}");
+    let temporary = printed
+        .lines()
+        .find_map(|line| line.strip_prefix("Temporary password:"))
+        .expect("temporary password")
+        .trim()
+        .to_string();
+
+    assert_eq!(login(&client, &server, PASSWORD).await.status(), 401);
+    let refresh = client
+        .post(server.url("/api/auth/refresh"))
+        .json(&serde_json::json!({ "refresh_token": session["refresh_token"] }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(refresh.status(), 401, "earlier sessions end");
+
+    let sign_in = |new_password: Option<&str>| {
+        client
+            .post(server.url("/api/auth/login"))
+            .json(&serde_json::json!({
+                "username": ADMIN,
+                "password": temporary,
+                "newPassword": new_password,
+            }))
+            .send()
+    };
+    let asked: Value = sign_in(None).await.unwrap().json().await.unwrap();
+    assert_eq!(asked["code"], "PASSWORD_CHANGE_REQUIRED");
+    assert_eq!(sign_in(Some("too-short")).await.unwrap().status(), 400);
+    assert_eq!(sign_in(Some(&temporary)).await.unwrap().status(), 400);
+    let entered = sign_in(Some("a-brand-new-password")).await.unwrap();
+    assert_eq!(entered.status(), 200, "two-step verification is off");
+    let entered: Value = entered.json().await.unwrap();
+
+    assert_eq!(sign_in(None).await.unwrap().status(), 401);
+    let kept = login(&client, &server, "a-brand-new-password").await;
+    assert_eq!(kept.status(), 200, "the new password is not temporary");
+
+    let history: Value = client
+        .get(server.url("/api/audit-log?name=auth.admin.recovered"))
+        .bearer_auth(entered["access_token"].as_str().unwrap())
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let recorded = history.to_string();
+    assert!(recorded.contains("auth.admin.recovered"), "{recorded}");
+    assert!(!recorded.contains(&temporary), "{recorded}");
+}
+
+#[tokio::test]
+async fn assembled_system_refuses_an_expired_temporary_password() {
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let recovered = run_command(&server, &["auth", "recover-admin", ADMIN]).await;
+    let printed = String::from_utf8(recovered.stdout).unwrap();
+    let temporary = printed
+        .lines()
+        .find_map(|line| line.strip_prefix("Temporary password:"))
+        .unwrap()
+        .trim();
+
+    let database = sea_orm::Database::connect(server.writable_database_url())
+        .await
+        .unwrap();
+    database
+        .execute_unprepared(
+            "UPDATE auth_users SET password_expires_at = '2026-01-01 00:00:00 +00:00'",
+        )
+        .await
+        .unwrap();
+
+    let refused: Value = login(&client, &server, temporary).await.json().await.unwrap();
+    assert_eq!(refused["code"], "TEMPORARY_PASSWORD_EXPIRED");
+}
+
+#[tokio::test]
+async fn assembled_system_explains_commands_it_cannot_run() {
+    let server = start().await;
+
+    let help = run_command(&server, &["--help"]).await;
+    assert!(help.status.success());
+    assert!(String::from_utf8_lossy(&help.stdout).contains("auth recover-admin"));
+
+    for (args, reason) in [
+        (vec!["recover"], "unknown command"),
+        (vec!["auth", "recover-admin", "nobody"], "administrators: "),
+    ] {
+        let refused = run_command(&server, &args).await;
+        assert!(!refused.status.success(), "{args:?}");
+        let message = String::from_utf8_lossy(&refused.stderr).to_string();
+        assert!(message.contains(reason), "{args:?}: {message}");
+    }
+
+    // Run from the wrong place, it must not leave an empty database behind.
+    let elsewhere = TempDir::new().unwrap();
+    let lost = Command::new(env!("CARGO_BIN_EXE_example-app"))
+        .current_dir(elsewhere.path())
+        .args(["auth", "recover-admin"])
+        .output()
+        .await
+        .unwrap();
+    assert!(!lost.status.success());
+    assert!(!elsewhere.path().join("db.sqlite").exists());
+}

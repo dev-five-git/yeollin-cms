@@ -89,6 +89,8 @@ export async function changePassword(
 }
 
 export interface Credentials {
+  /** Replaces a temporary password. */
+  newPassword?: string
   password: string
   username: string
 }
@@ -104,7 +106,9 @@ export type SignInResult =
         | 'failed'
         | 'invalid'
         | 'locked'
+        | 'passwordRequired'
         | 'signedIn'
+        | 'temporaryExpired'
     }
 
 export async function signIn(
@@ -129,6 +133,10 @@ export async function signIn(
       remainingAttempts?: number
     }
     if (answer.code === 'OTP_REQUIRED') return { status: 'codeRequired' }
+    if (answer.code === 'PASSWORD_CHANGE_REQUIRED')
+      return { status: 'passwordRequired' }
+    if (answer.code === 'TEMPORARY_PASSWORD_EXPIRED')
+      return { status: 'temporaryExpired' }
     if (answer.code === 'OTP_LOCKED') return { status: 'codeLocked' }
     if (answer.code === 'OTP_INVALID')
       return { remaining: answer.remainingAttempts ?? 0, status: 'codeInvalid' }

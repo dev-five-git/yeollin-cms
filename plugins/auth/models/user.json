@@ -42,6 +42,11 @@
       "nullable": true
     },
     {
+      "name": "password_expires_at",
+      "type": "timestamptz",
+      "nullable": true
+    },
+    {
       "name": "otp_nonce",
       "type": "text",
       "nullable": true

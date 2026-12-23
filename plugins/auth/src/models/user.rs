@@ -15,6 +15,8 @@ pub struct Model {
     pub name: Option<String>,
     pub email: Option<String>,
     pub locale: Option<String>,
+    /// Set while the password is a temporary one that has to be replaced.
+    pub password_expires_at: Option<DateTimeWithTimeZone>,
     /// Set while two-step verification is on. See [`crate::otp`].
     pub otp_nonce: Option<String>,
     pub otp_enabled_at: Option<DateTimeWithTimeZone>,

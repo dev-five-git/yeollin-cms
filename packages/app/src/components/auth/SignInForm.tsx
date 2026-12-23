@@ -21,6 +21,7 @@ import { type Credentials, signIn } from '@/lib/session'
 import { setupQuery } from '@/lib/setup'
 
 import { AuthCard } from './AuthCard'
+import { NewPasswordForm } from './NewPasswordForm'
 import { TwoStepForm } from './TwoStepForm'
 
 /** Matches the server's throttle window. */
@@ -43,6 +44,11 @@ const TEXT = {
       locked: {
         description: 'Try again in 5 minutes.',
         title: 'Locked after 5 failed attempts',
+        tone: 'error',
+      },
+      temporaryExpired: {
+        description: 'Ask another administrator for a new one.',
+        title: 'The temporary password has expired',
         tone: 'error',
       },
     },
@@ -68,6 +74,11 @@ const TEXT = {
         title: '로그인을 5번 실패해 잠겼습니다',
         tone: 'error',
       },
+      temporaryExpired: {
+        description: '다른 관리자에게 새로 받으세요.',
+        title: '임시 비밀번호의 기한이 지났습니다',
+        tone: 'error',
+      },
     },
     password: '비밀번호',
     signIn: '로그인',
@@ -76,14 +87,14 @@ const TEXT = {
 } satisfies Record<
   Locale,
   {
-    notices: Record<'expired' | 'failed' | 'invalid' | 'locked', AlertProps>
+    notices: Record<'expired' | Outcome, AlertProps>
     password: string
     signIn: string
     username: string
   }
 >
 
-type Outcome = 'failed' | 'invalid' | 'locked'
+type Outcome = 'failed' | 'invalid' | 'locked' | 'temporaryExpired'
 
 const subscribe = () => () => {}
 const readExpired = () =>
@@ -104,9 +115,10 @@ export function SignInForm() {
   )
   const [outcome, setOutcome] = useState<Outcome | null>(null)
   const [pending, setPending] = useState(false)
-  const [secondStep, setSecondStep] = useState<{
+  /** What is still missing after the password was right. */
+  const [step, setStep] = useState<{
     credentials: Credentials
-    locked: boolean
+    name: 'code' | 'codeLocked' | 'password'
   } | null>(null)
   const unlockTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
 
@@ -136,27 +148,53 @@ export function SignInForm() {
     }
     setOutcome(null)
     setPending(true)
-    const { status } = await signIn(credentials)
+    await proceed(credentials)
     setPending(false)
-
-    if (status === 'signedIn') enter()
-    else if (status === 'codeRequired' || status === 'codeLocked')
-      setSecondStep({ credentials, locked: status === 'codeLocked' })
-    else if (status === 'locked') {
-      setOutcome('locked')
-      unlockTimer.current = setTimeout(() => setOutcome(null), LOCK_MS)
-    } else setOutcome(status === 'invalid' ? 'invalid' : 'failed')
   }
 
-  if (secondStep) {
+  /** Sign in as far as these credentials reach. False when it failed. */
+  const proceed = async (credentials: Credentials): Promise<boolean> => {
+    const { status } = await signIn(credentials)
+    if (status === 'signedIn') enter()
+    else if (status === 'passwordRequired')
+      setStep({ credentials, name: 'password' })
+    else if (status === 'codeRequired') setStep({ credentials, name: 'code' })
+    else if (status === 'codeLocked')
+      setStep({ credentials, name: 'codeLocked' })
+    else if (status === 'failed' && step) return false
+    else {
+      setStep(null)
+      setOutcome(status === 'codeInvalid' ? 'failed' : status)
+      if (status === 'locked')
+        unlockTimer.current = setTimeout(() => setOutcome(null), LOCK_MS)
+    }
+    return true
+  }
+
+  if (step?.name === 'password') {
+    return (
+      <AuthCard centered dense locale={locale}>
+        <NewPasswordForm
+          credentials={step.credentials}
+          locale={locale}
+          onLeave={() => setStep(null)}
+          onSubmit={(newPassword) =>
+            proceed({ ...step.credentials, newPassword })
+          }
+        />
+      </AuthCard>
+    )
+  }
+  if (step) {
     return (
       <AuthCard dense locale={locale}>
         <TwoStepForm
-          {...secondStep}
+          credentials={step.credentials}
           locale={locale}
-          onBack={() => setSecondStep(null)}
+          locked={step.name === 'codeLocked'}
+          onBack={() => setStep(null)}
           onRefused={() => {
-            setSecondStep(null)
+            setStep(null)
             setOutcome('invalid')
           }}
           onSignedIn={enter}

@@ -11,13 +11,14 @@ use axum::{
     Extension, Json,
 };
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, DatabaseConnection, EntityTrait, PaginatorTrait, QueryFilter, Set,
+    ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection, EntityTrait,
+    PaginatorTrait, QueryFilter, Set,
 };
 use serde::{Deserialize, Serialize};
 use vespera::Schema;
 use yeollin_plugin::{
     yeollin_auth::{generate_access_token, hash_password, verify_password},
-    Authorize, AuthConfig, CurrentUser, PluginError,
+    Authorize, AuthConfig, CurrentUser, Event, EventBus, PluginError,
 };
 
 use crate::models::{session, user};
@@ -42,6 +43,8 @@ pub struct LoginRequest {
     pub otp_code: Option<String>,
     /// Recovery code to use instead of the app.
     pub recovery_code: Option<String>,
+    /// Password to use from now on, for accounts that hold a temporary one.
+    pub new_password: Option<String>,
 }
 
 // Snake_case on the wire, unlike the rest of the API: these two types keep the
@@ -182,7 +185,8 @@ async fn issue_tokens(
 /// Exchange a username and password for a token pair.
 ///
 /// An account with two-step verification answers `OTP_REQUIRED` until the same
-/// request also carries a code.
+/// request also carries a code. One with a temporary password answers
+/// `PASSWORD_CHANGE_REQUIRED` until it carries a new password.
 #[vespera::route(post, path = "/login", tags = ["auth"])]
 pub async fn login(
     Extension(db): Extension<DatabaseConnection>,
@@ -221,6 +225,7 @@ pub async fn login(
     }
 
     throttle::clear(&bucket);
+    let new_password = replacement_password(&account, &body)?;
     if let Some(nonce) = &account.otp_nonce {
         otp::verify_second_step(
             &db,
@@ -232,7 +237,35 @@ pub async fn login(
         )
         .await?;
     }
+    // Only after the second step, so a temporary password alone changes nothing.
+    if let Some(new_password) = new_password {
+        apply_new_password(&db, account.clone(), new_password).await?;
+    }
     issue_tokens(&db, &config, &account).await
+}
+
+/// The password that replaces a temporary one before the first session starts.
+fn replacement_password<'a>(
+    account: &user::Model,
+    body: &'a LoginRequest,
+) -> Result<Option<&'a str>, PluginError> {
+    let Some(expires_at) = account.password_expires_at else {
+        return Ok(None);
+    };
+    if expires_at < chrono::Utc::now() {
+        return Err(PluginError::unauthorized("The temporary password has expired")
+            .with_code("TEMPORARY_PASSWORD_EXPIRED"));
+    }
+    let new_password = body.new_password.as_deref().ok_or_else(|| {
+        PluginError::unauthorized("Choose a new password").with_code("PASSWORD_CHANGE_REQUIRED")
+    })?;
+    validate_password(new_password).map_err(PluginError::bad_request)?;
+    if new_password == body.password {
+        return Err(PluginError::bad_request(
+            "The new password must differ from the temporary one",
+        ));
+    }
+    Ok(Some(new_password))
 }
 
 /// Exchange a refresh token for a new pair, invalidating the presented one
@@ -419,7 +452,10 @@ async fn guard_last_administrator(
 ///
 /// A password change is how a compromise is contained, so a refresh token minted
 /// before it must stop working.
-async fn revoke_sessions(db: &DatabaseConnection, user_id: i32) -> Result<(), PluginError> {
+pub(crate) async fn revoke_sessions(
+    db: &impl ConnectionTrait,
+    user_id: i32,
+) -> Result<(), sea_orm::DbErr> {
     session::Entity::delete_many()
         .filter(session::Column::UserId.eq(user_id))
         .exec(db)
@@ -583,11 +619,24 @@ pub async fn reset_password(
     Ok(Json(DeleteUserResponse { success: true }))
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct OtpReset {
+    username: String,
+    by: String,
+}
+
+impl Event for OtpReset {
+    const NAME: &'static str = "auth.otp.reset";
+    const AUDIT: bool = true;
+}
+
 /// Turn off two-step verification for someone who lost their app and recovery
 /// codes. Administrators only.
 #[vespera::route(delete, path = "/users/{id}/otp", tags = ["auth"])]
 pub async fn reset_user_otp(
     Extension(db): Extension<DatabaseConnection>,
+    Extension(events): Extension<EventBus>,
     Extension(current): Extension<CurrentUser>,
     Path(id): Path<i32>,
 ) -> Result<Json<UserSummary>, PluginError> {
@@ -600,7 +649,17 @@ pub async fn reset_user_otp(
             "Turn off your own two-step verification from your account page.",
         ));
     }
-    Ok(Json(summarize(otp::remove(&db, account).await?)))
+
+    let mut transaction = events.begin().await?;
+    let account = otp::remove(transaction.connection(), account).await?;
+    transaction
+        .emit(&OtpReset {
+            username: account.username.clone(),
+            by: current.sub,
+        })
+        .await?;
+    transaction.commit().await?;
+    Ok(Json(summarize(account)))
 }
 
 async fn apply_new_password(
@@ -616,10 +675,12 @@ async fn apply_new_password(
     let user_id = account.id;
     let mut changed: user::ActiveModel = account.into();
     changed.password_hash = Set(password_hash);
+    changed.password_expires_at = Set(None);
     changed.updated_at = Set(chrono::Utc::now().into());
     changed.update(db).await?;
 
-    revoke_sessions(db, user_id).await
+    revoke_sessions(db, user_id).await?;
+    Ok(())
 }
 
 #[cfg(test)]

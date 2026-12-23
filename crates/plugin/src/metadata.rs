@@ -5,7 +5,9 @@ use axum::Router;
 use sea_orm::DatabaseConnection;
 use std::future::Future;
 use std::pin::Pin;
-use yeollin_core::{ContentCollectionRegistration, SettingsRegistration, SubscriberRegistration};
+use yeollin_core::{
+    ContentCollectionRegistration, EventBus, SettingsRegistration, SubscriberRegistration,
+};
 
 /// A typed content registration paired with the concrete generated handlers.
 pub struct ContentCollection {
@@ -37,6 +39,57 @@ pub type PluginInitFn = Box<
         + Send
         + Sync,
 >;
+
+/// What a [`PluginCommand`] works with. The plugin's `on_init` has already run.
+pub struct CommandContext {
+    pub db: DatabaseConnection,
+    pub events: EventBus,
+    /// Arguments after the command name.
+    pub args: Vec<String>,
+}
+
+type CommandFn = Box<
+    dyn Fn(CommandContext) -> Pin<Box<dyn Future<Output = anyhow::Result<()>> + Send>>
+        + Send
+        + Sync,
+>;
+
+/// A task an operator runs on the server with `<app> <plugin> <command>`.
+///
+/// It works on the same database as the site and then exits without serving.
+/// Print results to stdout; logs go to stderr.
+pub struct PluginCommand {
+    name: &'static str,
+    help: &'static str,
+    run: CommandFn,
+}
+
+impl PluginCommand {
+    pub fn new<F, Fut>(name: &'static str, help: &'static str, run: F) -> Self
+    where
+        F: Fn(CommandContext) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = anyhow::Result<()>> + Send + 'static,
+    {
+        Self {
+            name,
+            help,
+            run: Box::new(move |context| Box::pin(run(context))),
+        }
+    }
+
+    pub fn name(&self) -> &'static str {
+        self.name
+    }
+
+    /// One line shown in the list of commands.
+    pub fn help(&self) -> &'static str {
+        self.help
+    }
+
+    pub async fn run(&self, context: CommandContext) -> anyhow::Result<()> {
+        (self.run)(context).await
+    }
+}
 
 /// A resolved, permanent redirect target contributed by a plugin.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -107,6 +160,8 @@ pub struct PluginMetadata {
     pub request_body_limit: Option<usize>,
     /// Optional lookup that resolves permanent redirects before auth and static handling.
     pub redirect_resolver: Option<RedirectResolver>,
+    /// Tasks an operator can run on the server.
+    pub commands: Vec<PluginCommand>,
 }
 
 impl PluginMetadata {
@@ -129,6 +184,7 @@ impl PluginMetadata {
             requires_runtime_storage: false,
             request_body_limit: None,
             redirect_resolver: None,
+            commands: vec![],
         }
     }
 }
@@ -151,6 +207,7 @@ pub struct PluginMetadataBuilder {
     requires_runtime_storage: bool,
     request_body_limit: Option<usize>,
     redirect_resolver: Option<RedirectResolver>,
+    commands: Vec<PluginCommand>,
 }
 
 impl PluginMetadataBuilder {
@@ -264,6 +321,12 @@ impl PluginMetadataBuilder {
         self
     }
 
+    /// Add a task an operator can run on the server.
+    pub fn command(mut self, command: PluginCommand) -> Self {
+        self.commands.push(command);
+        self
+    }
+
     /// Build the plugin metadata
     pub fn build(self) -> PluginMetadata {
         PluginMetadata {
@@ -283,6 +346,7 @@ impl PluginMetadataBuilder {
             requires_runtime_storage: self.requires_runtime_storage,
             request_body_limit: self.request_body_limit,
             redirect_resolver: self.redirect_resolver,
+            commands: self.commands,
         }
     }
 }
