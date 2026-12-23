@@ -28,7 +28,9 @@ export function ContentCollectionsHub({
     <Box p={[4, null, 8]}>
       <VStack alignItems="stretch" gap={6} maxW="960px">
         <VStack alignItems="flex-start" gap={1}>
-          <Text typography="h1">{humanize(pluginName)}</Text>
+          <Text color="$title" typography="h1">
+            {humanize(pluginName)}
+          </Text>
           <Text color="$caption" typography="body">
             Choose a typed collection to manage its drafts and published
             entries.
@@ -52,7 +54,9 @@ export function ContentCollectionsHub({
                 transition="border-color 120ms ease, transform 120ms ease"
               >
                 <VStack alignItems="flex-start" gap={1}>
-                  <Text typography="h3">{collection.label}</Text>
+                  <Text color="$title" typography="h3">
+                    {collection.label}
+                  </Text>
                   <Text color="$caption" typography="body">
                     Create, edit, publish, and unpublish entries.
                   </Text>

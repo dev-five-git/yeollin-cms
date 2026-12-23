@@ -5,7 +5,7 @@ import { Box, Flex, Text } from '@devup-ui/react'
 export default function ExampleDashboard() {
   return (
     <Box p={6}>
-      <Text mb={4} typography="h1">
+      <Text color="$title" mb={4} typography="h1">
         Example Plugin
       </Text>
       <Flex flexDirection="column" gap={4}>
@@ -15,7 +15,7 @@ export default function ExampleDashboard() {
           borderRadius="8px"
           p={4}
         >
-          <Text mb={2} typography="h3">
+          <Text color="$title" mb={2} typography="h3">
             Welcome
           </Text>
           <Text color="$caption">

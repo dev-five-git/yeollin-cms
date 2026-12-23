@@ -16,7 +16,7 @@ export default function DashboardPage() {
 
   return (
     <Box p={6}>
-      <Text mb={4} typography="h1">
+      <Text color="$title" mb={4} typography="h1">
         Dashboard
       </Text>
       <Flex flexWrap="wrap" gap={4}>
@@ -33,7 +33,9 @@ export default function DashboardPage() {
             <Text color="$caption" mb={2} typography="caption">
               {stat.label}
             </Text>
-            <Text typography="h1">{stat.value}</Text>
+            <Text color="$title" typography="h1">
+              {stat.value}
+            </Text>
           </Box>
         ))}
       </Flex>

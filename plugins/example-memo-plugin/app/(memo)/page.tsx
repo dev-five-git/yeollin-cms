@@ -148,7 +148,7 @@ export default function MemoListPage() {
         bg="$containerBackground"
         border="1px solid $border"
         borderRadius="16px"
-        boxShadow="0 4px 24px rgba(0, 0, 0, 0.1)"
+        boxShadow="0 4px 24px $shadow"
         maxW="800px"
         p={8}
         w="100%"
@@ -156,7 +156,9 @@ export default function MemoListPage() {
         <VStack alignItems="stretch" gap={6}>
           <Flex alignItems="center" justifyContent="space-between">
             <VStack alignItems="flex-start" gap={1}>
-              <Text typography="h1">Memos</Text>
+              <Text color="$title" typography="h1">
+                Memos
+              </Text>
               <Text color="$caption" typography="body">
                 Manage your memos
               </Text>
@@ -204,12 +206,17 @@ export default function MemoListPage() {
             >
               <form onSubmit={handleSubmit}>
                 <VStack alignItems="stretch" gap={4}>
-                  <Text typography="h3">
+                  <Text color="$title" typography="h3">
                     {editingMemo ? 'Edit Memo' : 'New Memo'}
                   </Text>
 
                   <VStack alignItems="stretch" gap={2}>
-                    <Text as="label" htmlFor="memo-title" typography="body600">
+                    <Text
+                      as="label"
+                      color="$title"
+                      htmlFor="memo-title"
+                      typography="body600"
+                    >
                       Title
                     </Text>
                     <Box
@@ -240,6 +247,7 @@ export default function MemoListPage() {
                   <VStack alignItems="stretch" gap={2}>
                     <Text
                       as="label"
+                      color="$title"
                       htmlFor="memo-content"
                       typography="body600"
                     >
@@ -350,7 +358,7 @@ export default function MemoListPage() {
                   key={memo.id}
                   _hover={{
                     borderColor: '$primary',
-                    boxShadow: '0 2px 8px rgba(0, 0, 0, 0.05)',
+                    boxShadow: '0 2px 8px $shadow',
                   }}
                   bg="$background"
                   border="1px solid $border"
@@ -364,7 +372,7 @@ export default function MemoListPage() {
                     justifyContent="space-between"
                   >
                     <VStack alignItems="flex-start" flex={1} gap={2}>
-                      <Text color="$text" typography="h3">
+                      <Text color="$title" typography="h3">
                         {memo.title}
                       </Text>
                       <Text

@@ -94,7 +94,9 @@ export function PluginSettingsForm({
     <Box p={6}>
       <VStack alignItems="stretch" gap={6} maxW="720px">
         <VStack alignItems="flex-start" gap={2}>
-          <Text typography="h1">{pluginName} settings</Text>
+          <Text color="$title" typography="h1">
+            {pluginName} settings
+          </Text>
           <Text color="$caption" typography="body">
             {schema.description ?? 'Configure this plugin.'}
           </Text>
@@ -139,7 +141,12 @@ export function PluginSettingsForm({
 
               return (
                 <VStack key={name} alignItems="stretch" gap={2}>
-                  <Text as="label" htmlFor={id} typography="body600">
+                  <Text
+                    as="label"
+                    color="$title"
+                    htmlFor={id}
+                    typography="body600"
+                  >
                     {label}
                   </Text>
                   {field.enum ? (

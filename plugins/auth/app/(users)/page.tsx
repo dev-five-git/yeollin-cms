@@ -309,7 +309,9 @@ export default function UsersPage() {
           justifyContent="space-between"
         >
           <VStack alignItems="flex-start" gap={2}>
-            <Text typography="h1">Users</Text>
+            <Text color="$title" typography="h1">
+              Users
+            </Text>
             <Text color="$caption" typography="body">
               Create accounts, change roles, reset passwords, and remove access.
             </Text>
@@ -345,7 +347,9 @@ export default function UsersPage() {
         >
           <VStack alignItems="stretch" gap={4}>
             <VStack alignItems="flex-start" gap={1}>
-              <Text typography="h3">Create an account</Text>
+              <Text color="$title" typography="h3">
+                Create an account
+              </Text>
               <Text color="$caption" typography="body">
                 The new account can sign in right away with the password you set
                 here.
@@ -380,6 +384,7 @@ export default function UsersPage() {
                   <VStack alignItems="stretch" gap={2}>
                     <Text
                       as="label"
+                      color="$title"
                       htmlFor="new-username"
                       typography="body600"
                     >
@@ -410,6 +415,7 @@ export default function UsersPage() {
                   <VStack alignItems="stretch" gap={2}>
                     <Text
                       as="label"
+                      color="$title"
                       htmlFor="new-password"
                       typography="body600"
                     >
@@ -442,7 +448,12 @@ export default function UsersPage() {
                   </VStack>
 
                   <VStack alignItems="stretch" gap={2}>
-                    <Text as="label" htmlFor="new-role" typography="body600">
+                    <Text
+                      as="label"
+                      color="$title"
+                      htmlFor="new-role"
+                      typography="body600"
+                    >
                       Role
                     </Text>
                     <Box
@@ -504,7 +515,9 @@ export default function UsersPage() {
 
         <VStack alignItems="stretch" gap={3}>
           <Flex alignItems="center" gap={3} justifyContent="space-between">
-            <Text typography="h3">Accounts</Text>
+            <Text color="$title" typography="h3">
+              Accounts
+            </Text>
             {showRoster && (
               <Text color="$caption" typography="caption">
                 {total} {total === 1 ? 'account' : 'accounts'}
@@ -625,7 +638,9 @@ export default function UsersPage() {
               p={6}
             >
               <VStack alignItems="flex-start" gap={2}>
-                <Text typography="h3">No accounts yet</Text>
+                <Text color="$title" typography="h3">
+                  No accounts yet
+                </Text>
                 <Text color="$caption" typography="body">
                   Use the form above to create the first account.
                 </Text>
@@ -658,7 +673,9 @@ export default function UsersPage() {
                   >
                     <VStack alignItems="flex-start" gap={1}>
                       <Flex alignItems="center" flexWrap="wrap" gap={2}>
-                        <Text typography="h3">{account.username}</Text>
+                        <Text color="$title" typography="h3">
+                          {account.username}
+                        </Text>
                         <Box
                           bg={
                             account.role === 'admin'
@@ -789,6 +806,7 @@ export default function UsersPage() {
                         <VStack alignItems="stretch" gap={2}>
                           <Text
                             as="label"
+                            color="$title"
                             htmlFor={`reset-password-${account.id}`}
                             typography="body600"
                           >

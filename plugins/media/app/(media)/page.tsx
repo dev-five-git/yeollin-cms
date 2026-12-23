@@ -256,7 +256,9 @@ export default function MediaPage() {
           justifyContent="space-between"
         >
           <VStack alignItems="flex-start" gap={1}>
-            <Text typography="h1">Media library</Text>
+            <Text color="$title" typography="h1">
+              Media library
+            </Text>
             <Text color="$caption" typography="body">
               Upload images and copy stable references for use in content.
             </Text>
@@ -292,7 +294,12 @@ export default function MediaPage() {
               gap={4}
             >
               <VStack alignItems="stretch" flex={1} gap={2}>
-                <Text as="label" htmlFor="media-file" typography="body600">
+                <Text
+                  as="label"
+                  color="$title"
+                  htmlFor="media-file"
+                  typography="body600"
+                >
                   Image file
                 </Text>
                 <Box
@@ -382,7 +389,9 @@ export default function MediaPage() {
             p={8}
           >
             <VStack alignItems="center" gap={2}>
-              <Text typography="h3">No media yet</Text>
+              <Text color="$title" typography="h3">
+                No media yet
+              </Text>
               <Text color="$caption" textAlign="center" typography="body">
                 Upload the first image to create a reusable media reference.
               </Text>

@@ -378,7 +378,7 @@ function FieldEditor({
 
   return (
     <VStack alignItems="stretch" gap={2}>
-      <Text as="label" htmlFor={id} typography="body600">
+      <Text as="label" color="$title" htmlFor={id} typography="body600">
         {label}
         {required ? ' *' : ''}
       </Text>
@@ -568,7 +568,9 @@ export function ContentCollectionCrud({
           justifyContent="space-between"
         >
           <VStack alignItems="flex-start" gap={1}>
-            <Text typography="h1">{label}</Text>
+            <Text color="$title" typography="h1">
+              {label}
+            </Text>
             <Text color="$caption" typography="body">
               Manage typed drafts and make only reviewed entries public.
             </Text>
@@ -659,7 +661,7 @@ export function ContentCollectionCrud({
           >
             <VStack alignItems="stretch" gap={4}>
               <Flex alignItems="center" gap={3} justifyContent="space-between">
-                <Text typography="h3">
+                <Text color="$title" typography="h3">
                   {contentPage.total}{' '}
                   {contentPage.total === 1 ? 'entry' : 'entries'}
                 </Text>
@@ -703,7 +705,9 @@ export function ContentCollectionCrud({
                   p={8}
                 >
                   <VStack alignItems="center" gap={2}>
-                    <Text typography="h3">No entries yet</Text>
+                    <Text color="$title" typography="h3">
+                      No entries yet
+                    </Text>
                     <Text color="$caption" textAlign="center" typography="body">
                       Create the first draft in this collection.
                     </Text>
@@ -847,7 +851,7 @@ export function ContentCollectionCrud({
                       justifyContent="space-between"
                     >
                       <VStack alignItems="flex-start" gap={1}>
-                        <Text typography="h3">
+                        <Text color="$title" typography="h3">
                           {creating ? 'New draft' : 'Edit entry'}
                         </Text>
                         {!creating && selected ? (
@@ -876,6 +880,7 @@ export function ContentCollectionCrud({
                     <VStack alignItems="stretch" gap={2}>
                       <Text
                         as="label"
+                        color="$title"
                         htmlFor="content-title"
                         typography="body600"
                       >
@@ -906,6 +911,7 @@ export function ContentCollectionCrud({
                     <VStack alignItems="stretch" gap={2}>
                       <Text
                         as="label"
+                        color="$title"
                         htmlFor="content-slug"
                         typography="body600"
                       >

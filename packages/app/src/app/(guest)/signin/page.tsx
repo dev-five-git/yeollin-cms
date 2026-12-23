@@ -57,14 +57,14 @@ export default function SignInPage() {
         bg="$containerBackground"
         border="1px solid $border"
         borderRadius="16px"
-        boxShadow="0 4px 24px rgba(0, 0, 0, 0.1)"
+        boxShadow="0 4px 24px $shadow"
         maxW="400px"
         p={8}
         w="100%"
       >
         <VStack alignItems="stretch" gap={6}>
           <VStack alignItems="center" gap={2}>
-            <Text textAlign="center" typography="h1">
+            <Text color="$title" textAlign="center" typography="h1">
               Yeollin CMS
             </Text>
             <Text color="$caption" textAlign="center" typography="body">
@@ -88,7 +88,12 @@ export default function SignInPage() {
               )}
 
               <VStack alignItems="stretch" gap={2}>
-                <Text as="label" htmlFor="username" typography="body600">
+                <Text
+                  as="label"
+                  color="$title"
+                  htmlFor="username"
+                  typography="body600"
+                >
                   Username
                 </Text>
                 <Box
@@ -114,7 +119,12 @@ export default function SignInPage() {
               </VStack>
 
               <VStack alignItems="stretch" gap={2}>
-                <Text as="label" htmlFor="password" typography="body600">
+                <Text
+                  as="label"
+                  color="$title"
+                  htmlFor="password"
+                  typography="body600"
+                >
                   Password
                 </Text>
                 <Box

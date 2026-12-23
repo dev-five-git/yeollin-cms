@@ -240,7 +240,9 @@ export default function RedirectsPage() {
           justifyContent="space-between"
         >
           <VStack alignItems="flex-start" gap={1}>
-            <Text typography="h1">Redirects</Text>
+            <Text color="$title" typography="h1">
+              Redirects
+            </Text>
             <Text color="$caption" typography="body">
               Permanently send retired page URLs to their replacement before
               authentication or static fallback.
@@ -271,7 +273,7 @@ export default function RedirectsPage() {
             <VStack alignItems="stretch" gap={4}>
               <Flex alignItems="center" justifyContent="space-between">
                 <VStack alignItems="flex-start" gap={1}>
-                  <Text typography="h3">
+                  <Text color="$title" typography="h3">
                     {editingId === '' ? 'Create redirect' : 'Edit redirect'}
                   </Text>
                   <Text color="$caption" typography="caption">
@@ -331,7 +333,9 @@ export default function RedirectsPage() {
 
         {!forbidden ? (
           <VStack alignItems="stretch" gap={3}>
-            <Text typography="h3">Configured redirects</Text>
+            <Text color="$title" typography="h3">
+              Configured redirects
+            </Text>
             {loading && rules.length === 0 ? (
               <EmptyState>Loading redirects...</EmptyState>
             ) : rules.length === 0 ? (
@@ -357,7 +361,9 @@ export default function RedirectsPage() {
                     >
                       <VStack alignItems="flex-start" flex={1} gap={2}>
                         <Flex alignItems="center" flexWrap="wrap" gap={2}>
-                          <Text typography="h3">{rule.sourcePath}</Text>
+                          <Text color="$title" typography="h3">
+                            {rule.sourcePath}
+                          </Text>
                           <Status enabled={rule.enabled} />
                         </Flex>
                         <Text color="$caption" typography="body">
@@ -406,7 +412,7 @@ function Field({
 }) {
   return (
     <VStack alignItems="stretch" gap={2}>
-      <Text as="label" htmlFor={htmlFor} typography="body600">
+      <Text as="label" color="$title" htmlFor={htmlFor} typography="body600">
         {label}
       </Text>
       {children}

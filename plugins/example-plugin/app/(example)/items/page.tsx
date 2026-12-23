@@ -27,7 +27,9 @@ export default function ItemsPage() {
   return (
     <Box p={6}>
       <Flex alignItems="center" justifyContent="space-between" mb={4}>
-        <Text typography="h1">Items</Text>
+        <Text color="$title" typography="h1">
+          Items
+        </Text>
       </Flex>
 
       <Flex flexDirection="column" gap={3}>
@@ -42,7 +44,7 @@ export default function ItemsPage() {
           >
             <Flex alignItems="flex-start" justifyContent="space-between">
               <Box>
-                <Text mb={1} typography="h3">
+                <Text color="$title" mb={1} typography="h3">
                   {item.name}
                 </Text>
                 {item.description && (

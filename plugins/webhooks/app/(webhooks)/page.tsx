@@ -411,7 +411,9 @@ export default function WebhooksPage() {
           justifyContent="space-between"
         >
           <VStack alignItems="flex-start" gap={1}>
-            <Text typography="h1">Webhooks</Text>
+            <Text color="$title" typography="h1">
+              Webhooks
+            </Text>
             <Text color="$caption" typography="body">
               Send committed CMS events to signed HTTP endpoints.
             </Text>
@@ -469,7 +471,7 @@ export default function WebhooksPage() {
                 <VStack alignItems="stretch" gap={5}>
                   <Flex alignItems="center" justifyContent="space-between">
                     <VStack alignItems="flex-start" gap={1}>
-                      <Text typography="h3">
+                      <Text color="$title" typography="h3">
                         {editingId === '' ? 'Add endpoint' : 'Edit endpoint'}
                       </Text>
                       <Text color="$caption" typography="body">
@@ -675,7 +677,9 @@ export default function WebhooksPage() {
             ) : null}
 
             <VStack alignItems="stretch" gap={3}>
-              <Text typography="h3">Configured endpoints</Text>
+              <Text color="$title" typography="h3">
+                Configured endpoints
+              </Text>
               {loading && webhooks.length === 0 ? (
                 <EmptyCard>Loading endpoints...</EmptyCard>
               ) : webhooks.length === 0 ? (
@@ -761,7 +765,9 @@ export default function WebhooksPage() {
                 justifyContent="space-between"
               >
                 <VStack alignItems="flex-start" gap={1}>
-                  <Text typography="h3">Delivery history</Text>
+                  <Text color="$title" typography="h3">
+                    Delivery history
+                  </Text>
                   <Text color="$caption" typography="body">
                     Failed deliveries retry with exponential backoff and stop
                     after five attempts.
@@ -915,7 +921,9 @@ function Summary({ label, value }: { label: string; value: number }) {
         <Text color="$caption" typography="caption">
           {label}
         </Text>
-        <Text typography="h3">{value}</Text>
+        <Text color="$title" typography="h3">
+          {value}
+        </Text>
       </VStack>
     </Box>
   )
@@ -934,7 +942,7 @@ function Field({
 }) {
   return (
     <VStack alignItems="stretch" gap={2}>
-      <Text as="label" htmlFor={htmlFor} typography="body600">
+      <Text as="label" color="$title" htmlFor={htmlFor} typography="body600">
         {label}
       </Text>
       {children}

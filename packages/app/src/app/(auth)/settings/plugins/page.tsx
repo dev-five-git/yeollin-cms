@@ -51,7 +51,7 @@ function PluginCard({ plugin }: PluginCardProps) {
             🧩
           </Box>
           <VStack alignItems="flex-start" gap={1}>
-            <Text color="$text" typography="h3">
+            <Text color="$title" typography="h3">
               {plugin.name}
             </Text>
             {plugin.author ? (
@@ -104,7 +104,9 @@ export default async function PluginsPage() {
         </Flex>
 
         <VStack alignItems="flex-start" gap={2}>
-          <Text typography="h1">Installed Plugins</Text>
+          <Text color="$title" typography="h1">
+            Installed Plugins
+          </Text>
           <Text color="$caption" typography="body">
             {plugins.length} plugin{plugins.length !== 1 ? 's' : ''} installed
           </Text>

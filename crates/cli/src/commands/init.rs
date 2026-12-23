@@ -311,12 +311,12 @@ import {{ Box, Flex, Text }} from "@devup-ui/react";
 export default function {pascal_name}Page() {{
   return (
     <Box p={{6}}>
-      <Text typography="h1" mb={{4}}>
+      <Text color="$title" typography="h1" mb={{4}}>
         {pascal_name}
       </Text>
       <Flex flexDirection="column" gap={{4}}>
         <Box bg="$containerBackground" p={{4}} borderRadius="8px" border="1px solid $border">
-          <Text typography="h3" mb={{2}}>
+          <Text color="$title" typography="h3" mb={{2}}>
             Welcome
           </Text>
           <Text color="$caption">

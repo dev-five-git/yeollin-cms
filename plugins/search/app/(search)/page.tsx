@@ -203,7 +203,9 @@ export default function SearchPage() {
     >
       <VStack alignItems="stretch" gap={6} maxW="1040px" w="100%">
         <VStack alignItems="flex-start" gap={1}>
-          <Text typography="h1">Search</Text>
+          <Text color="$title" typography="h1">
+            Search
+          </Text>
           <Text color="$caption" typography="body">
             Find content by title, slug, author, or any structured field.
           </Text>
@@ -223,7 +225,12 @@ export default function SearchPage() {
             gap={3}
           >
             <VStack alignItems="stretch" flex={1} gap={2}>
-              <Text as="label" htmlFor="search-query" typography="body600">
+              <Text
+                as="label"
+                color="$title"
+                htmlFor="search-query"
+                typography="body600"
+              >
                 Search content
               </Text>
               <Box
@@ -244,7 +251,12 @@ export default function SearchPage() {
               />
             </VStack>
             <VStack alignItems="stretch" gap={2} minW={['100%', null, '180px']}>
-              <Text as="label" htmlFor="search-status" typography="body600">
+              <Text
+                as="label"
+                color="$title"
+                htmlFor="search-status"
+                typography="body600"
+              >
                 Publication status
               </Text>
               <Box
@@ -299,7 +311,9 @@ export default function SearchPage() {
                 <Text color="$primary" typography="caption">
                   INDEXED SOURCE
                 </Text>
-                <Text typography="h3">Content</Text>
+                <Text color="$title" typography="h3">
+                  Content
+                </Text>
                 <Text color="$caption" typography="body">
                   Titles and every scalar field are searchable, including draft
                   and published entries.
@@ -316,7 +330,9 @@ export default function SearchPage() {
                 <Text color="$primary" typography="caption">
                   SEARCH ENGINE
                 </Text>
-                <Text typography="h3">SQLite FTS5</Text>
+                <Text color="$title" typography="h3">
+                  SQLite FTS5
+                </Text>
                 <Text color="$caption" typography="body">
                   Ranked full-text results stay inside the CMS database and are
                   refreshed with every content write.
@@ -410,7 +426,7 @@ export default function SearchPage() {
               justifyContent="space-between"
             >
               <VStack alignItems="flex-start" gap={1}>
-                <Text typography="h3">
+                <Text color="$title" typography="h3">
                   {searchResponse.total} result
                   {searchResponse.total === 1 ? '' : 's'}
                 </Text>
@@ -431,7 +447,9 @@ export default function SearchPage() {
                 p={6}
               >
                 <VStack alignItems="flex-start" gap={2}>
-                  <Text typography="h3">No content matched</Text>
+                  <Text color="$title" typography="h3">
+                    No content matched
+                  </Text>
                   <Text color="$caption" typography="body">
                     Try fewer terms, a longer word prefix, or a different
                     status.
@@ -481,7 +499,9 @@ export default function SearchPage() {
                             </Text>
                           </Box>
                         </Flex>
-                        <Text typography="h3">{result.title}</Text>
+                        <Text color="$title" typography="h3">
+                          {result.title}
+                        </Text>
                         <Text color="$caption" typography="body">
                           {result.excerpt ||
                             'The matching term appears in the title or metadata.'}

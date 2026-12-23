@@ -63,7 +63,9 @@ export default function ExampleSettingsPage() {
     <Box p={6}>
       <VStack alignItems="stretch" gap={6} maxW="720px">
         <VStack alignItems="flex-start" gap={2}>
-          <Text typography="h1">Example plugin settings</Text>
+          <Text color="$title" typography="h1">
+            Example plugin settings
+          </Text>
           <Text color="$caption" typography="body">
             This tailored screen overrides Yeollin&apos;s generated settings
             form.
@@ -80,7 +82,12 @@ export default function ExampleSettingsPage() {
         >
           <VStack alignItems="stretch" gap={5}>
             <VStack alignItems="stretch" gap={2}>
-              <Text as="label" htmlFor="homepage-message" typography="body600">
+              <Text
+                as="label"
+                color="$title"
+                htmlFor="homepage-message"
+                typography="body600"
+              >
                 Homepage message
               </Text>
               <Box

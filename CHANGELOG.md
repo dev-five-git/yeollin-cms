@@ -48,7 +48,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Changed
 
-- The admin theme now follows the Figma design tokens: 31 light and dark colors and 13 text styles. Pretendard ships with the app instead of relying on an installed font. **Breaking for plugins:** `$backgroundSecondary` is now `$background`, and the old `$background` is `$containerBackground`; `$textSecondary` and `$textTertiary` are `$caption`; `$primaryHover` is `$primaryDark`; and the `heading`, `subheading`, and `label` text styles are `h1`, `h3`, and `caption`.
+- The admin theme now follows the Figma design tokens: 32 light and dark colors, including the shared shadow, and 13 text styles. Pretendard ships with the app instead of relying on an installed font. **Breaking for plugins:** `$backgroundSecondary` is now `$background`, and the old `$background` is `$containerBackground`; `$textSecondary` and `$textTertiary` are `$caption`; `$primaryHover` is `$primaryDark`; and the `heading`, `subheading`, and `label` text styles are `h1`, `h3`, and `caption`.
 - Dependencies moved to their latest releases, including vinext 1.4, devup-ui 1.1, Vespera 0.10, and jsonwebtoken 12. Vespera now writes `openapi.json` next to the crate that declares it (`apps/<app>/openapi.json`) instead of the workspace root.
 - A handler declared with `path = "/"` is served without a trailing slash, so `/api/example-plugin/items/` is now `/api/example-plugin/items`.
 - Deferred outbox failures now retry with exponential backoff capped at five minutes instead of a fixed polling delay.

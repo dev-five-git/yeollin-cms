@@ -68,7 +68,9 @@ export async function Sidebar() {
             Y
           </Text>
         </Box>
-        <Text typography="h3">Yeollin CMS</Text>
+        <Text color="$title" typography="h3">
+          Yeollin CMS
+        </Text>
       </Flex>
 
       {/* Plugin Navigation */}

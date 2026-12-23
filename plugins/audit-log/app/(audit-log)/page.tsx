@@ -178,7 +178,9 @@ export default function AuditLogPage() {
           justifyContent="space-between"
         >
           <VStack alignItems="flex-start" gap={1}>
-            <Text typography="h1">Audit log</Text>
+            <Text color="$title" typography="h1">
+              Audit log
+            </Text>
             <Text color="$caption" typography="body">
               Review events that explicitly opt into administrator audit
               history.
@@ -217,7 +219,9 @@ export default function AuditLogPage() {
               <Text color="$caption" typography="caption">
                 Matching events
               </Text>
-              <Text typography="h3">{auditPage.total}</Text>
+              <Text color="$title" typography="h3">
+                {auditPage.total}
+              </Text>
             </VStack>
           </Box>
           <Box
@@ -230,7 +234,9 @@ export default function AuditLogPage() {
               <Text color="$caption" typography="caption">
                 Retention policy
               </Text>
-              <Text typography="h3">{auditPage.retentionDays} days</Text>
+              <Text color="$title" typography="h3">
+                {auditPage.retentionDays} days
+              </Text>
             </VStack>
           </Box>
         </Grid>
@@ -248,7 +254,12 @@ export default function AuditLogPage() {
               gap={3}
             >
               <VStack alignItems="stretch" flex={1} gap={2}>
-                <Text as="label" htmlFor="event-name" typography="body600">
+                <Text
+                  as="label"
+                  color="$title"
+                  htmlFor="event-name"
+                  typography="body600"
+                >
                   Exact event name
                 </Text>
                 <Box
@@ -351,7 +362,9 @@ export default function AuditLogPage() {
             p={8}
           >
             <VStack alignItems="center" gap={2}>
-              <Text typography="h3">No matching audit events</Text>
+              <Text color="$title" typography="h3">
+                No matching audit events
+              </Text>
               <Text color="$caption" textAlign="center" typography="body">
                 Perform an auditable action or clear the event-name filter.
               </Text>

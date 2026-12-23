@@ -447,7 +447,9 @@ export default function FormsPage() {
           justifyContent="space-between"
         >
           <VStack alignItems="flex-start" gap={1}>
-            <Text typography="h1">Forms</Text>
+            <Text color="$title" typography="h1">
+              Forms
+            </Text>
             <Text color="$caption" typography="body">
               Build validated public forms and review submitted responses.
             </Text>
@@ -481,7 +483,7 @@ export default function FormsPage() {
                   justifyContent="space-between"
                 >
                   <VStack alignItems="flex-start" gap={1}>
-                    <Text typography="h3">
+                    <Text color="$title" typography="h3">
                       {editingId === '' ? 'Create a form' : 'Edit form'}
                     </Text>
                     <Text color="$caption" typography="caption">
@@ -553,7 +555,9 @@ export default function FormsPage() {
 
                 <VStack alignItems="stretch" gap={3}>
                   <Flex alignItems="center" justifyContent="space-between">
-                    <Text typography="h3">Fields</Text>
+                    <Text color="$title" typography="h3">
+                      Fields
+                    </Text>
                     <SecondaryButton
                       onClick={() =>
                         setDraft((current) => ({
@@ -708,7 +712,9 @@ export default function FormsPage() {
 
         {!forbidden ? (
           <VStack alignItems="stretch" gap={3}>
-            <Text typography="h3">Configured forms</Text>
+            <Text color="$title" typography="h3">
+              Configured forms
+            </Text>
             {loading && forms.length === 0 ? (
               <EmptyCard>Loading forms...</EmptyCard>
             ) : forms.length === 0 ? (
@@ -734,7 +740,9 @@ export default function FormsPage() {
                       >
                         <VStack alignItems="flex-start" flex={1} gap={1}>
                           <Flex alignItems="center" flexWrap="wrap" gap={2}>
-                            <Text typography="h3">{form.name}</Text>
+                            <Text color="$title" typography="h3">
+                              {form.name}
+                            </Text>
                             <StatusBadge enabled={form.enabled} />
                           </Flex>
                           {form.description !== '' ? (
@@ -857,7 +865,7 @@ function Field({
 }) {
   return (
     <VStack alignItems="stretch" gap={2}>
-      <Text as="label" htmlFor={htmlFor} typography="body600">
+      <Text as="label" color="$title" htmlFor={htmlFor} typography="body600">
         {label}
       </Text>
       {children}
