@@ -3,8 +3,9 @@
 use std::{collections::HashSet, future::Future, pin::Pin, sync::Arc, time::Duration};
 
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, DatabaseConnection, DatabaseTransaction, EntityTrait,
-    PaginatorTrait, QueryFilter, QueryOrder, QuerySelect, Set, TransactionTrait,
+    ActiveModelTrait, ColumnTrait, DatabaseConnection, DatabaseTransaction, DbBackend, DbErr,
+    EntityTrait, PaginatorTrait, QueryFilter, QueryOrder, QuerySelect, Set, SqliteTransactionMode,
+    TransactionOptions, TransactionTrait,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -20,6 +21,20 @@ const DEFAULT_POLL_INTERVAL: Duration = Duration::from_secs(1);
 const MAX_RETRY_DELAY: Duration = Duration::from_secs(5 * 60);
 const BATCH_SIZE: u64 = 100;
 const MAX_ERROR_LENGTH: usize = 1_024;
+
+/// Begin a transaction that is going to write.
+///
+/// SQLite would otherwise start with a read and refuse the first write at once
+/// with "database is locked" if another connection has written in between. A
+/// transaction that asks to write from the start waits for its turn.
+pub(crate) async fn begin_write(db: &DatabaseConnection) -> Result<DatabaseTransaction, DbErr> {
+    let sqlite = db.get_database_backend() == DbBackend::Sqlite;
+    db.begin_with_options(TransactionOptions {
+        sqlite_transaction_mode: sqlite.then_some(SqliteTransactionMode::Immediate),
+        ..Default::default()
+    })
+    .await
+}
 
 /// A compile-time checked event payload.
 ///
@@ -241,7 +256,7 @@ impl EventBus {
         }
         Ok(EventTransaction {
             bus: self.clone(),
-            transaction: Some(self.inner.db.begin().await?),
+            transaction: Some(begin_write(&self.inner.db).await?),
             failed: false,
         })
     }
@@ -554,6 +569,35 @@ mod tests {
         let db = sea_orm::Database::connect("sqlite::memory:").await.unwrap();
         migrate_core(&db).await.unwrap();
         db
+    }
+
+    /// The server and a command such as `auth recover-admin` share one file.
+    #[tokio::test]
+    async fn another_connection_can_write_between_a_read_and_a_write() {
+        let path = std::env::temp_dir().join(format!("yeollin-events-{}.db", std::process::id()));
+        let url = format!("sqlite://{}?mode=rwc", path.display());
+        let server = sea_orm::Database::connect(&url).await.unwrap();
+        migrate_core(&server).await.unwrap();
+        let command = sea_orm::Database::connect(&url).await.unwrap();
+
+        let command = EventBus::new(command, []).unwrap();
+        let mut transaction = command.begin().await.unwrap();
+        events::Entity::find()
+            .all(transaction.connection())
+            .await
+            .unwrap();
+        let other = tokio::spawn(async move {
+            let bus = EventBus::new(server, []).unwrap();
+            let mut transaction = bus.begin().await.unwrap();
+            transaction.emit(&AuditedTestEvent).await.unwrap();
+            transaction.commit().await.unwrap();
+        });
+        tokio::time::sleep(Duration::from_millis(200)).await;
+
+        transaction.emit(&AuditedTestEvent).await.unwrap();
+        transaction.commit().await.unwrap();
+        other.await.unwrap();
+        std::fs::remove_file(path).unwrap();
     }
 
     #[tokio::test]

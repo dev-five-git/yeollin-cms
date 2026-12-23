@@ -28,8 +28,8 @@ export function AppShell({
   const locale = useLocale()
   const pathname = usePathname()
   const { data: user, isPending } = useQuery(currentUserQuery)
-  // Unknown until the request answers; the server refuses the pages regardless.
-  const menu = visibleTo(fullMenu, user?.role !== 'user')
+  // Until the role is known, show only what everyone may open.
+  const menu = visibleTo(fullMenu, user ? user.role !== 'user' : !isPending)
   const active = activePath(fullMenu, pathname)
   const props = { active, locale, menu }
 

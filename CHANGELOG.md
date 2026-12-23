@@ -89,6 +89,8 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Fixed
 
+- `auth recover-admin` no longer fails with "database is locked" when the server writes at the same moment. Saving in the admin could fail the same way. Both now wait for their turn.
+- Standard administrators no longer see the menu of administrators for a moment after signing in.
 - A redirect can no longer take over a page of the admin. A rule for `/signin` locked everyone out, because it ran before the sign-in page. Such rules are refused now, and existing ones no longer apply.
 - Placeholder text in every form field now uses the caption color, which reaches 4.5:1 contrast. It was 2.5:1.
 - The example application now embeds and serves its exported frontend. The build produced the pages, but the binary never registered them, so every page answered 404 without a separate dev server.
