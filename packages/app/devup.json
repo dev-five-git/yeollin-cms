@@ -1,6 +1,14 @@
 {
   "$schema": "https://devup-ui.com/schema/devup.json",
   "theme": {
+    "breakpoints": [
+      0,
+      640,
+      1024,
+      1280,
+      1536,
+      1920
+    ],
     "colors": {
       "light": {
         "background": "#f8f9fe",

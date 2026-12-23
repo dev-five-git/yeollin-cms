@@ -48,6 +48,8 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Changed
 
+- The sign-in page follows the Figma design in Korean, with separate messages for wrong credentials, a locked account, and an expired session. A visitor who is sent to sign in returns to the page they asked for: the redirect carries `next`, plus `reason=expired` when a session cookie is still present. `next` is honoured only for pages on the same origin.
+- Responsive breakpoints are now 640 and 1024 pixels, so the sidebar becomes the top menu below 1024 instead of 768.
 - The admin theme now follows the Figma design tokens: 32 light and dark colors, including the shared shadow, and 13 text styles. Pretendard ships with the app instead of relying on an installed font. **Breaking for plugins:** `$backgroundSecondary` is now `$background`, and the old `$background` is `$containerBackground`; `$textSecondary` and `$textTertiary` are `$caption`; `$primaryHover` is `$primaryDark`; and the `heading`, `subheading`, and `label` text styles are `h1`, `h3`, and `caption`.
 - Dependencies moved to their latest releases, including vinext 1.4, devup-ui 1.1, Vespera 0.10, and jsonwebtoken 12. Vespera now writes `openapi.json` next to the crate that declares it (`apps/<app>/openapi.json`) instead of the workspace root.
 - A handler declared with `path = "/"` is served without a trailing slash, so `/api/example-plugin/items/` is now `/api/example-plugin/items`.
