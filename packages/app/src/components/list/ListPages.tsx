@@ -56,17 +56,14 @@ export function ListPages({
                       '&[aria-current=page]:hover': { bg: '$primaryBgDark' },
                     },
                   }),
-                  list: css({
-                    gap: '2px',
-                    // Only the neighbors, not the first and last page.
-                    selectors: { '& > li[data-end]': { display: 'none' } },
-                  }),
+                  list: css({ gap: '2px' }),
                 }}
                 colors={{
                   primaryBackground: 'var(--gray100)',
                   primaryText: 'var(--link)',
                   selectedBackground: 'var(--primaryBg)',
                 }}
+                ends="numbers"
                 getPageLabel={text.page}
                 labels={{ next: text.next, previous: text.previous }}
                 onPageChange={onChange}
