@@ -35,7 +35,7 @@ import {
   ContentRequestError,
   type ListQuery,
   loadPage,
-  mutate,
+  useMutate,
 } from '@/lib/content'
 import {
   accountName,
@@ -96,6 +96,7 @@ export function ContentList({
   const text = contentText(locale, name)
   const words = listText(locale)
   const router = useRouter()
+  const mutate = useMutate()
   const { change, query } = useListQuery()
   const timeZone = useQuery(siteQuery).data?.timeZone ?? 'Asia/Seoul'
   const [selected, setSelected] = useState<string[]>([])

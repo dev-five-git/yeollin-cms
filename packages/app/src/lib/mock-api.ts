@@ -1,6 +1,13 @@
+import {
+  answerContent,
+  DEMO_LANGUAGES,
+  demoEntries,
+  type DemoEntry,
+} from './mock-content'
+
 interface DemoState {
   auditEvents: Array<Record<string, unknown>>
-  contentEntries: Array<Record<string, unknown>>
+  contentEntries: DemoEntry[]
   deliveries: Array<Record<string, unknown>>
   forms: Array<Record<string, unknown>>
   media: Array<Record<string, unknown>>
@@ -68,7 +75,7 @@ function createDemoState(): DemoState {
         createdAt: '2026-09-01T04:18:00.000Z',
         id: 14,
         name: 'content.pages.published',
-        payload: { actor: 'admin', slug: 'welcome-to-yeollin' },
+        payload: { actor: 'admin', slug: 'about' },
       },
       {
         createdAt: '2026-09-01T03:42:00.000Z',
@@ -83,40 +90,7 @@ function createDemoState(): DemoState {
         payload: { mimeType: 'image/svg+xml', originalName: 'open-cms.svg' },
       },
     ],
-    contentEntries: [
-      {
-        author: 'admin',
-        collection: 'pages',
-        createdAt: '2026-08-28T01:00:00.000Z',
-        fields: {
-          body: 'Yeollin CMS keeps backend routes, frontend pages, migrations, and metadata together in plugin crates.',
-          excerpt: 'A quick tour of an open and extensible Rust CMS.',
-          heroImage: 'media:11111111111111111111111111111111',
-        },
-        id: 'page-welcome',
-        publishedAt: '2026-08-29T02:00:00.000Z',
-        slug: 'welcome-to-yeollin',
-        status: 'published',
-        title: 'Welcome to Yeollin CMS',
-        updatedAt: '2026-09-01T04:18:00.000Z',
-      },
-      {
-        author: 'editor',
-        collection: 'pages',
-        createdAt: '2026-08-30T08:15:00.000Z',
-        fields: {
-          body: 'This draft demonstrates typed content fields and the publish workflow.',
-          excerpt: 'An unpublished page ready for editorial review.',
-          heroImage: null,
-        },
-        id: 'page-roadmap',
-        publishedAt: null,
-        slug: 'product-roadmap',
-        status: 'draft',
-        title: 'Product roadmap',
-        updatedAt: '2026-09-01T01:12:00.000Z',
-      },
-    ],
+    contentEntries: demoEntries(),
     deliveries: [
       {
         attempts: 1,
@@ -317,7 +291,7 @@ function handleUsers(path: string, method: string, init?: RequestInit) {
   if (path === '/api/site/public' && method === 'GET') {
     return json({ defaultLocale: 'ko', name: '', timeZone: 'Asia/Seoul' })
   }
-  if (path === '/api/site/languages') return json(['ko'])
+  if (path === '/api/site/languages') return json(DEMO_LANGUAGES)
   if (path === '/api/auth/me' && method === 'GET') {
     return json({
       locale: null,
@@ -328,7 +302,8 @@ function handleUsers(path: string, method: string, init?: RequestInit) {
     })
   }
   if (path.startsWith('/api/auth/names/') && method === 'GET') {
-    return json({ name: path.endsWith('/admin') ? '김하늘' : null })
+    const names: Record<string, string> = { admin: '김하늘', editor: '이도윤' }
+    return json({ name: names[path.split('/').at(-1) ?? ''] ?? null })
   }
   if (path === '/api/auth/otp/start' && method === 'POST') {
     return json({ enrollment: 'demo', secret: 'JBSWY3DPEHPK3PXP' })
@@ -658,6 +633,10 @@ function handleMedia(
     return json(media, 201)
   }
   const match = path.match(/^\/api\/media\/([^/]+)$/)
+  if (match && method === 'GET') {
+    const found = state.media.find((entry) => entry.id === match[1])
+    return found ? json(found) : json({ error: 'Media not found.' }, 404)
+  }
   if (!match || method !== 'DELETE') return null
   state.media = state.media.filter((entry) => entry.id !== match[1])
   return json({ ok: true })
@@ -694,7 +673,7 @@ function handleSearch(path: string, method: string, url: URL) {
     })
     .map((entry) => ({
       collection: entry.collection,
-      excerpt: (entry.fields as Record<string, unknown>).excerpt ?? '',
+      excerpt: entry.fields.excerpt ?? '',
       id: entry.id,
       relevance: 1,
       status: entry.status,
@@ -784,70 +763,15 @@ function handleContent(
   init: RequestInit | undefined,
   url: URL,
 ) {
-  const root = '/api/content/pages'
-  if (path === root && method === 'GET') {
-    const status = url.searchParams.get('status')
-    const search = (url.searchParams.get('search') ?? '').toLowerCase()
-    const sort = url.searchParams.get('sort') ?? 'updatedAt'
-    const direction = url.searchParams.get('order') === 'asc' ? 1 : -1
-    const filtered = state.contentEntries
-      .filter((entry) => !status || entry.status === status)
-      .filter((entry) =>
-        `${entry.title}\n${entry.slug}`.toLowerCase().includes(search),
-      )
-      // The demo has one language, and every entry in it is complete.
-      .filter(() => !url.searchParams.get('incomplete'))
-      .toSorted(
-        (a, b) => direction * String(a[sort]).localeCompare(String(b[sort])),
-      )
-    const page = pageOf(filtered, url, 20)
-    return json({
-      entries: page.items.map((entry) => ({
-        ...entry,
-        languages: [{ locale: 'ko', state: 'complete' }],
-      })),
-      page: page.page,
-      pageSize: page.pageSize,
-      total: filtered.length,
-    })
-  }
-  if (path === root && method === 'POST') {
-    const entry = {
-      ...bodyOf(init),
-      author: 'demo-admin',
-      collection: 'pages',
-      createdAt: DEMO_NOW,
-      id: id('page'),
-      publishedAt: null,
-      status: 'draft',
-      updatedAt: DEMO_NOW,
-    }
-    state.contentEntries.unshift(entry)
-    return json(entry, 201)
-  }
-  const match = path.match(
-    /^\/api\/content\/pages\/([^/]+)(\/(publish|unpublish))?$/,
+  const answer = answerContent(
+    state.contentEntries,
+    path,
+    method,
+    bodyOf(init),
+    url,
+    () => id('page'),
   )
-  if (!match) return null
-  const entry = state.contentEntries.find((item) => item.id === match[1])
-  if (!entry) return json({ error: 'Content entry not found.' }, 404)
-  if (method === 'PUT')
-    Object.assign(entry, bodyOf(init), {
-      base: undefined,
-      fieldsToSave: undefined,
-      updatedAt: DEMO_NOW,
-    })
-  if (method === 'POST' && match[3]) {
-    Object.assign(entry, {
-      publishedAt: match[3] === 'publish' ? DEMO_NOW : null,
-      status: match[3] === 'publish' ? 'published' : 'draft',
-      updatedAt: DEMO_NOW,
-    })
-  }
-  if (method === 'DELETE') {
-    state.contentEntries = state.contentEntries.filter((item) => item !== entry)
-  }
-  return json(entry)
+  return answer && json(answer.body, answer.status)
 }
 
 function handleSettings(path: string, method: string, init?: RequestInit) {
@@ -880,6 +804,10 @@ function mockResponse(url: URL, method: string, init?: RequestInit): Response {
     )
   )
 }
+
+/** The demo has no server that could answer an `<img>`. */
+export const demoMediaUrl = (reference: string) =>
+  String(state.media.find((item) => item.reference === reference)?.url ?? '')
 
 /** Installs the browser-only API simulator used by the public GitHub Pages demo. */
 export function installMockApi(): void {
