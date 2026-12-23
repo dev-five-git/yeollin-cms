@@ -19,6 +19,7 @@ import {
   type ContentDeletion,
   withNames,
 } from '@/lib/content-edit'
+import { isRichText, plainText } from '@/lib/rich-text'
 import { siteQuery } from '@/lib/site'
 
 import { ConflictCompare, type Difference } from './ConflictCompare'
@@ -79,7 +80,9 @@ const asText = (value: unknown) =>
     ? ''
     : typeof value === 'string'
       ? value
-      : JSON.stringify(value, null, 2)
+      : isRichText(value)
+        ? plainText(value)
+        : JSON.stringify(value, null, 2)
 
 function differencesOf(
   form: ContentForm,
@@ -211,6 +214,8 @@ function isRequired(
 
 interface FieldEditorProps {
   name: string
+  /** Formatted text. Until the editor is here, it is written without format. */
+  rich: boolean
   onChange: (value: unknown) => void
   required: boolean
   schema: ContentFieldSchema
@@ -221,6 +226,7 @@ function FieldEditor({
   name,
   onChange,
   required,
+  rich,
   schema,
   value,
 }: FieldEditorProps) {
@@ -296,7 +302,7 @@ function FieldEditor({
         value={typeof value === 'number' ? value : ''}
       />
     )
-  } else if (type === 'array' || type === 'object') {
+  } else if (!rich && (type === 'array' || type === 'object')) {
     control = (
       <JsonField
         key={`${id}-${JSON.stringify(value)}`}
@@ -308,7 +314,9 @@ function FieldEditor({
     )
   } else {
     const multiline =
-      field.format === 'textarea' || /body|content|description/i.test(name)
+      rich ||
+      field.format === 'textarea' ||
+      /body|content|description/i.test(name)
     control = multiline ? (
       <Box
         _focus={{ borderColor: '$primary' }}
@@ -327,7 +335,7 @@ function FieldEditor({
         outline="none"
         p={3}
         required={required}
-        value={typeof value === 'string' ? value : ''}
+        value={asText(value)}
       />
     ) : (
       <Box
@@ -765,6 +773,7 @@ export function ContentEditor({
                     name={name}
                     onChange={(value) => updateField(name, value)}
                     required={isRequired(schema, name)}
+                    rich={isRichText(defaultValue[name])}
                     schema={field}
                     value={form.fields[name]}
                   />
