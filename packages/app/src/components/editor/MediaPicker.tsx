@@ -10,9 +10,10 @@ import {
   Text,
   VStack,
 } from '@devup-ui/react'
+import { ImageIcon } from '@phosphor-icons/react/dist/ssr/Image'
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/ssr/MagnifyingGlass'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useDeferredValue, useState } from 'react'
+import { useDeferredValue, useRef, useState } from 'react'
 
 import { Button } from '@/components/common/Button'
 import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
@@ -47,17 +48,24 @@ export function MediaPicker({
   const [alt, setAlt] = useState('')
   const [uploading, setUploading] = useState(false)
   const [failed, setFailed] = useState(false)
+  const file = useRef<HTMLInputElement>(null)
   const queryClient = useQueryClient()
   const { data, error, refetch } = useQuery(
     mediaQuery(useDeferredValue(search.trim()), page),
   )
 
-  const upload = async (file: File | undefined) => {
-    if (!file) return
+  const choose = (item: MediaItem) => {
+    // The description belongs to the image that was chosen before.
+    if (item.reference !== chosen?.reference) setAlt('')
+    setChosen(item)
+  }
+
+  const upload = async (image: File | undefined) => {
+    if (!image) return
     setUploading(true)
     setFailed(false)
     try {
-      setChosen(await uploadMedia(file))
+      choose(await uploadMedia(image))
       setSearch('')
       setPage(1)
       setTab('library')
@@ -114,24 +122,35 @@ export function MediaPicker({
             px="24px"
             py="48px"
           >
-            <Text
-              color={failed ? '$error' : '$caption'}
-              role={failed ? 'alert' : undefined}
-              typography="body"
-            >
-              {failed
-                ? text.uploadFailed
-                : text.uploadHint(data?.maxUploadMegabytes ?? 5)}
-            </Text>
-            <Input
-              accept="image/*"
-              aria-label={uploading ? text.uploading : text.upload}
-              color="$text"
+            <Flex color="$caption">
+              <ImageIcon aria-hidden="true" size={32} />
+            </Flex>
+            <Button
               disabled={uploading}
-              maxW="100%"
-              onChange={(event) => void upload(event.target.files?.[0])}
+              onClick={() => file.current?.click()}
+              variant="secondary"
+            >
+              {uploading ? text.uploading : text.choose}
+            </Button>
+            <Text color="$caption" typography="body">
+              {text.uploadHint(data?.maxUploadMegabytes ?? 5)}
+            </Text>
+            {failed && (
+              <Text color="$error" role="alert" typography="body">
+                {text.uploadFailed}
+              </Text>
+            )}
+            <Input
+              ref={file}
+              accept="image/*"
+              aria-label={text.choose}
+              display="none"
+              onChange={(event) => {
+                void upload(event.target.files?.[0])
+                // The same file can be tried again.
+                event.target.value = ''
+              }}
               type="file"
-              typography="body"
             />
           </VStack>
         ) : (
@@ -200,7 +219,7 @@ export function MediaPicker({
                       borderRadius="8px"
                       cursor="pointer"
                       h="100px"
-                      onClick={() => setChosen(item)}
+                      onClick={() => choose(item)}
                       overflow="hidden"
                       p="0"
                       title={item.originalName}

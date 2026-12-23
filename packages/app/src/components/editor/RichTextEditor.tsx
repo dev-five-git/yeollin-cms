@@ -14,13 +14,14 @@ import { TextHOneIcon } from '@phosphor-icons/react/dist/ssr/TextHOne'
 import { TextHTwoIcon } from '@phosphor-icons/react/dist/ssr/TextHTwo'
 import { TextItalicIcon } from '@phosphor-icons/react/dist/ssr/TextItalic'
 import { TextUnderlineIcon } from '@phosphor-icons/react/dist/ssr/TextUnderline'
+import { NodeSelection, TextSelection } from '@tiptap/pm/state'
 import {
   type Editor,
   EditorContent,
   useEditor,
   useEditorState,
 } from '@tiptap/react'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 import { Button } from '@/components/common/Button'
@@ -55,7 +56,6 @@ const stateOf = ({ editor }: { editor: Editor }) => ({
   linkAddress: String(editor.getAttributes('link').href ?? ''),
   linkInNewWindow: editor.getAttributes('link').target === '_blank',
   orderedList: editor.isActive('orderedList'),
-  position: editor.state.selection.from,
   selectedText: editor.state.doc.textBetween(
     editor.state.selection.from,
     editor.state.selection.to,
@@ -64,15 +64,6 @@ const stateOf = ({ editor }: { editor: Editor }) => ({
   table: editor.isActive('table'),
   underline: editor.isActive('underline'),
 })
-
-/** The table or image at the cursor. */
-function currentBlock(editor: Editor) {
-  const { from } = editor.state.selection
-  if (editor.isActive('image')) return editor.view.nodeDOM(from)
-  const { node } = editor.view.domAtPos(from)
-  const element = node instanceof Element ? node : node.parentElement
-  return element?.closest('table') ?? null
-}
 
 function Divider() {
   return <Box bg="$border" h="20px" mx="2px" w="1px" />
@@ -147,55 +138,49 @@ export function RichTextEditor({
     parseOptions: { preserveWhitespace: true },
   })
   if (!editor) return <Box h="320px" />
-  return <EditorFrame editor={editor} invalid={invalid} />
+  return <EditorFrame disabled={disabled} editor={editor} invalid={invalid} />
 }
 
 /** The toolbar and dialogs, once there is an editor to follow. */
 function EditorFrame({
+  disabled,
   editor,
   invalid,
 }: {
+  disabled: boolean
   editor: Editor
   invalid: boolean
 }) {
   const locale = useLocale()
   const text = editorText(locale)
   const [dialog, setDialog] = useState<Dialog | null>(null)
-  const [toolsAt, setToolsAt] = useState({ left: 8, top: 0 })
-  const area = useRef<HTMLDivElement>(null)
-  const tools = useRef<HTMLDivElement>(null)
   const state = useEditorState({
     editor,
     selector: stateOf,
   })
 
-  const block = state.image || state.table
-  const position = state.position
-  useLayoutEffect(() => {
-    const place = () => {
-      const element = block ? currentBlock(editor) : null
-      const frame = area.current
-      const bar = tools.current
-      if (!(element instanceof HTMLElement) || !frame || !bar) return
-      const inner = element.getBoundingClientRect()
-      const outer = frame.getBoundingClientRect()
-      const above = inner.top - outer.top - bar.offsetHeight - 8
-      setToolsAt({
-        left: Math.max(8, inner.left - outer.left),
-        // Below, if the text starts with it and there is no room above.
-        top: above >= 0 ? above : inner.bottom - outer.top + 8,
-      })
-    }
-    place()
-    window.addEventListener('resize', place)
-    return () => window.removeEventListener('resize', place)
-  }, [block, editor, position])
+  // The browser gives the focus back to the button that opened a dialog.
+  const wasOpen = useRef(false)
+  useEffect(() => {
+    if (wasOpen.current && !dialog) editor.commands.focus()
+    wasOpen.current = dialog !== null
+  }, [dialog, editor])
 
   const run = () => editor.chain().focus()
-  const close = () => {
-    setDialog(null)
-    editor.commands.focus()
-  }
+  const close = () => setDialog(null)
+
+  /** An image that is selected would be replaced by what is inserted. */
+  const besideImage = () =>
+    run().command(({ state: current, tr }) => {
+      const { selection } = current
+      if (!(selection instanceof NodeSelection)) return true
+      const after = selection.to
+      if (!tr.doc.nodeAt(after)?.isTextblock) {
+        tr.insert(after, current.schema.nodes.paragraph.create())
+      }
+      tr.setSelection(TextSelection.create(tr.doc, after + 1))
+      return true
+    })
 
   const openLink = () => {
     // The whole link, also from its middle.
@@ -368,17 +353,44 @@ function EditorFrame({
           <Flex key={group[0].name} alignItems="center" gap="2px">
             {index > 0 && <Divider />}
             {group.map(({ icon: Icon, ...tool }) => (
-              <ToolButton key={tool.name} {...tool}>
+              <ToolButton
+                key={tool.name}
+                {...tool}
+                disabled={disabled || ('disabled' in tool && tool.disabled)}
+              >
                 <Icon aria-hidden="true" size={20} />
               </ToolButton>
             ))}
           </Flex>
         ))}
       </Flex>
+      {(state.image || state.table) && (
+        <Flex
+          aria-label={state.image ? text.image : text.table}
+          bg="$gray100"
+          borderBottom="solid 1px $border"
+          flexWrap="wrap"
+          gap="8px"
+          px="8px"
+          py="6px"
+          role="toolbar"
+        >
+          {blockTools.map(({ danger, name, onClick }) => (
+            <Button
+              key={name}
+              disabled={disabled}
+              onClick={onClick}
+              onMouseDown={(event) => event.preventDefault()}
+              size="sm"
+              variant={danger ? 'dangerSecondary' : 'secondary'}
+            >
+              {name}
+            </Button>
+          ))}
+        </Flex>
+      )}
       <Box
-        ref={area}
         color="$text"
-        pos="relative"
         selectors={{
           '& .ProseMirror': {
             minHeight: '280px',
@@ -440,35 +452,6 @@ function EditorFrame({
         typography="body"
       >
         <EditorContent editor={editor} />
-        {block && (
-          <Flex
-            ref={tools}
-            bg="$innerBg"
-            borderRadius="8px"
-            flexWrap="wrap"
-            gap="8px"
-            left="var(--tools-left)"
-            maxW="calc(100% - 16px)"
-            pos="absolute"
-            styleVars={{
-              'tools-left': `${toolsAt.left}px`,
-              'tools-top': `${toolsAt.top}px`,
-            }}
-            top="var(--tools-top)"
-          >
-            {blockTools.map(({ danger, name, onClick }) => (
-              <Button
-                key={name}
-                onClick={onClick}
-                onMouseDown={(event) => event.preventDefault()}
-                size="sm"
-                variant={danger ? 'dangerSecondary' : 'secondary'}
-              >
-                {name}
-              </Button>
-            ))}
-          </Flex>
-        )}
       </Box>
 
       {/* Outside of the page's own form, as a form cannot hold another. */}
@@ -496,7 +479,7 @@ function EditorFrame({
               <TableDialog
                 onClose={close}
                 onInsert={(size) => {
-                  run().insertTable(size).run()
+                  besideImage().insertTable(size).run()
                   setDialog(null)
                 }}
                 text={text}
@@ -506,7 +489,8 @@ function EditorFrame({
               <MediaPicker
                 onClose={close}
                 onPick={(image) => {
-                  run().setImage(image).run()
+                  besideImage().setImage(image).run()
+                  besideImage().run()
                   setDialog(null)
                 }}
                 text={text}

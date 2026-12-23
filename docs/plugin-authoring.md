@@ -348,6 +348,9 @@ Use `yeollin_core::RichText` for a text that people write in the editor. It is
   cells, and drops everything else, among it scripts, styles, and classes. There is
   no `h1`, because the title of the page is one.
 - Links lead to `https`, `http`, `mailto`, `tel`, or a path that starts with `/`.
+- A link with `target="_blank"` opens a new window. A website should tell people who
+  use a screen reader, for example with a visually hidden "opens in a new window"
+  at the end of the link.
 - Images refer to the media library, such as
   `<img src="media:0123456789abcdef0123456789abcdef" alt="…">`. A website replaces
   the reference with the address of the file. `media()` lists the references.
