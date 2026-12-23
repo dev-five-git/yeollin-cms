@@ -19,6 +19,12 @@ pub struct ErrorBody {
     /// Attempts left before the caller has to wait, when attempts are limited.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub remaining_attempts: Option<u32>,
+    /// Slug that the content has now, with the code `MOVED`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub moved_to: Option<String>,
+    /// Title of the content that a slug still leads to, with the code `OLD_SLUG`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub used_by: Option<String>,
 }
 
 /// A failure from a plugin route handler.
@@ -28,6 +34,8 @@ pub struct PluginError {
     code: &'static str,
     message: String,
     remaining_attempts: Option<u32>,
+    moved_to: Option<String>,
+    used_by: Option<String>,
 }
 
 impl PluginError {
@@ -37,6 +45,8 @@ impl PluginError {
             code,
             message: message.into(),
             remaining_attempts: None,
+            moved_to: None,
+            used_by: None,
         }
     }
 
@@ -58,6 +68,13 @@ impl PluginError {
 
     pub fn conflict(message: impl Into<String>) -> Self {
         Self::new(StatusCode::CONFLICT, "CONFLICT", message)
+    }
+
+    /// The content is still there, but under another slug.
+    pub fn moved(slug: impl Into<String>) -> Self {
+        let mut error = Self::new(StatusCode::GONE, "MOVED", "This content has a new slug");
+        error.moved_to = Some(slug.into());
+        error
     }
 
     pub fn payload_too_large(message: impl Into<String>) -> Self {
@@ -123,6 +140,8 @@ impl IntoResponse for PluginError {
                 error: self.message,
                 code: self.code.to_string(),
                 remaining_attempts: self.remaining_attempts,
+                moved_to: self.moved_to,
+                used_by: self.used_by,
             }),
         )
             .into_response()
@@ -179,7 +198,16 @@ impl From<yeollin_core::ContentError> for PluginError {
             yeollin_core::ContentError::NotFound => Self::not_found("Content entry not found"),
             yeollin_core::ContentError::DuplicateSlug(slug) => {
                 Self::conflict(format!("Slug `{slug}` is already in use"))
+                    .with_code("DUPLICATE_SLUG")
             }
+            yeollin_core::ContentError::OldSlug { slug, title } => {
+                let mut error =
+                    Self::conflict(format!("Slug `{slug}` still leads to `{title}`"))
+                        .with_code("OLD_SLUG");
+                error.used_by = Some(title);
+                error
+            }
+            yeollin_core::ContentError::Moved(slug) => Self::moved(slug),
             yeollin_core::ContentError::InvalidStoredStatus(status) => {
                 tracing::error!(%status, "content entry has invalid stored status");
                 Self::internal()

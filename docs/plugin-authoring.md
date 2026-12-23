@@ -325,6 +325,32 @@ The example above owns these routes:
 | `POST` | `/api/content/pages/{id}/unpublish` | administrator | Return published content to draft. |
 | `GET` | `/api/content/pages/published?slug=about` | public | Fetch one published entry by its exact slug. |
 
+### Old slugs
+
+A customer site fetches content by slug, so a new slug breaks the links people
+already have. Send `"rememberOldSlug": true` together with the new `slug`, and
+the entry keeps answering for the one it had:
+
+```
+GET /api/content/pages/published?slug=about        410 Gone
+{ "error": "This content has a new slug", "code": "MOVED", "movedTo": "company" }
+```
+
+The answer carries no content. It is up to the site to redirect its visitor to
+the page for `movedTo`. A slug that never led anywhere, and every slug of an entry
+that is a draft or deleted, answers `404`.
+
+- After several changes every old slug leads to the current one. An entry that
+  goes back to an old slug stops listing it as old.
+- `oldSlugs` in the response lists them. Send the list back without one of them to
+  let it go.
+- Another entry cannot take a slug that still leads somewhere. The answer is `409`
+  with the code `OLD_SLUG` and the title of that entry in `usedBy`; a slug in use
+  has the code `DUPLICATE_SLUG`.
+- `content.old_slugs_changed` records which slugs were added or removed.
+
+### Access and storage
+
 The public route is fixed and whole-path exact. The slug remains a query value,
 so no dynamic route has to be exempted from authentication. Drafts return 404
 there. Management handlers always call `require_staff()`; authentication alone does

@@ -162,6 +162,8 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
                 pub collection: String,
                 pub title: String,
                 pub slug: String,
+                /// Slugs that still lead here, oldest first.
+                pub old_slugs: Vec<String>,
                 pub status: yeollin_plugin::ContentStatus,
                 pub author: String,
                 pub fields: #fields,
@@ -177,6 +179,7 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
                         collection: record.collection,
                         title: record.title,
                         slug: record.slug,
+                        old_slugs: record.old_slugs,
                         status: record.status,
                         author: record.author,
                         fields: record.fields,
@@ -228,9 +231,14 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
             }
 
             #[derive(Debug, yeollin_plugin::serde::Deserialize, yeollin_plugin::vespera::Schema)]
+            #[serde(rename_all = "camelCase")]
             pub struct #update_request {
                 pub title: Option<String>,
                 pub slug: Option<String>,
+                /// Keep leading people from the current slug to the new one.
+                pub remember_old_slug: Option<bool>,
+                /// Old slugs to keep. The entry forgets the others.
+                pub old_slugs: Option<Vec<String>>,
                 pub fields: Option<#fields>,
             }
 
@@ -359,6 +367,8 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
                         yeollin_plugin::ContentPatch {
                             title: request.title,
                             slug: request.slug,
+                            remember_old_slug: request.remember_old_slug.unwrap_or(false),
+                            old_slugs: request.old_slugs,
                             fields: request.fields,
                         },
                     )
