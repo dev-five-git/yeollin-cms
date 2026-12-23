@@ -304,7 +304,22 @@ function handleUsers(path: string, method: string, init?: RequestInit) {
     return json({ defaultLocale: 'ko', name: '', timeZone: 'Asia/Seoul' })
   }
   if (path === '/api/auth/me' && method === 'GET') {
-    return json({ role: 'admin', username: 'admin' })
+    return json({
+      locale: null,
+      name: '김하늘',
+      role: 'admin',
+      username: 'admin',
+    })
+  }
+  if (path === '/api/auth/me' && method === 'PATCH') {
+    return json({ ...bodyOf(init), role: 'admin', username: 'admin' })
+  }
+  if (path === '/api/auth/password' && method === 'POST') {
+    return json({
+      access_token: 'yeollin-demo-access-token',
+      expires_in: 3600,
+      refresh_token: 'yeollin-demo-refresh-token',
+    })
   }
   if (path === '/api/auth/users' && method === 'GET') {
     return json({ total: state.users.length, users: state.users })

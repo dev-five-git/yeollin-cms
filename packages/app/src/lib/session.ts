@@ -1,12 +1,19 @@
 'use client'
 
-import { queryOptions, useQuery } from '@tanstack/react-query'
+import {
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
 
+import { type Locale, setLocale } from './locale'
 import { resetMockApi } from './mock-api'
 
 export const DEMO_MODE = import.meta.env.VITE_YEOLLIN_DEMO === 'true'
 
 export interface CurrentUser {
+  locale?: Locale | null
   name?: string | null
   role: string
   username: string
@@ -24,6 +31,59 @@ const currentUserQuery = queryOptions({
 /** The signed-in account, or undefined until it is known. */
 export function useCurrentUser(): CurrentUser | undefined {
   return useQuery(currentUserQuery).data
+}
+
+/** Switch the interface language here and on the account's other devices. */
+export function useSwitchLocale() {
+  const queryClient = useQueryClient()
+  const { mutate } = useMutation({
+    mutationFn: async (locale: Locale) => {
+      const response = await fetch('/api/auth/me', {
+        body: JSON.stringify({ locale }),
+        headers: { 'Content-Type': 'application/json' },
+        method: 'PATCH',
+      })
+      if (!response.ok) throw new Error(`auth/me answered ${response.status}`)
+    },
+  })
+
+  return (locale: Locale) => {
+    // This browser switches at once, even when the account cannot be saved.
+    setLocale(locale)
+    queryClient.setQueryData(currentUserQuery.queryKey, (user) =>
+      user ? { ...user, locale } : user,
+    )
+    mutate(locale)
+  }
+}
+
+export type PasswordChange = 'changed' | 'failed' | 'locked' | 'mismatch'
+
+export async function changePassword(
+  currentPassword: string,
+  newPassword: string,
+): Promise<PasswordChange> {
+  try {
+    const response = await fetch('/api/auth/password', {
+      body: JSON.stringify({ currentPassword, newPassword }),
+      headers: { 'Content-Type': 'application/json' },
+      method: 'POST',
+    })
+    if (response.ok) {
+      storeTokens((await response.json()) as Tokens)
+      return 'changed'
+    }
+    if (response.status === 429) return 'locked'
+    if (response.status !== 401) return 'failed'
+
+    const { code } = (await response.json()) as { code?: string }
+    if (code === 'INVALID_CREDENTIALS') return 'mismatch'
+    // Any other 401 is this session ending, not a wrong password.
+    window.location.reload()
+    return 'failed'
+  } catch {
+    return 'failed'
+  }
 }
 
 const REFRESH_TOKEN_MAX_AGE = 60 * 60 * 24 * 7

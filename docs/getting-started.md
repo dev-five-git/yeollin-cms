@@ -144,9 +144,11 @@ The auth endpoints owned by `auth`:
 | `/api/auth/refresh` | POST | Exchange a refresh token for a new pair, revoking the presented one. |
 | `/api/auth/logout` | POST | Revoke the presented refresh token. |
 | `/api/auth/me` | GET | Describe the caller behind the access token. |
+| `/api/auth/me` | PATCH | Save the caller's interface language, `ko` or `en`. |
+| `/api/auth/password` | POST | Change the caller's password and return a new token pair. |
 
-`login`, `refresh`, and `logout` are reachable without an access token; `me` is
-not.
+`login`, `refresh`, and `logout` are reachable without an access token; `me` and
+`password` are not.
 
 Open **Settings** after signing in. The example plugin demonstrates a custom
 settings screen, while the memo plugin's form is generated from its Rust and

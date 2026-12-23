@@ -6,11 +6,12 @@ import { SignOutIcon } from '@phosphor-icons/react/dist/ssr/SignOut'
 import { TranslateIcon } from '@phosphor-icons/react/dist/ssr/Translate'
 import { UserCircleIcon } from '@phosphor-icons/react/dist/ssr/UserCircle'
 import { XIcon } from '@phosphor-icons/react/dist/ssr/X'
+import { useRouter } from 'next/navigation'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 
-import { type Locale, LOCALES, setLocale } from '@/lib/locale'
+import { type Locale, LOCALES } from '@/lib/locale'
 import type { Menu } from '@/lib/menu'
-import { DEMO_MODE, signOut } from '@/lib/session'
+import { DEMO_MODE, signOut, useSwitchLocale } from '@/lib/session'
 
 import { Brand } from './Brand'
 import { MenuDivider } from './MenuDivider'
@@ -37,6 +38,8 @@ export function MenuDrawer({
   const dialog = useRef<HTMLDialogElement>(null)
   const [state, setState] = useState<'closed' | 'closing' | 'open'>('closed')
   const text = shellText(locale)
+  const switchLocale = useSwitchLocale()
+  const router = useRouter()
   const shown = state !== 'closed'
 
   useEffect(() => {
@@ -201,12 +204,18 @@ export function MenuDrawer({
             <DrawerRow
               icon={<TranslateIcon aria-hidden="true" size={20} />}
               label={`${text.language}: ${row.name}. ${row.first.name}`}
-              onClick={() => setLocale(row.first.id)}
+              onClick={() => switchLocale(row.first.id)}
             >
               {text.language} · {row.name}
             </DrawerRow>
             {username && (
-              <DrawerRow icon={<UserCircleIcon aria-hidden="true" size={20} />}>
+              <DrawerRow
+                icon={<UserCircleIcon aria-hidden="true" size={20} />}
+                onClick={() => {
+                  setState('closing')
+                  router.replace('/account')
+                }}
+              >
                 {text.account} · {username}
               </DrawerRow>
             )}

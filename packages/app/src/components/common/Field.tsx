@@ -6,47 +6,60 @@ export interface FieldProps {
   /** Why the value was refused and how to fix it. */
   error?: string
   help?: string
+  /** The label is already on the page, for example in a table row. */
+  hideLabel?: boolean
   id: string
   label: string
 }
 
 /** Ids that tie the help and error texts to the control. */
-export const describedBy = ({ error, help, id }: FieldProps) =>
-  [help && `${id}-help`, error && `${id}-error`].filter(Boolean).join(' ') ||
-  undefined
+export const describedBy = ({ error, help, hideLabel, id }: FieldProps) =>
+  [help && !(hideLabel && error) && `${id}-help`, error && `${id}-error`]
+    .filter(Boolean)
+    .join(' ') || undefined
 
 /** Label, help, and error around a form control. Figma: FormField (10:4389). */
 export function Field({
   children,
   error,
   help,
+  hideLabel,
   id,
   label,
 }: FieldProps & { children: ReactNode }) {
+  const helpText = help && (
+    <Text
+      color="$caption"
+      id={`${id}-help`}
+      typography="caption"
+      wordBreak="keep-all"
+    >
+      {help}
+    </Text>
+  )
+
   return (
-    <VStack gap="8px" w="100%">
-      <VStack>
-        <Text
-          as="label"
-          color="$title"
-          htmlFor={id}
-          typography="body600"
-          wordBreak="keep-all"
-        >
-          {label}
-        </Text>
-        {help && (
+    <VStack
+      gap={hideLabel ? '6px' : '8px'}
+      pb={hideLabel && (error || help) ? '4px' : '0'}
+      w="100%"
+    >
+      {!hideLabel && (
+        <VStack>
           <Text
-            color="$caption"
-            id={`${id}-help`}
-            typography="caption"
+            as="label"
+            color="$title"
+            htmlFor={id}
+            typography="body600"
             wordBreak="keep-all"
           >
-            {help}
+            {label}
           </Text>
-        )}
-      </VStack>
+          {helpText}
+        </VStack>
+      )}
       {children}
+      {hideLabel && !error && helpText}
       {error && (
         <Flex
           alignItems="flex-start"

@@ -2,9 +2,10 @@
 
 import { Box, Flex, VStack } from '@devup-ui/react'
 import { usePathname } from 'next/navigation'
-import type { ReactNode } from 'react'
+import { type ReactNode, useEffect } from 'react'
 
-import { useLocale } from '@/lib/locale'
+import { Toaster } from '@/components/common/Toaster'
+import { setLocale, useLocale } from '@/lib/locale'
 import { activePath, type Menu, visibleTo } from '@/lib/menu'
 import { useCurrentUser } from '@/lib/session'
 
@@ -28,6 +29,12 @@ export function AppShell({
   const menu = visibleTo(fullMenu, user?.role !== 'user')
   const active = activePath(fullMenu, pathname)
   const props = { active, locale, menu }
+
+  // The account's choice wins over whatever this browser remembered.
+  const savedLocale = user?.locale
+  useEffect(() => {
+    if (savedLocale) setLocale(savedLocale)
+  }, [savedLocale])
 
   return (
     <VStack h="100dvh">
@@ -67,6 +74,7 @@ export function AppShell({
           {children}
         </Box>
       </Flex>
+      <Toaster />
     </VStack>
   )
 }

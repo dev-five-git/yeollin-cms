@@ -6,7 +6,8 @@ import { CheckIcon } from '@phosphor-icons/react/dist/ssr/Check'
 import { TranslateIcon } from '@phosphor-icons/react/dist/ssr/Translate'
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
 
-import { type Locale, LOCALES, setLocale } from '@/lib/locale'
+import { type Locale, LOCALES } from '@/lib/locale'
+import { useSwitchLocale } from '@/lib/session'
 
 import { shellText } from './shell-text'
 
@@ -19,6 +20,7 @@ export function LanguageMenu({ locale }: { locale: Locale }) {
   const root = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const text = shellText(locale)
+  const switchLocale = useSwitchLocale()
 
   useEffect(() => {
     if (!open) return
@@ -120,7 +122,7 @@ export function LanguageMenu({ locale }: { locale: Locale }) {
             key={option.id}
             name={option.name}
             onSelect={() => {
-              setLocale(option.id)
+              switchLocale(option.id)
               close()
             }}
             selected={option.id === locale}

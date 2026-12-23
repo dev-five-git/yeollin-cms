@@ -25,6 +25,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 - First-run setup at `/setup`. While no account exists, the server prints a one-time key (or takes `YEOLLIN_SETUP_KEY`), and the page uses it to create the administrator and name the site. The environment variables for unattended installs keep working and leave setup closed.
 - The `site` plugin stores the site name, default content language, and time zone. `/api/site/public` serves them without a session, and the header and sign-in page show the name.
+- The **My account** page at `/account` shows the signed-in account, changes its password, and picks the interface language. `PATCH /api/auth/me` saves the language on the account, so it follows the person to other devices.
 - Accounts have an optional name and email, and `/api/auth/me` returns the name. It now reads the account instead of repeating the token, so a role change shows at once and a deleted account is refused.
 - The `redirects` plugin adds administrator-managed, exact permanent redirects for legacy page paths. Redirect resolution is deliberately outside authentication and static fallback, cannot claim API or framework asset paths, supports canonical internal targets and HTTPS targets, and audit-records every rule change without adding a redirect to public API authorization.
 - The `forms` plugin adds an administrator form builder and submission inbox with a deliberately small typed field vocabulary. Enabled forms expose exact public definition and submission endpoints; the server revalidates every value, applies a per-form hourly cap, snapshots definitions with submissions, and emits a value-free `forms.submitted` outbox event so personal data cannot enter audit history or generic webhooks.
@@ -61,6 +62,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 - Deferred outbox failures now retry with exponential backoff capped at five minutes instead of a fixed polling delay.
 - Passwords must be at least 12 **characters** — counted as characters, not bytes, so a short multi-byte password cannot pass. This applies to the bootstrap administrator too, so a deployment whose `YEOLLIN_ADMIN_PASSWORD` is shorter now fails at startup with the reason rather than seeding a weak account.
 - Changing or resetting a password ends every session for that account. A refresh token minted before the change stops working, which is what makes a password change useful for containing a compromise.
+- `POST /api/auth/password` now answers with a new token pair, so the device that changed the password stays signed in, and refuses with `429` for five minutes after five wrong current passwords.
 
 ### Fixed
 
