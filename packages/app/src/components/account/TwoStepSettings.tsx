@@ -141,7 +141,6 @@ export function TwoStepSettings() {
               showToast(text.remove.done)
               router.push('/account')
             }
-            setPrompt(null)
           }}
           text={text}
           title={text[prompt].title}

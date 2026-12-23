@@ -205,6 +205,7 @@ export function MenuDrawer({
               icon={<TranslateIcon aria-hidden="true" size={20} />}
               label={`${text.language}: ${row.name}. ${row.first.name}`}
               onClick={() => switchLocale(row.first.id)}
+              trailing={row.first.name}
             >
               {text.language} · {row.name}
             </DrawerRow>
@@ -237,11 +238,14 @@ function DrawerRow({
   icon,
   label,
   onClick,
+  trailing,
 }: {
   children: ReactNode
   icon: ReactNode
   label?: string
   onClick?: () => void
+  /** What pressing the row switches to. */
+  trailing?: string
 }) {
   const content = (
     <>
@@ -256,6 +260,17 @@ function DrawerRow({
       >
         {children}
       </Text>
+      {trailing && (
+        <Text
+          color="$link"
+          flexShrink={0}
+          ml="auto"
+          pl="12px"
+          typography="body600"
+        >
+          {trailing}
+        </Text>
+      )}
     </>
   )
 
