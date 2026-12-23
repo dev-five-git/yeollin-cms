@@ -28,6 +28,15 @@ pub struct ErrorBody {
     /// JSON names of the texts that are still empty, with the code `INCOMPLETE`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub missing: Option<Vec<String>>,
+    /// Edits that the caller had not seen, with the code `EDIT_CONFLICT`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub conflicts: Option<Vec<yeollin_core::ContentConflict>>,
+    /// With the code `DELETED`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub deleted_by: Option<String>,
+    /// With the code `DELETED`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub deleted_at: Option<String>,
 }
 
 /// A failure from a plugin route handler.
@@ -47,6 +56,9 @@ struct ErrorDetails {
     moved_to: Option<String>,
     used_by: Option<String>,
     missing: Option<Vec<String>>,
+    conflicts: Option<Vec<yeollin_core::ContentConflict>>,
+    deleted_by: Option<String>,
+    deleted_at: Option<String>,
 }
 
 impl PluginError {
@@ -152,6 +164,9 @@ impl IntoResponse for PluginError {
                 moved_to: self.details.moved_to,
                 used_by: self.details.used_by,
                 missing: self.details.missing,
+                conflicts: self.details.conflicts,
+                deleted_by: self.details.deleted_by,
+                deleted_at: self.details.deleted_at,
             }),
         )
             .into_response()
@@ -206,6 +221,18 @@ impl From<yeollin_core::ContentError> for PluginError {
         match error {
             yeollin_core::ContentError::Invalid(message) => Self::bad_request(message),
             yeollin_core::ContentError::NotFound => Self::not_found("Content entry not found"),
+            yeollin_core::ContentError::Deleted { by, at } => {
+                let mut error = Self::new(StatusCode::GONE, "DELETED", "This content was deleted");
+                error.details.deleted_by = Some(by);
+                error.details.deleted_at = Some(at);
+                error
+            }
+            yeollin_core::ContentError::Conflict(conflicts) => {
+                let mut error = Self::conflict("Someone else changed this content in the meantime")
+                    .with_code("EDIT_CONFLICT");
+                error.details.conflicts = Some(conflicts);
+                error
+            }
             yeollin_core::ContentError::DuplicateSlug(slug) => {
                 Self::conflict(format!("Slug `{slug}` is already in use"))
                     .with_code("DUPLICATE_SLUG")

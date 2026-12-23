@@ -1,0 +1,24 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/model.schema.json",
+  "name": "content_deletions",
+  "description": "Who deleted a content entry and when, for people who were still editing it",
+  "columns": [
+    {
+      "name": "entry_id",
+      "type": "text",
+      "nullable": false,
+      "primary_key": true
+    },
+    {
+      "name": "deleted_by",
+      "type": "text",
+      "nullable": false
+    },
+    {
+      "name": "deleted_at",
+      "type": "timestamptz",
+      "nullable": false,
+      "default": "NOW()"
+    }
+  ]
+}

@@ -47,6 +47,12 @@
       "type": "timestamptz",
       "nullable": false,
       "default": "NOW()"
+    },
+    {
+      "name": "content_edit",
+      "type": "integer",
+      "nullable": false,
+      "default": 1
     }
   ]
 }

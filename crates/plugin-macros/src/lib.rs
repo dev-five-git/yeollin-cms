@@ -183,6 +183,10 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
                 pub first_published_by: Option<String>,
                 /// The default language first, then the others of the site.
                 pub languages: Vec<yeollin_plugin::yeollin_core::LanguageStatus>,
+                /// Last edit of the title and the fields in the default language.
+                pub content_edit: yeollin_plugin::yeollin_core::ContentEdit,
+                /// Last edit of the slug, the old slugs, or the image.
+                pub shared_edit: yeollin_plugin::yeollin_core::ContentEdit,
             }
 
             /// An entry in one language, as anyone may read it. Accounts and
@@ -233,6 +237,8 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
                 pub media_changed_at: Option<String>,
                 pub updated_at: Option<String>,
                 pub updated_by: Option<String>,
+                /// Zero until someone writes the translation. Send it back when saving.
+                pub revision: i32,
             }
 
             impl From<yeollin_plugin::yeollin_core::ContentTranslation<#fields>> for #translation_response {
@@ -248,6 +254,7 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
                         media_changed_at: translation.media_changed_at,
                         updated_at: translation.updated_at,
                         updated_by: translation.updated_by,
+                        revision: translation.revision,
                     }
                 }
             }
@@ -261,6 +268,9 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
                 pub complete: bool,
                 /// `sourceRevision` of the translation that was on screen.
                 pub source_revision: Option<i32>,
+                /// `revision` of the translation that was on screen. Saving fails
+                /// with `EDIT_CONFLICT` if there is a newer one.
+                pub revision: Option<i32>,
             }
 
             impl From<yeollin_plugin::ContentRecord<#fields>> for #response {
@@ -281,6 +291,8 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
                         first_published_at: record.first_published_at,
                         first_published_by: record.first_published_by,
                         languages: record.languages,
+                        content_edit: record.content_edit,
+                        shared_edit: record.shared_edit,
                     }
                 }
             }
@@ -337,6 +349,11 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
                 /// Old slugs to keep. The entry forgets the others.
                 pub old_slugs: Option<Vec<String>>,
                 pub fields: Option<#fields>,
+                /// Which of the sent fields to store. All of them when left out.
+                pub fields_to_save: Option<yeollin_plugin::yeollin_core::FieldsToSave>,
+                /// Revisions that were on screen. Saving fails with
+                /// `EDIT_CONFLICT` if a part that it changes has a newer one.
+                pub base: Option<yeollin_plugin::yeollin_core::ContentBase>,
             }
 
             #[derive(Debug, yeollin_plugin::serde::Serialize, yeollin_plugin::vespera::Schema)]
@@ -472,6 +489,8 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
                             remember_old_slug: request.remember_old_slug.unwrap_or(false),
                             old_slugs: request.old_slugs,
                             fields: request.fields,
+                            fields_to_save: request.fields_to_save.unwrap_or_default(),
+                            base: request.base.unwrap_or_default(),
                         },
                     )
                     .await?;
@@ -519,6 +538,7 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
                             fields: request.fields,
                             complete: request.complete,
                             source_revision: request.source_revision,
+                            revision: request.revision,
                         },
                     )
                     .await?;

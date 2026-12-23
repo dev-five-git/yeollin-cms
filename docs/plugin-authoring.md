@@ -338,6 +338,30 @@ The example above owns these routes:
 | `POST` | `/api/content/pages/{id}/unpublish` | administrator | Return published content to draft. |
 | `GET` | `/api/content/pages/published?slug=about` | public | Fetch one published entry by its exact slug. |
 
+### Several editors
+
+Saving must not undo an edit that the person has not seen. An entry has two
+parts, each with the revision, time, and account of its last edit:
+
+- `contentEdit`: the title and the fields in the default language.
+- `sharedEdit`: the slug, the old slugs, and the image, which all languages share.
+
+Send the revisions that were on screen as `base`, such as
+`{"title": "About us", "base": {"content": 3, "shared": 1}}`. If a part that the
+request changes has a newer revision, nothing is saved and the answer is `409`
+with the code `EDIT_CONFLICT`. `conflicts` names each part and its `edit`. To save
+anyway, repeat the request with the revisions from the answer. A part that is
+left out of `base` is not checked.
+
+Send only what the person changed. As the image is one of the fields,
+`fieldsToSave` can be `content` to leave the stored image alone, or `shared` to
+store nothing but the image.
+
+A translation has one `revision`, which goes back in the same way.
+
+An entry that was deleted answers `410` with the code `DELETED`, `deletedBy`, and
+`deletedAt`.
+
 ### Languages
 
 The `site` plugin holds the default language and the ones content is translated

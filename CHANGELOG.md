@@ -25,6 +25,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Added
 
+- Two people can no longer overwrite each other's edits without noticing. Entries and translations carry revisions, and saving with the ones that were on screen answers `409` with the code `EDIT_CONFLICT` and who changed what and when. Each language is compared on its own, as are the slug, old slugs, and image, which every language shares. An entry that is gone answers `410` with the code `DELETED`, `deletedBy`, and `deletedAt` instead of `404`; entries deleted before the upgrade still answer `404`.
 - Content can be written in several languages. A translation is public once someone declares it complete, and is marked as outdated when the default language changes afterwards. The public endpoint takes a `locale` and says in `translated` whether the default language had to stand in. The languages are part of the `site` settings, where the default one can no longer change once there is content; the pages to manage them and to write translations follow.
 - Content entries tell who changed them last, and when and by whom they were first published.
 - Content entries can remember the slugs they had. The public endpoint answers an old slug with `410`, the code `MOVED`, and the current slug in `movedTo`, so a customer site can redirect its visitors. Until now a new slug turned every existing link into a `404`.

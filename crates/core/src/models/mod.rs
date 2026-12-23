@@ -1,3 +1,4 @@
+pub mod content_deletions;
 pub mod content_entries;
 pub mod content_old_slugs;
 pub mod content_translations;

@@ -44,7 +44,7 @@ pub use yeollin_auth;
 pub use yeollin_core;
 pub use yeollin_core::{
     count_content,
-    ContentCollectionRegistration, ContentError, ContentFields, ContentPage, ContentPatch,
+    ContentBase, ContentCollectionRegistration, ContentConflict, ContentEdit, ContentError, ContentFields, ContentPage, ContentPart, ContentPatch, FieldsToSave,
     ContentRecord, ContentRepository, ContentStatus, Event, EventBus, EventEnvelope, EventError,
     EventTransaction, InlineSubscriberFuture, NewContent, RuntimeStorage, SettingsError,
     SettingsChanged, SettingsRegistration, SettingsStore, StorageError, SubscriberMode, SubscriberRegistration,
