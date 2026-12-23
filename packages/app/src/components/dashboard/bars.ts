@@ -20,7 +20,10 @@ const shortDate = (date: string) => {
 export const groupingOf = (days: number): Grouping =>
   days <= 14 ? 'day' : days <= 98 ? 'week' : 'month'
 
-/** Weeks start on the first day of the period, so the last may be shorter. */
+/**
+ * Weeks count back from the last day, so the recent ones are all complete and
+ * comparable. What is left over becomes a shorter bar at the start.
+ */
 export function toBars(days: DayCount[]): Bar[] {
   const grouping = groupingOf(days.length)
   const groups = new Map<number | string, DayCount[]>()
@@ -28,7 +31,7 @@ export function toBars(days: DayCount[]): Bar[] {
     const key = {
       day: index,
       month: day.date.slice(0, 7),
-      week: Math.floor(index / 7),
+      week: Math.floor((days.length - 1 - index) / 7),
     }[grouping]
     const group = groups.get(key)
     if (group) group.push(day)
