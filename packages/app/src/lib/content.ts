@@ -1,6 +1,11 @@
-import { keepPreviousData, queryOptions } from '@tanstack/react-query'
+import {
+  keepPreviousData,
+  queryOptions,
+  useQueryClient,
+} from '@tanstack/react-query'
 
 import type { ContentEdit } from './content-edit'
+import { dashboardQuery } from './dashboard'
 
 export type LanguageState = 'complete' | 'draft' | 'missing' | 'outdated'
 
@@ -164,7 +169,7 @@ export async function loadPage(
   return parsePage(await response.json(), list.page)
 }
 
-export async function mutate<T>(
+async function mutate<T>(
   path: string,
   method: string,
   body?: unknown,
@@ -181,12 +186,34 @@ export async function mutate<T>(
   return (await response.json()) as T
 }
 
+/** Every list of entries starts with this key. */
+const contentKey = ['content']
+
+/**
+ * Sends a change of an entry. Lists and widgets that are not on the screen are
+ * forgotten, as they would show the entry as it was for up to a minute.
+ */
+export function useMutate() {
+  const client = useQueryClient()
+  return async <T>(path: string, method: string, body?: unknown) => {
+    try {
+      return await mutate<T>(path, method, body)
+    } finally {
+      client.removeQueries({ queryKey: contentKey, type: 'inactive' })
+      client.removeQueries({
+        queryKey: dashboardQuery.queryKey,
+        type: 'inactive',
+      })
+    }
+  }
+}
+
 /** A page of a list. The last one stays on screen until the next arrives. */
 export const contentPageQuery = (apiPath: string, list: ListQuery) =>
   queryOptions({
     placeholderData: keepPreviousData,
     queryFn: () => loadPage(apiPath, list),
-    queryKey: ['content', apiPath, list],
+    queryKey: [...contentKey, apiPath, list],
     retry: (failures, cause) =>
       !(cause instanceof ContentRequestError && cause.status < 500) &&
       failures < 2,

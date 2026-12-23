@@ -100,6 +100,9 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Fixed
 
+- The list of pages and the dashboard show a page as it was just saved, published, or deleted. They could show the old title and state for up to a minute.
+- The help below the address of a page says that every language uses it only if the site has more than one language.
+- Pages in the online demo have two languages, a changed original, an old address, images, and formatted text, so every state of the editor can be tried.
 - The default language field has a red border when its change is refused, like every other field.
 - `auth recover-admin` no longer fails with "database is locked" when the server writes at the same moment. Saving in the admin could fail the same way. Both now wait for their turn.
 - Standard administrators no longer see the menu of administrators for a moment after signing in.

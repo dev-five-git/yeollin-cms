@@ -30,8 +30,8 @@ import {
   type ContentTranslation,
   loadEntry,
   loadTranslation,
-  mutate,
   parseEntry,
+  useMutate,
 } from '@/lib/content'
 import {
   changesOf,
@@ -118,6 +118,7 @@ export function ContentEditor({
   schema: ContentFieldSchema
 }) {
   const locale = useLocale()
+  const mutate = useMutate()
   const name = locale === 'ko' ? (labelKo ?? label) : label
   const words = editorWords(locale, name)
   const listWords = contentText(locale, name)
@@ -839,7 +840,9 @@ export function ContentEditor({
             error={errors.slug}
             help={
               tab === owner
-                ? words.slugHelp
+                ? languages.length > 1
+                  ? `${words.slugHelp} ${words.slugShared}`
+                  : words.slugHelp
                 : words.slugElsewhere(nativeName(owner))
             }
             id="content-slug"

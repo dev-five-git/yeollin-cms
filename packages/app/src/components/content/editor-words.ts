@@ -79,8 +79,8 @@ export function editorWords(locale: Locale, name: string) {
       slugElsewhere: (language: string) =>
         `Every language uses this address. It can be changed in the ${language} tab.`,
       slugError: 'Use only small letters, numbers, and hyphens (-).',
-      slugHelp:
-        'Only small letters, numbers, and hyphens (-). Every language uses it.',
+      slugHelp: 'Only small letters, numbers, and hyphens (-).',
+      slugShared: 'Every language uses it.',
       slugNew: 'New address',
       slugOld: 'Old address',
       slugOldTaken: (title: string) =>
@@ -170,8 +170,8 @@ export function editorWords(locale: Locale, name: string) {
     slugElsewhere: (language: string) =>
       `모든 언어가 함께 쓰는 주소입니다. ${language} 탭에서 바꿀 수 있습니다.`,
     slugError: '영문 소문자·숫자·하이픈(-)만 쓸 수 있습니다.',
-    slugHelp:
-      '영문 소문자·숫자·하이픈(-)만 쓸 수 있습니다. 모든 언어가 함께 씁니다.',
+    slugHelp: '영문 소문자·숫자·하이픈(-)만 쓸 수 있습니다.',
+    slugShared: '모든 언어가 함께 씁니다.',
     slugNew: '새 주소',
     slugOld: '옛 주소',
     slugOldTaken: (title: string) =>
