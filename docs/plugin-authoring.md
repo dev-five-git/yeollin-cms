@@ -338,6 +338,19 @@ The example above owns these routes:
 | `POST` | `/api/content/pages/{id}/unpublish` | administrator | Return published content to draft. |
 | `GET` | `/api/content/pages/published?slug=about` | public | Fetch one published entry by its exact slug. |
 
+### Lists
+
+The list takes these conditions, which apply together and to the whole
+collection. `total` counts the entries that are left.
+
+| Query | Meaning |
+|-------|---------|
+| `page`, `pageSize` | One page of up to 100 entries. |
+| `status` | `draft` or `published`. |
+| `search` | Part of the title or the slug. |
+| `incomplete` | Code of a language in which the entry is `missing`, `draft`, or `outdated`. |
+| `sort`, `order` | `updatedAt` or `title`, and `asc` or `desc`. The latest edit comes first by default. |
+
 ### Several editors
 
 Saving must not undo an edit that the person has not seen. An entry has three
