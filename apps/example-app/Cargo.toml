@@ -23,6 +23,7 @@ tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 anyhow = { workspace = true }
 sea-orm = { workspace = true }
+include_dir = { workspace = true }
 audit-log = { path = "../../plugins/audit-log" }
 media = { path = "../../plugins/media" }
 content = { path = "../../plugins/content" }
