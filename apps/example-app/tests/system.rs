@@ -927,6 +927,45 @@ async fn assembled_system_manages_typed_content_publication() {
         "media:0123456789abcdef0123456789abcdef"
     );
 
+    // The slug was not to be remembered, so the first one is simply gone.
+    let old = client
+        .get(server.url("/api/content/pages/published?slug=first-page"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(old.status(), 404);
+    let moved = client
+        .put(server.url(&format!("/api/content/pages/{first_id}")))
+        .bearer_auth(&token)
+        .json(&serde_json::json!({ "slug": "moved-page", "rememberOldSlug": true }))
+        .send()
+        .await
+        .unwrap();
+    let moved: Value = moved.json().await.unwrap();
+    assert_eq!(moved["oldSlugs"], serde_json::json!(["renamed-page"]));
+    let old = client
+        .get(server.url("/api/content/pages/published?slug=renamed-page"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(old.status(), 410, "a moved page is not a missing one");
+    let old: Value = old.json().await.unwrap();
+    assert_eq!((&old["code"], &old["movedTo"]), (&"MOVED".into(), &"moved-page".into()));
+    assert!(old.get("fields").is_none(), "only the new slug is public here");
+    let taken = client
+        .post(server.url("/api/content/pages"))
+        .bearer_auth(&token)
+        .json(&serde_json::json!({
+            "title": "Another", "slug": "renamed-page",
+            "fields": { "excerpt": "", "body": "Body", "heroImage": null },
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(taken.status(), 409);
+    let taken: Value = taken.json().await.unwrap();
+    assert_eq!((&taken["code"], &taken["usedBy"]), (&"OLD_SLUG".into(), &"Renamed page".into()));
+
     let unpublished = client
         .post(server.url(&format!("/api/content/pages/{first_id}/unpublish")))
         .bearer_auth(&token)

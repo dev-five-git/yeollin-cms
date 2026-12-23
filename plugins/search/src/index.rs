@@ -334,6 +334,8 @@ mod tests {
                 ContentPatch {
                     title: Some("Launch checklist".to_string()),
                     slug: None,
+                    remember_old_slug: false,
+                    old_slugs: None,
                     fields: Some(TestFields {
                         body: "Confirm observability".to_string(),
                         nested: vec!["incident owner".to_string()],
@@ -396,6 +398,8 @@ mod tests {
                 ContentPatch {
                     title: Some("Must roll back".to_string()),
                     slug: None,
+                    remember_old_slug: false,
+                    old_slugs: None,
                     fields: None,
                 },
             )

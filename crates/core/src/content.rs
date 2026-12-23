@@ -10,7 +10,10 @@ use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::Value;
 use vespera::Schema;
 
-use crate::{models::content_entries, ContentCollectionInfo, Event, EventBus};
+use crate::{
+    models::{content_entries, content_old_slugs},
+    ContentCollectionInfo, Event, EventBus,
+};
 
 pub const DEFAULT_CONTENT_PAGE_SIZE: u64 = 20;
 pub const MAX_CONTENT_PAGE_SIZE: u64 = 100;
@@ -19,6 +22,7 @@ pub const CONTENT_UPDATED_EVENT: &str = "content.updated";
 pub const CONTENT_PUBLISHED_EVENT: &str = "content.published";
 pub const CONTENT_UNPUBLISHED_EVENT: &str = "content.unpublished";
 pub const CONTENT_DELETED_EVENT: &str = "content.deleted";
+pub const CONTENT_OLD_SLUGS_CHANGED_EVENT: &str = "content.old_slugs_changed";
 
 /// Fields supplied by a collection author.
 ///
@@ -69,6 +73,8 @@ pub struct ContentRecord<T> {
     pub collection: String,
     pub title: String,
     pub slug: String,
+    /// Slugs that still lead here, oldest first.
+    pub old_slugs: Vec<String>,
     pub status: ContentStatus,
     pub author: String,
     pub fields: T,
@@ -98,6 +104,10 @@ pub struct NewContent<T> {
 pub struct ContentPatch<T> {
     pub title: Option<String>,
     pub slug: Option<String>,
+    /// Keep leading people from the current slug to the new one.
+    pub remember_old_slug: bool,
+    /// Old slugs to keep. The entry forgets the others.
+    pub old_slugs: Option<Vec<String>>,
     pub fields: Option<T>,
 }
 
@@ -284,11 +294,24 @@ where
             .order_by(content_entries::Column::UpdatedAt, Order::Desc)
             .paginate(&self.db, page_size);
         let total = paginator.num_items().await?;
-        let entries = paginator
-            .fetch_page(page - 1)
+        let models = paginator.fetch_page(page - 1).await?;
+        let mut old_slugs = std::collections::HashMap::<String, Vec<String>>::new();
+        for old in content_old_slugs::Entity::find()
+            .filter(
+                content_old_slugs::Column::EntryId.is_in(models.iter().map(|model| &model.id)),
+            )
+            .order_by(content_old_slugs::Column::CreatedAt, Order::Asc)
+            .all(&self.db)
             .await?
+        {
+            old_slugs.entry(old.entry_id).or_default().push(old.slug);
+        }
+        let entries = models
             .into_iter()
-            .map(decode_record)
+            .map(|model| {
+                let old_slugs = old_slugs.remove(&model.id).unwrap_or_default();
+                decode_record(model, old_slugs)
+            })
             .collect::<Result<Vec<_>, _>>()?;
 
         Ok(ContentPage {
@@ -305,19 +328,37 @@ where
             .one(&self.db)
             .await?
             .ok_or(ContentError::NotFound)?;
-        decode_record(model)
+        let old_slugs = load_old_slugs(&self.db, id).await?;
+        decode_record(model, old_slugs)
     }
 
+    /// The published entry with this slug, or [`ContentError::Moved`] when a
+    /// published entry used to have it.
     pub async fn published(&self, slug: &str) -> Result<ContentRecord<T>, ContentError> {
         let slug = normalize_slug(slug)?;
-        let model = content_entries::Entity::find()
+        let published = content_entries::Entity::find()
             .filter(content_entries::Column::Collection.eq(self.collection))
-            .filter(content_entries::Column::Slug.eq(slug))
-            .filter(content_entries::Column::Status.eq(ContentStatus::Published.as_str()))
+            .filter(content_entries::Column::Status.eq(ContentStatus::Published.as_str()));
+        if let Some(model) = published
+            .clone()
+            .filter(content_entries::Column::Slug.eq(&slug))
+            .one(&self.db)
+            .await?
+        {
+            let old_slugs = load_old_slugs(&self.db, &model.id).await?;
+            return decode_record(model, old_slugs);
+        }
+
+        let old = content_old_slugs::Entity::find_by_id((self.collection.to_string(), slug))
             .one(&self.db)
             .await?
             .ok_or(ContentError::NotFound)?;
-        decode_record(model)
+        let moved = published
+            .filter(content_entries::Column::Id.eq(old.entry_id))
+            .one(&self.db)
+            .await?
+            .ok_or(ContentError::NotFound)?;
+        Err(ContentError::Moved(moved.slug))
     }
 
     pub async fn create(
@@ -348,7 +389,7 @@ where
         }
         .insert(transaction.connection())
         .await?;
-        let record = decode_record(stored)?;
+        let record = decode_record(stored, vec![])?;
         transaction
             .emit(&ContentCreated {
                 actor: actor.to_string(),
@@ -366,9 +407,13 @@ where
         id: &str,
         patch: ContentPatch<T>,
     ) -> Result<ContentRecord<T>, ContentError> {
-        if patch.title.is_none() && patch.slug.is_none() && patch.fields.is_none() {
+        if patch.title.is_none()
+            && patch.slug.is_none()
+            && patch.old_slugs.is_none()
+            && patch.fields.is_none()
+        {
             return Err(ContentError::Invalid(
-                "an update must include title, slug, or fields".to_string(),
+                "an update must include title, slug, oldSlugs, or fields".to_string(),
             ));
         }
 
@@ -378,6 +423,12 @@ where
             .one(transaction.connection())
             .await?
             .ok_or(ContentError::NotFound)?;
+        let current_slug = model.slug.clone();
+        let known = load_old_slugs(transaction.connection(), id).await?;
+        let mut old_slugs = known.clone();
+        if let Some(keep) = &patch.old_slugs {
+            old_slugs.retain(|slug| keep.contains(slug));
+        }
         let mut active = model.into_active_model();
 
         if let Some(title) = patch.title {
@@ -387,6 +438,13 @@ where
             let slug = normalize_slug(&slug)?;
             ensure_slug_available(transaction.connection(), self.collection, &slug, Some(id))
                 .await?;
+            if slug != current_slug {
+                // Going back to an earlier slug makes it the current one again.
+                old_slugs.retain(|old| *old != slug);
+                if patch.remember_old_slug {
+                    old_slugs.push(current_slug);
+                }
+            }
             active.slug = Set(slug);
         }
         if let Some(fields) = patch.fields {
@@ -395,13 +453,30 @@ where
         }
         active.updated_at = Set(chrono::Utc::now().into());
         let stored = active.update(transaction.connection()).await?;
-        let record = decode_record(stored)?;
+        let changes = OldSlugChanges::between(&known, &old_slugs);
+        changes
+            .store(transaction.connection(), self.collection, id)
+            .await?;
+        let record = decode_record(stored, old_slugs)?;
         transaction
             .emit(&ContentUpdated {
                 actor: actor.to_string(),
                 content: ContentSnapshot::from_record(&record)?,
             })
             .await?;
+        if !changes.is_empty() {
+            transaction
+                .emit(&ContentOldSlugsChanged {
+                    actor: actor.to_string(),
+                    content_id: record.id.clone(),
+                    collection: record.collection.clone(),
+                    title: record.title.clone(),
+                    slug: record.slug.clone(),
+                    added: changes.added,
+                    removed: changes.removed,
+                })
+                .await?;
+        }
         transaction.commit().await?;
         Ok(record)
     }
@@ -439,9 +514,10 @@ where
             .one(transaction.connection())
             .await?
             .ok_or(ContentError::NotFound)?;
+        let old_slugs = load_old_slugs(transaction.connection(), id).await?;
         if ContentStatus::from_str(&model.status)? == status {
             transaction.rollback().await?;
-            return decode_record(model);
+            return decode_record(model, old_slugs);
         }
 
         let now = chrono::Utc::now();
@@ -453,7 +529,7 @@ where
             ContentStatus::Published => Some(now.into()),
         });
         let stored = active.update(transaction.connection()).await?;
-        let record = decode_record(stored)?;
+        let record = decode_record(stored, old_slugs)?;
         let snapshot = ContentSnapshot::from_record(&record)?;
         match status {
             ContentStatus::Draft => {
@@ -489,8 +565,13 @@ where
             .one(transaction.connection())
             .await?
             .ok_or(ContentError::NotFound)?;
-        let record: ContentRecord<T> = decode_record(model.clone())?;
+        let record: ContentRecord<T> = decode_record(model.clone(), vec![])?;
         model.delete(transaction.connection()).await?;
+        // Other entries may use them from now on.
+        content_old_slugs::Entity::delete_many()
+            .filter(content_old_slugs::Column::EntryId.eq(id))
+            .exec(transaction.connection())
+            .await?;
         transaction
             .emit(&ContentDeleted {
                 actor: actor.to_string(),
@@ -517,10 +598,92 @@ async fn ensure_slug_available(
     if query.one(db).await?.is_some() {
         return Err(ContentError::DuplicateSlug(slug.to_string()));
     }
+
+    let old = content_old_slugs::Entity::find_by_id((collection.to_string(), slug.to_string()))
+        .one(db)
+        .await?
+        .filter(|old| Some(old.entry_id.as_str()) != except_id);
+    if let Some(old) = old {
+        let owner = content_entries::Entity::find_by_id(old.entry_id)
+            .one(db)
+            .await?
+            .ok_or(ContentError::NotFound)?;
+        return Err(ContentError::OldSlug {
+            slug: slug.to_string(),
+            title: owner.title,
+        });
+    }
     Ok(())
 }
 
-fn decode_record<T>(model: content_entries::Model) -> Result<ContentRecord<T>, ContentError>
+async fn load_old_slugs(
+    db: &impl ConnectionTrait,
+    entry_id: &str,
+) -> Result<Vec<String>, sea_orm::DbErr> {
+    Ok(content_old_slugs::Entity::find()
+        .filter(content_old_slugs::Column::EntryId.eq(entry_id))
+        .order_by(content_old_slugs::Column::CreatedAt, Order::Asc)
+        .all(db)
+        .await?
+        .into_iter()
+        .map(|old| old.slug)
+        .collect())
+}
+
+struct OldSlugChanges {
+    added: Vec<String>,
+    removed: Vec<String>,
+}
+
+impl OldSlugChanges {
+    fn between(before: &[String], after: &[String]) -> Self {
+        let missing = |from: &[String], other: &[String]| {
+            from.iter()
+                .filter(|slug| !other.contains(slug))
+                .cloned()
+                .collect()
+        };
+        Self {
+            added: missing(after, before),
+            removed: missing(before, after),
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.added.is_empty() && self.removed.is_empty()
+    }
+
+    async fn store(
+        &self,
+        db: &impl ConnectionTrait,
+        collection: &str,
+        entry_id: &str,
+    ) -> Result<(), sea_orm::DbErr> {
+        if !self.removed.is_empty() {
+            content_old_slugs::Entity::delete_many()
+                .filter(content_old_slugs::Column::EntryId.eq(entry_id))
+                .filter(content_old_slugs::Column::Slug.is_in(&self.removed))
+                .exec(db)
+                .await?;
+        }
+        for slug in &self.added {
+            content_old_slugs::ActiveModel {
+                collection: Set(collection.to_string()),
+                slug: Set(slug.clone()),
+                entry_id: Set(entry_id.to_string()),
+                created_at: Set(chrono::Utc::now().into()),
+            }
+            .insert(db)
+            .await?;
+        }
+        Ok(())
+    }
+}
+
+fn decode_record<T>(
+    model: content_entries::Model,
+    old_slugs: Vec<String>,
+) -> Result<ContentRecord<T>, ContentError>
 where
     T: DeserializeOwned,
 {
@@ -529,6 +692,7 @@ where
         collection: model.collection,
         title: model.title,
         slug: model.slug,
+        old_slugs,
         status: ContentStatus::from_str(&model.status)?,
         author: model.author,
         fields: serde_json::from_value(model.fields)?,
@@ -679,6 +843,24 @@ content_event!(ContentPublished, CONTENT_PUBLISHED_EVENT);
 content_event!(ContentUnpublished, CONTENT_UNPUBLISHED_EVENT);
 content_event!(ContentDeleted, CONTENT_DELETED_EVENT);
 
+/// An entry started or stopped answering to slugs it had before.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContentOldSlugsChanged {
+    pub actor: String,
+    pub content_id: String,
+    pub collection: String,
+    pub title: String,
+    pub slug: String,
+    pub added: Vec<String>,
+    pub removed: Vec<String>,
+}
+
+impl Event for ContentOldSlugsChanged {
+    const NAME: &'static str = CONTENT_OLD_SLUGS_CHANGED_EVENT;
+    const AUDIT: bool = true;
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum ContentError {
     #[error("content is invalid: {0}")]
@@ -687,6 +869,11 @@ pub enum ContentError {
     NotFound,
     #[error("slug `{0}` is already used by this collection")]
     DuplicateSlug(String),
+    #[error("slug `{slug}` used to belong to `{title}` and still leads there")]
+    OldSlug { slug: String, title: String },
+    /// Carries the slug that the entry has now.
+    #[error("content entry moved to `{0}`")]
+    Moved(String),
     #[error("persisted content has unknown status `{0}`")]
     InvalidStoredStatus(String),
     #[error(transparent)]
@@ -802,6 +989,8 @@ mod tests {
                 ContentPatch {
                     title: Some("Renamed".to_string()),
                     slug: Some("renamed".to_string()),
+                    remember_old_slug: false,
+                    old_slugs: None,
                     fields: Some(TestFields {
                         body: "Published body".to_string(),
                     }),
@@ -876,5 +1065,137 @@ mod tests {
             .await
             .unwrap_err();
         assert!(matches!(duplicate, ContentError::DuplicateSlug(_)));
+    }
+
+    async fn article(
+        repository: &ContentRepository<TestFields>,
+        events: &EventBus,
+        slug: &str,
+    ) -> Result<ContentRecord<TestFields>, ContentError> {
+        let input = NewContent {
+            title: format!("About {slug}"),
+            slug: slug.to_string(),
+            fields: TestFields {
+                body: "body".to_string(),
+            },
+        };
+        let created = repository.create(events, "admin", input).await?;
+        repository.publish(events, "admin", &created.id).await
+    }
+
+    async fn rename(
+        repository: &ContentRepository<TestFields>,
+        events: &EventBus,
+        id: &str,
+        slug: &str,
+    ) -> Result<ContentRecord<TestFields>, ContentError> {
+        let patch = ContentPatch {
+            title: None,
+            slug: Some(slug.to_string()),
+            remember_old_slug: true,
+            old_slugs: None,
+            fields: None,
+        };
+        repository.update(events, "editor", id, patch).await
+    }
+
+    async fn answer(repository: &ContentRepository<TestFields>, slug: &str) -> String {
+        match repository.published(slug).await {
+            Ok(record) => format!("found {}", record.slug),
+            Err(ContentError::Moved(slug)) => format!("moved to {slug}"),
+            Err(ContentError::NotFound) => "missing".to_string(),
+            Err(error) => panic!("{error}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn old_slugs_lead_to_the_current_one() {
+        let (repository, events) = repository().await;
+        let id = article(&repository, &events, "a").await.unwrap().id;
+        rename(&repository, &events, &id, "b").await.unwrap();
+        let renamed = rename(&repository, &events, &id, "c").await.unwrap();
+        assert_eq!(renamed.old_slugs, ["a", "b"]);
+        assert_eq!(answer(&repository, "a").await, "moved to c");
+        assert_eq!(answer(&repository, "b").await, "moved to c");
+        assert_eq!(answer(&repository, "c").await, "found c");
+        assert_eq!(answer(&repository, "d").await, "missing");
+
+        let back = rename(&repository, &events, &id, "a").await.unwrap();
+        assert_eq!(back.old_slugs, ["b", "c"]);
+        assert_eq!(answer(&repository, "a").await, "found a");
+        assert_eq!(
+            repository.list(1, 10, None).await.unwrap().entries[0].old_slugs,
+            ["b", "c"]
+        );
+
+        repository.unpublish(&events, "editor", &id).await.unwrap();
+        assert_eq!(answer(&repository, "b").await, "missing");
+    }
+
+    #[tokio::test]
+    async fn an_old_slug_stays_with_its_entry_until_it_is_let_go() {
+        let (repository, events) = repository().await;
+        let first = article(&repository, &events, "about").await.unwrap();
+        rename(&repository, &events, &first.id, "company")
+            .await
+            .unwrap();
+        let refused = article(&repository, &events, "about").await.unwrap_err();
+        assert!(
+            matches!(&refused, ContentError::OldSlug { title, .. } if title == "About about"),
+            "{refused}"
+        );
+
+        let forget = ContentPatch {
+            title: None,
+            slug: None,
+            remember_old_slug: false,
+            old_slugs: Some(vec![]),
+            fields: None,
+        };
+        let kept = repository
+            .update(&events, "editor", &first.id, forget)
+            .await
+            .unwrap();
+        assert!(kept.old_slugs.is_empty());
+        assert_eq!(answer(&repository, "about").await, "missing");
+        let second = article(&repository, &events, "about").await.unwrap();
+
+        // The slugs of a deleted entry are free as well.
+        rename(&repository, &events, &second.id, "history")
+            .await
+            .unwrap();
+        repository
+            .delete(&events, "admin", &second.id)
+            .await
+            .unwrap();
+        article(&repository, &events, "about").await.unwrap();
+
+        let changes = events::Entity::find()
+            .filter(events::Column::Name.eq(CONTENT_OLD_SLUGS_CHANGED_EVENT))
+            .all(&repository.db)
+            .await
+            .unwrap();
+        assert_eq!(changes.len(), 3);
+        assert!(changes.iter().all(|event| event.audit));
+        assert_eq!(changes[0].payload["added"], serde_json::json!(["about"]));
+        assert_eq!(changes[1].payload["removed"], serde_json::json!(["about"]));
+    }
+
+    #[tokio::test]
+    async fn a_slug_is_only_remembered_on_request() {
+        let (repository, events) = repository().await;
+        let entry = article(&repository, &events, "typo").await.unwrap();
+        let patch = ContentPatch {
+            title: None,
+            slug: Some("right".to_string()),
+            remember_old_slug: false,
+            old_slugs: None,
+            fields: None,
+        };
+        repository
+            .update(&events, "editor", &entry.id, patch)
+            .await
+            .unwrap();
+        assert_eq!(answer(&repository, "typo").await, "missing");
     }
 }

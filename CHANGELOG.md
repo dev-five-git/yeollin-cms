@@ -24,6 +24,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Added
 
+- Content entries can remember the slugs they had. The public endpoint answers an old slug with `410`, the code `MOVED`, and the current slug in `movedTo`, so a customer site can redirect its visitors. Until now a new slug turned every existing link into a `404`.
 - The `dashboard` plugin turns the first page into a dashboard. Plugins offer numbers and charts through `widgets` in `yeollin_plugin!`, and every widget loads by itself. The built-in ones are new form responses, draft pages, media storage, and a form response trend.
 - Administrators choose which widgets show, their order, and shortcuts to admin pages or outside tools at `/dashboard/settings`. Standard administrators do not see shortcuts to pages that would refuse them. Leaving the page with unsaved changes asks first.
 - Every chart has a details page with 7, 30, or 90 days or a period of up to three years, a comparison with the period before, a table, and an Excel file. Weeks count back from the last day. A bar that covers fewer days than the others has an outline, and the chart says how many.
