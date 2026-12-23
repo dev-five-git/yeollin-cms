@@ -108,6 +108,7 @@ collected automatically.
 | `settings` | no | Rust type path | Register a typed settings contract and its generated API and page. |
 | `collections` | no | expression list | Register compile-time typed content collections and their generated CRUD surfaces. |
 | `subscribers` | no | expression list | Register observe-only Inline or Deferred event subscribers. |
+| `commands` | no | expression list | Register tasks an operator runs on the server. See [Server commands](#server-commands). |
 | `public_api_routes` | no | string-literal list | Exact, fixed suffixes below this plugin's API namespace that do not require authentication. |
 | `runtime_storage` | no | bool literal | Require the host to configure a writable `RuntimeStorage` extension. |
 | `request_body_limit` | no | byte-count expression | Raise Axum's outer body ceiling; the handler must still enforce its tighter semantic limit. |
@@ -538,6 +539,37 @@ The management routes are administrator-only:
 
 Treat event payloads as a public contract with the receiving system. Never put
 passwords, tokens, signing secrets, or unnecessary personal data in an event.
+
+## Server commands
+
+A command is a task that an operator runs on the server instead of a page or an
+endpoint, for example because nobody can sign in. The application binary runs it
+as `<app> <plugin name> <command>`, and `<app> --help` lists them all.
+
+```rust
+use yeollin_plugin::{CommandContext, PluginCommand};
+
+async fn rebuild(context: CommandContext) -> anyhow::Result<()> {
+    let removed = rebuild_index(&context.db, context.args.first()).await?;
+    println!("Rebuilt the index, {removed} stale entries removed.");
+    Ok(())
+}
+
+yeollin_plugin::yeollin_plugin! {
+    name: "reports",
+    commands: [PluginCommand::new(
+        "rebuild",
+        "[year]  Rebuild the report index",
+        rebuild,
+    )],
+}
+```
+
+The plugin's `on_init` runs first, so its tables exist. Then the command runs and
+the process exits without serving, with a non-zero status when it returns an error.
+Write results to stdout; logs go to stderr. The site may be running at the same
+time, so change related rows in one transaction, and use `context.events` when the
+audit log should record the change.
 
 ## API routes: how URLs are derived
 

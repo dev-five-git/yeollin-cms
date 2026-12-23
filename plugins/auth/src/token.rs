@@ -21,6 +21,24 @@ pub fn generate_refresh_token() -> String {
     to_hex(&rand::random::<[u8; REFRESH_TOKEN_BYTES]>())
 }
 
+/// Characters of a temporary password, without the easily confused 0, 1, l, o.
+/// 32 symbols keep the draw from a random byte uniform.
+const TEMPORARY_PASSWORD_ALPHABET: &[u8; 32] = b"23456789abcdefghijkmnpqrstuvwxyz";
+
+/// Mint a password that a person types once, for example `k7dm-2xqe-9rtb-hw4n`.
+pub fn generate_temporary_password() -> String {
+    rand::random::<[u8; 16]>()
+        .chunks(4)
+        .map(|group| {
+            group
+                .iter()
+                .map(|byte| char::from(TEMPORARY_PASSWORD_ALPHABET[usize::from(byte % 32)]))
+                .collect::<String>()
+        })
+        .collect::<Vec<_>>()
+        .join("-")
+}
+
 /// Hash a refresh token for storage and lookup.
 ///
 /// SHA-256 rather than Argon2: the input is 256 bits of uniform randomness, so

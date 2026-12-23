@@ -108,17 +108,31 @@ From then on `/api/auth/login` answers a correct password with
 
 **Changing `JWT_SECRET` disconnects every authenticator app.** Recovery codes keep
 working, so tell people to have one ready, sign in with it, and connect the app
-again.
+again. `yeollin dev` makes a new secret on every run unless `JWT_SECRET` is set, so
+set one while you test this.
 
 An administrator can reset the second step of another account from the **Users**
-page. If the only administrator loses both the phone and the recovery codes, stop
-the server, back up the database, and turn it off there:
+page. The audit log records who did it.
 
-```sql
-UPDATE auth_users
-SET otp_nonce = NULL, otp_enabled_at = NULL, otp_last_step = NULL
-WHERE username = 'admin';
+### Recovering a locked-out administrator
+
+When no administrator can sign in, run the server binary with this command, in the
+directory the server runs in:
+
+```bash
+./example-app auth recover-admin
 ```
+
+It prints a temporary password, turns off two-step verification, and ends every
+session of that account. Sign in with it within seven days; the sign-in page then
+asks for a new password before anything else. With more than one administrator, add
+the username: `auth recover-admin haneul`.
+
+- The site can keep running. The command needs the database, not `JWT_SECRET`.
+- Anyone who can run it can already read the database, so protect access to the
+  server itself.
+- The audit log records it as `auth.admin.recovered`, without the password.
+- An access token issued earlier works until it expires, one hour by default.
 
 ### Refresh tokens
 

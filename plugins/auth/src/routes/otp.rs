@@ -270,32 +270,37 @@ pub async fn disable_otp(
     let account = current_account(&db, &current).await?;
     confirm_password(&account, &body.current_password)?;
 
-    Ok(Json(profile(remove(&db, account).await?)))
-}
-
-/// Disconnect the app of an account and drop its recovery codes.
-pub(super) async fn remove(
-    db: &DatabaseConnection,
-    account: user::Model,
-) -> Result<user::Model, PluginError> {
     let transaction = db.begin().await?;
-    delete_recovery_codes(&transaction, account.id).await?;
-    let mut changed: user::ActiveModel = account.into();
-    changed.otp_nonce = Set(None);
-    changed.otp_enabled_at = Set(None);
-    changed.otp_last_step = Set(None);
-    changed.updated_at = Set(chrono::Utc::now().into());
-    let account = changed.update(&transaction).await?;
+    let account = remove(&transaction, account).await?;
     transaction.commit().await?;
 
     tracing::info!(username = %account.username, "two-step verification turned off");
-    Ok(account)
+    Ok(Json(profile(account)))
 }
 
-pub(super) async fn delete_recovery_codes(
+/// Disconnect the app of an account and drop its recovery codes. Call it inside a
+/// transaction, so both happen or neither does.
+pub(super) async fn remove(
+    db: &impl ConnectionTrait,
+    account: user::Model,
+) -> Result<user::Model, PluginError> {
+    delete_recovery_codes(db, account.id).await?;
+    let mut changed: user::ActiveModel = account.into();
+    disconnect(&mut changed);
+    changed.updated_at = Set(chrono::Utc::now().into());
+    Ok(changed.update(db).await?)
+}
+
+pub(crate) fn disconnect(account: &mut user::ActiveModel) {
+    account.otp_nonce = Set(None);
+    account.otp_enabled_at = Set(None);
+    account.otp_last_step = Set(None);
+}
+
+pub(crate) async fn delete_recovery_codes(
     db: &impl ConnectionTrait,
     user_id: i32,
-) -> Result<(), PluginError> {
+) -> Result<(), sea_orm::DbErr> {
     recovery_code::Entity::delete_many()
         .filter(recovery_code::Column::UserId.eq(user_id))
         .exec(db)

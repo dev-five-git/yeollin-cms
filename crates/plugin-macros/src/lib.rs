@@ -458,6 +458,7 @@ struct PluginDef {
     runtime_storage: bool,
     request_body_limit: Option<Expr>,
     redirect_resolver: Option<Expr>,
+    commands: Vec<Expr>,
 }
 
 impl Parse for PluginDef {
@@ -475,6 +476,7 @@ impl Parse for PluginDef {
         let mut runtime_storage = false;
         let mut request_body_limit = None;
         let mut redirect_resolver = None;
+        let mut commands = vec![];
 
         while !input.is_empty() {
             let key: Ident = input.parse()?;
@@ -535,6 +537,13 @@ impl Parse for PluginDef {
                 "redirect_resolver" => {
                     redirect_resolver = Some(input.parse()?);
                 }
+                "commands" => {
+                    let content;
+                    bracketed!(content in input);
+                    commands = Punctuated::<Expr, Token![,]>::parse_terminated(&content)?
+                        .into_iter()
+                        .collect();
+                }
                 _ => {
                     return Err(syn::Error::new(
                         key.span(),
@@ -565,6 +574,7 @@ impl Parse for PluginDef {
             runtime_storage,
             request_body_limit,
             redirect_resolver,
+            commands,
         })
     }
 }
@@ -904,6 +914,9 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
     let subscriber_setters = def.subscribers.iter().map(|subscriber| {
         quote! { .subscriber(#subscriber) }
     });
+    let command_setters = def.commands.iter().map(|command| {
+        quote! { .command(#command) }
+    });
     let api_prefix_lit = LitStr::new(&api_prefix, name_lit.span());
     let collection_setters = def.collections.iter().map(|collection| {
         quote! {
@@ -939,6 +952,7 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
                 #runtime_storage_setter
                 #request_body_limit_setter
                 #redirect_resolver_setter
+                #(#command_setters)*
                 .build()
         }
     };

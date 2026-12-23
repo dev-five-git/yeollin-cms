@@ -4,6 +4,7 @@ use crate::dev_proxy::dev_proxy_router;
 use crate::server::Server;
 use crate::state::AppState;
 use crate::static_files::static_router;
+use anyhow::Context as _;
 use axum::{
     extract::{DefaultBodyLimit, Request, State},
     http::Method,
@@ -22,7 +23,7 @@ use yeollin_core::{
     MenuGroup, RouteAccess, RouteEntry, RouteSource, RuntimeStorage, SettingsRegistration, SettingsStore,
     SubscriberRegistration, EXPORT_ENV_VAR, EXPORT_SCHEMA_VERSION,
 };
-use yeollin_plugin::{PluginMetadata, RedirectResolver};
+use yeollin_plugin::{CommandContext, PluginCommand, PluginMetadata, RedirectResolver};
 
 /// Shared menus for Extension layer
 #[derive(Clone)]
@@ -80,10 +81,12 @@ pub struct YeollinApp {
     content_required_by: Vec<String>,
     /// Redirect lookups need a database before they can safely serve traffic.
     redirects_required_by: Vec<String>,
+    /// Tasks an operator can run instead of serving, by plugin name.
+    commands: Vec<(&'static str, PluginCommand)>,
 }
 
 impl YeollinApp {
-    /// Run the CMS server.
+    /// Run the CMS server, or the plugin command named by the arguments.
     ///
     /// When [`EXPORT_ENV_VAR`] is set the process instead writes one
     /// [`ExportEnvelope`] to stdout and exits. That branch is deliberately the
@@ -102,6 +105,11 @@ impl YeollinApp {
             // guess where the payload starts.
             println!("{}", serde_json::to_string(&envelope)?);
             return Ok(());
+        }
+
+        let arguments: Vec<String> = std::env::args().skip(1).collect();
+        if !arguments.is_empty() {
+            return self.run_command(arguments).await;
         }
 
         // Fail before any traffic is served rather than issuing forgeable tokens.
@@ -198,6 +206,55 @@ impl YeollinApp {
             drainer.abort();
         }
         result
+    }
+
+    /// Run one plugin command against the site's database and return.
+    ///
+    /// Safe while the server runs: it takes the same database locks, serves
+    /// nothing, and needs neither `JWT_SECRET` nor runtime storage.
+    async fn run_command(self, arguments: Vec<String>) -> anyhow::Result<()> {
+        let command = match arguments.as_slice() {
+            [plugin, name, ..] => self
+                .commands
+                .iter()
+                .find(|(owner, command)| owner == plugin && command.name() == name),
+            _ => None,
+        };
+        let Some((owner, command)) = command else {
+            let list: String = self
+                .commands
+                .iter()
+                .map(|(owner, command)| {
+                    format!("\n  {owner} {}  {}", command.name(), command.help())
+                })
+                .collect();
+            let usage = format!("Run without arguments to start the server, or use one of:{list}");
+            if matches!(arguments[0].as_str(), "help" | "--help" | "-h") {
+                println!("{usage}");
+                return Ok(());
+            }
+            anyhow::bail!("unknown command `{}`\n{usage}", arguments.join(" "));
+        };
+
+        let db = match (self.database, self.database_url) {
+            (Some(db), _) => db,
+            // In the wrong directory this must fail, not create an empty database.
+            (None, Some(url)) => {
+                let url = url.replace("mode=rwc", "mode=rw");
+                sea_orm::Database::connect(&url)
+                    .await
+                    .with_context(|| format!("could not open the database at {url}"))?
+            }
+            (None, None) => anyhow::bail!("no database is configured"),
+        };
+        yeollin_core::migrate_core(&db).await?;
+        let events = EventBus::new(db.clone(), self.subscriber_registrations)?;
+        if let Some(init) = self.init_callbacks.iter().find(|init| init.name == *owner) {
+            (init.callback)(db.clone()).await?;
+        }
+
+        let args = arguments[2..].to_vec();
+        command.run(CommandContext { db, events, args }).await
     }
 
     /// Get all registered plugins
@@ -442,6 +499,7 @@ impl YeollinAppBuilder {
         let mut content_required_by = vec![];
         let mut redirects_required_by = vec![];
         let mut redirect_resolvers = vec![];
+        let mut commands = vec![];
         let mut request_body_limit = None;
         let mut collection_names = std::collections::HashSet::new();
 
@@ -538,6 +596,13 @@ impl YeollinAppBuilder {
                     .subscribers
                     .into_iter()
                     .map(|subscriber| subscriber.for_plugin(plugin.name)),
+            );
+
+            commands.extend(
+                plugin
+                    .commands
+                    .into_iter()
+                    .map(|command| (plugin.name, command)),
             );
 
             // Collect on_init callback if present
@@ -721,6 +786,7 @@ impl YeollinAppBuilder {
             storage_required_by,
             content_required_by,
             redirects_required_by,
+            commands,
         }
     }
 }

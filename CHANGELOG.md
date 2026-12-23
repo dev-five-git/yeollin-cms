@@ -25,6 +25,9 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 - First-run setup at `/setup`. While no account exists, the server prints a one-time key (or takes `YEOLLIN_SETUP_KEY`), and the page uses it to create the administrator and name the site. The environment variables for unattended installs keep working and leave setup closed.
 - The `site` plugin stores the site name, default content language, and time zone. `/api/site/public` serves them without a session, and the header and sign-in page show the name.
+- `<app> auth recover-admin` lets a locked-out administrator back in from the server. It prints a temporary password that lasts seven days, and sign-in then asks for a new one.
+- Plugins can register server commands with `commands` in `yeollin_plugin!`. The application binary now treats its arguments as a command and lists the commands with `--help`.
+- Resetting someone's two-step verification and recovering an administrator are recorded in the audit log.
 - Two-step verification with an authenticator app (TOTP). People turn it on at `/account/two-step`, sign-in then asks for a code, and ten single-use recovery codes cover a lost phone. An administrator can reset it for someone else from the **Users** page.
 - `POST /api/auth/login` accepts `otpCode` or `recoveryCode`. Accounts without two-step verification sign in as before.
 - The **My account** page at `/account` shows the signed-in account, changes its password, and picks the interface language. `PATCH /api/auth/me` saves the language on the account, so it follows the person to other devices.
