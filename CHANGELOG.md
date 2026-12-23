@@ -23,6 +23,9 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Added
 
+- First-run setup at `/setup`. While no account exists, the server prints a one-time key (or takes `YEOLLIN_SETUP_KEY`), and the page uses it to create the administrator and name the site. The environment variables for unattended installs keep working and leave setup closed.
+- The `site` plugin stores the site name, default content language, and time zone. `/api/site/public` serves them without a session, and the header and sign-in page show the name.
+- Accounts have an optional name and email, and `/api/auth/me` returns the name. It now reads the account instead of repeating the token, so a role change shows at once and a deleted account is refused.
 - The `redirects` plugin adds administrator-managed, exact permanent redirects for legacy page paths. Redirect resolution is deliberately outside authentication and static fallback, cannot claim API or framework asset paths, supports canonical internal targets and HTTPS targets, and audit-records every rule change without adding a redirect to public API authorization.
 - The `forms` plugin adds an administrator form builder and submission inbox with a deliberately small typed field vocabulary. Enabled forms expose exact public definition and submission endpoints; the server revalidates every value, applies a per-form hourly cap, snapshots definitions with submissions, and emits a value-free `forms.submitted` outbox event so personal data cannot enter audit history or generic webhooks.
 - The `search` plugin adds an administrator search page and paginated `/api/search` endpoint backed by SQLite FTS5. Content titles receive higher relevance weight than recursively flattened scalar fields, with exact collection and publication-status filters.

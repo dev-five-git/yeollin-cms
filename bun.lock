@@ -159,6 +159,10 @@
         "vinext": "^1.4.9",
       },
     },
+    "plugins/site": {
+      "name": "@yeollin-plugin/site",
+      "version": "0.1.0",
+    },
     "plugins/webhooks": {
       "name": "@yeollin-plugin/webhooks",
       "version": "0.1.0",
@@ -665,6 +669,8 @@
     "@yeollin-plugin/redirects": ["@yeollin-plugin/redirects@workspace:plugins/redirects"],
 
     "@yeollin-plugin/search": ["@yeollin-plugin/search@workspace:plugins/search"],
+
+    "@yeollin-plugin/site": ["@yeollin-plugin/site@workspace:plugins/site"],
 
     "@yeollin-plugin/webhooks": ["@yeollin-plugin/webhooks@workspace:plugins/webhooks"],
 

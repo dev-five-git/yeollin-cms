@@ -31,6 +31,7 @@ webhooks = { path = "../../plugins/webhooks" }
 search = { path = "../../plugins/search" }
 forms = { path = "../../plugins/forms" }
 redirects = { path = "../../plugins/redirects" }
+site = { path = "../../plugins/site" }
 
 [dev-dependencies]
 reqwest = { workspace = true, features = ["json", "multipart"] }

@@ -5,13 +5,21 @@ import { EyeIcon } from '@phosphor-icons/react/dist/ssr/Eye'
 import { EyeSlashIcon } from '@phosphor-icons/react/dist/ssr/EyeSlash'
 import { useState } from 'react'
 
+import { useLocale } from '@/lib/locale'
+
 import { TextField, type TextFieldProps } from './TextField'
+
+const LABELS = {
+  en: { hide: 'Hide password', show: 'Show password' },
+  ko: { hide: '비밀번호 숨기기', show: '비밀번호 보기' },
+}
 
 /** Password input with a button that reveals what was typed. */
 export function PasswordField({
   disabled,
   ...props
 }: Omit<TextFieldProps, 'trailing' | 'type'>) {
+  const locale = useLocale()
   const [visible, setVisible] = useState(false)
   const Icon = visible ? EyeSlashIcon : EyeIcon
 
@@ -28,7 +36,7 @@ export function PasswordField({
           }}
           _hover={{ color: disabled ? '$caption' : '$text' }}
           alignItems="center"
-          aria-label={visible ? '비밀번호 숨기기' : '비밀번호 보기'}
+          aria-label={LABELS[locale][visible ? 'hide' : 'show']}
           bg="transparent"
           border="none"
           borderRadius="4px"

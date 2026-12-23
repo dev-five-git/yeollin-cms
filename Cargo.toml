@@ -48,6 +48,7 @@ include_dir = "0.7"
 clap = { version = "4", features = ["derive"] }
 async-walkdir = "2"
 chrono = { version = "0.4", features = ["serde"] }
+chrono-tz = "0.10"
 notify = { version = "9", default-features = false, features = ["macos_kqueue"] }
 tempfile = "3"
 toml_edit = "0.25"

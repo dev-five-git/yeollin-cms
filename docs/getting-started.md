@@ -94,9 +94,12 @@ A deployed binary is never given a secret automatically. See
 
 ## Create the first administrator
 
-The framework itself has no credential store. the `auth` plugin owns users
-and sessions, and it seeds the first administrator from the environment, but only
-while the users table is still empty:
+The framework itself has no credential store. The `auth` plugin owns users and
+sessions. While the users table is empty, start the server and open `/setup`. The
+server log prints a one-time key; enter it to create the administrator and name
+the site.
+
+For unattended installs, seed the account from the environment instead:
 
 | Variable | Purpose |
 |----------|---------|
@@ -115,8 +118,8 @@ The account is created with the role `admin`. Once any user exists the seed is
 skipped entirely, so these variables cannot reset an existing account or bring
 back a deleted one.
 
-If no users exist and the two variables are unset, the plugin logs a warning that
-nobody can sign in, and startup continues. Set both, restart, and try again.
+If no users exist and the two variables are unset, setup opens. Set
+`YEOLLIN_SETUP_KEY` to choose the key yourself instead of reading it from the log.
 
 The database is a SQLite file. `apps/example-app` uses
 `sqlite://./db.sqlite?mode=rwc`, so the file is created next to the working

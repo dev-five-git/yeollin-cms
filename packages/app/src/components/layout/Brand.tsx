@@ -1,7 +1,11 @@
 import { Center, Flex, Text } from '@devup-ui/react'
 
-/** Logo and name. Fixed until the branding page can change them. */
-export function Brand({ title }: { title: string }) {
+import type { Locale } from '@/lib/locale'
+import { useBrand } from '@/lib/site'
+
+/** Site name with its first character, until a logo can be uploaded. */
+export function Brand({ locale }: { locale: Locale }) {
+  const { mark, title } = useBrand(locale)
   return (
     <Flex alignItems="center" flex="1" gap={['10px', '12px']} minW="0">
       <Center
@@ -12,7 +16,7 @@ export function Brand({ title }: { title: string }) {
         flexShrink={0}
       >
         <Text color="#FFF" typography="body700">
-          Y
+          {mark}
         </Text>
       </Center>
       <Text
