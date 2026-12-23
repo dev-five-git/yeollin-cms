@@ -48,6 +48,8 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Changed
 
+- The admin shell follows the Figma design: a full-width header, a sidebar with sections, a scrolling top menu from 640 to 1023 pixels, and a drawer below 640. The interface language switches between Korean and English, and signing out revokes the session on the server.
+- `route.meta.json` accepts `group` and `labelKo`, and content collections accept `label_ko`. A plugin root with `"menu": false` hands its place in the menu to its child pages.
 - The sign-in page follows the Figma design in Korean, with separate messages for wrong credentials, a locked account, and an expired session. A visitor who is sent to sign in returns to the page they asked for: the redirect carries `next`, plus `reason=expired` when a session cookie is still present. `next` is honoured only for pages on the same origin.
 - Responsive breakpoints are now 640 and 1024 pixels, so the sidebar becomes the top menu below 1024 instead of 768.
 - The admin theme now follows the Figma design tokens: 32 light and dark colors, including the shared shadow, and 13 text styles. Pretendard ships with the app instead of relying on an installed font. **Breaking for plugins:** `$backgroundSecondary` is now `$background`, and the old `$background` is `$containerBackground`; `$textSecondary` and `$textTertiary` are `$caption`; `$primaryHover` is `$primaryDark`; and the `heading`, `subheading`, and `label` text styles are `h1`, `h3`, and `caption`.

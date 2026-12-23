@@ -1,6 +1,6 @@
 {
   "label": "Forms",
-  "order": 75,
-  "access": "authenticated",
-  "menu": true
+  "labelKo": "폼",
+  "group": "engagement",
+  "order": 20
 }

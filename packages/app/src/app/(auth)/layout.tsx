@@ -1,23 +1,18 @@
-import { Box, Flex } from '@devup-ui/react'
+import { readFile } from 'fs/promises'
+import path from 'path'
 
-import { Header } from '@/components/layout/Header'
-import { Sidebar } from '@/components/layout/Sidebar'
+import { AppShell } from '@/components/layout/AppShell'
+import { buildMenu, type MenuEntry } from '@/lib/menu'
 
-export default function AuthLayout({
+export default async function AuthLayout({
   children,
 }: {
   children: React.ReactNode
 }) {
-  // TODO: Add authentication check here
-  return (
-    <Flex flexDirection={['column', null, 'row']} h="100vh">
-      <Sidebar />
-      <Flex flex={1} flexDirection="column" minH={0} minW={0} overflow="hidden">
-        <Header />
-        <Box bg="$background" flex={1} overflow="auto">
-          {children}
-        </Box>
-      </Flex>
-    </Flex>
+  // Written by prebuild from the plugins this build includes.
+  const entries: MenuEntry[] = JSON.parse(
+    await readFile(path.join(process.cwd(), 'src', 'menus.json'), 'utf-8'),
   )
+
+  return <AppShell menu={buildMenu(entries)}>{children}</AppShell>
 }

@@ -1,6 +1,6 @@
 {
   "label": "Redirects",
-  "order": 65,
-  "access": "authenticated",
-  "menu": true
+  "labelKo": "리다이렉트",
+  "group": "site",
+  "order": 50
 }

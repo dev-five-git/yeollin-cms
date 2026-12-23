@@ -19,7 +19,7 @@ use vespera::Schema;
 use yeollin_auth::{auth_middleware, AuthConfig, AuthState};
 use yeollin_core::{
     build_menu, compile_route_manifest, EventBus, ExportEnvelope, MenuConfig, PluginInfo,
-    RouteAccess, RouteEntry, RouteSource, RuntimeStorage, SettingsRegistration, SettingsStore,
+    MenuGroup, RouteAccess, RouteEntry, RouteSource, RuntimeStorage, SettingsRegistration, SettingsStore,
     SubscriberRegistration, EXPORT_ENV_VAR, EXPORT_SCHEMA_VERSION,
 };
 use yeollin_plugin::{PluginMetadata, RedirectResolver};
@@ -559,6 +559,8 @@ impl YeollinAppBuilder {
                         path: root_path,
                         plugin: Some(plugin.name.to_string()),
                         label: humanize_identifier(plugin.name),
+                        label_ko: None,
+                        group: Some(MenuGroup::Content),
                         icon: None,
                         order: plugin
                             .content_collections
@@ -567,7 +569,9 @@ impl YeollinAppBuilder {
                             .min()
                             .unwrap_or(50),
                         access: RouteAccess::Authenticated,
-                        menu: true,
+                        // An index of the collections below, which the menu
+                        // already lists.
+                        menu: false,
                     });
                 }
                 for collection in &plugin.content_collections {
@@ -584,6 +588,8 @@ impl YeollinAppBuilder {
                         path: collection.page_path().to_string(),
                         plugin: Some(plugin.name.to_string()),
                         label: collection.label().to_string(),
+                        label_ko: collection.label_ko().map(str::to_string),
+                        group: Some(MenuGroup::Content),
                         icon: None,
                         order: collection.order(),
                         access: RouteAccess::Authenticated,

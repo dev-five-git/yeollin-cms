@@ -1,6 +1,6 @@
 {
-  "label": "Audit log",
-  "order": 20,
-  "access": "authenticated",
-  "menu": true
+  "label": "Activity log",
+  "labelKo": "활동 기록",
+  "group": "security",
+  "order": 30
 }

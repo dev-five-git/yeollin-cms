@@ -1,109 +1,48 @@
-import { Box, Flex, Text } from '@devup-ui/react'
-import { readFile } from 'fs/promises'
-import path from 'path'
+import { Box, VStack } from '@devup-ui/react'
 
-import { NavItem } from './NavItem'
+import type { Locale } from '@/lib/locale'
+import type { Menu } from '@/lib/menu'
 
-interface MenuItem {
-  id: string
-  label: string
-  path: string
-  children?: MenuItem[]
-}
+import { MenuDivider } from './MenuDivider'
+import { MenuList } from './MenuList'
+import { shellText } from './shell-text'
 
-/** System menu items (always present) */
-const systemMenuItems: MenuItem[] = [
-  {
-    id: 'settings',
-    label: 'Settings',
-    path: '/settings',
-    children: [
-      { id: 'settings-plugins', label: 'Plugins', path: '/settings/plugins' },
-    ],
-  },
-]
-
-/**
- * Sidebar component that reads menu items from generated menus.json at build time.
- * Server Component - no 'use client' needed.
- */
-export async function Sidebar() {
-  // Read menus.json at build time (SSG)
-  const menusPath = path.join(process.cwd(), 'src', 'menus.json')
-  const menusContent = await readFile(menusPath, 'utf-8')
-  const pluginMenuItems: MenuItem[] = JSON.parse(menusContent)
-
+/** Figma: 02_Components / Sidebar (10:4641). Shown from 1024px. */
+export function Sidebar({
+  active,
+  locale,
+  menu,
+}: {
+  active?: string
+  locale: Locale
+  menu: Menu
+}) {
+  const props = { active, locale }
   return (
-    <Box
+    <VStack
+      aria-label={shellText(locale).menu}
+      as="nav"
       bg="$containerBackground"
-      borderBottom={['1px solid $border', null, 'none']}
-      borderRight={['none', null, '1px solid $border']}
-      display="flex"
-      flexDirection={['row', null, 'column']}
+      borderRight="solid 1px $border"
+      display={['none', null, 'flex']}
       flexShrink={0}
-      h={['auto', null, '100vh']}
-      overflowX={['auto', null, 'visible']}
-      overflowY="hidden"
-      p={[2, null, 4]}
-      w={['100%', null, '260px']}
+      lang={locale}
+      w="240px"
     >
-      {/* Logo */}
-      <Flex
-        alignItems="center"
-        display={['none', null, 'flex']}
-        gap={2}
-        mb={6}
-        px={2}
-      >
-        <Box
-          alignItems="center"
-          bg="$primary"
-          borderRadius="8px"
-          display="flex"
-          h="32px"
-          justifyContent="center"
-          w="32px"
-        >
-          <Text color="white" fontWeight={700}>
-            Y
-          </Text>
-        </Box>
-        <Text color="$title" typography="h3">
-          Yeollin CMS
-        </Text>
-      </Flex>
-
-      {/* Plugin Navigation */}
-      <Flex flex={[0, null, 1]} flexDirection={['row', null, 'column']} gap={1}>
-        {pluginMenuItems.map((item) => (
-          <NavItem key={item.id} item={item} />
-        ))}
-      </Flex>
-
-      {/* System Navigation */}
-      <Box
-        borderLeft={['1px solid $border', null, 'none']}
-        borderTop={['none', null, '1px solid $border']}
-        ml={[2, null, 0]}
-        mt={[0, null, 4]}
-        pl={[2, null, 0]}
-        pt={[0, null, 4]}
-      >
-        <Text
-          color="$caption"
-          display={['none', null, 'block']}
-          mb={2}
-          px={2}
-          typography="caption"
-        >
-          System
-        </Text>
-        <Flex flexDirection={['row', null, 'column']} gap={1}>
-          {systemMenuItems.map((item) => (
-            <NavItem key={item.id} item={item} />
-          ))}
-        </Flex>
+      <Box flex="1" minH="0" overflowY="auto" p="12px">
+        <MenuList {...props} sections={menu.main} />
+        {menu.settings.length > 0 && (
+          <>
+            <MenuDivider />
+            <MenuList {...props} sections={menu.settings} />
+          </>
+        )}
       </Box>
-    </Box>
+      {menu.pinned.length > 0 && (
+        <Box borderTop="solid 1px $border" flexShrink={0} mx="12px" py="8px">
+          <MenuList {...props} sections={menu.pinned} />
+        </Box>
+      )}
+    </VStack>
   )
 }

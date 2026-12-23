@@ -297,6 +297,9 @@ function handleUsers(path: string, method: string, init?: RequestInit) {
       refresh_token: 'yeollin-demo-refresh-token',
     })
   }
+  if (path === '/api/auth/me' && method === 'GET') {
+    return json({ role: 'admin', username: 'admin' })
+  }
   if (path === '/api/auth/users' && method === 'GET') {
     return json({ total: state.users.length, users: state.users })
   }

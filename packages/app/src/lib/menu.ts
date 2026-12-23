@@ -1,0 +1,153 @@
+import type { Locale } from './locale'
+
+export type MenuGroup =
+  | 'boards'
+  | 'commerce'
+  | 'content'
+  | 'engagement'
+  | 'members'
+  | 'security'
+  | 'site'
+  | 'system'
+
+/** One entry of the generated menus.json. */
+export interface MenuEntry {
+  children?: MenuEntry[]
+  group?: MenuGroup
+  id: string
+  label: string
+  labelKo?: string
+  order: number
+  path: string
+}
+
+export type MenuLabel = Record<Locale, string>
+
+export type MenuIconName = MenuGroup | 'dashboard' | 'other' | 'plugins'
+
+export interface MenuLink {
+  label: MenuLabel
+  path: string
+}
+
+export interface MenuSection {
+  /** Hidden from standard users, who cannot use the pages behind it. */
+  adminOnly?: boolean
+  icon: MenuIconName
+  id: string
+  label: MenuLabel
+  links: MenuLink[]
+  /** A section with a single destination is a link rather than a group. */
+  single?: boolean
+}
+
+export interface Menu {
+  main: MenuSection[]
+  /** Always visible at the bottom of the sidebar. */
+  pinned: MenuSection[]
+  /** Listed after a divider and scrolls with the main sections. */
+  settings: MenuSection[]
+}
+
+const GROUPS: Record<MenuGroup, MenuLabel> = {
+  boards: { en: 'Boards', ko: '게시판' },
+  commerce: { en: 'Commerce', ko: '커머스' },
+  content: { en: 'Content', ko: '콘텐츠' },
+  engagement: { en: 'Engagement', ko: '소통' },
+  members: { en: 'Members', ko: '회원' },
+  security: { en: 'Admin & Security', ko: '관리자·보안' },
+  site: { en: 'Site', ko: '사이트 설정' },
+  system: { en: 'System', ko: '시스템' },
+}
+
+const DASHBOARD: MenuSection = {
+  icon: 'dashboard',
+  id: 'dashboard',
+  label: { en: 'Dashboard', ko: '대시보드' },
+  links: [{ label: { en: 'Dashboard', ko: '대시보드' }, path: '/' }],
+  single: true,
+}
+
+const PLUGINS: MenuSection = {
+  adminOnly: true,
+  icon: 'plugins',
+  id: 'plugins',
+  label: { en: 'Plugins', ko: '플러그인' },
+  links: [
+    { label: { en: 'Plugins', ko: '플러그인' }, path: '/settings/plugins' },
+  ],
+  single: true,
+}
+
+const labelOf = (entry: MenuEntry): MenuLabel => ({
+  en: entry.label,
+  ko: entry.labelKo ?? entry.label,
+})
+
+const linksOf = (entry: MenuEntry): MenuLink[] => [
+  { label: labelOf(entry), path: entry.path },
+  ...(entry.children ?? []).flatMap(linksOf),
+]
+
+/** Arrange what the installed plugins contribute into the fixed admin menu. */
+export function buildMenu(menus: MenuEntry[]): Menu {
+  const entries = [...menus].sort(
+    (a, b) => a.order - b.order || a.path.localeCompare(b.path),
+  )
+  const group = (id: MenuGroup, adminOnly = false): MenuSection[] => {
+    const links = entries
+      .filter((entry) => entry.group === id)
+      .flatMap((entry) => linksOf(entry))
+    return links.length
+      ? [{ adminOnly, icon: id, id, label: GROUPS[id], links }]
+      : []
+  }
+
+  const ungrouped = entries
+    .filter((entry) => !entry.group)
+    .map((entry): MenuSection => {
+      const links = linksOf(entry)
+      return {
+        icon: 'other',
+        id: entry.path,
+        label: labelOf(entry),
+        links,
+        single: links.length === 1,
+      }
+    })
+
+  return {
+    main: [
+      DASHBOARD,
+      ...group('boards'),
+      ...group('content'),
+      ...group('members'),
+      ...group('engagement'),
+      ...group('commerce'),
+      ...ungrouped,
+    ],
+    pinned: [...group('system', true), PLUGINS],
+    settings: [...group('site', true), ...group('security', true)],
+  }
+}
+
+/** The deepest menu link that contains the current page. */
+export function activePath(menu: Menu, pathname: string): string | undefined {
+  return [...menu.main, ...menu.settings, ...menu.pinned]
+    .flatMap((section) => section.links.map((link) => link.path))
+    .filter(
+      (path) =>
+        pathname === path || (path !== '/' && pathname.startsWith(`${path}/`)),
+    )
+    .sort((a, b) => b.length - a.length)[0]
+}
+
+export function visibleTo(menu: Menu, isAdmin: boolean): Menu {
+  if (isAdmin) return menu
+  const visible = (section: MenuSection) => !section.adminOnly
+  return {
+    main: menu.main.filter(visible),
+    pinned: menu.pinned.filter(visible),
+    settings: menu.settings.filter(visible),
+  }
+}
