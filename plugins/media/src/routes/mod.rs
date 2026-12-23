@@ -304,6 +304,21 @@ pub async fn serve_media(
     Ok(response)
 }
 
+/// Tell the name and size of one file, for content that refers to it.
+#[vespera::route(get, path = "/{id}", tags = ["media"])]
+pub async fn get_media(
+    Extension(db): Extension<DatabaseConnection>,
+    Extension(current): Extension<CurrentUser>,
+    axum::extract::Path(id): axum::extract::Path<String>,
+) -> Result<Json<MediaResponse>, PluginError> {
+    current.require_staff()?;
+    let model = asset::Entity::find_by_id(id)
+        .one(&db)
+        .await?
+        .ok_or_else(|| PluginError::not_found("Media not found"))?;
+    Ok(Json(model.into()))
+}
+
 /// Delete media metadata and then reclaim its runtime object.
 #[vespera::route(delete, path = "/{id}", tags = ["media"])]
 pub async fn delete_media(

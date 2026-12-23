@@ -1,7 +1,7 @@
 import type { Locale } from '@/lib/locale'
 
 /** Picks the particle that fits the last sound of a Korean word. */
-const particle = (word: string, closed: string, open: string) => {
+export const particle = (word: string, closed: string, open: string) => {
   const code = word.charCodeAt(word.length - 1) - 0xac00
   return word + (code >= 0 && code < 11172 && code % 28 > 0 ? closed : open)
 }

@@ -149,6 +149,15 @@ pub enum FieldsToSave {
     Media,
 }
 
+/// A slug that an entry had before.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub struct OldSlug {
+    pub slug: String,
+    /// When the entry got another one.
+    pub used_until: String,
+}
+
 /// One typed entry returned by a collection repository.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -158,7 +167,7 @@ pub struct ContentRecord<T> {
     pub title: String,
     pub slug: String,
     /// Slugs that still lead here, oldest first.
-    pub old_slugs: Vec<String>,
+    pub old_slugs: Vec<OldSlug>,
     pub status: ContentStatus,
     pub author: String,
     pub fields: T,
@@ -177,6 +186,8 @@ pub struct ContentRecord<T> {
     pub slug_edit: ContentEdit,
     /// Last edit of the image.
     pub media_edit: ContentEdit,
+    /// State of the texts and the image that translations are made from.
+    pub source_revision: i32,
 }
 
 /// An entry in one of the other languages.
@@ -683,7 +694,7 @@ where
         let model = find_entry(transaction.connection(), self.collection, id).await?;
         let current_slug = model.slug.clone();
         let mut attached = Attached::load(transaction.connection(), id).await?;
-        let known = attached.old_slugs.clone();
+        let known: Vec<_> = attached.old_slugs.iter().map(|old| old.slug.clone()).collect();
         let mut old_slugs = known.clone();
         if let Some(keep) = &patch.old_slugs {
             old_slugs.retain(|slug| keep.contains(slug));
@@ -784,9 +795,18 @@ where
         let stored = active.update(transaction.connection()).await?;
         let changes = OldSlugChanges::between(&known, &old_slugs);
         changes
-            .store(transaction.connection(), self.collection, id)
+            .store(transaction.connection(), self.collection, id, now)
             .await?;
-        attached.old_slugs = old_slugs;
+        attached.old_slugs = old_slugs
+            .into_iter()
+            .map(|slug| {
+                let before = attached.old_slugs.iter().find(|old| old.slug == slug);
+                before.cloned().unwrap_or(OldSlug {
+                    slug,
+                    used_until: now.to_rfc3339(),
+                })
+            })
+            .collect();
         let languages = ContentLanguages::load(transaction.connection()).await?;
         let record = decode_record(stored, attached, &languages)?;
         transaction
@@ -1225,7 +1245,7 @@ fn decode_translation<T: ContentFields + Default>(
 /// What belongs to an entry but has a table of its own.
 #[derive(Default)]
 struct Attached {
-    old_slugs: Vec<String>,
+    old_slugs: Vec<OldSlug>,
     translations: Vec<content_translations::Model>,
 }
 
@@ -1247,7 +1267,13 @@ impl Attached {
             .all(db)
             .await?;
         for old in old_slugs {
-            all.entry(old.entry_id).or_default().old_slugs.push(old.slug);
+            all.entry(old.entry_id)
+                .or_default()
+                .old_slugs
+                .push(OldSlug {
+                    slug: old.slug,
+                    used_until: old.created_at.to_rfc3339(),
+                });
         }
         let translations = content_translations::Entity::find()
             .filter(content_translations::Column::EntryId.is_in(&ids))
@@ -1344,6 +1370,7 @@ impl OldSlugChanges {
         db: &impl ConnectionTrait,
         collection: &str,
         entry_id: &str,
+        now: chrono::DateTime<chrono::Utc>,
     ) -> Result<(), sea_orm::DbErr> {
         if !self.removed.is_empty() {
             content_old_slugs::Entity::delete_many()
@@ -1357,7 +1384,7 @@ impl OldSlugChanges {
                 collection: Set(collection.to_string()),
                 slug: Set(slug.clone()),
                 entry_id: Set(entry_id.to_string()),
-                created_at: Set(chrono::Utc::now().into()),
+                created_at: Set(now.into()),
             }
             .insert(db)
             .await?;
@@ -1397,6 +1424,7 @@ where
         content_edit: content_edit(&model),
         slug_edit: slug_edit(&model),
         media_edit: media_edit(&model),
+        source_revision: source_revision(&model),
         id: model.id,
         collection: model.collection,
         title: model.title,
@@ -1849,23 +1877,28 @@ mod tests {
         }
     }
 
+    fn slugs(old: &[OldSlug]) -> Vec<&str> {
+        old.iter().map(|old| old.slug.as_str()).collect()
+    }
+
     #[tokio::test]
     async fn old_slugs_lead_to_the_current_one() {
         let (repository, events) = repository().await;
         let id = article(&repository, &events, "a").await.unwrap().id;
         rename(&repository, &events, &id, "b").await.unwrap();
         let renamed = rename(&repository, &events, &id, "c").await.unwrap();
-        assert_eq!(renamed.old_slugs, ["a", "b"]);
+        assert_eq!(slugs(&renamed.old_slugs), ["a", "b"]);
+        assert!(renamed.old_slugs[0].used_until <= renamed.old_slugs[1].used_until);
         assert_eq!(answer(&repository, "a").await, "moved to c");
         assert_eq!(answer(&repository, "b").await, "moved to c");
         assert_eq!(answer(&repository, "c").await, "found c");
         assert_eq!(answer(&repository, "d").await, "missing");
 
         let back = rename(&repository, &events, &id, "a").await.unwrap();
-        assert_eq!(back.old_slugs, ["b", "c"]);
+        assert_eq!(slugs(&back.old_slugs), ["b", "c"]);
         assert_eq!(answer(&repository, "a").await, "found a");
         assert_eq!(
-            repository.list(ContentQuery { page_size: 10, ..ContentQuery::default() }).await.unwrap().entries[0].old_slugs,
+            slugs(&repository.list(ContentQuery { page_size: 10, ..ContentQuery::default() }).await.unwrap().entries[0].old_slugs),
             ["b", "c"]
         );
 

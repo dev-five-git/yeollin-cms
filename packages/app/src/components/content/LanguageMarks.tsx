@@ -10,13 +10,27 @@ import { nativeName } from '@/lib/content-edit'
 
 import type { ContentText } from './list-words'
 
-function StateIcon({ state }: { state: LanguageState }) {
-  if (state === 'complete') return <CheckCircleIcon size={14} weight="fill" />
-  if (state === 'draft') return <CircleHalfIcon size={14} weight="fill" />
+/** Colors of the states, with those of the design. */
+export const STATE_COLORS = {
+  complete: '$success',
+  draft: '$warning',
+  missing: '$caption',
+  outdated: '$error',
+} as const
+
+export function StateIcon({
+  size = 14,
+  state,
+}: {
+  size?: number
+  state: LanguageState
+}) {
+  if (state === 'complete') return <CheckCircleIcon size={size} weight="fill" />
+  if (state === 'draft') return <CircleHalfIcon size={size} weight="fill" />
   if (state === 'outdated') {
-    return <WarningCircleIcon size={14} weight="fill" />
+    return <WarningCircleIcon size={size} weight="fill" />
   }
-  return <CircleIcon size={14} />
+  return <CircleIcon size={size} />
 }
 
 /** How far each language is. The shapes differ, not only the colors. */

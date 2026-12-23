@@ -1,30 +1,58 @@
 'use client'
 
-import { Box, Flex, Text, VStack } from '@devup-ui/react'
+import { Box, Flex, Image, Text, VStack } from '@devup-ui/react'
+import { useQuery } from '@tanstack/react-query'
 
 import { Button } from '@/components/common/Button'
 import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import { mediaUrl } from '@/components/editor/extensions'
 import { type ContentConflict, languageName } from '@/lib/content-edit'
+import { mediaInfoQuery } from '@/lib/media'
 
 import { useEditText, who } from './edit-text'
 import { EditDescription } from './EditDescription'
 
 export interface Difference {
+  /** The values are references to the media library. */
+  image?: boolean
   label: string
   latest: string
   mine: string
   part: ContentConflict['part']
 }
 
+function ImageVersion({ reference }: { reference: string }) {
+  const { data } = useQuery(mediaInfoQuery(reference))
+  return (
+    <VStack gap="8px">
+      <Image
+        alt=""
+        borderRadius="4px"
+        maxH="160px"
+        objectFit="contain"
+        src={mediaUrl(reference)}
+        w="100%"
+      />
+      {data && (
+        <Text color="$text" overflowWrap="anywhere" typography="caption">
+          {data.originalName}
+        </Text>
+      )}
+    </VStack>
+  )
+}
+
 function Version({
   children,
   empty,
+  image = false,
   label,
   latest = false,
 }: {
   children: string
   /** Stands in for a field without a value. */
   empty: string
+  image?: boolean
   label: string
   latest?: boolean
 }) {
@@ -41,14 +69,18 @@ function Version({
         px="12px"
         py="10px"
       >
-        <Text
-          color={children ? '$text' : '$caption'}
-          overflowWrap="anywhere"
-          typography="body"
-          whiteSpace="pre-wrap"
-        >
-          {children || empty}
-        </Text>
+        {image && children ? (
+          <ImageVersion reference={children} />
+        ) : (
+          <Text
+            color={children ? '$text' : '$caption'}
+            overflowWrap="anywhere"
+            typography="body"
+            whiteSpace="pre-wrap"
+          >
+            {children || empty}
+          </Text>
+        )}
       </Box>
     </VStack>
   )
@@ -87,13 +119,18 @@ export function ConflictCompare({
       <VStack gap="16px">
         <EditDescription id="compare-description">
           {[
-            ...conflicts.map((conflict) =>
-              text.compare(
-                who(conflict),
-                time(conflict.edit.editedAt ?? ''),
-                text.savedPart[conflict.part](languageName(language, locale)),
-              ),
-            ),
+            // The time and name of each one are next to its fields.
+            ...(conflicts.length > 1
+              ? [text.compareAll]
+              : conflicts.map((conflict) =>
+                  text.compare(
+                    who(conflict),
+                    time(conflict.edit.editedAt ?? ''),
+                    text.savedPart[conflict.part](
+                      languageName(language, locale),
+                    ),
+                  ),
+                )),
             text.copy,
           ].join(' ')}
         </EditDescription>
@@ -102,7 +139,7 @@ export function ConflictCompare({
             {text.same}
           </Text>
         )}
-        {differences.map(({ label, latest, mine, part }) => {
+        {differences.map(({ image, label, latest, mine, part }) => {
           const edit = conflicts.find((conflict) => conflict.part === part)
           return (
             <VStack key={label} gap="8px">
@@ -110,11 +147,12 @@ export function ConflictCompare({
                 {label}
               </Text>
               <Flex flexDir={['column', 'row']} gap={['8px', '16px']}>
-                <Version empty={text.empty} label={text.mine}>
+                <Version empty={text.empty} image={image} label={text.mine}>
                   {mine}
                 </Version>
                 <Version
                   empty={text.empty}
+                  image={image}
                   label={
                     edit
                       ? `${text.latest} · ${who(edit)} ${time(edit.edit.editedAt ?? '')}`

@@ -10,6 +10,8 @@ export interface FieldProps {
   hideLabel?: boolean
   id: string
   label: string
+  /** Said after the label, such as (optional). */
+  optional?: string
 }
 
 /** Ids that tie the help and error texts to the control. */
@@ -26,6 +28,7 @@ export function Field({
   hideLabel,
   id,
   label,
+  optional,
 }: FieldProps & { children: ReactNode }) {
   const helpText = help && (
     <Text
@@ -54,6 +57,11 @@ export function Field({
             wordBreak="keep-all"
           >
             {label}
+            {optional && (
+              <Text as="span" color="$caption" ml="4px" typography="body">
+                {optional}
+              </Text>
+            )}
           </Text>
           {helpText}
         </VStack>
@@ -85,12 +93,15 @@ export function ControlBox({
   compact = false,
   disabled,
   invalid,
+  readOnly,
 }: {
   children: ReactNode
   /** 32px high, for a control that is not part of a form. */
   compact?: boolean
   disabled?: boolean
   invalid?: boolean
+  /** Can be read and copied, not changed. */
+  readOnly?: boolean
 }) {
   return (
     <Flex
@@ -108,7 +119,7 @@ export function ControlBox({
             : '$caption',
       }}
       alignItems="center"
-      bg={disabled ? '$gray100' : '$innerBg'}
+      bg={disabled || readOnly ? '$gray100' : '$innerBg'}
       border="solid 1px"
       borderColor={invalid ? '$error' : disabled ? '$borderLight' : '$border'}
       borderRadius="8px"

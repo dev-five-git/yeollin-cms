@@ -19,6 +19,10 @@ export interface ContentEntry {
   mediaEdit: ContentEdit
   slugEdit: ContentEdit
   updatedBy: string
+  sourceRevision: number
+  oldSlugs: { slug: string; usedUntil: string }[]
+  firstPublishedAt: string | null
+  firstPublishedBy: string | null
   languages: { locale: string; state: LanguageState }[]
 }
 
@@ -75,6 +79,17 @@ export function parseEntry(value: unknown): ContentEntry | null {
     updatedBy:
       typeof value.updatedBy === 'string' ? value.updatedBy : value.author,
     languages: Array.isArray(value.languages) ? value.languages : [],
+    sourceRevision:
+      typeof value.sourceRevision === 'number' ? value.sourceRevision : 0,
+    oldSlugs: Array.isArray(value.oldSlugs) ? value.oldSlugs : [],
+    firstPublishedAt:
+      typeof value.firstPublishedAt === 'string'
+        ? value.firstPublishedAt
+        : null,
+    firstPublishedBy:
+      typeof value.firstPublishedBy === 'string'
+        ? value.firstPublishedBy
+        : null,
   }
 }
 
@@ -176,3 +191,36 @@ export const contentPageQuery = (apiPath: string, list: ListQuery) =>
       !(cause instanceof ContentRequestError && cause.status < 500) &&
       failures < 2,
   })
+
+/** An entry in one of the other languages. */
+export interface ContentTranslation {
+  complete: boolean
+  fields: Record<string, unknown>
+  /** Set while the image is newer than the translation. */
+  mediaChangedAt: string | null
+  revision: number
+  sourceRevision: number
+  state: LanguageState
+  /** Set while the texts of the default language are newer. */
+  textChangedAt: string | null
+  title: string
+  updatedAt: string | null
+  updatedBy: string | null
+}
+
+async function load<T>(path: string): Promise<T> {
+  const response = await fetch(path)
+  if (!response.ok) {
+    throw await requestError(response, 'Could not load content.')
+  }
+  return response.json()
+}
+
+export async function loadEntry(apiPath: string, id: string) {
+  const entry = parseEntry(await load<unknown>(`${apiPath}/${id}`))
+  if (!entry) throw new Error('The server returned invalid content data.')
+  return entry
+}
+
+export const loadTranslation = (apiPath: string, id: string, locale: string) =>
+  load<ContentTranslation>(`${apiPath}/${id}/translations/${locale}`)

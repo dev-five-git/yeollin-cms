@@ -1,401 +1,107 @@
 'use client'
 
-import { Box, Flex, Text, VStack } from '@devup-ui/react'
+import { Checkbox } from '@devup-ui/components'
+import { Box, Flex, Grid, Text, VStack } from '@devup-ui/react'
+import { ArrowCounterClockwiseIcon } from '@phosphor-icons/react/dist/ssr/ArrowCounterClockwise'
+import { DotsThreeVerticalIcon } from '@phosphor-icons/react/dist/ssr/DotsThreeVertical'
+import { TrashIcon } from '@phosphor-icons/react/dist/ssr/Trash'
+import { WifiSlashIcon } from '@phosphor-icons/react/dist/ssr/WifiSlash'
+import { XIcon } from '@phosphor-icons/react/dist/ssr/X'
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
-import { LeaveDialog } from '@/components/common/LeaveDialog'
+import { ActionSheet } from '@/components/common/ActionSheet'
+import { Alert } from '@/components/common/Alert'
+import { Badge } from '@/components/common/Badge'
+import { Button } from '@/components/common/Button'
+import { FieldError } from '@/components/common/Field'
+import { IconButton } from '@/components/common/IconButton'
 import { LeaveGuard } from '@/components/common/LeaveGuard'
+import { Skeleton } from '@/components/common/Skeleton'
+import { TextArea } from '@/components/common/TextArea'
+import { TextField } from '@/components/common/TextField'
 import { RichTextEditor } from '@/components/editor/RichTextEditor'
+import { ErrorPage } from '@/components/error/ErrorPage'
+import { PageBody } from '@/components/layout/PageBody'
+import { ListMessage } from '@/components/list/ListMessage'
 import {
   type ContentEntry,
   ContentRequestError,
+  type ContentTranslation,
+  loadEntry,
+  loadTranslation,
   mutate,
   parseEntry,
-  requestError,
 } from '@/lib/content'
 import {
+  changesOf,
+  type Draft,
+  isSlug,
+  missingIn,
+  rolesOf,
+  same,
+} from '@/lib/content-draft'
+import {
   accountName,
+  accountNameQuery,
   type ContentConflict,
   type ContentDeletion,
+  nativeName,
   withNames,
 } from '@/lib/content-edit'
-import { isRichText, plainText } from '@/lib/rich-text'
-import { siteQuery } from '@/lib/site'
+import { useLocale } from '@/lib/locale'
+import type { RichText } from '@/lib/rich-text'
+import { siteLanguagesQuery, siteQuery } from '@/lib/site'
+import { showToast } from '@/lib/toast'
 
+import { ConfirmEntries } from './ConfirmEntries'
 import { ConflictCompare, type Difference } from './ConflictCompare'
 import { ConflictNotice } from './ConflictNotice'
 import { DeletedNotice } from './DeletedNotice'
+import { editorWords } from './editor-words'
+import {
+  asText,
+  concreteSchema,
+  type ContentFieldSchema,
+  FieldEditor,
+  isRequired,
+  schemaType,
+} from './FieldEditor'
+import { ImageCard } from './ImageCard'
+import { LanguageTabs } from './LanguageTabs'
+import { contentText } from './list-words'
+import { SideCard } from './SideCard'
+import { SlugDialog } from './SlugDialog'
+import { UnpublishDialog } from './UnpublishDialog'
 
-export interface ContentFieldSchema {
-  anyOf?: ContentFieldSchema[]
-  default?: unknown
-  description?: string
-  enum?: Array<string | number>
-  format?: string
-  items?: ContentFieldSchema
-  properties?: Record<string, ContentFieldSchema>
-  required?: string[]
-  title?: string
-  type?: string | string[]
+interface Translation {
+  complete: boolean
+  draft: Draft
+  /** As it was loaded or saved last. */
+  saved: ContentTranslation
 }
 
-interface ContentForm {
-  title: string
-  slug: string
-  fields: Record<string, unknown>
+interface SaveOptions {
+  publish?: boolean
+  /** Answer to the question about the old address. */
+  remember?: boolean
+  /** Edits of others that the person chose to replace, by language. */
+  shown?: Record<string, ContentConflict[]>
 }
 
-const isImage = (...values: unknown[]) =>
-  values.some(
-    (value) => typeof value === 'string' && value.startsWith('media:'),
-  )
+const draftOf = ({ fields, title }: Draft): Draft => ({ fields, title })
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+const changed = ({ complete, draft, saved }: Translation) =>
+  complete !== saved.complete || !same(draft, draftOf(saved))
 
-/** Only what the person changed, so that the rest cannot undo other edits. */
-function changesOf(form: ContentForm, opened: ContentEntry) {
-  const changed = Object.keys(form.fields).filter(
-    (name) => !same(form.fields[name], opened.fields[name]),
-  )
-  const images = changed.filter((name) =>
-    isImage(form.fields[name], opened.fields[name]),
-  )
-  return {
-    ...(form.title !== opened.title && { title: form.title }),
-    ...(form.slug !== opened.slug && { slug: form.slug }),
-    ...(changed.length > 0 && {
-      fields: form.fields,
-      fieldsToSave:
-        images.length === 0
-          ? 'content'
-          : images.length === changed.length
-            ? 'media'
-            : 'all',
-    }),
-  }
-}
-
-const asText = (value: unknown) =>
-  value === null || value === undefined
-    ? ''
-    : typeof value === 'string'
-      ? value
-      : isRichText(value)
-        ? plainText(value)
-        : JSON.stringify(value, null, 2)
-
-function differencesOf(
-  form: ContentForm,
-  latest: ContentEntry,
-  schema: ContentFieldSchema,
-  conflicts: ContentConflict[],
-): Difference[] {
-  const all = [
-    { label: 'Title', latest: latest.title, mine: form.title, part: 'content' },
-    { label: 'Slug', latest: latest.slug, mine: form.slug, part: 'slug' },
-    ...Object.entries(schema.properties ?? {}).map(([name, field]) => ({
-      label: fieldLabel(name, concreteSchema(field)),
-      latest: asText(latest.fields[name]),
-      mine: asText(form.fields[name]),
-      part: isImage(latest.fields[name], form.fields[name])
-        ? 'media'
-        : 'content',
-    })),
-  ] as Difference[]
-  return all.filter(
-    ({ latest: theirs, mine, part }) =>
-      theirs !== mine && conflicts.some((conflict) => conflict.part === part),
-  )
-}
-
-function cloneFields(value: Record<string, unknown>) {
-  return JSON.parse(JSON.stringify(value)) as Record<string, unknown>
-}
-
-function emptyForm(defaultValue: Record<string, unknown>): ContentForm {
-  return { fields: cloneFields(defaultValue), slug: '', title: '' }
-}
-
-function formFromEntry(entry: ContentEntry): ContentForm {
-  return {
-    fields: cloneFields(entry.fields),
-    slug: entry.slug,
-    title: entry.title,
-  }
-}
-
-function fieldLabel(name: string, schema: ContentFieldSchema) {
-  if (schema.title) return schema.title
-  return name
-    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
-    .replaceAll('_', ' ')
-    .replace(/^./, (letter) => letter.toUpperCase())
-}
-
-function concreteSchema(schema: ContentFieldSchema) {
-  return schema.anyOf?.find((candidate) => candidate.type !== 'null') ?? schema
-}
-
-function schemaType(schema: ContentFieldSchema) {
-  return Array.isArray(schema.type)
-    ? schema.type.find((type) => type !== 'null')
-    : schema.type
-}
-
-function formatDate(value: string | null) {
-  if (value === null) return 'Not published'
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? 'Unknown time' : date.toLocaleString()
-}
-
-interface JsonFieldProps {
-  id: string
-  onChange: (value: unknown) => void
-  required: boolean
-  value: unknown
-}
-
-function JsonField({ id, onChange, required, value }: JsonFieldProps) {
-  const [raw, setRaw] = useState(() => JSON.stringify(value, null, 2))
-  const [invalid, setInvalid] = useState(false)
-
-  return (
-    <VStack alignItems="stretch" gap={1}>
-      <Box
-        aria-invalid={invalid}
-        as="textarea"
-        bg="$containerBackground"
-        border={invalid ? '1px solid $error' : '1px solid $border'}
-        borderRadius="8px"
-        color="$text"
-        fontFamily="ui-monospace, SFMono-Regular, Consolas, monospace"
-        id={id}
-        minH="128px"
-        onChange={(event: React.ChangeEvent<HTMLTextAreaElement>) => {
-          const next = event.target.value
-          setRaw(next)
-          try {
-            onChange(JSON.parse(next))
-            setInvalid(false)
-          } catch {
-            setInvalid(true)
-          }
-        }}
-        outline="none"
-        p={3}
-        required={required}
-        value={raw}
-      />
-      {invalid ? (
-        <Text color="$error" typography="caption">
-          Enter valid JSON before saving.
-        </Text>
-      ) : null}
-    </VStack>
-  )
-}
-
-const isNullable = ({ type }: ContentFieldSchema) =>
-  [type].flat().includes('null')
-
-/** Every field is part of the data, but some have a value to fall back on. */
-function isRequired(
-  { properties, required }: ContentFieldSchema,
-  name: string,
-) {
-  const field = properties?.[name]
-  return Boolean(
-    required?.includes(name) &&
-    field &&
-    field.default === undefined &&
-    !isNullable(field),
-  )
-}
-
-interface FieldEditorProps {
-  name: string
-  /** Formatted text, written in the editor. */
-  rich: boolean
-  onChange: (value: unknown) => void
-  required: boolean
-  schema: ContentFieldSchema
-  value: unknown
-}
-
-function FieldEditor({
-  name,
-  onChange,
-  required,
-  rich,
-  schema,
-  value,
-}: FieldEditorProps) {
-  const fallbackId = useId()
-  const id = `content-${name}-${fallbackId.replaceAll(':', '')}`
-  const field = concreteSchema(schema)
-  const type = schemaType(field)
-  const nullable = isNullable(field)
-  const label = fieldLabel(name, field)
-
-  let control: React.ReactNode
-  if (field.enum) {
-    control = (
-      <Box
-        as="select"
-        bg="$containerBackground"
-        border="1px solid $border"
-        borderRadius="8px"
-        color="$text"
-        id={id}
-        onChange={(event: React.ChangeEvent<HTMLSelectElement>) =>
-          onChange(event.target.value)
-        }
-        p={3}
-        required={required}
-        value={String(value ?? '')}
-      >
-        {!required ? <option value="">None</option> : null}
-        {field.enum.map((option) => (
-          <option key={String(option)} value={option}>
-            {option}
-          </option>
-        ))}
-      </Box>
-    )
-  } else if (type === 'boolean') {
-    control = (
-      <Flex alignItems="center" gap={3}>
-        <Box
-          as="input"
-          checked={Boolean(value)}
-          id={id}
-          onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
-            onChange(event.target.checked)
-          }
-          type="checkbox"
-        />
-        <Text color="$caption" typography="body">
-          Enabled
-        </Text>
-      </Flex>
-    )
-  } else if (type === 'number' || type === 'integer') {
-    control = (
-      <Box
-        _focus={{ borderColor: '$primary' }}
-        as="input"
-        bg="$containerBackground"
-        border="1px solid $border"
-        borderRadius="8px"
-        color="$text"
-        id={id}
-        onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
-          onChange(
-            event.target.value === '' ? null : event.target.valueAsNumber,
-          )
-        }
-        outline="none"
-        p={3}
-        required={required}
-        step={type === 'integer' ? 1 : 'any'}
-        type="number"
-        value={typeof value === 'number' ? value : ''}
-      />
-    )
-  } else if (rich) {
-    control = (
-      <RichTextEditor
-        labelledBy={`${id}-label`}
-        onChange={onChange}
-        value={isRichText(value) ? value : { html: '' }}
-      />
-    )
-  } else if (type === 'array' || type === 'object') {
-    control = (
-      <JsonField
-        key={`${id}-${JSON.stringify(value)}`}
-        id={id}
-        onChange={onChange}
-        required={required}
-        value={value}
-      />
-    )
-  } else {
-    const multiline =
-      field.format === 'textarea' || /body|content|description/i.test(name)
-    control = multiline ? (
-      <Box
-        _focus={{ borderColor: '$primary' }}
-        as="textarea"
-        bg="$containerBackground"
-        border="1px solid $border"
-        borderRadius="8px"
-        color="$text"
-        id={id}
-        minH="144px"
-        onChange={(event: React.ChangeEvent<HTMLTextAreaElement>) =>
-          onChange(
-            event.target.value === '' && nullable ? null : event.target.value,
-          )
-        }
-        outline="none"
-        p={3}
-        required={required}
-        value={asText(value)}
-      />
-    ) : (
-      <Box
-        _focus={{ borderColor: '$primary' }}
-        as="input"
-        bg="$containerBackground"
-        border="1px solid $border"
-        borderRadius="8px"
-        color="$text"
-        id={id}
-        onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
-          onChange(
-            event.target.value === '' && nullable ? null : event.target.value,
-          )
-        }
-        outline="none"
-        p={3}
-        placeholder={/image|media/i.test(name) ? 'media:0123...' : undefined}
-        required={required}
-        type="text"
-        value={typeof value === 'string' ? value : ''}
-      />
-    )
-  }
-
-  return (
-    <VStack alignItems="stretch" gap={2}>
-      {rich ? (
-        <Text color="$title" id={`${id}-label`} typography="body600">
-          {label}
-          {required ? ' *' : ''}
-        </Text>
-      ) : (
-        <Text as="label" color="$title" htmlFor={id} typography="body600">
-          {label}
-          {required ? ' *' : ''}
-        </Text>
-      )}
-      {control}
-      {field.description ? (
-        <Text color="$caption" typography="caption">
-          {field.description}
-        </Text>
-      ) : null}
-    </VStack>
-  )
-}
-
-/** Writes one entry. CT-06 replaces how it looks. */
+/** Writes one entry in every language. Figma: CT-06 (10:11693). */
 export function ContentEditor({
   apiPath,
   defaultValue,
   id,
+  label,
+  labelKo,
+  listAddress,
   onClose,
   onCreated,
   schema,
@@ -404,71 +110,236 @@ export function ContentEditor({
   defaultValue: Record<string, unknown>
   /** Null for a new entry. */
   id: string | null
+  label: string
+  labelKo?: string
+  listAddress: string
   onClose: () => void
   onCreated: (id: string) => void
   schema: ContentFieldSchema
 }) {
-  const [selected, setSelected] = useState<ContentEntry | null>(null)
-  const [creating, setCreating] = useState(id === null)
-  const [form, setForm] = useState<ContentForm>(() => emptyForm(defaultValue))
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
-  const [conflicts, setConflicts] = useState<ContentConflict[]>([])
-  const [latest, setLatest] = useState<ContentEntry | null>(null)
+  const locale = useLocale()
+  const name = locale === 'ko' ? (labelKo ?? label) : label
+  const words = editorWords(locale, name)
+  const listWords = contentText(locale, name)
+  const roles = rolesOf(defaultValue)
+  const site = useQuery(siteQuery).data
+  const timeZone = site?.timeZone ?? 'Asia/Seoul'
+  const codes = useQuery(siteLanguagesQuery).data
+
+  const blank: Draft = { fields: defaultValue, title: '' }
+  const [entry, setEntry] = useState<ContentEntry | null>(null)
+  const [draft, setDraft] = useState<Draft>(blank)
+  const [slug, setSlug] = useState('')
+  const [removedSlugs, setRemovedSlugs] = useState<string[]>([])
+  const [translations, setTranslations] = useState<Record<string, Translation>>(
+    {},
+  )
+  const [openTab, setOpenTab] = useState<string | null>(null)
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [busy, setBusy] = useState(false)
+  const [failure, setFailure] = useState<unknown>(null)
+  const [attempt, setAttempt] = useState(0)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [asking, setAsking] = useState<'delete' | 'slug' | 'unpublish' | null>(
+    null,
+  )
+  const [pending, setPending] = useState<SaveOptions>({})
+  const [conflict, setConflict] = useState<{
+    items: ContentConflict[]
+    language: string
+    latest?: Difference[]
+  } | null>(null)
   const [deletion, setDeletion] = useState<ContentDeletion | null>(null)
-  // What to do once the person agrees to lose the changes.
-  const [leave, setLeave] = useState<(() => void) | null>(null)
-  const language = useQuery(siteQuery).data?.defaultLocale ?? 'ko'
-  const dirty = creating
-    ? !same(form, emptyForm(defaultValue))
-    : selected !== null && Object.keys(changesOf(form, selected)).length > 0
+  // A second press while the first request is on its way does nothing.
+  const sending = useRef(false)
+
+  const owner = codes?.[0] ?? site?.defaultLocale ?? 'ko'
+  const languages = codes ?? [owner]
+  const tab = openTab ?? owner
+  const translation = tab === owner ? undefined : translations[tab]
+  const shown = tab === owner ? draft : (translation?.draft ?? blank)
+  const editorName = useQuery({
+    ...accountNameQuery(entry?.updatedBy ?? ''),
+    enabled: Boolean(entry),
+  }).data
+  const publisherName = useQuery({
+    ...accountNameQuery(entry?.firstPublishedBy ?? ''),
+    enabled: Boolean(entry?.firstPublishedBy),
+  }).data
+
+  const sharedImage = roles.image ? String(draft.fields[roles.image] ?? '') : ''
+  const savedImage =
+    roles.image && entry ? String(entry.fields[roles.image] ?? '') : ''
+  const slugChanged = slug !== (entry?.slug ?? '')
+  const dirty =
+    slugChanged ||
+    removedSlugs.length > 0 ||
+    !same(draft, entry ? draftOf(entry) : blank) ||
+    Object.values(translations).some(changed)
+
+  const show = (loaded: ContentEntry) => {
+    setEntry(loaded)
+    setDraft(draftOf(loaded))
+    setSlug(loaded.slug)
+    setRemovedSlugs([])
+  }
 
   useEffect(() => {
     if (id === null) return
     let cancelled = false
-    void fetch(`${apiPath}/${id}`)
-      .then(async (response) => {
-        if (!response.ok) {
-          throw await requestError(response, 'Could not load content.')
-        }
-        return parseEntry(await response.json())
-      })
-      .then((entry) => {
-        if (cancelled || entry === null) return
-        setSelected(entry)
-        setForm(formFromEntry(entry))
-      })
-      .catch((cause: unknown) => {
-        if (cancelled) return
-        setError(
-          cause instanceof Error ? cause.message : 'Could not load content.',
-        )
-      })
+    loadEntry(apiPath, id).then(
+      (loaded) => {
+        if (!cancelled) show(loaded)
+      },
+      (cause: unknown) => {
+        if (!cancelled) setFailure(cause)
+      },
+    )
     return () => {
       cancelled = true
     }
-  }, [apiPath, id])
+  }, [apiPath, attempt, id])
 
-  function updateField(name: string, value: unknown) {
-    setForm((current) => ({
+  const time = (value: string) =>
+    new Intl.DateTimeFormat('sv-SE', {
+      dateStyle: 'short',
+      timeStyle: 'short',
+      timeZone,
+    }).format(new Date(value))
+  const day = (value: string) => time(value).slice(0, 10)
+
+  const take = (language: string, saved: ContentTranslation) =>
+    setTranslations((current) => ({
       ...current,
-      fields: { ...current.fields, [name]: value },
+      [language]: { complete: saved.complete, draft: draftOf(saved), saved },
     }))
+
+  const open = async (language: string) => {
+    setErrors({})
+    if (language !== owner && !translations[language]) {
+      const empty: ContentTranslation = {
+        complete: false,
+        fields: defaultValue,
+        mediaChangedAt: null,
+        revision: 0,
+        sourceRevision: entry?.sourceRevision ?? 0,
+        state: 'missing',
+        textChangedAt: null,
+        title: '',
+        updatedAt: null,
+        updatedBy: null,
+      }
+      try {
+        take(
+          language,
+          entry ? await loadTranslation(apiPath, entry.id, language) : empty,
+        )
+      } catch (cause) {
+        if (!(await explain(cause, language))) {
+          showToast(words.loadFailed, 'error')
+        }
+        return
+      }
+    }
+    setOpenTab(language)
   }
 
-  /** Runs at once, or after a question if there is something to lose. */
-  function leaveTo(action: () => void) {
-    if (dirty) setLeave(() => action)
-    else action()
+  const write = (next: Partial<Draft>) => {
+    if (tab === owner) setDraft((current) => ({ ...current, ...next }))
+    else {
+      setTranslations((current) => ({
+        ...current,
+        [tab]: {
+          ...current[tab],
+          draft: { ...current[tab].draft, ...next },
+        },
+      }))
+    }
+  }
+  const writeField = (field: string, value: unknown) => {
+    write({ fields: { ...shown.fields, [field]: value } })
+    clearError(field)
+  }
+  const clearError = (field: string) =>
+    setErrors(({ [field]: _, ...others }) => others)
+
+  /** Shows the reasons below their fields and goes to the first one. */
+  const refuse = (language: string, found: Record<string, string>) => {
+    setOpenTab(language)
+    setErrors(found)
+    showToast(words.check(Object.keys(found).length), 'error')
+    const order = ['title', 'slug', ...Object.keys(found)]
+    const first = order.find((field) => found[field])
+    // The tab may have to change first.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const place = document.getElementById(
+          first === roles.alt ? 'content-alt' : `content-${first}`,
+        )
+        const control =
+          place?.querySelector<HTMLElement>('.ProseMirror') ?? place
+        control?.focus({ preventScroll: true })
+        control?.scrollIntoView({ block: 'center' })
+      }),
+    )
   }
 
-  /** True if a dialog explains the failure and what can be done. */
-  async function explain(cause: unknown) {
+  const missingErrors = (names: string[]) =>
+    Object.fromEntries(
+      names.map((field) => [
+        field,
+        field === roles.alt
+          ? words.altError
+          : words.required(field, nativeName(owner)),
+      ]),
+    )
+
+  const check = (publish: boolean) => {
+    const found: Record<string, string> = {}
+    if (publish || entry?.status === 'published') {
+      Object.assign(found, missingErrors(missingIn(draft, roles)))
+    }
+    if (!isSlug(slug)) found.slug = words.slugError
+    if (Object.keys(found).length > 0) {
+      refuse(owner, found)
+      return false
+    }
+    for (const [language, { complete, draft: written }] of Object.entries(
+      translations,
+    )) {
+      const missing = complete
+        ? missingIn(withImage(written, sharedImage), roles)
+        : []
+      if (missing.length > 0) {
+        refuse(
+          language,
+          Object.fromEntries(
+            missing.map((field) => [field, words.completeError]),
+          ),
+        )
+        return false
+      }
+    }
+    return true
+  }
+
+  const withImage = (written: Draft, image: string): Draft =>
+    roles.image
+      ? {
+          ...written,
+          fields: { ...written.fields, [roles.image]: image || null },
+        }
+      : written
+
+  /** True if a dialog or the fields explain the failure. */
+  const explain = async (cause: unknown, language: string) => {
     if (!(cause instanceof ContentRequestError)) return false
     const { body } = cause
     if (body.code === 'EDIT_CONFLICT' && Array.isArray(body.conflicts)) {
-      setConflicts(await withNames(body.conflicts as ContentConflict[]))
+      setConflict({
+        items: await withNames(body.conflicts as ContentConflict[]),
+        language,
+      })
       return true
     }
     if (body.code === 'DELETED') {
@@ -478,399 +349,758 @@ export function ContentEditor({
       })
       return true
     }
+    if (body.code === 'DUPLICATE_SLUG') {
+      refuse(owner, { slug: words.slugTaken })
+      return true
+    }
+    if (body.code === 'OLD_SLUG') {
+      refuse(owner, { slug: words.slugOldTaken(String(body.usedBy)) })
+      return true
+    }
+    if (body.code === 'INCOMPLETE' && Array.isArray(body.missing)) {
+      refuse(language, missingErrors(body.missing as string[]))
+      return true
+    }
     return false
   }
 
-  async function showLatest() {
-    try {
-      const response = await fetch(`${apiPath}/${selected?.id}`)
-      if (!response.ok) {
-        throw await requestError(response, 'Could not load content.')
-      }
-      const entry = parseEntry(await response.json())
-      if (entry === null)
-        throw new Error('The server returned invalid content data.')
-      // The comparison names the edits that it shows, not the ones before.
-      const edits = {
-        content: entry.contentEdit,
-        media: entry.mediaEdit,
-        slug: entry.slugEdit,
-      }
-      setConflicts(
-        await withNames(
-          conflicts.map(({ part }) => ({ edit: edits[part], part })),
-        ),
-      )
-      setLatest(entry)
-    } catch (cause) {
-      setConflicts([])
-      if (!(await explain(cause))) {
-        setError(
-          cause instanceof Error ? cause.message : 'Could not load content.',
-        )
-      }
-    }
-  }
-
-  function closeConflict() {
-    setConflicts([])
-    setLatest(null)
-  }
-
-  async function save(shown: ContentConflict[] = []) {
-    if (!creating && !dirty) {
-      setNotice('Changes saved.')
-      return
-    }
-    closeConflict()
-    setSaving(true)
-    setError('')
-    setNotice('')
-    try {
-      const result = creating
-        ? await mutate<unknown>(apiPath, 'POST', form)
-        : await mutate<unknown>(`${apiPath}/${selected?.id}`, 'PUT', {
-            ...(selected && changesOf(form, selected)),
-            base: {
-              content: selected?.contentEdit.revision,
-              media: selected?.mediaEdit.revision,
-              slug: selected?.slugEdit.revision,
-              // Saving anyway undoes only the edits that were on screen.
-              ...Object.fromEntries(
-                shown.map(({ edit, part }) => [part, edit.revision]),
-              ),
-            },
-          })
-      const entry = parseEntry(result)
-      if (entry === null)
-        throw new Error('The server returned invalid content data.')
-      setSelected(entry)
-      setCreating(false)
-      setForm(formFromEntry(entry))
-      setNotice(creating ? 'Draft created.' : 'Changes saved.')
-      if (creating) onCreated(entry.id)
-    } catch (cause) {
-      if (!(await explain(cause))) {
-        setError(
-          cause instanceof Error ? cause.message : 'Could not save content.',
-        )
-      }
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  async function transition(action: 'publish' | 'unpublish') {
-    if (selected === null) return
-    setSaving(true)
-    setError('')
-    setNotice('')
-    try {
-      const result = await mutate<unknown>(
-        `${apiPath}/${selected.id}/${action}`,
-        'POST',
-      )
-      const entry = parseEntry(result)
-      if (entry === null)
-        throw new Error('The server returned invalid content data.')
-      setSelected(entry)
-      setForm(formFromEntry(entry))
-      setNotice(
-        action === 'publish' ? 'Entry published.' : 'Entry returned to draft.',
-      )
-    } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : `Could not ${action} content.`,
-      )
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  async function remove() {
+  const save = async (options: SaveOptions = {}) => {
+    if (sending.current || !check(options.publish ?? false)) return
     if (
-      selected === null ||
-      !window.confirm(`Delete "${selected.title}"? This cannot be undone.`)
+      entry?.status === 'published' &&
+      slugChanged &&
+      options.remember === undefined
     ) {
+      setPending(options)
+      setAsking('slug')
       return
     }
-    setSaving(true)
-    setError('')
+    setAsking(null)
+    setConflict(null)
+    setPending(options)
+    sending.current = true
+    setBusy(true)
+    // Which language a failure is about.
+    let language = owner
+    const revisionOf = (part: ContentConflict['part'], known?: number) =>
+      options.shown?.[language]?.find((item) => item.part === part)?.edit
+        .revision ?? known
     try {
-      await mutate<unknown>(`${apiPath}/${selected.id}`, 'DELETE')
+      const before = entry
+      let current = entry
+      if (!current) {
+        current = parseEntry(
+          await mutate<unknown>(apiPath, 'POST', { ...draft, slug }),
+        )
+      } else {
+        const changes = {
+          ...changesOf(draft, current, roles),
+          ...(slugChanged && { rememberOldSlug: options.remember, slug }),
+          ...(removedSlugs.length > 0 && {
+            oldSlugs: current.oldSlugs
+              .map((old) => old.slug)
+              .filter((old) => !removedSlugs.includes(old)),
+          }),
+        }
+        if (Object.keys(changes).length > 0) {
+          current = parseEntry(
+            await mutate<unknown>(`${apiPath}/${current.id}`, 'PUT', {
+              ...changes,
+              base: {
+                content: revisionOf('content', current.contentEdit.revision),
+                media: revisionOf('media', current.mediaEdit.revision),
+                slug: revisionOf('slug', current.slugEdit.revision),
+              },
+            }),
+          )
+        }
+      }
+      if (!current) throw new Error('The server returned invalid content data.')
+      show(current)
+
+      let changedAgain = false
+      for (const [code, item] of Object.entries(translations)) {
+        const looked = code === tab && item.saved.state === 'outdated'
+        if (!changed(item) && !looked) continue
+        language = code
+        // The original that this person has just saved is not news to them,
+        // unless someone else has saved in between.
+        const own =
+          !before ||
+          (item.saved.sourceRevision === before.sourceRevision &&
+            current.sourceRevision <= before.sourceRevision + 1)
+        const saved = await mutate<ContentTranslation>(
+          `${apiPath}/${current.id}/translations/${code}`,
+          'PUT',
+          {
+            ...withImage(
+              item.draft,
+              roles.image ? String(current.fields[roles.image] ?? '') : '',
+            ),
+            complete: item.complete,
+            revision: revisionOf('content', item.saved.revision),
+            sourceRevision: own
+              ? current.sourceRevision
+              : item.saved.sourceRevision,
+          },
+        )
+        take(code, saved)
+        if (saved.textChangedAt || saved.mediaChangedAt) {
+          changedAgain = true
+          setOpenTab(code)
+        }
+      }
+      language = owner
+
+      if (options.publish) {
+        const published = parseEntry(
+          await mutate<unknown>(`${apiPath}/${current.id}/publish`, 'POST'),
+        )
+        if (published) show(published)
+      }
+      if (changedAgain) {
+        show(await loadEntry(apiPath, current.id))
+        showToast(words.savedButChanged(nativeName(owner)), 'info')
+      } else if (options.publish) {
+        showToast(words.published)
+        if (!before) onCreated(current.id)
+      } else {
+        showToast(words.saved)
+        onClose()
+      }
+    } catch (cause) {
+      if (!(await explain(cause, language))) showToast(words.failed, 'error')
+    } finally {
+      sending.current = false
+      setBusy(false)
+    }
+  }
+
+  const compare = async () => {
+    if (!conflict || !entry) return
+    const { items, language } = conflict
+    try {
+      const mine =
+        language === owner ? draft : (translations[language]?.draft ?? blank)
+      let latest: Draft & { slug?: string }
+      let edits: ContentConflict[]
+      if (language === owner) {
+        const loaded = await loadEntry(apiPath, entry.id)
+        latest = loaded
+        const byPart = {
+          content: loaded.contentEdit,
+          media: loaded.mediaEdit,
+          slug: loaded.slugEdit,
+        }
+        edits = items.map(({ part }) => ({ edit: byPart[part], part }))
+      } else {
+        const loaded = await loadTranslation(apiPath, entry.id, language)
+        latest = loaded
+        edits = [
+          {
+            edit: {
+              editedAt: loaded.updatedAt,
+              editedBy: loaded.updatedBy,
+              revision: loaded.revision,
+            },
+            part: 'content',
+          },
+        ]
+      }
+      const all: Difference[] = [
+        {
+          label: words.label('title'),
+          latest: latest.title,
+          mine: mine.title,
+          part: 'content',
+        },
+        {
+          label: words.label('slug'),
+          latest: latest.slug ?? slug,
+          mine: slug,
+          part: 'slug',
+        },
+        ...Object.keys(defaultValue).map((field): Difference => ({
+          image: field === roles.image,
+          label:
+            field === roles.image
+              ? words.image
+              : field === roles.alt
+                ? words.alt
+                : words.label(field),
+          latest: asText(latest.fields[field]),
+          mine: asText(mine.fields[field]),
+          part: field === roles.image ? 'media' : 'content',
+        })),
+      ]
+      setConflict({
+        // The comparison names the edits that it shows, not the ones before.
+        items: await withNames(edits),
+        language,
+        latest: all.filter(
+          ({ latest: theirs, mine: own, part }) =>
+            theirs !== own && items.some((item) => item.part === part),
+        ),
+      })
+    } catch (cause) {
+      setConflict(null)
+      if (!(await explain(cause, language))) {
+        showToast(words.loadFailed, 'error')
+      }
+    }
+  }
+  const saveAnyway = () => {
+    if (!conflict) return
+    void save({
+      ...pending,
+      shown: { ...pending.shown, [conflict.language]: conflict.items },
+    })
+  }
+
+  const unpublish = async () => {
+    if (!entry || sending.current) return
+    setAsking(null)
+    sending.current = true
+    setBusy(true)
+    try {
+      const saved = parseEntry(
+        await mutate<unknown>(`${apiPath}/${entry.id}/unpublish`, 'POST'),
+      )
+      // What is being written stays on the screen.
+      if (saved) setEntry(saved)
+      showToast(words.unpublished)
+    } catch (cause) {
+      if (!(await explain(cause, owner))) {
+        showToast(words.unpublishFailed, 'error')
+      }
+    } finally {
+      sending.current = false
+      setBusy(false)
+    }
+  }
+
+  const remove = async () => {
+    if (!entry || sending.current) return
+    setAsking(null)
+    sending.current = true
+    setBusy(true)
+    try {
+      await mutate<unknown>(`${apiPath}/${entry.id}`, 'DELETE')
+      showToast(words.deleted)
       onClose()
     } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : 'Could not delete content.',
-      )
+      if (!(await explain(cause, owner))) {
+        showToast(words.deleteFailed, 'error')
+      }
     } finally {
-      setSaving(false)
+      sending.current = false
+      setBusy(false)
     }
   }
 
-  const fields = schema.properties ?? {}
+  const back = { href: listAddress, label: words.back }
+  if (
+    failure instanceof ContentRequestError &&
+    (failure.status === 404 || failure.status === 410)
+  ) {
+    return <ErrorPage kind="missing" />
+  }
+  if (failure instanceof ContentRequestError && failure.status === 403) {
+    return <ErrorPage kind="forbidden" />
+  }
+  if (id !== null && !entry) {
+    return (
+      <PageBody back={back} narrow title={name}>
+        <Box
+          bg="$containerBackground"
+          border="solid 1px $borderLight"
+          borderRadius="12px"
+          p={failure ? '0' : '24px'}
+        >
+          {failure ? (
+            <ListMessage
+              failed
+              icon={<WifiSlashIcon size={24} />}
+              title={words.loadFailed}
+            >
+              <Button
+                icon={
+                  <ArrowCounterClockwiseIcon aria-hidden="true" size={20} />
+                }
+                onClick={() => {
+                  setFailure(null)
+                  setAttempt((current) => current + 1)
+                }}
+                variant="secondary"
+              >
+                {words.retry}
+              </Button>
+            </ListMessage>
+          ) : (
+            <Skeleton height="12px" width="320px" />
+          )}
+        </Box>
+      </PageBody>
+    )
+  }
+
+  const live = entry?.status === 'published'
+  const states = Object.fromEntries(
+    entry?.languages.map((item) => [item.locale, item.state]) ?? [],
+  )
+  const texts = Object.keys(defaultValue).filter(
+    (field) =>
+      typeof defaultValue[field] === 'string' &&
+      field !== roles.alt &&
+      !concreteSchema(schema.properties?.[field] ?? {}).enum,
+  )
+  const others = Object.entries(schema.properties ?? {}).filter(
+    ([field, value]) =>
+      field !== roles.image &&
+      field !== roles.alt &&
+      !texts.includes(field) &&
+      !roles.rich.includes(field) &&
+      Boolean(schemaType(concreteSchema(value)) || value.enum),
+  )
+  const saved = translation?.saved
+  const changedAt =
+    saved?.textChangedAt && saved.mediaChangedAt
+      ? [saved.textChangedAt, saved.mediaChangedAt].toSorted().at(-1)
+      : (saved?.textChangedAt ?? saved?.mediaChangedAt)
+  const canComplete =
+    translation !== undefined &&
+    missingIn(withImage(translation.draft, sharedImage), roles).length === 0
+
+  const translationCard = translation && (
+    <SideCard title={words.translation(nativeName(tab))}>
+      <VStack gap="8px">
+        <Flex>
+          <Checkbox
+            checked={translation.complete}
+            disabled={!translation.complete && !canComplete}
+            onChange={(complete) =>
+              setTranslations((current) => ({
+                ...current,
+                [tab]: { ...current[tab], complete },
+              }))
+            }
+          >
+            {words.complete}
+          </Checkbox>
+        </Flex>
+        <Text color="$caption" typography="caption" wordBreak="keep-all">
+          {translation.complete || canComplete
+            ? words.completeHelp
+            : words.completeLocked}
+        </Text>
+      </VStack>
+    </SideCard>
+  )
+
+  const deleteAction = entry && {
+    disabled: busy,
+    icon: <TrashIcon size={16} />,
+    label: listWords.delete,
+    onSelect: () => setAsking('delete'),
+  }
+  const saveButton = (
+    <Button
+      disabled={busy}
+      onClick={() => void save()}
+      variant={live ? 'primary' : 'secondary'}
+    >
+      {words.save}
+    </Button>
+  )
+  const unpublishButton = live && (
+    <Button
+      disabled={busy}
+      onClick={() => setAsking('unpublish')}
+      variant="secondary"
+    >
+      {words.unpublish}
+    </Button>
+  )
+  const publishButton = !live && (
+    <Button disabled={busy} onClick={() => void save({ publish: true })}>
+      {words.publish}
+    </Button>
+  )
 
   return (
-    <Box p={[4, null, 8]}>
-      {dirty && <LeaveGuard />}
-      {leave && (
-        <LeaveDialog
-          onLeave={() => {
-            setLeave(null)
-            leave()
-          }}
-          onStay={() => setLeave(null)}
+    <PageBody
+      action={
+        <>
+          <Flex display={['none', 'flex']} flexShrink={0} gap="8px">
+            {entry && (
+              <Button
+                disabled={busy}
+                onClick={() => setAsking('delete')}
+                variant="dangerSecondary"
+              >
+                {listWords.delete}
+              </Button>
+            )}
+            {unpublishButton}
+            {saveButton}
+            {publishButton}
+          </Flex>
+          {deleteAction && (
+            <>
+              <Box
+                display={['block', 'none']}
+                selectors={{ '& > button': { px: '13px' } }}
+              >
+                <Button
+                  aria-haspopup="dialog"
+                  aria-label={words.menu}
+                  onClick={() => setMenuOpen(true)}
+                  variant="secondary"
+                >
+                  <DotsThreeVerticalIcon aria-hidden="true" size={20} />
+                </Button>
+              </Box>
+              <ActionSheet
+                actions={[deleteAction]}
+                label={words.menu}
+                onClose={() => setMenuOpen(false)}
+                open={menuOpen}
+              />
+            </>
+          )}
+        </>
+      }
+      back={back}
+      badge={
+        entry && (
+          <Badge tone={live ? 'success' : 'neutral'}>
+            {listWords.statuses[entry.status]}
+          </Badge>
+        )
+      }
+      title={entry ? (saved ?? entry).title || listWords.untitled : words.new}
+    >
+      {dirty && !busy && <LeaveGuard />}
+      {languages.length > 1 && (
+        <LanguageTabs
+          label={words.languages}
+          onChange={(language) => void open(language)}
+          states={listWords.states}
+          tabs={languages.map((code) => ({
+            locale: code,
+            state: states[code] ?? 'missing',
+          }))}
+          value={tab}
         />
       )}
-      {conflicts.length > 0 && latest === null && (
+      {saved && changedAt && (
+        <Alert
+          description={
+            saved.textChangedAt && saved.mediaChangedAt
+              ? words.sourceAndImageNote(time(changedAt), nativeName(tab))
+              : saved.textChangedAt
+                ? words.sourceChangedNote(time(changedAt))
+                : words.imageAddedNote(time(changedAt), nativeName(tab))
+          }
+          title={
+            saved.textChangedAt && saved.mediaChangedAt
+              ? words.sourceAndImage(nativeName(owner))
+              : saved.textChangedAt
+                ? words.sourceChanged(nativeName(owner))
+                : words.imageAdded
+          }
+          tone="warning"
+        />
+      )}
+      <Grid
+        alignItems="start"
+        gap={['16px', '24px']}
+        gridTemplateColumns={['minmax(0, 1fr)', null, 'minmax(0, 1fr) 360px']}
+      >
+        <VStack
+          bg="$containerBackground"
+          border="solid 1px $borderLight"
+          borderRadius="12px"
+          gap="24px"
+          p={['16px', '24px']}
+        >
+          <TextField
+            error={errors.title}
+            id="content-title"
+            label={words.label('title')}
+            onChange={(event) => {
+              write({ title: event.target.value })
+              clearError('title')
+            }}
+            placeholder={words.placeholders.title}
+            value={shown.title}
+          />
+          <TextField
+            error={errors.slug}
+            help={
+              tab === owner
+                ? words.slugHelp
+                : words.slugElsewhere(nativeName(owner))
+            }
+            id="content-slug"
+            label={words.label('slug')}
+            onChange={(event) => {
+              setSlug(event.target.value.replace(/^\//, ''))
+              clearError('slug')
+            }}
+            placeholder={words.placeholders.slug}
+            readOnly={tab !== owner}
+            value={slug && `/${slug}`}
+          />
+          {texts.map((field) => (
+            <TextArea
+              key={field}
+              error={errors[field]}
+              id={`content-${field}`}
+              label={words.label(field)}
+              maxLength={field === 'excerpt' ? 240 : undefined}
+              onChange={(value) => writeField(field, value)}
+              optional={words.optional}
+              placeholder={words.placeholders[field]}
+              value={String(shown.fields[field] ?? '')}
+            />
+          ))}
+          {roles.rich.map((field) => (
+            <VStack key={`${tab}-${field}`} gap="8px" id={`content-${field}`}>
+              <Text
+                color="$title"
+                id={`content-${field}-label`}
+                typography="body600"
+              >
+                {words.label(field)}
+              </Text>
+              <RichTextEditor
+                invalid={Boolean(errors[field])}
+                labelledBy={`content-${field}-label`}
+                onChange={(value) => writeField(field, value)}
+                placeholder={words.placeholders[field]}
+                value={shown.fields[field] as RichText}
+              />
+              {errors[field] && (
+                <FieldError id={`content-${field}`}>{errors[field]}</FieldError>
+              )}
+            </VStack>
+          ))}
+          {others.map(([field, value]) => (
+            <FieldEditor
+              key={`${tab}-${field}`}
+              name={field}
+              onChange={(next) => writeField(field, next)}
+              required={isRequired(schema, field)}
+              schema={value}
+              value={shown.fields[field]}
+            />
+          ))}
+        </VStack>
+
+        <VStack gap={['16px', '24px']}>
+          {translationCard}
+          <SideCard title={words.info}>
+            <VStack as="dl" gap="12px" m="0">
+              {[
+                [
+                  words.status,
+                  <Flex key="status">
+                    <Badge tone={live ? 'success' : 'neutral'}>
+                      {listWords.statuses[entry?.status ?? 'draft']}
+                    </Badge>
+                  </Flex>,
+                ],
+                [
+                  words.last,
+                  entry
+                    ? [time(entry.updatedAt), editorName]
+                        .filter(Boolean)
+                        .join(' · ')
+                    : words.notSaved,
+                ],
+                [
+                  words.first,
+                  entry?.firstPublishedAt
+                    ? [time(entry.firstPublishedAt), publisherName]
+                        .filter(Boolean)
+                        .join(' · ')
+                    : words.draftOnly,
+                ],
+              ].map(([term, value]) => (
+                <Flex key={String(term)} alignItems="center" gap="12px">
+                  <Text
+                    as="dt"
+                    color="$caption"
+                    flexShrink={0}
+                    typography="body"
+                    w="96px"
+                  >
+                    {term}
+                  </Text>
+                  <Text
+                    as="dd"
+                    color="$text"
+                    flex="1"
+                    m="0"
+                    minW="0"
+                    overflowWrap="anywhere"
+                    typography="body"
+                  >
+                    {value}
+                  </Text>
+                </Flex>
+              ))}
+            </VStack>
+          </SideCard>
+          {entry && entry.oldSlugs.length > removedSlugs.length && (
+            <SideCard help={words.oldSlugsHelp} title={words.oldSlugs}>
+              <VStack as="ul" listStyle="none" m="0" p="0">
+                {entry.oldSlugs
+                  .filter((old) => !removedSlugs.includes(old.slug))
+                  .toReversed()
+                  .map((old, index) => (
+                    <Flex
+                      key={old.slug}
+                      alignItems="center"
+                      as="li"
+                      borderTop={index ? 'solid 1px $borderLight' : 'none'}
+                      gap="8px"
+                      py="8px"
+                    >
+                      <VStack flex="1" gap="2px" minW="0">
+                        <Text
+                          color="$text"
+                          overflowWrap="anywhere"
+                          typography="body"
+                        >
+                          /{old.slug}
+                        </Text>
+                        <Text color="$caption" typography="caption">
+                          {words.oldSlugUntil(day(old.usedUntil))}
+                        </Text>
+                      </VStack>
+                      <IconButton
+                        aria-label={words.removeOldSlug(`/${old.slug}`)}
+                        onClick={() =>
+                          setRemovedSlugs((current) => [...current, old.slug])
+                        }
+                      >
+                        <XIcon aria-hidden="true" size={20} />
+                      </IconButton>
+                    </Flex>
+                  ))}
+              </VStack>
+            </SideCard>
+          )}
+          {roles.image && roles.alt && (
+            <ImageCard
+              key={tab}
+              alt={String(shown.fields[roles.alt] ?? '')}
+              altError={errors[roles.alt]}
+              clears={
+                tab === owner &&
+                languages.length > 1 &&
+                Boolean(savedImage) &&
+                sharedImage !== savedImage
+              }
+              image={sharedImage}
+              onAlt={(value) => roles.alt && writeField(roles.alt, value)}
+              onImage={
+                tab === owner
+                  ? (image, alt) => {
+                      if (!roles.image || !roles.alt) return
+                      write({
+                        fields: {
+                          ...draft.fields,
+                          [roles.alt]: alt,
+                          [roles.image]: image,
+                        },
+                      })
+                      clearError(roles.alt)
+                    }
+                  : undefined
+              }
+              owner={owner}
+              words={words}
+            />
+          )}
+        </VStack>
+      </Grid>
+
+      {/* Lets the last card scroll out from behind the bar. */}
+      <Box display={['block', 'none']} h="72px" />
+      <Flex
+        bg="$containerBackground"
+        borderTop="solid 1px $borderLight"
+        bottom="0"
+        boxShadow="0 -4px 16px $shadow"
+        display={['flex', 'none']}
+        gap="8px"
+        left="0"
+        pb="calc(12px + env(safe-area-inset-bottom))"
+        pos="fixed"
+        pt="12px"
+        px="16px"
+        right="0"
+        selectors={{ '& > button': { flex: '1' } }}
+        zIndex={10}
+      >
+        {unpublishButton}
+        {saveButton}
+        {publishButton}
+      </Flex>
+
+      {asking === 'delete' && entry && (
+        <ConfirmEntries
+          action="delete"
+          entries={[entry]}
+          onClose={() => setAsking(null)}
+          onConfirm={() => void remove()}
+          text={listWords}
+        />
+      )}
+      {asking === 'unpublish' && (
+        <UnpublishDialog
+          onClose={() => setAsking(null)}
+          onConfirm={() => void unpublish()}
+          words={words}
+        />
+      )}
+      {asking === 'slug' && entry && (
+        <SlugDialog
+          from={entry.slug}
+          onClose={() => setAsking(null)}
+          onSave={(remember) => void save({ ...pending, remember })}
+          to={slug}
+          words={words}
+        />
+      )}
+      {conflict && !conflict.latest && (
         <ConflictNotice
-          conflicts={conflicts}
-          language={language}
-          onClose={closeConflict}
-          onSave={() => void save(conflicts)}
-          onShow={() => void showLatest()}
+          conflicts={conflict.items}
+          language={conflict.language}
+          onClose={() => setConflict(null)}
+          onSave={saveAnyway}
+          onShow={() => void compare()}
         />
       )}
-      {latest && (
+      {conflict?.latest && (
         <ConflictCompare
-          conflicts={conflicts}
-          differences={differencesOf(form, latest, schema, conflicts)}
-          language={language}
-          onClose={closeConflict}
-          onSave={() => void save(conflicts)}
+          conflicts={conflict.items}
+          differences={conflict.latest}
+          language={conflict.language}
+          onClose={() => setConflict(null)}
+          onSave={saveAnyway}
         />
       )}
       {deletion && (
         <DeletedNotice
           deletion={deletion}
           onClose={() => setDeletion(null)}
-          onLeave={() => {
-            onClose()
-          }}
+          onLeave={onClose}
         />
       )}
-      <VStack alignItems="stretch" gap={6} maxW="1040px">
-        {error !== '' ? (
-          <Box
-            aria-live="assertive"
-            bg="$errorBg"
-            border="1px solid $error"
-            borderRadius="12px"
-            p={4}
-          >
-            <Text color="$error" typography="body">
-              {error}
-            </Text>
-          </Box>
-        ) : null}
-        {notice !== '' ? (
-          <Box
-            aria-live="polite"
-            bg="$successBg"
-            border="1px solid $success"
-            borderRadius="12px"
-            p={4}
-          >
-            <Text color="$success" typography="body">
-              {notice}
-            </Text>
-          </Box>
-        ) : null}
-
-        {creating || selected ? (
-          <Box
-            bg="$containerBackground"
-            border="1px solid $border"
-            borderRadius="12px"
-            p={[4, null, 6]}
-          >
-            <Box
-              as="form"
-              onSubmit={(event: React.FormEvent<HTMLFormElement>) => {
-                event.preventDefault()
-                void save()
-              }}
-            >
-              <VStack alignItems="stretch" gap={5}>
-                <Flex
-                  alignItems="center"
-                  gap={3}
-                  justifyContent="space-between"
-                >
-                  <VStack alignItems="flex-start" gap={1}>
-                    <Text color="$title" typography="h3">
-                      {creating ? 'New draft' : 'Edit entry'}
-                    </Text>
-                    {!creating && selected ? (
-                      <Text color="$caption" typography="caption">
-                        Author {selected.author} / Published{' '}
-                        {formatDate(selected.publishedAt)}
-                      </Text>
-                    ) : null}
-                  </VStack>
-                  <Box
-                    as="button"
-                    bg="transparent"
-                    border="none"
-                    color="$caption"
-                    cursor="pointer"
-                    onClick={() => leaveTo(onClose)}
-                    type="button"
-                  >
-                    Close
-                  </Box>
-                </Flex>
-
-                <VStack alignItems="stretch" gap={2}>
-                  <Text
-                    as="label"
-                    color="$title"
-                    htmlFor="content-title"
-                    typography="body600"
-                  >
-                    Title *
-                  </Text>
-                  <Box
-                    _focus={{ borderColor: '$primary' }}
-                    as="input"
-                    bg="$containerBackground"
-                    border="1px solid $border"
-                    borderRadius="8px"
-                    color="$text"
-                    id="content-title"
-                    onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
-                      setForm((current) => ({
-                        ...current,
-                        title: event.target.value,
-                      }))
-                    }
-                    outline="none"
-                    p={3}
-                    required
-                    value={form.title}
-                  />
-                </VStack>
-                <VStack alignItems="stretch" gap={2}>
-                  <Text
-                    as="label"
-                    color="$title"
-                    htmlFor="content-slug"
-                    typography="body600"
-                  >
-                    Slug *
-                  </Text>
-                  <Box
-                    _focus={{ borderColor: '$primary' }}
-                    as="input"
-                    bg="$containerBackground"
-                    border="1px solid $border"
-                    borderRadius="8px"
-                    color="$text"
-                    id="content-slug"
-                    onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
-                      setForm((current) => ({
-                        ...current,
-                        slug: event.target.value,
-                      }))
-                    }
-                    outline="none"
-                    p={3}
-                    placeholder="about-us"
-                    required
-                    value={form.slug}
-                  />
-                </VStack>
-
-                {Object.entries(fields).map(([name, field]) => (
-                  <FieldEditor
-                    key={name}
-                    name={name}
-                    onChange={(value) => updateField(name, value)}
-                    required={isRequired(schema, name)}
-                    rich={isRichText(defaultValue[name])}
-                    schema={field}
-                    value={form.fields[name]}
-                  />
-                ))}
-
-                <Flex flexWrap="wrap" gap={2}>
-                  <Box
-                    _hover={{ bg: '$primaryDark' }}
-                    as="button"
-                    bg="$primary"
-                    border="none"
-                    borderRadius="8px"
-                    color="white"
-                    cursor={saving ? 'not-allowed' : 'pointer'}
-                    disabled={saving}
-                    fontWeight="600"
-                    px={4}
-                    py={3}
-                    type="submit"
-                  >
-                    {saving
-                      ? 'Saving...'
-                      : creating
-                        ? 'Create draft'
-                        : 'Save changes'}
-                  </Box>
-                  {!creating && selected?.status === 'draft' ? (
-                    <Box
-                      as="button"
-                      bg="$success"
-                      border="none"
-                      borderRadius="8px"
-                      color="white"
-                      cursor={saving ? 'not-allowed' : 'pointer'}
-                      disabled={saving}
-                      onClick={() => void transition('publish')}
-                      px={4}
-                      py={3}
-                      type="button"
-                    >
-                      Publish
-                    </Box>
-                  ) : null}
-                  {!creating && selected?.status === 'published' ? (
-                    <Box
-                      as="button"
-                      bg="$warning"
-                      border="none"
-                      borderRadius="8px"
-                      color="white"
-                      cursor={saving ? 'not-allowed' : 'pointer'}
-                      disabled={saving}
-                      onClick={() => void transition('unpublish')}
-                      px={4}
-                      py={3}
-                      type="button"
-                    >
-                      Return to draft
-                    </Box>
-                  ) : null}
-                  {!creating ? (
-                    <Box
-                      as="button"
-                      bg="$containerBackground"
-                      border="1px solid $error"
-                      borderRadius="8px"
-                      color="$error"
-                      cursor={saving ? 'not-allowed' : 'pointer'}
-                      disabled={saving}
-                      onClick={() => void remove()}
-                      px={4}
-                      py={3}
-                      type="button"
-                    >
-                      Delete
-                    </Box>
-                  ) : null}
-                </Flex>
-              </VStack>
-            </Box>
-          </Box>
-        ) : null}
-      </VStack>
-    </Box>
+    </PageBody>
   )
 }
