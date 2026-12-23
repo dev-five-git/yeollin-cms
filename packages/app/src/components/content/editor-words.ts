@@ -1,5 +1,7 @@
 import type { Locale } from '@/lib/locale'
 
+import { particle } from './list-words'
+
 const LABELS: Record<Locale, Record<string, string>> = {
   en: { body: 'Body', excerpt: 'Summary', slug: 'Slug', title: 'Title' },
   ko: { body: '본문', excerpt: '요약', slug: '주소 이름', title: '제목' },
@@ -74,6 +76,8 @@ export function editorWords(locale: Locale, name: string) {
       slugChanged: 'Change the address?',
       slugChangedNote:
         'It is published, so people who follow the old address may not find it.',
+      slugElsewhere: (language: string) =>
+        `Every language uses this address. It can be changed in the ${language} tab.`,
       slugError: 'Use only small letters, numbers, and hyphens (-).',
       slugHelp:
         'Only small letters, numbers, and hyphens (-). Every language uses it.',
@@ -155,14 +159,16 @@ export function editorWords(locale: Locale, name: string) {
     remove: '빼기',
     removeOldSlug: (slug: string) => `${slug} 빼기`,
     required: (field: string, language: string) =>
-      `${LABELS.ko[field] ?? field}을 입력하세요. ${language} 제목과 본문이 있어야 게시할 수 있습니다.`,
+      `${particle(LABELS.ko[field] ?? field, '을', '를')} 입력하세요. ${language} 제목과 본문이 있어야 게시할 수 있습니다.`,
     retry: '다시 시도',
     save: '저장',
     saved: '저장했습니다.',
     savedButChanged: (language: string) =>
       `저장했습니다. 번역하는 동안 ${language} 원문이 또 바뀌었으니 다시 확인하세요.`,
     slugChanged: `${name} 주소를 바꿀까요?`,
-    slugChangedNote: `게시된 ${name}라, 바꾸면 옛 주소로 들어온 사람이 이 ${name}를 찾지 못할 수 있습니다.`,
+    slugChangedNote: `게시된 ${particle(name, '이라', '라')}, 바꾸면 옛 주소로 들어온 사람이 이 ${particle(name, '을', '를')} 찾지 못할 수 있습니다.`,
+    slugElsewhere: (language: string) =>
+      `모든 언어가 함께 쓰는 주소입니다. ${language} 탭에서 바꿀 수 있습니다.`,
     slugError: '영문 소문자·숫자·하이픈(-)만 쓸 수 있습니다.',
     slugHelp:
       '영문 소문자·숫자·하이픈(-)만 쓸 수 있습니다. 모든 언어가 함께 씁니다.',
@@ -186,7 +192,7 @@ export function editorWords(locale: Locale, name: string) {
     unpublish: '게시 내리기',
     unpublished: '게시를 내렸습니다.',
     unpublishFailed: '게시를 내리지 못했습니다. 다시 시도하세요.',
-    unpublishNote: `사이트에서 이 ${name}가 바로 보이지 않습니다.`,
+    unpublishNote: `사이트에서 이 ${particle(name, '이', '가')} 바로 보이지 않습니다.`,
     unpublishNote2: '쓴 내용은 초안으로 남아 다시 게시할 수 있습니다.',
     unpublishTitle: '게시를 내릴까요?',
   }

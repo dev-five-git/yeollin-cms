@@ -93,12 +93,15 @@ export function ControlBox({
   compact = false,
   disabled,
   invalid,
+  readOnly,
 }: {
   children: ReactNode
   /** 32px high, for a control that is not part of a form. */
   compact?: boolean
   disabled?: boolean
   invalid?: boolean
+  /** Can be read and copied, not changed. */
+  readOnly?: boolean
 }) {
   return (
     <Flex
@@ -116,7 +119,7 @@ export function ControlBox({
             : '$caption',
       }}
       alignItems="center"
-      bg={disabled ? '$gray100' : '$innerBg'}
+      bg={disabled || readOnly ? '$gray100' : '$innerBg'}
       border="solid 1px"
       borderColor={invalid ? '$error' : disabled ? '$borderLight' : '$border'}
       borderRadius="8px"

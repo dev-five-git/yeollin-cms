@@ -50,14 +50,14 @@ export function TextInput({
   trailing?: ReactNode
 }) {
   return (
-    <ControlBox disabled={disabled} invalid={invalid}>
+    <ControlBox disabled={disabled} invalid={invalid} readOnly={props.readOnly}>
       <Input
         {...props}
         _disabled={{ color: '$gray400', cursor: 'not-allowed' }}
         aria-invalid={invalid ? true : undefined}
         bg="transparent"
         border="none"
-        color="$text"
+        color={props.readOnly ? '$caption' : '$text'}
         disabled={disabled}
         flex="1"
         h="100%"

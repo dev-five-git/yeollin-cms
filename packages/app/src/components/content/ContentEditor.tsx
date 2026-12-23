@@ -4,7 +4,6 @@ import { Checkbox } from '@devup-ui/components'
 import { Box, Flex, Grid, Text, VStack } from '@devup-ui/react'
 import { ArrowCounterClockwiseIcon } from '@phosphor-icons/react/dist/ssr/ArrowCounterClockwise'
 import { DotsThreeVerticalIcon } from '@phosphor-icons/react/dist/ssr/DotsThreeVertical'
-import { EyeSlashIcon } from '@phosphor-icons/react/dist/ssr/EyeSlash'
 import { TrashIcon } from '@phosphor-icons/react/dist/ssr/Trash'
 import { WifiSlashIcon } from '@phosphor-icons/react/dist/ssr/WifiSlash'
 import { XIcon } from '@phosphor-icons/react/dist/ssr/X'
@@ -713,6 +712,15 @@ export function ContentEditor({
       {words.save}
     </Button>
   )
+  const unpublishButton = live && (
+    <Button
+      disabled={busy}
+      onClick={() => setAsking('unpublish')}
+      variant="secondary"
+    >
+      {words.unpublish}
+    </Button>
+  )
   const publishButton = !live && (
     <Button disabled={busy} onClick={() => void save({ publish: true })}>
       {words.publish}
@@ -733,15 +741,7 @@ export function ContentEditor({
                 {listWords.delete}
               </Button>
             )}
-            {live && (
-              <Button
-                disabled={busy}
-                onClick={() => setAsking('unpublish')}
-                variant="secondary"
-              >
-                {words.unpublish}
-              </Button>
-            )}
+            {unpublishButton}
             {saveButton}
             {publishButton}
           </Flex>
@@ -761,19 +761,7 @@ export function ContentEditor({
                 </Button>
               </Box>
               <ActionSheet
-                actions={[
-                  ...(live
-                    ? [
-                        {
-                          disabled: busy,
-                          icon: <EyeSlashIcon size={16} />,
-                          label: words.unpublish,
-                          onSelect: () => setAsking('unpublish' as const),
-                        },
-                      ]
-                    : []),
-                  deleteAction,
-                ]}
+                actions={[deleteAction]}
                 label={words.menu}
                 onClose={() => setMenuOpen(false)}
                 open={menuOpen}
@@ -790,7 +778,7 @@ export function ContentEditor({
           </Badge>
         )
       }
-      title={entry ? entry.title || listWords.untitled : words.new}
+      title={entry ? (saved ?? entry).title || listWords.untitled : words.new}
     >
       {dirty && !busy && <LeaveGuard />}
       {languages.length > 1 && (
@@ -848,9 +836,12 @@ export function ContentEditor({
             value={shown.title}
           />
           <TextField
-            disabled={tab !== owner}
             error={errors.slug}
-            help={words.slugHelp}
+            help={
+              tab === owner
+                ? words.slugHelp
+                : words.slugElsewhere(nativeName(owner))
+            }
             id="content-slug"
             label={words.label('slug')}
             onChange={(event) => {
@@ -858,6 +849,7 @@ export function ContentEditor({
               clearError('slug')
             }}
             placeholder={words.placeholders.slug}
+            readOnly={tab !== owner}
             value={slug && `/${slug}`}
           />
           {texts.map((field) => (
@@ -922,7 +914,9 @@ export function ContentEditor({
                 [
                   words.last,
                   entry
-                    ? `${time(entry.updatedAt)} · ${editorName ?? ''}`
+                    ? [time(entry.updatedAt), editorName]
+                        .filter(Boolean)
+                        .join(' · ')
                     : words.notSaved,
                 ],
                 [
@@ -1052,6 +1046,7 @@ export function ContentEditor({
         selectors={{ '& > button': { flex: '1' } }}
         zIndex={10}
       >
+        {unpublishButton}
         {saveButton}
         {publishButton}
       </Flex>
