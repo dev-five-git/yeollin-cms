@@ -1,8 +1,22 @@
 'use client'
 
 import { Box, Flex, Grid, Text, VStack } from '@devup-ui/react'
+import { useQuery } from '@tanstack/react-query'
 import { useSearchParams } from 'next/navigation'
 import { Suspense, useEffect, useId, useState } from 'react'
+
+import { LeaveDialog } from '@/components/common/LeaveDialog'
+import { LeaveGuard } from '@/components/common/LeaveGuard'
+import type {
+  ContentConflict,
+  ContentDeletion,
+  ContentEdit,
+} from '@/lib/content-edit'
+import { siteQuery } from '@/lib/site'
+
+import { ConflictCompare, type Difference } from './ConflictCompare'
+import { ConflictNotice } from './ConflictNotice'
+import { DeletedNotice } from './DeletedNotice'
 
 export interface ContentFieldSchema {
   anyOf?: ContentFieldSchema[]
@@ -28,6 +42,8 @@ interface ContentEntry {
   createdAt: string
   updatedAt: string
   publishedAt: string | null
+  contentEdit: ContentEdit
+  sharedEdit: ContentEdit
 }
 
 interface ContentPage {
@@ -54,6 +70,7 @@ class ContentRequestError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    readonly body: Record<string, unknown> = {},
   ) {
     super(message)
   }
@@ -89,7 +106,85 @@ function parseEntry(value: unknown): ContentEntry | null {
     createdAt: value.createdAt,
     updatedAt: value.updatedAt,
     publishedAt: value.publishedAt,
+    contentEdit: parseEdit(value.contentEdit),
+    sharedEdit: parseEdit(value.sharedEdit),
   }
+}
+
+function parseEdit(value: unknown): ContentEdit {
+  const edit = isRecord(value) ? value : {}
+  return {
+    editedAt: typeof edit.editedAt === 'string' ? edit.editedAt : null,
+    editedBy: typeof edit.editedBy === 'string' ? edit.editedBy : null,
+    revision: typeof edit.revision === 'number' ? edit.revision : 0,
+  }
+}
+
+/** Every language shows the same image, so it is saved on its own. */
+const isImage = (...values: unknown[]) =>
+  values.some(
+    (value) => typeof value === 'string' && value.startsWith('media:'),
+  )
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+
+/** Only what the person changed, so that the rest cannot undo other edits. */
+function changesOf(form: ContentForm, opened: ContentEntry) {
+  const changed = Object.keys(form.fields).filter(
+    (name) => !same(form.fields[name], opened.fields[name]),
+  )
+  const images = changed.filter((name) =>
+    isImage(form.fields[name], opened.fields[name]),
+  )
+  return {
+    ...(form.title !== opened.title && { title: form.title }),
+    ...(form.slug !== opened.slug && { slug: form.slug }),
+    ...(changed.length > 0 && {
+      fields: form.fields,
+      fieldsToSave:
+        images.length === 0
+          ? 'content'
+          : images.length === changed.length
+            ? 'shared'
+            : 'all',
+    }),
+  }
+}
+
+const asText = (value: unknown) =>
+  value === null || value === undefined
+    ? ''
+    : typeof value === 'string'
+      ? value
+      : JSON.stringify(value, null, 2)
+
+function differencesOf(
+  form: ContentForm,
+  latest: ContentEntry,
+  schema: ContentFieldSchema,
+  conflicts: ContentConflict[],
+): Difference[] {
+  const all = [
+    { label: 'Title', latest: latest.title, mine: form.title },
+    { label: 'Slug', latest: latest.slug, mine: form.slug, shared: true },
+    ...Object.entries(schema.properties ?? {}).map(([name, field]) => ({
+      label: fieldLabel(name, concreteSchema(field)),
+      latest: latest.fields[name],
+      mine: form.fields[name],
+      shared: isImage(latest.fields[name], form.fields[name]),
+    })),
+  ]
+  return all
+    .filter(({ latest, mine }) => !same(asText(latest), asText(mine)))
+    .map(({ label, latest, mine, ...rest }) => ({
+      label,
+      latest: asText(latest),
+      mine: asText(mine),
+      part: 'shared' in rest && rest.shared ? 'shared' : 'content',
+    }))
+    .filter(({ part }) =>
+      conflicts.some((conflict) => conflict.part === part),
+    ) as Difference[]
 }
 
 function parsePage(value: unknown, requestedPage: number): ContentPage {
@@ -114,7 +209,11 @@ async function requestError(
   const body = (await response.json().catch(() => null)) as unknown
   const message =
     isRecord(body) && typeof body.error === 'string' ? body.error : fallback
-  return new ContentRequestError(message, response.status)
+  return new ContentRequestError(
+    message,
+    response.status,
+    isRecord(body) ? body : {},
+  )
 }
 
 async function loadPage(
@@ -447,6 +546,15 @@ function Entries({
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [forbidden, setForbidden] = useState(false)
+  const [conflicts, setConflicts] = useState<ContentConflict[]>([])
+  const [latest, setLatest] = useState<ContentEntry | null>(null)
+  const [deletion, setDeletion] = useState<ContentDeletion | null>(null)
+  // What to do once the person agrees to lose the changes.
+  const [leave, setLeave] = useState<(() => void) | null>(null)
+  const language = useQuery(siteQuery).data?.defaultLocale ?? 'ko'
+  const dirty = creating
+    ? !same(form, emptyForm(defaultValue))
+    : selected !== null && Object.keys(changesOf(form, selected)).length > 0
 
   useEffect(() => {
     let cancelled = false
@@ -503,15 +611,92 @@ function Entries({
     }))
   }
 
-  async function save(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault()
+  /** Runs at once, or after a question if there is something to lose. */
+  function leaveTo(action: () => void) {
+    if (dirty) setLeave(() => action)
+    else action()
+  }
+
+  function closeEditor() {
+    setCreating(false)
+    setSelected(null)
+    setDeletion(null)
+    setLeave(null)
+  }
+
+  /** True if a dialog explains the failure and what can be done. */
+  function explain(cause: unknown) {
+    if (!(cause instanceof ContentRequestError)) return false
+    const { body } = cause
+    if (body.code === 'EDIT_CONFLICT' && Array.isArray(body.conflicts)) {
+      setConflicts(body.conflicts as ContentConflict[])
+      return true
+    }
+    if (body.code === 'DELETED') {
+      setDeletion({
+        deletedAt: String(body.deletedAt),
+        deletedBy: String(body.deletedBy),
+      })
+      return true
+    }
+    return false
+  }
+
+  async function showLatest() {
+    try {
+      const response = await fetch(`${apiPath}/${selected?.id}`)
+      if (!response.ok) {
+        throw await requestError(response, 'Could not load content.')
+      }
+      const entry = parseEntry(await response.json())
+      if (entry === null)
+        throw new Error('The server returned invalid content data.')
+      // The comparison names the edits that it shows, not the ones before.
+      setConflicts((current) =>
+        current.map(({ part }) => ({
+          edit: part === 'content' ? entry.contentEdit : entry.sharedEdit,
+          part,
+        })),
+      )
+      setLatest(entry)
+    } catch (cause) {
+      setConflicts([])
+      if (!explain(cause)) {
+        setError(
+          cause instanceof Error ? cause.message : 'Could not load content.',
+        )
+      }
+    }
+  }
+
+  function closeConflict() {
+    setConflicts([])
+    setLatest(null)
+  }
+
+  async function save(shown: ContentConflict[] = []) {
+    if (!creating && !dirty) {
+      setNotice('Changes saved.')
+      return
+    }
+    closeConflict()
     setSaving(true)
     setError('')
     setNotice('')
     try {
       const result = creating
         ? await mutate<unknown>(apiPath, 'POST', form)
-        : await mutate<unknown>(`${apiPath}/${selected?.id}`, 'PUT', form)
+        : await mutate<unknown>(`${apiPath}/${selected?.id}`, 'PUT', {
+            ...(selected && changesOf(form, selected)),
+            base: {
+              content: selected?.contentEdit.revision,
+              shared: selected?.sharedEdit.revision,
+              // Saving anyway undoes only the edits that were on screen.
+              ...Object.fromEntries(
+                shown.map(({ edit, part }) => [part, edit.revision]),
+              ),
+            },
+          })
       const entry = parseEntry(result)
       if (entry === null)
         throw new Error('The server returned invalid content data.')
@@ -521,9 +706,11 @@ function Entries({
       setNotice(creating ? 'Draft created.' : 'Changes saved.')
       reload()
     } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : 'Could not save content.',
-      )
+      if (!explain(cause)) {
+        setError(
+          cause instanceof Error ? cause.message : 'Could not save content.',
+        )
+      }
     } finally {
       setSaving(false)
     }
@@ -592,6 +779,44 @@ function Entries({
 
   return (
     <Box p={[4, null, 8]}>
+      {dirty && <LeaveGuard />}
+      {leave && (
+        <LeaveDialog
+          onLeave={() => {
+            setLeave(null)
+            leave()
+          }}
+          onStay={() => setLeave(null)}
+        />
+      )}
+      {conflicts.length > 0 && latest === null && (
+        <ConflictNotice
+          conflicts={conflicts}
+          language={language}
+          onClose={closeConflict}
+          onSave={() => void save(conflicts)}
+          onShow={() => void showLatest()}
+        />
+      )}
+      {latest && (
+        <ConflictCompare
+          conflicts={conflicts}
+          differences={differencesOf(form, latest, schema, conflicts)}
+          language={language}
+          onClose={closeConflict}
+          onSave={() => void save(conflicts)}
+        />
+      )}
+      {deletion && (
+        <DeletedNotice
+          deletion={deletion}
+          onClose={() => setDeletion(null)}
+          onLeave={() => {
+            closeEditor()
+            reload()
+          }}
+        />
+      )}
       <VStack alignItems="stretch" gap={6} maxW="1280px">
         <Flex
           alignItems={['stretch', null, 'center']}
@@ -633,7 +858,7 @@ function Entries({
               color="white"
               cursor="pointer"
               fontWeight="600"
-              onClick={startCreate}
+              onClick={() => leaveTo(startCreate)}
               px={4}
               py={3}
               type="button"
@@ -769,7 +994,7 @@ function Entries({
                       borderRadius="10px"
                       color="$text"
                       cursor="pointer"
-                      onClick={() => startEdit(entry)}
+                      onClick={() => leaveTo(() => startEdit(entry))}
                       p={4}
                       textAlign="left"
                       type="button"
@@ -875,7 +1100,13 @@ function Entries({
                 borderRadius="12px"
                 p={[4, null, 6]}
               >
-                <Box as="form" onSubmit={save}>
+                <Box
+                  as="form"
+                  onSubmit={(event: React.FormEvent<HTMLFormElement>) => {
+                    event.preventDefault()
+                    void save()
+                  }}
+                >
                   <VStack alignItems="stretch" gap={5}>
                     <Flex
                       alignItems="center"
@@ -899,10 +1130,7 @@ function Entries({
                         border="none"
                         color="$caption"
                         cursor="pointer"
-                        onClick={() => {
-                          setCreating(false)
-                          setSelected(null)
-                        }}
+                        onClick={() => leaveTo(closeEditor)}
                         type="button"
                       >
                         Close

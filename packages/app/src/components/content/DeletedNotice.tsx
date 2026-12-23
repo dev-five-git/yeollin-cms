@@ -1,0 +1,56 @@
+'use client'
+
+import { useState } from 'react'
+
+import { Button } from '@/components/common/Button'
+import { LeaveDialog } from '@/components/common/LeaveDialog'
+import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import type { ContentDeletion } from '@/lib/content-edit'
+
+import { useEditText } from './edit-text'
+import { EditDescription } from './EditDescription'
+
+function DeletedActions({
+  onLeave,
+  text,
+}: {
+  onLeave: () => void
+  text: ReturnType<typeof useEditText>['text']
+}) {
+  return (
+    <ModalActions>
+      <Button onClick={onLeave} variant="secondary">
+        {text.list}
+      </Button>
+      <Button onClick={useCloseModal()}>{text.back}</Button>
+    </ModalActions>
+  )
+}
+
+/** The entry is gone, the text on the screen is not. Figma: 225:56084. */
+export function DeletedNotice({
+  deletion,
+  onClose,
+  onLeave,
+}: {
+  deletion: ContentDeletion
+  onClose: () => void
+  onLeave: () => void
+}) {
+  const { text, time } = useEditText()
+  const [leaving, setLeaving] = useState(false)
+  if (leaving) return <LeaveDialog onLeave={onLeave} onStay={onClose} />
+  return (
+    <Modal
+      describedBy="deleted-description"
+      onClose={onClose}
+      role="alertdialog"
+      title={text.deletedTitle}
+    >
+      <EditDescription id="deleted-description">
+        {text.deleted(deletion.deletedBy, time(deletion.deletedAt))}
+      </EditDescription>
+      <DeletedActions onLeave={() => setLeaving(true)} text={text} />
+    </Modal>
+  )
+}
