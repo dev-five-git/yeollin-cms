@@ -25,6 +25,8 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Added
 
+- An editor for formatted text: headings, bold, italic, underline, lists, quotes, links, images of the media library with a description, and tables. Pasting from a document keeps these formats and merged cells, drops fonts, colors, and sizes, and tells how many images were left out. Every screen with a formatted text can use it.
+- The media list can be searched by file name.
 - Collections have a new list: search, filters by status and unfinished language, sorting, an Excel file, and publishing, unpublishing, or deleting several entries at once. The conditions stay in the address, so they are still there after editing an entry.
 - Going back in the browser asks before unsaved changes are lost, as links did already.
 - Content lists can be searched by title and slug (`search`), sorted (`sort`, `order`), and narrowed to entries that are not complete in a language (`incomplete`). The conditions apply to the whole collection, and `total` counts what is left. **Breaking** for plugins that call `ContentRepository::list`, which now takes a `ContentQuery`.

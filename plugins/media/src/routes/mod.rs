@@ -9,7 +9,7 @@ use axum::{
     Extension, Json,
 };
 use sea_orm::{
-    ActiveModelTrait, DatabaseConnection, EntityTrait, Order, PaginatorTrait, QueryOrder, Set,
+    ActiveModelTrait, DatabaseConnection, EntityTrait, Order, PaginatorTrait, QueryFilter, QueryOrder, Set,
 };
 use serde::{Deserialize, Serialize};
 use tokio::io::AsyncReadExt;
@@ -22,6 +22,7 @@ use yeollin_plugin::{
     Authorize, CurrentUser, Event, EventBus, PluginError, PluginResult, RuntimeStorage,
     SettingsStore, StorageError,
 };
+use yeollin_plugin::yeollin_core::contains;
 
 use crate::{models::asset, MediaSettings, HARD_UPLOAD_BYTES, PLUGIN_NAME};
 
@@ -65,6 +66,8 @@ impl From<asset::Model> for MediaResponse {
 pub struct ListMediaQuery {
     pub page: Option<u64>,
     pub page_size: Option<u64>,
+    /// Part of the file name.
+    pub search: Option<String>,
 }
 
 #[derive(Debug, Serialize, Schema)]
@@ -137,7 +140,12 @@ pub async fn list_media(
         .page_size
         .unwrap_or(DEFAULT_PAGE_SIZE)
         .clamp(1, MAX_PAGE_SIZE);
-    let paginator = asset::Entity::find()
+    let mut found = asset::Entity::find();
+    let search = query.search.as_deref().map(str::trim).unwrap_or_default();
+    if !search.is_empty() {
+        found = found.filter(contains(asset::Column::OriginalName, search));
+    }
+    let paginator = found
         .order_by(asset::Column::CreatedAt, Order::Desc)
         .paginate(&db, page_size);
     let total = paginator.num_items().await?;

@@ -6,6 +6,7 @@ import { useEffect, useId, useState } from 'react'
 
 import { LeaveDialog } from '@/components/common/LeaveDialog'
 import { LeaveGuard } from '@/components/common/LeaveGuard'
+import { RichTextEditor } from '@/components/editor/RichTextEditor'
 import {
   type ContentEntry,
   ContentRequestError,
@@ -214,7 +215,7 @@ function isRequired(
 
 interface FieldEditorProps {
   name: string
-  /** Formatted text. Until the editor is here, it is written without format. */
+  /** Formatted text, written in the editor. */
   rich: boolean
   onChange: (value: unknown) => void
   required: boolean
@@ -302,7 +303,15 @@ function FieldEditor({
         value={typeof value === 'number' ? value : ''}
       />
     )
-  } else if (!rich && (type === 'array' || type === 'object')) {
+  } else if (rich) {
+    control = (
+      <RichTextEditor
+        labelledBy={`${id}-label`}
+        onChange={onChange}
+        value={isRichText(value) ? value : { html: '' }}
+      />
+    )
+  } else if (type === 'array' || type === 'object') {
     control = (
       <JsonField
         key={`${id}-${JSON.stringify(value)}`}
@@ -314,9 +323,7 @@ function FieldEditor({
     )
   } else {
     const multiline =
-      rich ||
-      field.format === 'textarea' ||
-      /body|content|description/i.test(name)
+      field.format === 'textarea' || /body|content|description/i.test(name)
     control = multiline ? (
       <Box
         _focus={{ borderColor: '$primary' }}
@@ -363,10 +370,17 @@ function FieldEditor({
 
   return (
     <VStack alignItems="stretch" gap={2}>
-      <Text as="label" color="$title" htmlFor={id} typography="body600">
-        {label}
-        {required ? ' *' : ''}
-      </Text>
+      {rich ? (
+        <Text color="$title" id={`${id}-label`} typography="body600">
+          {label}
+          {required ? ' *' : ''}
+        </Text>
+      ) : (
+        <Text as="label" color="$title" htmlFor={id} typography="body600">
+          {label}
+          {required ? ' *' : ''}
+        </Text>
+      )}
       {control}
       {field.description ? (
         <Text color="$caption" typography="caption">

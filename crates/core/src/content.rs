@@ -4,7 +4,7 @@ use std::{collections::HashMap, marker::PhantomData, str::FromStr};
 
 use sea_orm::{
     prelude::DateTimeWithTimeZone,
-    sea_query::{Expr, Func, LikeExpr},
+    sea_query::{Expr, Func, LikeExpr, SimpleExpr},
     Condition, ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection, EntityTrait,
     IntoActiveModel, ModelTrait, Order, PaginatorTrait, QueryFilter, QueryOrder, Set,
 };
@@ -468,18 +468,10 @@ where
         }
         let search = query.search.as_deref().map(str::trim).unwrap_or_default();
         if !search.is_empty() {
-            let pattern = format!("%{}%", escape_like(&search.to_lowercase()));
-            let contains = |column: content_entries::Column| {
-                // Named in full, as importing it makes `i32::max` ambiguous.
-                sea_orm::sea_query::ExprTrait::like(
-                    Expr::expr(Func::lower(Expr::col(column))),
-                    LikeExpr::new(pattern.clone()).escape('\\'),
-                )
-            };
             found = found.filter(
                 Condition::any()
-                    .add(contains(content_entries::Column::Title))
-                    .add(contains(content_entries::Column::Slug)),
+                    .add(contains(content_entries::Column::Title, search))
+                    .add(contains(content_entries::Column::Slug, search)),
             );
         }
         let found = match query.sort {
@@ -1038,6 +1030,17 @@ where
     ) -> Result<content_entries::Model, ContentError> {
         find_entry(db, self.collection, id).await
     }
+}
+
+/// A condition for search boxes: the column has the text somewhere, in capital or
+/// small letters.
+pub fn contains(column: impl ColumnTrait, text: &str) -> SimpleExpr {
+    let pattern = format!("%{}%", escape_like(&text.to_lowercase()));
+    // Named in full, as importing it makes `i32::max` ambiguous.
+    sea_orm::sea_query::ExprTrait::like(
+        Expr::expr(Func::lower(Expr::col(column))),
+        LikeExpr::new(pattern).escape('\\'),
+    )
 }
 
 /// Makes the wildcards of `LIKE` stand for themselves.

@@ -32,6 +32,7 @@ export const useCloseModal = () => useContext(CloseContext)
 export function Modal({
   children,
   describedBy,
+  medium = false,
   onClose,
   role,
   small = false,
@@ -41,6 +42,8 @@ export function Modal({
   children: ReactNode
   /** Id of the text to read out together with the title. */
   describedBy?: string
+  /** Room for a grid of pictures. */
+  medium?: boolean
   /** Called once the closing animation is over, to unmount the modal. */
   onClose: () => void
   /** For a dialog that interrupts and needs an answer. */
@@ -86,7 +89,7 @@ export function Modal({
       boxShadow="0 12px 32px $shadow"
       m="auto"
       maxH="calc(100dvh - 32px)"
-      maxW={wide ? '880px' : small ? '440px' : '480px'}
+      maxW={wide ? '880px' : medium ? '680px' : small ? '440px' : '480px'}
       onAnimationEnd={(event: React.AnimationEvent<HTMLDialogElement>) => {
         if (closing && event.target === event.currentTarget) onClose()
       }}
