@@ -221,7 +221,6 @@ export default function MemoListPage() {
                     </Text>
                     <Box
                       _focus={{ borderColor: '$primary' }}
-                      _placeholder={{ color: '$gray400' }}
                       as="input"
                       bg="$containerBackground"
                       border="1px solid $border"
@@ -255,7 +254,6 @@ export default function MemoListPage() {
                     </Text>
                     <Box
                       _focus={{ borderColor: '$primary' }}
-                      _placeholder={{ color: '$gray400' }}
                       as="textarea"
                       bg="$containerBackground"
                       border="1px solid $border"

@@ -1,7 +1,7 @@
-import { ChatTextIcon } from '@phosphor-icons/react/dist/ssr/ChatText'
+import { ChatCircleTextIcon } from '@phosphor-icons/react/dist/ssr/ChatCircleText'
 import { FileTextIcon } from '@phosphor-icons/react/dist/ssr/FileText'
 import { GearSixIcon } from '@phosphor-icons/react/dist/ssr/GearSix'
-import { GlobeIcon } from '@phosphor-icons/react/dist/ssr/Globe'
+import { GlobeSimpleIcon } from '@phosphor-icons/react/dist/ssr/GlobeSimple'
 import { HouseIcon } from '@phosphor-icons/react/dist/ssr/House'
 import { NewspaperIcon } from '@phosphor-icons/react/dist/ssr/Newspaper'
 import { PuzzlePieceIcon } from '@phosphor-icons/react/dist/ssr/PuzzlePiece'
@@ -17,12 +17,12 @@ const ICONS = {
   commerce: StorefrontIcon,
   content: FileTextIcon,
   dashboard: HouseIcon,
-  engagement: ChatTextIcon,
+  engagement: ChatCircleTextIcon,
   members: UsersIcon,
   other: SquaresFourIcon,
   plugins: PuzzlePieceIcon,
   security: ShieldCheckIcon,
-  site: GlobeIcon,
+  site: GlobeSimpleIcon,
   system: GearSixIcon,
 }
 

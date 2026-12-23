@@ -54,8 +54,6 @@ export function TextInput({
       <Input
         {...props}
         _disabled={{ color: '$gray400', cursor: 'not-allowed' }}
-        // The CSS reset fades placeholders; the design color is already the final one.
-        _placeholder={{ color: '$gray400', opacity: 1 }}
         aria-invalid={invalid ? true : undefined}
         bg="transparent"
         border="none"

@@ -47,6 +47,11 @@ globalCss({
     fontFamily: 'inherit',
     letterSpacing: 'inherit',
   },
+  // 4.98:1 on white. The reset also fades placeholders, which would undo that.
+  '::placeholder': {
+    color: '$caption',
+    opacity: 1,
+  },
 })
 
 export default function RootLayout({

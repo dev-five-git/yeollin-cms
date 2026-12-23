@@ -7,19 +7,18 @@ const ko = {
     description:
       '이 계정은 모든 메뉴와 설정을 쓸 수 있습니다. 다른 관리자는 설정을 마친 뒤 관리자·보안 > 관리자 계정에서 추가합니다.',
     email: '이메일',
-    emailHelp: '비밀번호를 잊었을 때 안내를 받는 주소입니다.',
     name: '이름',
     password: '비밀번호',
     passwordHelp: '12자 이상',
     title: '최고 관리자 계정 만들기',
     username: '아이디',
-    usernameHelp: '영문 소문자·숫자로 4자 이상',
+    usernameHelp: '영문 소문자·숫자 4~32자',
   },
   back: '이전',
   done: {
     dashboard: '나중에 하고 대시보드로',
     description: (username: string) =>
-      `${username} 계정으로 로그인했습니다. 계정을 지키려면 2단계 인증을 먼저 등록하세요.`,
+      `${username} 계정으로 로그인했습니다.\n계정을 지키려면 2단계 인증을 먼저 등록하세요.`,
     language: '기본 언어 · 시간대',
     title: '처음 설정을 마쳤습니다',
     twoStep: '2단계 인증 등록',
@@ -74,19 +73,18 @@ const en: typeof ko = {
     description:
       'This account can use every menu and setting. Add other administrators later under Admin & Security > Administrators.',
     email: 'Email',
-    emailHelp: 'Where instructions go if you forget your password.',
     name: 'Name',
     password: 'Password',
     passwordHelp: 'At least 12 characters',
     title: 'Create the administrator',
     username: 'Username',
-    usernameHelp: 'At least 4 lowercase letters or digits',
+    usernameHelp: '4 to 32 lowercase letters or digits',
   },
   back: 'Back',
   done: {
     dashboard: 'Later, go to dashboard',
     description: (username) =>
-      `You are signed in as ${username}. Set up two-step verification first to protect your account.`,
+      `You are signed in as ${username}.\nSet up two-step verification first to protect your account.`,
     language: 'Language · Time zone',
     title: 'Setup is complete',
     twoStep: 'Set up two-step verification',

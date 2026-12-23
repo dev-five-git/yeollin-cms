@@ -212,7 +212,6 @@ export function SetupWizard() {
                 <TextField
                   {...field('email')}
                   autoComplete="email"
-                  help={text.admin.emailHelp}
                   inputMode="email"
                   label={text.admin.email}
                   type="email"
@@ -316,7 +315,12 @@ function Heading({
       >
         {title}
       </Text>
-      <Text color="$caption" typography="body" wordBreak="keep-all">
+      <Text
+        color="$caption"
+        typography="body"
+        whiteSpace="pre-line"
+        wordBreak="keep-all"
+      >
         {description}
       </Text>
     </VStack>

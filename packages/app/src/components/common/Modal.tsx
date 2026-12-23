@@ -2,25 +2,48 @@
 
 import { Box, Button, Flex, keyframes, Text, VStack } from '@devup-ui/react'
 import { XIcon } from '@phosphor-icons/react/dist/ssr/X'
-import { type ReactNode, useId, useLayoutEffect, useRef } from 'react'
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 
 import { useLocale } from '@/lib/locale'
 
-const appear = keyframes({ from: { opacity: 0 } })
+const fadeIn = keyframes({ from: { opacity: 0 } })
+const fadeOut = keyframes({ to: { opacity: 0 } })
+const grow = keyframes({ from: { opacity: 0, transform: 'scale(0.96)' } })
+const shrink = keyframes({ to: { opacity: 0, transform: 'scale(0.96)' } })
 
-/** Dialog that is open while it is mounted. Figma: MD-01 to MD-03 (10:23344). */
+const CloseContext = createContext(() => {})
+
+/** Closes the surrounding modal the way its X button does. */
+export const useCloseModal = () => useContext(CloseContext)
+
+/**
+ * Dialog that is open while it is mounted. Esc, X, and `useCloseModal` close it;
+ * a press outside does not, so nothing typed is lost.
+ * Figma: MD-01 to MD-03 (10:23344).
+ */
 export function Modal({
   children,
   onClose,
   title,
 }: {
   children: ReactNode
+  /** Called once the closing animation is over, to unmount the modal. */
   onClose: () => void
   title: string
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
+  const [closing, setClosing] = useState(false)
   const titleId = useId()
   const locale = useLocale()
+  const close = () => setClosing(true)
 
   // Before the dialog leaves the page, close it so focus returns to the button
   // that opened it.
@@ -33,9 +56,16 @@ export function Modal({
   return (
     <Box
       ref={dialog}
-      _backdrop={{ animation: `${appear} 160ms ease-out`, bg: '$overlay' }}
+      _backdrop={{
+        animation: closing
+          ? `${fadeOut} 160ms ease-in forwards`
+          : `${fadeIn} 200ms ease-out`,
+        bg: '$overlay',
+      }}
       _motionReduce={{ animationDuration: '1ms' }}
-      animation={`${appear} 160ms ease-out`}
+      animation={
+        closing ? `${shrink} 160ms ease-in forwards` : `${grow} 200ms ease-out`
+      }
       aria-labelledby={titleId}
       as="dialog"
       bg="$containerBackground"
@@ -45,9 +75,12 @@ export function Modal({
       m="auto"
       maxH="calc(100dvh - 32px)"
       maxW="480px"
+      onAnimationEnd={(event: React.AnimationEvent<HTMLDialogElement>) => {
+        if (closing && event.target === event.currentTarget) onClose()
+      }}
       onCancel={(event: React.SyntheticEvent<HTMLDialogElement>) => {
         event.preventDefault()
-        onClose()
+        close()
       }}
       p="24px"
       w="calc(100% - 32px)"
@@ -73,20 +106,22 @@ export function Modal({
             bg="transparent"
             border="none"
             borderRadius="8px"
-            boxSize="36px"
+            boxSize={['44px', '36px']}
             color="$text"
             cursor="pointer"
             display="flex"
             flexShrink={0}
             justifyContent="center"
-            onClick={onClose}
+            // The larger touch area keeps the icon and the title row in place.
+            m={['-4px', '0']}
+            onClick={close}
             p="0"
             type="button"
           >
             <XIcon aria-hidden="true" size={20} />
           </Button>
         </Flex>
-        {children}
+        <CloseContext value={close}>{children}</CloseContext>
       </VStack>
     </Box>
   )

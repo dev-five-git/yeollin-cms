@@ -419,7 +419,6 @@ export default function UsersPage() {
                     </Text>
                     <Box
                       _focus={{ borderColor: '$primary' }}
-                      _placeholder={{ color: '$gray400' }}
                       as="input"
                       bg="$containerBackground"
                       border="1px solid $border"
@@ -450,7 +449,6 @@ export default function UsersPage() {
                     </Text>
                     <Box
                       _focus={{ borderColor: '$primary' }}
-                      _placeholder={{ color: '$gray400' }}
                       as="input"
                       bg="$containerBackground"
                       border="1px solid $border"
@@ -875,7 +873,6 @@ export default function UsersPage() {
                           >
                             <Box
                               _focus={{ borderColor: '$primary' }}
-                              _placeholder={{ color: '$gray400' }}
                               as="input"
                               bg="$containerBackground"
                               border="1px solid $border"
