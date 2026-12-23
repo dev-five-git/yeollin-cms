@@ -4,8 +4,12 @@ export type Grouping = 'day' | 'month' | 'week'
 
 export interface Bar {
   count: number
+  /** How many days it covers. */
+  days: number
   /** Short name for below the bar. */
   label: string
+  /** Covers fewer days than the others, so its height says less. */
+  partial: boolean
   /** Every day the bar covers, such as 9/27 ~ 10/3. */
   period: string
 }
@@ -41,13 +45,23 @@ export function toBars(days: DayCount[]): Bar[] {
   return [...groups.values()].map((group) => {
     const first = shortDate(group[0].date)
     const last = shortDate(group[group.length - 1].date)
-    const label =
-      grouping === 'month' ? group[0].date.slice(0, 7).replace('-', '.') : first
+    const [year, month] = group[0].date.split('-').map(Number)
+    // Day 0 of the next month is the last day of this one.
+    const full = {
+      day: 1,
+      month: new Date(Date.UTC(year, month, 0)).getUTCDate(),
+      week: 7,
+    }[grouping]
+    const partial = group.length < full
+    const range = first === last ? first : `${first} ~ ${last}`
+    const isMonth = grouping === 'month'
+    const label = isMonth ? group[0].date.slice(0, 7).replace('-', '.') : first
     return {
       count: group.reduce((sum, day) => sum + day.count, 0),
+      days: group.length,
       label,
-      period:
-        grouping === 'week' && first !== last ? `${first} ~ ${last}` : label,
+      partial,
+      period: isMonth ? (partial ? `${label} (${range})` : label) : range,
     }
   })
 }

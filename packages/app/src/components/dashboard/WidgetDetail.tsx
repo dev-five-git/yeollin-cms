@@ -24,7 +24,7 @@ import { showToast } from '@/lib/toast'
 
 import { BarChart } from './BarChart'
 import { groupingOf, toBars } from './bars'
-import { dashboardText } from './dashboard-text'
+import { dashboardText, shortBars } from './dashboard-text'
 import { PeriodBar } from './PeriodBar'
 import { PeriodSummary } from './PeriodSummary'
 import { PeriodTable } from './PeriodTable'
@@ -75,6 +75,11 @@ function Detail() {
   const grouping = text.groupings[groupingOf(chart?.days.length ?? 30)]
   const subject = latest.data?.chart?.subject[locale] ?? ''
   const heading = subject ? grouping.title(subject) : title
+  // The table spells out the days of every row instead.
+  const note =
+    view === 'chart' && bars?.some((bar) => bar.count)
+      ? shortBars(bars, text)
+      : ''
 
   const download = async () => {
     if (!chart) return
@@ -168,17 +173,27 @@ function Detail() {
           gap="16px"
           p={['16px', '24px']}
         >
-          <Flex alignItems="center" gap="12px" minH="40px">
-            <Text
-              as="h2"
-              color="$title"
-              flex="1"
-              m="0"
-              typography="h3"
-              wordBreak="keep-all"
-            >
-              {heading}
-            </Text>
+          <Flex alignItems="center" gap="12px" minH="44px">
+            <VStack flex="1" gap="2px" minW="0">
+              <Text
+                as="h2"
+                color="$title"
+                m="0"
+                typography="h3"
+                wordBreak="keep-all"
+              >
+                {heading}
+              </Text>
+              {note && (
+                <Text
+                  color="$caption"
+                  typography="caption"
+                  wordBreak="keep-all"
+                >
+                  {text.chart.sentence(note)}
+                </Text>
+              )}
+            </VStack>
             <SegmentedControl
               label={text.detail.view}
               onChange={setView}

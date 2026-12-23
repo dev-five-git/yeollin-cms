@@ -39,6 +39,7 @@ export function BarChart({
         alignItems="flex-end"
         aria-hidden="true"
         justifyContent="space-between"
+        mt="auto"
         pb="28px"
         px={['8px', '24px']}
         style={{ height }}
@@ -57,7 +58,7 @@ export function BarChart({
   const highest = Math.max(...bars.map((bar) => bar.count))
   if (!(highest > 0)) {
     return (
-      <Center style={{ height }}>
+      <Center flex="1" style={{ minHeight: height }}>
         <Text color="$caption" typography="body" wordBreak="keep-all">
           {text.chart.empty}
         </Text>
@@ -73,6 +74,8 @@ export function BarChart({
       justifyContent={bars.length > 2 ? 'space-between' : 'space-around'}
       listStyle="none"
       m="0"
+      // Bars stand at the bottom when the card is higher than they are.
+      mt="auto"
       p="0"
       px={['8px', '24px']}
       style={{ height }}
@@ -104,11 +107,12 @@ export function BarChart({
             </Text>
           )}
           <Box
-            bg="$primary"
+            bg={bar.partial ? '$primaryBg' : '$primary'}
+            border={bar.partial && bar.count ? 'solid 2px $primary' : 'none'}
             borderRadius={bars.length > 14 ? '3px 3px 0 0' : '6px 6px 0 0'}
             style={{
               height: bar.count
-                ? Math.max(Math.round((bar.count / highest) * barHeight), 2)
+                ? Math.max(Math.round((bar.count / highest) * barHeight), 4)
                 : 0,
             }}
             w="100%"

@@ -11,7 +11,7 @@ import type { Locale } from '@/lib/locale'
 
 import { BarChart } from './BarChart'
 import { toBars } from './bars'
-import { type DashboardText, withUnit } from './dashboard-text'
+import { type DashboardText, shortBars, withUnit } from './dashboard-text'
 import { WidgetFailure } from './WidgetFailure'
 
 const DAYS = 30
@@ -33,6 +33,8 @@ export function ChartWidget({
   const chart = data?.chart
   const unit = chart?.unit[locale] ?? ''
   const total = chart?.days.reduce((sum, day) => sum + day.count, 0) ?? 0
+  const bars = chart && toBars(chart.days)
+  const note = bars && total ? shortBars(bars, text) : ''
 
   return (
     <VStack
@@ -42,6 +44,8 @@ export function ChartWidget({
       borderRadius="12px"
       gap="16px"
       gridColumn="span 2"
+      // As high as two numbers, which then fill the space next to it.
+      gridRow={['auto', null, 'span 2']}
       minW="0"
       p={['16px', '24px']}
     >
@@ -58,8 +62,9 @@ export function ChartWidget({
           </Text>
           <Flex alignItems="center" minH="20px">
             {chart ? (
-              <Text color="$caption" typography="caption">
+              <Text color="$caption" typography="caption" wordBreak="keep-all">
                 {text.chart.total(DAYS, withUnit(total, unit, locale))}
+                {note && ` · ${note}`}
               </Text>
             ) : (
               !isError && <Skeleton height="12px" width="112px" />
@@ -98,7 +103,7 @@ export function ChartWidget({
       ) : (
         <BarChart
           barHeight={116}
-          bars={chart ? toBars(chart.days) : undefined}
+          bars={bars ?? undefined}
           locale={locale}
           text={text}
           unit={unit}
