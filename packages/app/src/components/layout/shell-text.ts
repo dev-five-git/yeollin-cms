@@ -11,7 +11,6 @@ const TEXT = {
     reset: 'Reset demo',
     signOut: 'Sign out',
     skip: 'Skip to content',
-    title: 'Yeollin CMS Admin',
   },
   ko: {
     account: '내 계정',
@@ -23,7 +22,6 @@ const TEXT = {
     reset: '처음 상태로',
     signOut: '로그아웃',
     skip: '본문으로 건너뛰기',
-    title: 'Yeollin CMS 관리자',
   },
 } satisfies Record<Locale, Record<string, string>>
 

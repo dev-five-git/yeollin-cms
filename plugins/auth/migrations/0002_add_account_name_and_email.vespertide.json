@@ -1,0 +1,29 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/migration.schema.json",
+  "actions": [
+    {
+      "column": {
+        "name": "email",
+        "nullable": true,
+        "type": "text"
+      },
+      "fill_with": null,
+      "table": "users",
+      "type": "add_column"
+    },
+    {
+      "column": {
+        "name": "name",
+        "nullable": true,
+        "type": "text"
+      },
+      "fill_with": null,
+      "table": "users",
+      "type": "add_column"
+    }
+  ],
+  "comment": "Add account name and email",
+  "created_at": "2026-12-23T10:28:45Z",
+  "id": "c0d2c6d1-7d5c-4b5b-8cec-686856e69fea",
+  "version": 2
+}

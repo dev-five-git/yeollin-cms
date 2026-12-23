@@ -51,7 +51,7 @@ export function AppShell({
       >
         {shellText(locale).skip}
       </Box>
-      <Header {...props} username={user?.username} />
+      <Header {...props} username={user?.name || user?.username} />
       <TopMenu {...props} />
       <Flex flex="1" minH="0">
         <Sidebar {...props} />

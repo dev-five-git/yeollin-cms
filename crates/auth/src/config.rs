@@ -52,7 +52,7 @@ impl Default for AuthConfig {
                 "/api/auth/logout".to_string(),
                 "/health".to_string(),
             ],
-            guest_routes: vec!["/signin".to_string()],
+            guest_routes: vec!["/signin".to_string(), "/setup".to_string()],
             signin_redirect: "/signin".to_string(),
             dashboard_redirect: "/".to_string(),
             dev_mode: false,

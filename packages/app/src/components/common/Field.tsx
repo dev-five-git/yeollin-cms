@@ -1,0 +1,110 @@
+import { Flex, Text, VStack } from '@devup-ui/react'
+import { WarningCircleIcon } from '@phosphor-icons/react/dist/ssr/WarningCircle'
+import type { ReactNode } from 'react'
+
+export interface FieldProps {
+  /** Why the value was refused and how to fix it. */
+  error?: string
+  help?: string
+  id: string
+  label: string
+}
+
+/** Ids that tie the help and error texts to the control. */
+export const describedBy = ({ error, help, id }: FieldProps) =>
+  [help && `${id}-help`, error && `${id}-error`].filter(Boolean).join(' ') ||
+  undefined
+
+/** Label, help, and error around a form control. Figma: FormField (10:4389). */
+export function Field({
+  children,
+  error,
+  help,
+  id,
+  label,
+}: FieldProps & { children: ReactNode }) {
+  return (
+    <VStack gap="8px" w="100%">
+      <VStack>
+        <Text
+          as="label"
+          color="$title"
+          htmlFor={id}
+          typography="body600"
+          wordBreak="keep-all"
+        >
+          {label}
+        </Text>
+        {help && (
+          <Text
+            color="$caption"
+            id={`${id}-help`}
+            typography="caption"
+            wordBreak="keep-all"
+          >
+            {help}
+          </Text>
+        )}
+      </VStack>
+      {children}
+      {error && (
+        <Flex
+          alignItems="flex-start"
+          color="$error"
+          gap="4px"
+          id={`${id}-error`}
+        >
+          <Flex aria-hidden="true" flexShrink={0} mt="1px">
+            <WarningCircleIcon size={16} />
+          </Flex>
+          <Text flex="1" typography="caption600" wordBreak="keep-all">
+            {error}
+          </Text>
+        </Flex>
+      )}
+    </VStack>
+  )
+}
+
+/** Bordered box that a text or select control sits in. Figma: Input (10:3822). */
+export function ControlBox({
+  children,
+  disabled,
+  invalid,
+}: {
+  children: ReactNode
+  disabled?: boolean
+  invalid?: boolean
+}) {
+  return (
+    <Flex
+      _focusWithin={{
+        borderColor: invalid ? '$error' : '$primary',
+        boxShadow: invalid
+          ? 'inset 0 0 0 1px $error'
+          : 'inset 0 0 0 1px $primary',
+      }}
+      _hover={{
+        borderColor: invalid
+          ? '$error'
+          : disabled
+            ? '$borderLight'
+            : '$caption',
+      }}
+      alignItems="center"
+      bg={disabled ? '$gray100' : '$innerBg'}
+      border="solid 1px"
+      borderColor={invalid ? '$error' : disabled ? '$borderLight' : '$border'}
+      borderRadius="8px"
+      boxShadow={invalid ? 'inset 0 0 0 1px $error' : 'none'}
+      gap="8px"
+      h={['48px', '40px']}
+      pos="relative"
+      px="12px"
+      transition="160ms ease-out"
+      transitionProperty="background-color, border-color, box-shadow"
+    >
+      {children}
+    </Flex>
+  )
+}

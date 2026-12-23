@@ -25,7 +25,7 @@ Try the serverless [interactive demo](https://dev-five-git.github.io/yeollin-cms
 |------|----------|
 | `crates/` | The Rust workspace crates: `core` (shared types), `auth` (JWT, Argon2, middleware), `plugin` (`PluginMetadata`, `FrontendAssets`), `plugin-macros` (`yeollin_plugin!`, `yeollin_app!`), `app` (`YeollinAppBuilder` runtime), `cli` (`init`, `prebuild`, `dev`, `build`). |
 | `packages/` | The Node workspace. `packages/app` is the vinext frontend template that gets extracted into `.yeollin/app/` at prebuild time. It is a template, not the running app. |
-| `plugins/` | Plugin crates. `auth` owns accounts and sessions; `audit-log` reads explicitly marked outbox events; `forms` owns validated public forms and a private submission inbox; `redirects` owns exact permanent legacy URL redirects; `media` owns runtime image uploads; `content` demonstrates compile-time typed draft/publish collections; `search` indexes content with SQLite FTS5; `webhooks` delivers signed events with retry and dead-letter history; `example-plugin` is a minimal library plugin; `example-memo-plugin` demonstrates database CRUD, typed settings, and audited events. |
+| `plugins/` | Plugin crates. `auth` owns accounts and sessions; `audit-log` reads explicitly marked outbox events; `forms` owns validated public forms and a private submission inbox; `redirects` owns exact permanent legacy URL redirects; `media` owns runtime image uploads; `content` demonstrates compile-time typed draft/publish collections; `search` indexes content with SQLite FTS5; `site` owns the site name, content language, and time zone; `webhooks` delivers signed events with retry and dead-letter history; `example-plugin` is a minimal library plugin; `example-memo-plugin` demonstrates database CRUD, typed settings, and audited events. |
 | `apps/` | Standalone application crates. `apps/example-app` wires the example plugins together with `yeollin_app!` and is the entry point used for local development. |
 
 `.yeollin/` is generated during prebuild and is gitignored. Never edit it by hand.
@@ -49,6 +49,7 @@ routes and proxies everything else to an internal vinext dev server on port
 | `PORT` | API server port. `apps/example-app` defaults to 3001. |
 | `JWT_SECRET` | Signing secret for auth tokens. The server refuses to start unless it is at least 32 bytes. |
 | `YEOLLIN_ADMIN_USERNAME` / `YEOLLIN_ADMIN_PASSWORD` | Read once by the `auth` plugin to create the first administrator while the users table is empty. The password must be at least 12 characters, is stored as an Argon2 hash, and is never compared in plaintext. |
+| `YEOLLIN_SETUP_KEY` | Key that `/setup` asks for while no administrator exists. A one-time key is generated and logged when unset. |
 | `YEOLLIN_DEV_PROXY` | Enables the dev proxy to the vinext port. |
 | `YEOLLIN_STORAGE_DIR` | Writable runtime-object root. `apps/example-app` defaults to `./storage`; mount and back it up when using `media`. |
 | `YEOLLIN_EXPORT` | Makes the binary print one metadata JSON document on stdout and exit, which is how prebuild discovers its plugins, menus, and routes. |

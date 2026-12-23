@@ -121,6 +121,14 @@ fn free_port() -> u16 {
 }
 
 async fn start() -> Server {
+    start_with(&[
+        ("YEOLLIN_ADMIN_USERNAME", ADMIN),
+        ("YEOLLIN_ADMIN_PASSWORD", PASSWORD),
+    ])
+    .await
+}
+
+async fn start_with(environment: &[(&str, &str)]) -> Server {
     let workdir = TempDir::new().expect("temp working directory");
     let port = free_port();
 
@@ -128,9 +136,11 @@ async fn start() -> Server {
         .current_dir(workdir.path())
         .env("PORT", port.to_string())
         .env("JWT_SECRET", SECRET)
-        .env("YEOLLIN_ADMIN_USERNAME", ADMIN)
-        .env("YEOLLIN_ADMIN_PASSWORD", PASSWORD)
+        .env_remove("YEOLLIN_ADMIN_USERNAME")
+        .env_remove("YEOLLIN_ADMIN_PASSWORD")
+        .env_remove("YEOLLIN_SETUP_KEY")
         .env_remove("YEOLLIN_DEV_PROXY")
+        .envs(environment.iter().copied())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .kill_on_drop(true)
@@ -1928,4 +1938,180 @@ async fn assembled_system_redirects_legacy_pages_before_authentication() {
     assert!(audit);
     assert_eq!(payload["sourcePath"], "/paused-legacy-page");
     assert!(payload.get("destinationPath").is_some());
+}
+
+const SETUP_KEY: &str = "7F3K-92QX-LM4D";
+
+fn setup_request(key: &str) -> Value {
+    serde_json::json!({
+        "setupKey": key,
+        "username": "firstadmin",
+        "name": "김하늘",
+        "email": "sky@example.com",
+        "password": PASSWORD,
+    })
+}
+
+#[tokio::test]
+async fn assembled_system_creates_the_first_administrator_once() {
+    let server = start_with(&[("YEOLLIN_SETUP_KEY", SETUP_KEY)]).await;
+    let client = reqwest::Client::new();
+    let setup = server.url("/api/auth/setup");
+
+    let status: Value = client.get(&setup).send().await.unwrap().json().await.unwrap();
+    assert_eq!(status["required"], true);
+
+    // The address alone must not be enough.
+    let refused = client
+        .post(&setup)
+        .json(&setup_request("AAAA-AAAA-AAAA"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(refused.status(), 401);
+
+    let checked: Value = client
+        .post(server.url("/api/auth/setup/verify"))
+        .json(&serde_json::json!({ "setupKey": "7f3k92qxlm4d" }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(checked["accepted"], true, "separators and case do not matter");
+    assert_eq!(checked["remainingAttempts"], 4);
+
+    // A rejected form must leave the key usable.
+    let mut weak = setup_request(SETUP_KEY);
+    weak["password"] = "short".into();
+    let weak = client.post(&setup).json(&weak).send().await.unwrap();
+    assert_eq!(weak.status(), 400);
+
+    // Two people finishing at the same moment must not both become the owner.
+    let body = setup_request(SETUP_KEY);
+    let mut rival = setup_request(SETUP_KEY);
+    rival["username"] = "rivaladmin".into();
+    let (first, second) = tokio::join!(
+        client.post(&setup).json(&body).send(),
+        client.post(&setup).json(&rival).send(),
+    );
+    let mut statuses = [first.unwrap(), second.unwrap()];
+    statuses.sort_by_key(|response| response.status());
+    let [created, lost] = statuses;
+    assert_eq!(created.status(), 200);
+    assert!(lost.status().is_client_error(), "{}", lost.status());
+
+    let tokens: Value = created.json().await.unwrap();
+    let token = tokens["access_token"].as_str().unwrap();
+    let me: Value = client
+        .get(server.url("/api/auth/me"))
+        .bearer_auth(token)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(me["role"], "admin");
+    assert_eq!(me["name"], "김하늘");
+
+    // Exactly one account exists, and the door is shut behind it.
+    let users: Value = client
+        .get(server.url("/api/auth/users"))
+        .bearer_auth(token)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(users["total"], 1);
+    let status: Value = client.get(&setup).send().await.unwrap().json().await.unwrap();
+    assert_eq!(status["required"], false);
+    let replay = client
+        .post(&setup)
+        .json(&setup_request(SETUP_KEY))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(replay.status(), 404);
+
+    // The site name set during setup is public; changing it is not.
+    let site = serde_json::json!({
+        "name": "한빛문화재단", "defaultLocale": "ko", "timeZone": "Asia/Seoul"
+    });
+    let anonymous = client
+        .put(server.url("/api/site/settings"))
+        .json(&site)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(anonymous.status(), 401);
+    let saved = client
+        .put(server.url("/api/site/settings"))
+        .bearer_auth(token)
+        .json(&site)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(saved.status(), 200);
+    let public: Value = client
+        .get(server.url("/api/site/public"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(public["name"], "한빛문화재단");
+}
+
+#[tokio::test]
+async fn assembled_system_throttles_setup_keys() {
+    let server = start_with(&[("YEOLLIN_SETUP_KEY", SETUP_KEY)]).await;
+    let client = reqwest::Client::new();
+    let verify = server.url("/api/auth/setup/verify");
+
+    for remaining in (0..5).rev() {
+        let answer: Value = client
+            .post(&verify)
+            .json(&serde_json::json!({ "setupKey": "AAAA-AAAA-AAAA" }))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(answer["accepted"], false);
+        assert_eq!(answer["remainingAttempts"], remaining);
+    }
+
+    // Locked for the right key as well, and on both endpoints.
+    let locked = client
+        .post(&verify)
+        .json(&serde_json::json!({ "setupKey": SETUP_KEY }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(locked.status(), 429);
+    let locked = client
+        .post(server.url("/api/auth/setup"))
+        .json(&setup_request(SETUP_KEY))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(locked.status(), 429);
+}
+
+#[tokio::test]
+async fn setup_stays_closed_when_the_environment_names_an_administrator() {
+    let server = start().await;
+    let status: Value = reqwest::get(server.url("/api/auth/setup"))
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(status["required"], false);
 }

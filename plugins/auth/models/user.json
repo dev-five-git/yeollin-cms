@@ -7,7 +7,9 @@
       "name": "id",
       "type": "integer",
       "nullable": false,
-      "primary_key": { "auto_increment": true }
+      "primary_key": {
+        "auto_increment": true
+      }
     },
     {
       "name": "username",
@@ -23,6 +25,16 @@
       "name": "role",
       "type": "text",
       "nullable": false
+    },
+    {
+      "name": "name",
+      "type": "text",
+      "nullable": true
+    },
+    {
+      "name": "email",
+      "type": "text",
+      "nullable": true
     },
     {
       "name": "created_at",
@@ -41,7 +53,9 @@
     {
       "type": "unique",
       "name": "uq_auth_users_username",
-      "columns": ["username"]
+      "columns": [
+        "username"
+      ]
     }
   ]
 }

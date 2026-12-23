@@ -66,6 +66,17 @@ pub fn is_locked(key: &str) -> bool {
     with_state(|state| locked_at(state, key, now))
 }
 
+/// Failures the key can still afford before it is refused
+pub fn remaining(key: &str) -> u32 {
+    let now = Instant::now();
+    with_state(|state| {
+        if locked_at(state, key, now) {
+            return 0;
+        }
+        MAX_FAILURES - state.get(key).map_or(0, |attempts| attempts.count)
+    })
+}
+
 /// Count one failed attempt against the key
 pub fn record_failure(key: &str) {
     let now = Instant::now();

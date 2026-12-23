@@ -5,6 +5,7 @@
 
 pub mod models;
 pub mod routes;
+pub mod setup;
 pub mod throttle;
 pub mod token;
 
@@ -49,6 +50,7 @@ yeollin_plugin::yeollin_plugin! {
     author: "DevFive",
     description: "Database-backed users and sessions",
     on_init: initialize,
+    public_api_routes: ["/setup", "/setup/verify"],
 }
 
 async fn initialize(db: DatabaseConnection) -> anyhow::Result<()> {
@@ -97,7 +99,7 @@ fn spawn_session_pruner(db: DatabaseConnection) {
     });
 }
 
-/// Create the first administrator, once, from the environment.
+/// Create the first administrator from the environment, or open setup for one.
 ///
 /// Runs only while the table is empty, so the environment password cannot
 /// silently reset an existing account or resurrect a deleted one. The password
@@ -111,11 +113,7 @@ async fn seed_first_admin(db: &DatabaseConnection) -> anyhow::Result<()> {
         std::env::var(ADMIN_USERNAME_VAR),
         std::env::var(ADMIN_PASSWORD_VAR),
     ) else {
-        tracing::warn!(
-            "No users exist and {ADMIN_USERNAME_VAR}/{ADMIN_PASSWORD_VAR} are unset, \
-             so nobody can sign in. Set both and restart to create the first administrator."
-        );
-        return Ok(());
+        return setup::open();
     };
 
     let username = normalize_username(&username);

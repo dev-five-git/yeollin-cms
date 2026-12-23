@@ -1,6 +1,7 @@
 'use client'
 
-import { VStack } from '@devup-ui/react'
+import { Text, VStack } from '@devup-ui/react'
+import { useQuery } from '@tanstack/react-query'
 import { useRouter } from 'next/navigation'
 import {
   type FormEvent,
@@ -14,40 +15,87 @@ import { Alert, type AlertProps } from '@/components/common/Alert'
 import { Button } from '@/components/common/Button'
 import { PasswordField } from '@/components/common/PasswordField'
 import { TextField } from '@/components/common/TextField'
+import { type Locale, useLocale } from '@/lib/locale'
 import { returnPath } from '@/lib/return-path'
+import { storeTokens } from '@/lib/session'
+import { setupQuery } from '@/lib/setup'
+
+import { AuthCard } from './AuthCard'
 
 /** Matches the server's throttle window. */
 const LOCK_MS = 5 * 60 * 1000
-const REFRESH_TOKEN_MAX_AGE = 60 * 60 * 24 * 7
 
-const NOTICES = {
-  expired: {
-    description: '다시 로그인하면 보던 화면으로 돌아갑니다.',
-    title: '로그인이 만료되었습니다',
-    tone: 'info',
+const TEXT = {
+  en: {
+    notices: {
+      expired: {
+        description: 'Sign in again to return to the page you were on.',
+        title: 'Your session has expired',
+        tone: 'info',
+      },
+      failed: {
+        description: 'Try again in a moment.',
+        title: 'Could not sign in',
+        tone: 'error',
+      },
+      invalid: { title: 'Incorrect username or password', tone: 'error' },
+      locked: {
+        description: 'Try again in 5 minutes.',
+        title: 'Locked after 5 failed attempts',
+        tone: 'error',
+      },
+    },
+    password: 'Password',
+    signIn: 'Sign in',
+    username: 'Username',
   },
-  failed: {
-    description: '잠시 뒤 다시 시도하세요.',
-    title: '로그인하지 못했습니다',
-    tone: 'error',
+  ko: {
+    notices: {
+      expired: {
+        description: '다시 로그인하면 보던 화면으로 돌아갑니다.',
+        title: '로그인이 만료되었습니다',
+        tone: 'info',
+      },
+      failed: {
+        description: '잠시 뒤 다시 시도하세요.',
+        title: '로그인하지 못했습니다',
+        tone: 'error',
+      },
+      invalid: { title: '아이디 또는 비밀번호가 맞지 않습니다', tone: 'error' },
+      locked: {
+        description: '5분 뒤에 다시 시도하세요.',
+        title: '로그인을 5번 실패해 잠겼습니다',
+        tone: 'error',
+      },
+    },
+    password: '비밀번호',
+    signIn: '로그인',
+    username: '아이디',
   },
-  invalid: { title: '아이디 또는 비밀번호가 맞지 않습니다', tone: 'error' },
-  locked: {
-    description: '5분 뒤에 다시 시도하세요.',
-    title: '로그인을 5번 실패해 잠겼습니다',
-    tone: 'error',
-  },
-} satisfies Record<string, AlertProps>
+} satisfies Record<
+  Locale,
+  {
+    notices: Record<'expired' | 'failed' | 'invalid' | 'locked', AlertProps>
+    password: string
+    signIn: string
+    username: string
+  }
+>
 
-type Outcome = Exclude<keyof typeof NOTICES, 'expired'>
+type Outcome = 'failed' | 'invalid' | 'locked'
 
 const subscribe = () => () => {}
 const readExpired = () =>
   new URLSearchParams(window.location.search).get('reason') === 'expired'
 const readExpiredOnServer = () => false
 
+/** Figma: CM-01 (10:20759). */
 export function SignInForm() {
+  const locale = useLocale()
+  const text = TEXT[locale]
   const router = useRouter()
+  // A fresh install has nobody to sign in as.
+  const setupRequired = useQuery(setupQuery).data
   const expired = useSyncExternalStore(
     subscribe,
     readExpired,
@@ -58,12 +106,15 @@ export function SignInForm() {
   const unlockTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
 
   useEffect(() => () => clearTimeout(unlockTimer.current), [])
+  useEffect(() => {
+    if (setupRequired) router.replace('/setup')
+  }, [router, setupRequired])
 
   const locked = outcome === 'locked'
   const notice = outcome
-    ? NOTICES[outcome]
+    ? text.notices[outcome]
     : expired && !pending
-      ? NOTICES.expired
+      ? text.notices.expired
       : null
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
@@ -92,9 +143,7 @@ export function SignInForm() {
         return
       }
 
-      const token = await response.json()
-      document.cookie = `access_token=${token.access_token}; path=/; max-age=${token.expires_in}; samesite=lax`
-      document.cookie = `refresh_token=${token.refresh_token}; path=/; max-age=${REFRESH_TOKEN_MAX_AGE}; samesite=lax`
+      storeTokens(await response.json())
       router.push(returnPath(window.location.search, window.location.origin))
       router.refresh()
     } catch {
@@ -105,39 +154,44 @@ export function SignInForm() {
   }
 
   return (
-    <VStack as="form" gap={['28px', '24px']} onSubmit={submit}>
-      <VStack gap="16px">
-        <TextField
-          autoCapitalize="none"
-          autoComplete="username"
-          disabled={locked}
-          id="username"
-          label="아이디"
-          name="username"
-          placeholder="아이디"
-          required
-          spellCheck={false}
-          type="text"
-        />
-        <PasswordField
-          autoComplete="current-password"
-          disabled={locked}
-          id="password"
-          label="비밀번호"
-          name="password"
-          placeholder="비밀번호"
-          required
-        />
+    <AuthCard locale={locale}>
+      <Text as="h1" color="$title" m="0" typography="h1">
+        {text.signIn}
+      </Text>
+      <VStack as="form" gap={['28px', '24px']} onSubmit={submit}>
+        <VStack gap="16px">
+          <TextField
+            autoCapitalize="none"
+            autoComplete="username"
+            disabled={locked}
+            id="username"
+            label={text.username}
+            name="username"
+            placeholder={text.username}
+            required
+            spellCheck={false}
+            type="text"
+          />
+          <PasswordField
+            autoComplete="current-password"
+            disabled={locked}
+            id="password"
+            label={text.password}
+            name="password"
+            placeholder={text.password}
+            required
+          />
+        </VStack>
+        <Button
+          aria-busy={pending}
+          disabled={locked || pending}
+          fullWidth
+          type="submit"
+        >
+          {text.signIn}
+        </Button>
+        {notice && <Alert {...notice} />}
       </VStack>
-      <Button
-        aria-busy={pending}
-        disabled={locked || pending}
-        fullWidth
-        type="submit"
-      >
-        로그인
-      </Button>
-      {notice && <Alert {...notice} />}
-    </VStack>
+    </AuthCard>
   )
 }

@@ -12,6 +12,8 @@ pub struct Model {
     pub username: String,
     pub password_hash: String,
     pub role: String,
+    pub name: Option<String>,
+    pub email: Option<String>,
     #[sea_orm(default_value = "NOW()")]
     pub created_at: DateTimeWithTimeZone,
     #[sea_orm(default_value = "NOW()")]

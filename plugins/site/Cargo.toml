@@ -1,0 +1,17 @@
+[package]
+name = "site"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Site identity shared by the admin and public clients of Yeollin CMS"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+yeollin-plugin = { workspace = true }
+vespera = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+axum = { workspace = true }
+chrono-tz = { workspace = true }

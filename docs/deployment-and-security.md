@@ -97,8 +97,19 @@ Whether a token was valid is not the caller's business.
 
 ## Bootstrapping the first administrator
 
-`auth` seeds one administrator from the environment, and only while the
-`users` table is empty:
+While the `users` table is empty, `/setup` creates the first administrator. The
+page is public by necessity, so it asks for a one-time key that only someone with
+access to the server can read:
+
+- The key is printed to the server log at startup, or taken from
+  `YEOLLIN_SETUP_KEY` (at least 12 letters or digits) when that is set.
+- It is held in memory as a hash. A restart mints a new one.
+- Five wrong keys from one address lock that address out for five minutes.
+- It stops working the moment the account exists, and `/setup` answers with the
+  sign-in page from then on.
+
+`auth` can also seed the administrator from the environment, which keeps setup
+closed:
 
 | Variable | Purpose |
 |----------|---------|
@@ -111,8 +122,7 @@ Behaviour worth knowing:
   existing account or resurrect a deleted one.
 - If either variable is set to an empty value, startup fails rather than creating
   an account nobody intended.
-- If no users exist and the variables are unset, the plugin logs a warning that
-  nobody can sign in, and startup continues.
+- If no users exist and the variables are unset, setup opens as described above.
 - The seeded account gets the role `admin`.
 
 **Unset both variables after the first successful start.** Leaving a plaintext
@@ -302,9 +312,9 @@ in this document.
 3. Set `PORT`, and a working directory that pins the SQLite file location.
 4. Set `YEOLLIN_STORAGE_DIR` to a persistent volume and verify it is writable.
 5. Confirm `YEOLLIN_DEV_PROXY` is **not** set.
-6. Start once with `YEOLLIN_ADMIN_USERNAME` and `YEOLLIN_ADMIN_PASSWORD` to seed
-   the first administrator.
-7. Sign in, verify the account, then unset both bootstrap variables and restart.
+6. Start the server and finish `/setup` with the key from the log, or seed the
+   first administrator with `YEOLLIN_ADMIN_USERNAME` and `YEOLLIN_ADMIN_PASSWORD`.
+7. If you used the bootstrap variables, unset both and restart.
 8. Put a TLS-terminating reverse proxy in front. Add rate limiting on
    `/api/auth/login` there too if you run more than one instance, since the
    built-in throttle is per-process.

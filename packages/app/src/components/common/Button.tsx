@@ -103,7 +103,8 @@ export function Button({
       }
       cursor="pointer"
       display="inline-flex"
-      flexShrink={0}
+      // Full-width buttons in one row share it evenly.
+      flexShrink={fullWidth ? 1 : 0}
       gap="8px"
       h={{ md: ['48px', '40px'], sm: ['40px', '32px'] }[size]}
       justifyContent="center"

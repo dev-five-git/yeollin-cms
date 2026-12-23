@@ -1,0 +1,133 @@
+//! Who the site is: its name, content language, and time zone.
+//!
+//! Other plugins read the same values through
+//! `SettingsStore::read_persisted::<SiteSettings>(db, site::PLUGIN_NAME)`.
+
+mod routes;
+
+use serde::{de, Deserialize, Deserializer, Serialize};
+use vespera::Schema;
+
+pub const PLUGIN_NAME: &str = "site";
+const MAX_NAME_CHARS: usize = 50;
+
+/// Site identity. An empty name means setup has not named the site yet.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub struct SiteSettings {
+    pub name: String,
+    /// Language the public API answers in when the caller names none.
+    pub default_locale: String,
+    /// IANA name, such as `Asia/Seoul`.
+    pub time_zone: String,
+}
+
+impl Default for SiteSettings {
+    fn default() -> Self {
+        Self {
+            name: String::new(),
+            default_locale: "ko".to_string(),
+            time_zone: "Asia/Seoul".to_string(),
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawSiteSettings {
+    name: String,
+    default_locale: String,
+    time_zone: String,
+}
+
+impl<'de> Deserialize<'de> for SiteSettings {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        let raw = RawSiteSettings::deserialize(deserializer)?;
+        let name = raw.name.trim();
+        if name.chars().count() > MAX_NAME_CHARS {
+            return Err(de::Error::custom(format!(
+                "name must be at most {MAX_NAME_CHARS} characters"
+            )));
+        }
+        if !is_locale(&raw.default_locale) {
+            return Err(de::Error::custom(
+                "defaultLocale must be a language code such as `ko` or `en-US`",
+            ));
+        }
+        if raw.time_zone.parse::<chrono_tz::Tz>().is_err() {
+            return Err(de::Error::custom(
+                "timeZone must be an IANA name such as `Asia/Seoul`",
+            ));
+        }
+        Ok(Self {
+            name: name.to_string(),
+            default_locale: raw.default_locale,
+            time_zone: raw.time_zone,
+        })
+    }
+}
+
+/// `ko`, or `en-US` with a region.
+fn is_locale(code: &str) -> bool {
+    let (language, region) = match code.split_once('-') {
+        Some((language, region)) => (language, Some(region)),
+        None => (code, None),
+    };
+    (2..=3).contains(&language.len())
+        && language.bytes().all(|byte| byte.is_ascii_lowercase())
+        && region.is_none_or(|region| {
+            region.len() == 2 && region.bytes().all(|byte| byte.is_ascii_uppercase())
+        })
+}
+
+yeollin_plugin::yeollin_plugin! {
+    name: "site",
+    author: "DevFive",
+    description: "Site name, content language, and time zone",
+    frontend: false,
+    settings: SiteSettings,
+    public_api_routes: ["/public"],
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(name: &str, locale: &str, zone: &str) -> Result<SiteSettings, serde_json::Error> {
+        serde_json::from_value(serde_json::json!({
+            "name": name, "defaultLocale": locale, "timeZone": zone
+        }))
+    }
+
+    #[test]
+    fn a_name_is_trimmed_and_bounded() {
+        assert_eq!(parse("  한빛문화재단 ", "ko", "Asia/Seoul").unwrap().name, "한빛문화재단");
+        assert!(parse(&"가".repeat(MAX_NAME_CHARS), "ko", "Asia/Seoul").is_ok());
+        assert!(parse(&"가".repeat(MAX_NAME_CHARS + 1), "ko", "Asia/Seoul").is_err());
+    }
+
+    #[test]
+    fn locales_and_zones_must_exist() {
+        for locale in ["ko", "en-US", "fil"] {
+            assert!(parse("", locale, "UTC").is_ok(), "{locale}");
+        }
+        for locale in ["", "KO", "korean", "en-us", "en-"] {
+            assert!(parse("", locale, "UTC").is_err(), "{locale}");
+        }
+        for zone in ["", "Seoul", "UTC+9", "Asia/Nowhere"] {
+            assert!(parse("", "ko", zone).is_err(), "{zone}");
+        }
+    }
+
+    #[test]
+    fn the_default_is_valid() {
+        let default = serde_json::to_value(SiteSettings::default()).unwrap();
+        assert_eq!(
+            serde_json::from_value::<SiteSettings>(default).unwrap(),
+            SiteSettings::default()
+        );
+    }
+}

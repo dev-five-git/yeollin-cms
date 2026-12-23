@@ -47,7 +47,7 @@ export function Header({
         menu={menu}
         username={username}
       />
-      <Brand title={text.title} />
+      <Brand locale={locale} />
       {DEMO_MODE && (
         <Text
           bg="$primaryBg"

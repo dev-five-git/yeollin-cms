@@ -1,5 +1,7 @@
 //! auth plugin routes, mounted under the plugin API namespace.
 
+pub mod setup;
+
 use std::net::SocketAddr;
 use std::sync::Arc;
 
@@ -54,6 +56,8 @@ pub struct TokenResponse {
 pub struct UserResponse {
     pub username: String,
     pub role: String,
+    /// Name to greet the account by, when one was given.
+    pub name: Option<String>,
 }
 
 #[derive(Serialize, Schema)]
@@ -259,11 +263,22 @@ pub async fn logout(
 
 /// Describe the caller identified by the access token
 #[vespera::route(get, path = "/me", tags = ["auth"])]
-pub async fn me(Extension(current): Extension<CurrentUser>) -> Json<UserResponse> {
-    Json(UserResponse {
-        username: current.sub,
-        role: current.role.unwrap_or_else(|| "user".to_string()),
-    })
+pub async fn me(
+    Extension(db): Extension<DatabaseConnection>,
+    Extension(current): Extension<CurrentUser>,
+) -> Result<Json<UserResponse>, PluginError> {
+    // Read rather than echoed from the token, which outlives a role change.
+    let account = user::Entity::find()
+        .filter(user::Column::Username.eq(normalize_username(&current.sub)))
+        .one(&db)
+        .await?
+        .ok_or_else(invalid_credentials)?;
+
+    Ok(Json(UserResponse {
+        username: account.username,
+        role: account.role,
+        name: account.name,
+    }))
 }
 
 /// List every account. Administrators only.

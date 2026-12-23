@@ -297,6 +297,12 @@ function handleUsers(path: string, method: string, init?: RequestInit) {
       refresh_token: 'yeollin-demo-refresh-token',
     })
   }
+  if (path === '/api/auth/setup' && method === 'GET') {
+    return json({ required: false })
+  }
+  if (path === '/api/site/public' && method === 'GET') {
+    return json({ defaultLocale: 'ko', name: '', timeZone: 'Asia/Seoul' })
+  }
   if (path === '/api/auth/me' && method === 'GET') {
     return json({ role: 'admin', username: 'admin' })
   }

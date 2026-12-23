@@ -144,7 +144,7 @@ export function MenuDrawer({
             pl="16px"
             pr="4px"
           >
-            <Brand title={text.title} />
+            <Brand locale={locale} />
             <Button
               _focusVisible={{
                 boxShadow: 'inset 0 0 0 2px $primary',
