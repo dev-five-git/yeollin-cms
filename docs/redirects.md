@@ -22,7 +22,9 @@ carried to the destination.
 Sources must be root-relative paths such as `/old-pricing`; they cannot include
 query strings, fragments, `..`, duplicate or trailing slashes, whitespace, or
 backslashes. The site root, API routes, health checks, Vite/framework assets,
-and the favicon are reserved and cannot be sources. Destinations are either a
+and the favicon are reserved and cannot be sources. Neither can the pages of the
+admin, such as `/signin` or `/media`; a rule for one from an earlier version stays
+in the list but no longer applies. Destinations are either a
 canonical internal path or an `https://` URL with a host.
 
 Disabling a rule preserves it for later reuse and falls through to the normal

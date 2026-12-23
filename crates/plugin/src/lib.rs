@@ -17,12 +17,14 @@
 //! // Plugin name "my-plugin" → export identifier `MyPlugin`
 //! ```
 
+mod admin_pages;
 mod authorize;
 mod error;
 mod frontend;
 mod metadata;
 mod widget;
 
+pub use admin_pages::*;
 pub use authorize::*;
 pub use error::*;
 pub use frontend::*;
