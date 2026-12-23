@@ -381,6 +381,145 @@ function handleUsers(path: string, method: string, init?: RequestInit) {
   return json(user)
 }
 
+interface DemoArrangement {
+  shortcuts?: Array<{ address: string; name: string; shown: boolean }>
+  widgets?: Array<{ id: string; shown: boolean }>
+}
+
+const DEMO_WIDGETS = [
+  {
+    data: () => ({
+      note: { en: 'Received today', ko: '오늘 접수' },
+      value: 7,
+    }),
+    id: 'forms.new-responses',
+    kind: 'number',
+    path: '/forms',
+    plugin: 'forms',
+    title: { en: 'New form responses', ko: '새 폼 응답' },
+    unit: { en: 'responses', ko: '건' },
+  },
+  {
+    data: () => ({
+      note: null,
+      value: state.contentEntries.filter((entry) => entry.status === 'draft')
+        .length,
+    }),
+    id: 'content.draft-pages',
+    kind: 'number',
+    path: '/content/pages?status=draft',
+    plugin: 'content',
+    title: { en: 'Draft pages', ko: '초안 페이지' },
+    unit: { en: 'pages', ko: '건' },
+  },
+  {
+    data: () => ({ note: null, value: 1.2 }),
+    id: 'media.usage',
+    kind: 'number',
+    path: '/media',
+    plugin: 'media',
+    title: { en: 'Media storage', ko: '미디어 사용량' },
+    unit: { en: 'GB', ko: 'GB' },
+  },
+  {
+    data: null,
+    id: 'forms.response-trend',
+    kind: 'chart',
+    path: '/dashboard/widget?id=forms.response-trend',
+    plugin: 'forms',
+    title: { en: 'Form response trend', ko: '폼 응답 추이' },
+    unit: { en: 'responses', ko: '건' },
+  },
+  {
+    data: null,
+    id: 'dashboard.shortcuts',
+    kind: 'shortcuts',
+    path: null,
+    plugin: 'dashboard',
+    title: { en: 'Shortcuts', ko: '바로가기' },
+    unit: null,
+  },
+]
+
+const DAY = 86_400_000
+
+/** The same count for the same date, whatever period it is part of. */
+function demoDays(search: URLSearchParams) {
+  const today = Date.parse(new Date().toLocaleDateString('sv-SE'))
+  const to = search.get('to')
+  const from = search.get('from')
+  const last = to ? Date.parse(to) : today
+  const count = from
+    ? (last - Date.parse(from)) / DAY + 1
+    : Number(search.get('days') ?? 30)
+  const day = (time: number) => ({
+    count: ((time / DAY) * 7) % 6,
+    date: new Date(time).toISOString().slice(0, 10),
+  })
+  const all = Array.from({ length: count * 2 }, (_, index) =>
+    day(last - (count * 2 - 1 - index) * DAY),
+  )
+  return {
+    days: all.slice(count),
+    previousTotal: all
+      .slice(0, count)
+      .reduce((sum, { count }) => sum + count, 0),
+  }
+}
+
+function handleDashboard(path: string, method: string, url: URL) {
+  if (!path.startsWith('/api/dashboard') || method !== 'GET') return null
+
+  const saved = (state.settings['/api/dashboard/settings'] ??
+    {}) as DemoArrangement
+  const shown = new Map(saved.widgets?.map((item) => [item.id, item.shown]))
+  const order = saved.widgets?.map((item) => item.id) ?? []
+  const widgets = [...DEMO_WIDGETS]
+    .sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id))
+    .map(({ data, unit, ...widget }) => ({
+      ...widget,
+      new: false,
+      shown: shown.get(widget.id) ?? widget.kind === 'number',
+    }))
+  const shortcuts = saved.shortcuts ?? []
+
+  if (path === '/api/dashboard') {
+    return json({
+      shortcuts: shortcuts.filter((shortcut) => shortcut.shown),
+      widgets: widgets.filter(
+        (widget) =>
+          widget.shown &&
+          (widget.kind !== 'shortcuts' ||
+            shortcuts.some((shortcut) => shortcut.shown)),
+      ),
+    })
+  }
+  if (path === '/api/dashboard/arrangement') return json({ shortcuts, widgets })
+
+  const widget = DEMO_WIDGETS.find(
+    ({ id }) => path === `/api/dashboard/widgets/${encodeURIComponent(id)}`,
+  )
+  if (!widget || widget.kind === 'shortcuts') return null
+  if (widget.data)
+    return json({
+      chart: null,
+      number: { ...widget.data(), unit: widget.unit },
+      previousTotal: null,
+      title: widget.title,
+    })
+  const { days, previousTotal } = demoDays(url.searchParams)
+  return json({
+    chart: {
+      days,
+      subject: { en: 'Form responses', ko: '폼 응답' },
+      unit: widget.unit,
+    },
+    number: null,
+    previousTotal,
+    title: widget.title,
+  })
+}
+
 function handleMemos(path: string, method: string, init?: RequestInit) {
   if (path === '/api/example-memo-plugin' && method === 'GET') {
     return json({ memos: state.memos })
@@ -701,6 +840,7 @@ function mockResponse(url: URL, method: string, init?: RequestInit): Response {
   const path = url.pathname.replace(DEMO_BASE_PATH, '')
   return (
     handleUsers(path, method, init) ??
+    handleDashboard(path, method, url) ??
     handleMemos(path, method, init) ??
     handleRedirects(path, method, init) ??
     handleForms(path, method, init) ??

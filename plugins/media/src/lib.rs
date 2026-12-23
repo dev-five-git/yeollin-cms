@@ -2,6 +2,7 @@
 
 pub mod models;
 pub mod routes;
+mod widgets;
 
 use serde::{de, Deserialize, Deserializer, Serialize};
 use vespera::Schema;
@@ -58,6 +59,7 @@ yeollin_plugin::yeollin_plugin! {
     public_api_routes: ["/file"],
     runtime_storage: true,
     request_body_limit: REQUEST_BODY_BYTES,
+    widgets: [widgets::usage()],
 }
 
 #[cfg(test)]

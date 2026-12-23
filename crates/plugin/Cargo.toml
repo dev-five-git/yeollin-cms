@@ -14,6 +14,7 @@ axum = { workspace = true }
 vespera = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+chrono = { workspace = true }
 include_dir = { workspace = true }
 sea-orm = { workspace = true }
 anyhow = { workspace = true }

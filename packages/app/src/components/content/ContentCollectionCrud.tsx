@@ -1,7 +1,8 @@
 'use client'
 
 import { Box, Flex, Grid, Text, VStack } from '@devup-ui/react'
-import { useEffect, useId, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
+import { Suspense, useEffect, useId, useState } from 'react'
 
 export interface ContentFieldSchema {
   anyOf?: ContentFieldSchema[]
@@ -392,7 +393,16 @@ function FieldEditor({
   )
 }
 
-export function ContentCollectionCrud({
+export function ContentCollectionCrud(props: ContentCollectionCrudProps) {
+  return (
+    // The filter in the address is only known in the browser.
+    <Suspense>
+      <Entries {...props} />
+    </Suspense>
+  )
+}
+
+function Entries({
   apiPath,
   defaultValue,
   label,
@@ -405,7 +415,10 @@ export function ContentCollectionCrud({
     total: 0,
   })
   const [page, setPage] = useState(1)
-  const [statusFilter, setStatusFilter] = useState('all')
+  // The dashboard links here with a filter in the address.
+  const linkedFilter = useSearchParams().get('status') ?? 'all'
+  const [chosenFilter, setStatusFilter] = useState<string | null>(null)
+  const statusFilter = chosenFilter ?? linkedFilter
   const [refresh, setRefresh] = useState(0)
   const [selected, setSelected] = useState<ContentEntry | null>(null)
   const [creating, setCreating] = useState(false)

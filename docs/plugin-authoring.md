@@ -109,6 +109,7 @@ collected automatically.
 | `collections` | no | expression list | Register compile-time typed content collections and their generated CRUD surfaces. |
 | `subscribers` | no | expression list | Register observe-only Inline or Deferred event subscribers. |
 | `session_lookup` | no | function | Check every access token against the session it was issued for. For the one plugin that issues tokens. |
+| `widgets` | no | expression list | Offer numbers and charts for the dashboard. See [Dashboard widgets](#dashboard-widgets). |
 | `commands` | no | expression list | Register tasks an operator runs on the server. See [Server commands](#server-commands). |
 | `public_api_routes` | no | string-literal list | Exact, fixed suffixes below this plugin's API namespace that do not require authentication. |
 | `runtime_storage` | no | bool literal | Require the host to configure a writable `RuntimeStorage` extension. |
@@ -572,6 +573,62 @@ Write results to stdout; logs go to stderr. The site may be running at the same
 time, so change related rows in one transaction, and use `context.events` when the
 audit log should record the change.
 
+## Dashboard widgets
+
+A plugin can offer numbers and charts for the first page of the admin. An
+administrator arranges them at `/dashboard/settings`.
+
+```rust
+use yeollin_plugin::{ChartData, NumberData, Widget, WidgetText};
+
+fn open_orders() -> Widget {
+    Widget::number(
+        "open-orders",
+        WidgetText::new("Open orders", "처리할 주문"),
+        "/orders?status=open",
+        |db, _today| async move {
+            Ok(NumberData {
+                value: count_open(&db).await? as f64,
+                unit: WidgetText::new("orders", "건"),
+                note: None,
+            })
+        },
+    )
+}
+
+fn order_trend() -> Widget {
+    Widget::chart(
+        "trend",
+        WidgetText::new("Order trend", "주문 추이"),
+        |db, days| async move {
+            let ordered_at = ordered_between(&db, days.since(), days.until()).await?;
+            Ok(ChartData {
+                subject: WidgetText::new("Orders", "주문"),
+                unit: WidgetText::new("orders", "건"),
+                days: days.count(ordered_at),
+            })
+        },
+    )
+}
+
+yeollin_plugin::yeollin_plugin! {
+    name: "orders",
+    widgets: [open_orders(), order_trend()],
+}
+```
+
+- A number shows at the end of the dashboard as soon as the plugin is installed,
+  because it stands for work to do. Add `.hidden()` if it does not. A chart stays
+  off until an administrator turns it on.
+- A chart gets a details page with other periods, a table, and an Excel file.
+  Nothing needs to be written for it.
+- Days follow the time zone of the site. Load only what lies between
+  `days.since()` and `days.until()`, and let `days.count` sort it into days; the
+  range covers twice the period on the screen, to compare it with the one before.
+- Everyone who can sign in sees a widget. Add `.admin_only()` when its numbers
+  belong to a menu for administrators.
+- Every widget loads by itself, so a slow or failing one does not hold up the rest.
+
 ## API routes: how URLs are derived
 
 Every plugin API lives under `/api/<base>`:
@@ -727,6 +784,10 @@ they organise files and contribute no URL segment. So `example-memo-plugin`'s
 The macro resolves the directory as
 `concat!(env!("CARGO_MANIFEST_DIR"), "/app")`. With the flat layout that is
 `/app`, never `/../app`.
+
+A page that reads the query string with `useSearchParams` has to sit inside
+`<Suspense>`. vinext cannot render it ahead of time otherwise, and `yeollin build`
+fails with the address of the page.
 
 Pages are plain React. `example-memo-plugin` uses `@devup-ui/react` primitives
 and calls its own API with `fetch`:

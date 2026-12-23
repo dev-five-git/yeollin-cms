@@ -1124,6 +1124,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "dashboard"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "chrono",
+ "chrono-tz",
+ "serde",
+ "serde_json",
+ "site",
+ "tracing",
+ "vespera",
+ "yeollin-plugin",
+]
+
+[[package]]
 name = "data-encoding"
 version = "2.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1365,6 +1381,7 @@ dependencies = [
  "auth",
  "axum",
  "content",
+ "dashboard",
  "data-encoding",
  "example-memo-plugin",
  "example-plugin",
@@ -5269,6 +5286,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "axum",
+ "chrono",
  "include_dir",
  "sea-orm",
  "serde",

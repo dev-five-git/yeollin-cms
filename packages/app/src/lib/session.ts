@@ -213,6 +213,9 @@ export async function leaveExpiredSession() {
   goToSignIn('expired')
 }
 
+/** Tells the page that it is about to be replaced by the sign-in page. */
+export const SIGNING_OUT = 'yeollin:signing-out'
+
 /**
  * Show the sign-in page. After an expired session it explains itself and leads
  * back to this page.
@@ -226,6 +229,7 @@ export function goToSignIn(ending: Ending) {
     query.set('reason', 'expired')
     if (pathname !== '/') query.set('next', pathname + search)
   }
+  window.dispatchEvent(new Event(SIGNING_OUT))
   window.location.assign(`/signin${query.size ? `?${query}` : ''}`)
 }
 

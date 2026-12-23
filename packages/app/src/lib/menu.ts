@@ -131,8 +131,17 @@ export function buildMenu(menus: MenuEntry[]): Menu {
   }
 }
 
+/** Pages without a menu link of their own, and the link they belong to. */
+const BELONGS_TO: Record<string, string> = {
+  '/dashboard/settings': '/settings/plugins',
+  '/dashboard/widget': '/',
+}
+
 /** The deepest menu link that contains the current page. */
 export function activePath(menu: Menu, pathname: string): string | undefined {
+  const owner = BELONGS_TO[pathname]
+  if (owner) return owner
+
   return [...menu.main, ...menu.settings, ...menu.pinned]
     .flatMap((section) => section.links.map((link) => link.path))
     .filter(

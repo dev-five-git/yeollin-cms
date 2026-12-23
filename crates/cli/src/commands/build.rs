@@ -5,6 +5,7 @@
 
 use anyhow::{Context, Result};
 use clap::Args;
+use std::path::Path;
 use std::process::Stdio;
 use tokio::{fs, process::Command};
 use tracing::info;
@@ -156,6 +157,15 @@ pub async fn run(args: BuildArgs) -> Result<()> {
                 )
             })?;
 
+        let missing = missing_pages(&yeollin_app_dir.join("src").join("app"), &static_output_dir)?;
+        if !missing.is_empty() {
+            anyhow::bail!(
+                "vinext left out {}, so these addresses would answer 404. A page that reads \
+                 the query string with `useSearchParams` has to sit inside `<Suspense>`",
+                missing.join(", ")
+            );
+        }
+
         info!("Frontend build complete: {}", static_output_dir.display());
     }
 
@@ -189,4 +199,63 @@ pub async fn run(args: BuildArgs) -> Result<()> {
 
     info!("Build complete!");
     Ok(())
+}
+
+/// Pages that have a source file but no HTML.
+///
+/// vinext skips a page it cannot render ahead of time and still succeeds.
+fn missing_pages(app_dir: &Path, output_dir: &Path) -> Result<Vec<String>> {
+    fn visit(dir: &Path, route: &str, output: &Path, missing: &mut Vec<String>) -> Result<()> {
+        let html = match route {
+            "" => "index.html".to_string(),
+            _ => format!("{}.html", &route[1..]),
+        };
+        if dir.join("page.tsx").is_file() && !output.join(html).is_file() {
+            missing.push(if route.is_empty() { "/" } else { route }.to_string());
+        }
+        for entry in std::fs::read_dir(dir)? {
+            let entry = entry?;
+            let name = entry.file_name().to_string_lossy().into_owned();
+            // Dynamic segments have no page of their own to render.
+            if !entry.file_type()?.is_dir() || name.starts_with('[') {
+                continue;
+            }
+            if name.starts_with('(') {
+                visit(&entry.path(), route, output, missing)?;
+            } else {
+                visit(&entry.path(), &format!("{route}/{name}"), output, missing)?;
+            }
+        }
+        Ok(())
+    }
+
+    let mut missing = vec![];
+    visit(app_dir, "", output_dir, &mut missing)?;
+    missing.sort();
+    Ok(missing)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_page_without_html_is_reported() {
+        let root = tempfile::tempdir().unwrap();
+        let write = |path: &str| {
+            let path = root.path().join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, "").unwrap();
+        };
+        for page in ["(auth)", "(auth)/forms", "(auth)/forms/list", "(auth)/forms/[id]"] {
+            write(&format!("app/{page}/page.tsx"));
+        }
+        write("out/index.html");
+        write("out/forms.html");
+        let missing = || missing_pages(&root.path().join("app"), &root.path().join("out")).unwrap();
+
+        assert_eq!(missing(), ["/forms/list"]);
+        write("out/forms/list.html");
+        assert_eq!(missing(), Vec::<String>::new());
+    }
 }

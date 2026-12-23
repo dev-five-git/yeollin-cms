@@ -2,11 +2,13 @@
 
 use std::{any::TypeId, collections::HashMap, sync::Arc};
 
-use sea_orm::{ActiveModelTrait, DatabaseConnection, EntityTrait, Set, TransactionTrait};
+use sea_orm::{
+    ActiveModelTrait, ConnectionTrait, DatabaseConnection, EntityTrait, Set, TransactionTrait,
+};
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::Value;
 
-use crate::{models::settings, PluginSettingsInfo};
+use crate::{models::settings, Event, PluginSettingsInfo};
 
 type NormalizeFn = fn(Value) -> Result<Value, SettingsError>;
 
@@ -157,17 +159,29 @@ impl SettingsStore {
     where
         T: Serialize + DeserializeOwned + 'static,
     {
+        let transaction = self.db.begin().await?;
+        let stored = self.set_in(&transaction, plugin_name, value).await?;
+        transaction.commit().await?;
+        Ok(stored)
+    }
+
+    /// Save as part of a transaction that the caller commits.
+    pub async fn set_in<T>(
+        &self,
+        connection: &impl ConnectionTrait,
+        plugin_name: &str,
+        value: T,
+    ) -> Result<T, SettingsError>
+    where
+        T: Serialize + DeserializeOwned + 'static,
+    {
         let registration = self.registration(plugin_name)?;
         if registration.type_id != TypeId::of::<T>() {
             return Err(SettingsError::TypeMismatch(plugin_name.to_string()));
         }
 
-        let stored = self
-            .set_json(
-                plugin_name,
-                serde_json::to_value(&value).map_err(SettingsError::Serialize)?,
-            )
-            .await?;
+        let value = serde_json::to_value(&value).map_err(SettingsError::Serialize)?;
+        let stored = write(connection, registration, plugin_name, value).await?;
         serde_json::from_value(stored).map_err(|error| SettingsError::Invalid(error.to_string()))
     }
 
@@ -198,28 +212,8 @@ impl SettingsStore {
 
     pub async fn set_json(&self, plugin_name: &str, value: Value) -> Result<Value, SettingsError> {
         let registration = self.registration(plugin_name)?;
-        let value = (registration.normalize)(value)?;
         let transaction = self.db.begin().await?;
-        let now = chrono::Utc::now();
-
-        if let Some(existing) = settings::Entity::find_by_id(plugin_name)
-            .one(&transaction)
-            .await?
-        {
-            let mut active: settings::ActiveModel = existing.into();
-            active.value = Set(value.clone());
-            active.updated_at = Set(now.into());
-            active.update(&transaction).await?;
-        } else {
-            settings::ActiveModel {
-                plugin_name: Set(plugin_name.to_string()),
-                value: Set(value.clone()),
-                updated_at: Set(now.into()),
-            }
-            .insert(&transaction)
-            .await?;
-        }
-
+        let value = write(&transaction, registration, plugin_name, value).await?;
         transaction.commit().await?;
         Ok(value)
     }
@@ -229,6 +223,47 @@ impl SettingsStore {
             .get(plugin_name)
             .ok_or_else(|| SettingsError::UnknownPlugin(plugin_name.to_string()))
     }
+}
+
+/// Someone saved the settings of a plugin.
+#[derive(Clone, Debug, Serialize)]
+pub struct SettingsChanged {
+    pub plugin: String,
+    pub by: String,
+}
+
+impl Event for SettingsChanged {
+    const NAME: &'static str = "settings.changed";
+    const AUDIT: bool = true;
+}
+
+async fn write(
+    connection: &impl ConnectionTrait,
+    registration: &SettingsRegistration,
+    plugin_name: &str,
+    value: Value,
+) -> Result<Value, SettingsError> {
+    let value = (registration.normalize)(value)?;
+    let now = chrono::Utc::now();
+
+    if let Some(existing) = settings::Entity::find_by_id(plugin_name)
+        .one(connection)
+        .await?
+    {
+        let mut active: settings::ActiveModel = existing.into();
+        active.value = Set(value.clone());
+        active.updated_at = Set(now.into());
+        active.update(connection).await?;
+    } else {
+        settings::ActiveModel {
+            plugin_name: Set(plugin_name.to_string()),
+            value: Set(value.clone()),
+            updated_at: Set(now.into()),
+        }
+        .insert(connection)
+        .await?;
+    }
+    Ok(value)
 }
 
 #[cfg(test)]

@@ -1,6 +1,6 @@
 //! Plugin metadata definitions
 
-use crate::FrontendAssets;
+use crate::{FrontendAssets, Widget};
 use axum::Router;
 use sea_orm::DatabaseConnection;
 use std::future::Future;
@@ -177,6 +177,8 @@ pub struct PluginMetadata {
     pub commands: Vec<PluginCommand>,
     /// Session lookup of the plugin that issues access tokens.
     pub session_lookup: Option<SessionLookup>,
+    /// What the plugin offers to show on the dashboard.
+    pub widgets: Vec<Widget>,
 }
 
 impl PluginMetadata {
@@ -201,6 +203,7 @@ impl PluginMetadata {
             redirect_resolver: None,
             commands: vec![],
             session_lookup: None,
+            widgets: vec![],
         }
     }
 }
@@ -225,6 +228,7 @@ pub struct PluginMetadataBuilder {
     redirect_resolver: Option<RedirectResolver>,
     commands: Vec<PluginCommand>,
     session_lookup: Option<SessionLookup>,
+    widgets: Vec<Widget>,
 }
 
 impl PluginMetadataBuilder {
@@ -357,6 +361,12 @@ impl PluginMetadataBuilder {
         self
     }
 
+    /// Offer a widget for the dashboard.
+    pub fn widget(mut self, widget: Widget) -> Self {
+        self.widgets.push(widget);
+        self
+    }
+
     /// Build the plugin metadata
     pub fn build(self) -> PluginMetadata {
         PluginMetadata {
@@ -378,6 +388,7 @@ impl PluginMetadataBuilder {
             redirect_resolver: self.redirect_resolver,
             commands: self.commands,
             session_lookup: self.session_lookup,
+            widgets: self.widgets,
         }
     }
 }

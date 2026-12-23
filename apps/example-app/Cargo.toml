@@ -32,6 +32,7 @@ search = { path = "../../plugins/search" }
 forms = { path = "../../plugins/forms" }
 redirects = { path = "../../plugins/redirects" }
 site = { path = "../../plugins/site" }
+dashboard = { path = "../../plugins/dashboard" }
 
 [dev-dependencies]
 data-encoding = { workspace = true }

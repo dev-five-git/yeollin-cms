@@ -24,6 +24,11 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Added
 
+- The `dashboard` plugin turns the first page into a dashboard. Plugins offer numbers and charts through `widgets` in `yeollin_plugin!`, and every widget loads by itself. The built-in ones are new form responses, draft pages, media storage, and a form response trend.
+- Administrators choose which widgets show, their order, and shortcuts to admin pages or outside tools at `/dashboard/settings`. Leaving the page with unsaved changes asks first.
+- Every chart has a details page with 7, 30, or 90 days or a period of up to three years, a comparison with the period before, a table, and an Excel file.
+- The audit log records who changed the settings of a plugin.
+- `yeollin build` fails when vinext leaves a page out, instead of shipping an address that answers `404`.
 - First-run setup at `/setup`. While no account exists, the server prints a one-time key (or takes `YEOLLIN_SETUP_KEY`), and the page uses it to create the administrator and name the site. The environment variables for unattended installs keep working and leave setup closed.
 - The `site` plugin stores the site name, default content language, and time zone. `/api/site/public` serves them without a session, and the header and sign-in page show the name.
 - Error pages for an unknown address, a page the person may not open, and a page that failed. Standard administrators who open the address of a page for administrators, including plugin settings, get the second one.
@@ -62,6 +67,8 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Changed
 
+- The first page of the admin belongs to the `dashboard` plugin. Applications get it with `yeollin plugin add dashboard`, and should delete their own `app/(dashboard)/page.tsx`, which would replace it. The example application lost that page and `/api/dashboard/stats`, which always answered zeros.
+- `/content/pages?status=draft` opens the list with that filter.
 - The admin shell follows the Figma design: a full-width header, a sidebar with sections, a scrolling top menu from 640 to 1023 pixels, and a drawer below 640. The interface language switches between Korean and English, and signing out revokes the session on the server.
 - `route.meta.json` accepts `group` and `labelKo`, and content collections accept `label_ko`. A plugin root with `"menu": false` hands its place in the menu to its child pages.
 - The sign-in page follows the Figma design in Korean, with separate messages for wrong credentials, a locked account, and an expired session. A visitor who is sent to sign in returns to the page they asked for: the redirect carries `next`, plus `reason=expired` when a session cookie is still present. `next` is honoured only for pages on the same origin.
