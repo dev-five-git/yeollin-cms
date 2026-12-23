@@ -3,6 +3,9 @@
 import { Box, Text, VStack } from '@devup-ui/react'
 import { useEffect, useState } from 'react'
 
+import { FieldError } from '@/components/common/Field'
+import { type Locale, useLocale } from '@/lib/locale'
+
 export interface SettingsSchema {
   description?: string
   enum?: Array<string | number>
@@ -18,6 +21,20 @@ interface PluginSettingsFormProps {
   defaultValue: Record<string, unknown>
   pluginName: string
   schema: SettingsSchema
+}
+
+/** Refusals that belong to one field, by the code the server gives them. */
+const REFUSALS: Record<
+  string,
+  { field: string; text: Record<Locale, string> }
+> = {
+  DEFAULT_LANGUAGE_IN_USE: {
+    field: 'defaultLocale',
+    text: {
+      en: 'The default language cannot change because there is content.',
+      ko: '콘텐츠가 있어서 기본 언어를 바꿀 수 없습니다.',
+    },
+  },
 }
 
 function fieldLabel(name: string, schema: SettingsSchema) {
@@ -37,6 +54,8 @@ export function PluginSettingsForm({
   const [value, setValue] = useState<Record<string, unknown>>(defaultValue)
   const [status, setStatus] = useState('Loading settings…')
   const [saving, setSaving] = useState(false)
+  const [refusal, setRefusal] = useState('')
+  const locale = useLocale()
 
   useEffect(() => {
     const controller = new AbortController()
@@ -64,6 +83,7 @@ export function PluginSettingsForm({
     event.preventDefault()
     setSaving(true)
     setStatus('')
+    setRefusal('')
 
     try {
       const response = await fetch(apiPath, {
@@ -73,8 +93,13 @@ export function PluginSettingsForm({
       })
       if (!response.ok) {
         const body = (await response.json().catch(() => null)) as {
+          code?: string
           error?: string
         } | null
+        if (body?.code && REFUSALS[body.code]) {
+          setRefusal(body.code)
+          return
+        }
         throw new Error(body?.error ?? 'Could not save settings')
       }
       setValue(await response.json())
@@ -118,6 +143,9 @@ export function PluginSettingsForm({
               const id = `setting-${name}`
               const label = fieldLabel(name, field)
               const current = value[name]
+              const refused = REFUSALS[refusal]
+              const error =
+                refused?.field === name ? refused.text[locale] : undefined
 
               if (field.type === 'boolean') {
                 return (
@@ -175,6 +203,8 @@ export function PluginSettingsForm({
                   ) : (
                     <Box
                       _focus={{ borderColor: '$primary' }}
+                      aria-describedby={error ? `${id}-error` : undefined}
+                      aria-invalid={error ? true : undefined}
                       as="input"
                       bg="$containerBackground"
                       border="1px solid $border"
@@ -200,6 +230,11 @@ export function PluginSettingsForm({
                       value={String(current ?? '')}
                     />
                   )}
+                  {error ? (
+                    <Box role="alert">
+                      <FieldError id={id}>{error}</FieldError>
+                    </Box>
+                  ) : null}
                   {field.description ? (
                     <Text color="$caption" typography="caption">
                       {field.description}

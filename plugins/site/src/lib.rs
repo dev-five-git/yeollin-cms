@@ -7,7 +7,11 @@ mod routes;
 
 use serde::{de, Deserialize, Deserializer, Serialize};
 use vespera::Schema;
-use yeollin_plugin::yeollin_core::ContentLanguage;
+use yeollin_plugin::{
+    sea_orm::DatabaseTransaction,
+    yeollin_core::{has_content, ContentLanguage, ContentLanguages},
+    PluginError,
+};
 
 pub const PLUGIN_NAME: &str = "site";
 const MAX_NAME_CHARS: usize = 50;
@@ -93,6 +97,22 @@ impl<'de> Deserialize<'de> for SiteSettings {
     }
 }
 
+/// Keep the default language while there is content.
+///
+/// Entries do not say which language they are in, because it is the default one.
+/// Another default would turn every Korean text into an English one.
+async fn check(db: &DatabaseTransaction, site: &SiteSettings) -> Result<(), PluginError> {
+    let current = ContentLanguages::load(db).await?;
+    if site.default_locale != current.default && has_content(db).await? {
+        return Err(PluginError::conflict(format!(
+            "The default language stays `{}`, because existing content is written in it",
+            current.default
+        ))
+        .with_code("DEFAULT_LANGUAGE_IN_USE"));
+    }
+    Ok(())
+}
+
 /// `ko`, or `en-US` with a region.
 fn is_locale(code: &str) -> bool {
     let (language, region) = match code.split_once('-') {
@@ -112,6 +132,7 @@ yeollin_plugin::yeollin_plugin! {
     description: "Site name, content language, and time zone",
     frontend: false,
     settings: SiteSettings,
+    settings_check: check,
     public_api_routes: ["/public"],
 }
 

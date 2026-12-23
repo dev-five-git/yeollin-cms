@@ -185,22 +185,16 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
                 pub languages: Vec<yeollin_plugin::yeollin_core::LanguageStatus>,
             }
 
-            /// An entry in one language, as the public API serves it.
+            /// An entry in one language, as anyone may read it. Accounts and
+            /// everything else that only the admin needs stay out.
             #[derive(Clone, Debug, yeollin_plugin::serde::Serialize, yeollin_plugin::vespera::Schema)]
             #[serde(rename_all = "camelCase")]
             pub struct #published_response {
-                pub id: String,
-                pub collection: String,
                 pub title: String,
                 pub slug: String,
-                /// Slugs that still lead here, oldest first.
-                pub old_slugs: Vec<String>,
-                pub status: yeollin_plugin::ContentStatus,
-                pub author: String,
                 pub fields: #fields,
-                pub created_at: String,
-                pub updated_at: String,
                 pub published_at: Option<String>,
+                pub updated_at: String,
                 /// Language of the title and the fields.
                 pub locale: String,
                 /// False when the default language stands in for the one asked for.
@@ -211,17 +205,11 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
                 fn from(content: yeollin_plugin::yeollin_core::PublishedContent<#fields>) -> Self {
                     let record = content.record;
                     Self {
-                        id: record.id,
-                        collection: record.collection,
                         title: record.title,
                         slug: record.slug,
-                        old_slugs: record.old_slugs,
-                        status: record.status,
-                        author: record.author,
                         fields: record.fields,
-                        created_at: record.created_at,
-                        updated_at: record.updated_at,
                         published_at: record.published_at,
+                        updated_at: record.updated_at,
                         locale: content.locale,
                         translated: content.translated,
                     }
@@ -623,6 +611,7 @@ struct PluginDef {
     frontend: Option<bool>,
     api_base: Option<LitStr>,
     settings: Option<Path>,
+    settings_check: Option<Path>,
     collections: Vec<Expr>,
     subscribers: Vec<Expr>,
     public_api_routes: Vec<LitStr>,
@@ -643,6 +632,7 @@ impl Parse for PluginDef {
         let mut frontend: Option<bool> = None;
         let mut api_base: Option<LitStr> = None;
         let mut settings: Option<Path> = None;
+        let mut settings_check: Option<Path> = None;
         let mut collections = vec![];
         let mut subscribers = vec![];
         let mut public_api_routes = vec![];
@@ -676,6 +666,9 @@ impl Parse for PluginDef {
                 }
                 "api_base" => {
                     api_base = Some(input.parse()?);
+                }
+                "settings_check" => {
+                    settings_check = Some(input.parse()?);
                 }
                 "settings" => {
                     settings = Some(input.parse()?);
@@ -753,6 +746,7 @@ impl Parse for PluginDef {
             frontend,
             api_base,
             settings,
+            settings_check,
             collections,
             subscribers,
             public_api_routes,
@@ -1027,6 +1021,9 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
         quote! { .redirect_resolver(#resolver) }
     });
 
+    let settings_check = def.settings_check.as_ref().map(|check| {
+        quote! { #check(transaction.connection(), &value).await?; }
+    });
     let settings_tokens = def.settings.as_ref().map(|settings_type| {
         quote! {
             pub async fn __yeollin_get_plugin_settings(
@@ -1053,6 +1050,7 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
             ) -> Result<yeollin_plugin::vespera::axum::Json<#settings_type>, yeollin_plugin::PluginError> {
                 yeollin_plugin::Authorize::require_role(&current, "admin")?;
                 let mut transaction = events.begin().await?;
+                #settings_check
                 let saved = settings
                     .set_in::<#settings_type>(transaction.connection(), #name_lit, value)
                     .await?;

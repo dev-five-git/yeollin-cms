@@ -234,16 +234,6 @@ async fn a_translator_who_has_not_seen_the_new_source_does_not_clear_the_mark() 
 }
 
 #[tokio::test]
-async fn a_new_default_language_does_not_outdate_anything() {
-    let site = Site::new(page("본문", None, "")).await;
-    site.translate("en", page("Body", None, ""), true).await.unwrap();
-    site.translate("ja", page("本文", None, ""), true).await.unwrap();
-    site.set_languages("en", &[("ko", true), ("ja", true)]).await;
-    let record = site.pages.get(&site.id).await.unwrap();
-    assert!(record.languages.iter().all(|language| language.state != Outdated));
-}
-
-#[tokio::test]
 async fn another_image_empties_its_descriptions_and_outdates_translations() {
     let site = Site::new(page("본문", Some("media:a"), "본관")).await;
     let refused = site.translate("en", page("Body", None, ""), true).await.unwrap_err();

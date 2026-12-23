@@ -9,6 +9,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Security
 
+- **The public content API no longer tells who wrote an entry.** `/published` answered anyone with `author`, which is the sign-in name of an administrator. The answer now has only `title`, `slug`, `fields`, `publishedAt`, `updatedAt`, `locale`, and `translated`. **Breaking** for sites that read `id`, `collection`, `status`, `author`, `createdAt`, or `oldSlugs` from it.
 - **Standard administrators can now read form responses.** Forms, media, pages, and content search used to refuse them although their menus were visible. Existing accounts with the `user` role get this access with the upgrade, and responses often hold personal data, so check those accounts first. Plugin settings, accounts, webhooks, redirects, and the audit log stay with administrators.
 - Full-text search needs a signed-in administrator because its index includes drafts. User input is converted to bounded, quoted alphanumeric prefix terms instead of being passed through as raw FTS5 syntax.
 - Webhook delivery signs the exact event envelope with HMAC-SHA256, disables redirects, enforces a per-request timeout, and blocks private, loopback, link-local, unspecified, multicast, and IPv6 unique-local destinations by default. Validated DNS answers are pinned to prevent rebinding; private-network delivery requires an explicit per-endpoint opt-out.
@@ -24,7 +25,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Added
 
-- Content can be written in several languages. A translation is public once someone declares it complete, and is marked as outdated when the default language changes afterwards. The public endpoint takes a `locale` and says in `translated` whether the default language had to stand in. The languages are part of the `site` settings; the pages to manage them and to write translations follow.
+- Content can be written in several languages. A translation is public once someone declares it complete, and is marked as outdated when the default language changes afterwards. The public endpoint takes a `locale` and says in `translated` whether the default language had to stand in. The languages are part of the `site` settings, where the default one can no longer change once there is content; the pages to manage them and to write translations follow.
 - Content entries tell who changed them last, and when and by whom they were first published.
 - Content entries can remember the slugs they had. The public endpoint answers an old slug with `410`, the code `MOVED`, and the current slug in `movedTo`, so a customer site can redirect its visitors. Until now a new slug turned every existing link into a `404`.
 - The `dashboard` plugin turns the first page into a dashboard. Plugins offer numbers and charts through `widgets` in `yeollin_plugin!`, and every widget loads by itself. The built-in ones are new form responses, draft pages, media storage, and a form response trend.

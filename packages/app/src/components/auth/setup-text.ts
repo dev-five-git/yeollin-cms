@@ -53,7 +53,8 @@ const ko = {
   progress: '처음 설정 단계',
   signIn: '로그인 화면으로',
   site: {
-    description: '나중에 사이트 설정에서 바꿀 수 있습니다.',
+    description:
+      '기본 언어는 글을 쓴 뒤에는 바꾸기 어려우니 지금 확인하세요. 나머지는 나중에 사이트 설정에서 바꿀 수 있습니다.',
     finish: '설정 마치기',
     language: '기본 언어',
     languageHelp: '공개 API가 기본으로 내보내는 언어입니다.',
@@ -119,7 +120,8 @@ const en: typeof ko = {
   progress: 'Setup steps',
   signIn: 'Go to sign in',
   site: {
-    description: 'You can change these later in the site settings.',
+    description:
+      'Check the default language now, because it is hard to change once you have content. You can change the rest later in the site settings.',
     finish: 'Finish setup',
     language: 'Default language',
     languageHelp: 'The language the public API answers in by default.',

@@ -325,6 +325,11 @@ pub async fn count_content(
         .await
 }
 
+/// Whether any collection has an entry, published or not.
+pub async fn has_content(db: &impl ConnectionTrait) -> Result<bool, sea_orm::DbErr> {
+    Ok(content_entries::Entity::find().one(db).await?.is_some())
+}
+
 /// Shared CRUD implementation used by concrete generated collection handlers.
 #[derive(Clone)]
 pub struct ContentRepository<T> {

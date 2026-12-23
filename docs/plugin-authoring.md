@@ -106,6 +106,7 @@ collected automatically.
 | `frontend` | no | bool literal | `true` by default. Set `false` for an API-only plugin with no `app/` directory. |
 | `api_base` | no | string literal | Override the API namespace derived from `name`; never include `api`. |
 | `settings` | no | Rust type path | Register a typed settings contract and its generated API and page. |
+| `settings_check` | no | function | Refuse settings that do not fit the data. Runs in the transaction that saves them. |
 | `collections` | no | expression list | Register compile-time typed content collections and their generated CRUD surfaces. |
 | `subscribers` | no | expression list | Register observe-only Inline or Deferred event subscribers. |
 | `session_lookup` | no | function | Check every access token against the session it was issued for. For the one plugin that issues tokens. |
@@ -358,7 +359,11 @@ into. An entry carries the default language itself. The others have an endpoint:
   Send back the `sourceRevision` that came with it, so that saving does not clear
   a change nobody has seen.
 
-The public answer has the `locale` of its content and `translated`. Without a
+The default language cannot change while there is content, because an entry is
+always in the default one.
+
+The public answer has the title, slug, fields, `publishedAt`, and `updatedAt`. It
+names no accounts. It also has the `locale` of its content and `translated`. Without a
 complete translation, or while the language is not public, the default language
 stands in and `translated` is `false`.
 

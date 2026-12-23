@@ -901,7 +901,8 @@ async fn assembled_system_manages_typed_content_publication() {
         .json()
         .await
         .unwrap();
-    assert_eq!(public["id"], first_id);
+    assert_eq!(public["slug"], "first-page");
+    assert!(public.get("author").is_none(), "the public API names no accounts");
     assert_eq!(public["fields"]["body"], "Draft body");
 
     let updated = client
@@ -3123,6 +3124,17 @@ async fn assembled_system_translates_content() {
         .unwrap();
     assert_eq!(public_site["languages"].as_array().unwrap().len(), 1);
 
+    // Without content the default language is free to change.
+    let site = async |default: &str, other: &str| {
+        let site = serde_json::json!({
+            "name": "한빛문화재단", "defaultLocale": default, "timeZone": "Asia/Seoul",
+            "languages": [{ "code": other, "public": true }, { "code": "ja", "public": false }],
+        });
+        send(Method::PUT, "/api/site/settings", &admin, site).await
+    };
+    assert_eq!(site("en", "ko").await.0, 200);
+    assert_eq!(site("ko", "en").await.0, 200);
+
     // A draft may lack everything but its slug.
     let empty = serde_json::json!({ "excerpt": "", "body": "", "heroImage": null });
     let draft = serde_json::json!({ "title": "", "slug": "about", "fields": empty });
@@ -3170,7 +3182,18 @@ async fn assembled_system_translates_content() {
     let japanese = public("&locale=ja").await;
     assert_eq!((&japanese["locale"], &japanese["translated"]), (&"ko".into(), &false.into()));
     assert_eq!(public("").await["title"], "기관 소개");
-    assert!(english.get("updatedBy").is_none(), "names of editors stay inside");
+    let mut names: Vec<_> = english.as_object().unwrap().keys().map(String::as_str).collect();
+    names.sort_unstable();
+    assert_eq!(
+        names,
+        ["fields", "locale", "publishedAt", "slug", "title", "translated", "updatedAt"],
+        "anyone can read this, so accounts must stay out"
+    );
+
+    let (code, refused) = site("en", "ko").await;
+    assert_eq!((code, &refused["code"]), (409, &"DEFAULT_LANGUAGE_IN_USE".into()));
+    assert_eq!(public("").await["locale"], "ko");
+    assert_eq!(site("ko", "en").await.0, 200, "other settings can still change");
 
     let (_, listed) = send(Method::GET, "/api/content/pages", &member, Value::Null).await;
     assert_eq!(
