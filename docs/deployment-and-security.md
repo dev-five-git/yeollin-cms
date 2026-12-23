@@ -144,9 +144,14 @@ not enough. These take effect with the next request, not when a token expires:
 - changing a role, which open sessions keep working with
 
 A page left unused for 30 minutes signs the person out. It warns them one minute
-before, and signing in again returns them to the page they were on. Working in one
-tab keeps the others signed in. The server ends a session that has made no request
+before, and signing in again returns them to the page they were on. Clicks, keys,
+touches, and scrolling count as use, and so does sending a file; moving the mouse
+does not. Working in one tab keeps the others signed in, and signing out in one
+ends them all. The server ends a session that has made no request
 for 40 minutes, which covers a closed browser and a copied token.
+
+If the session cannot be looked up, for example because the database is locked, the
+API answers `503 UNAVAILABLE` and nobody is signed out.
 
 ### Refresh tokens
 

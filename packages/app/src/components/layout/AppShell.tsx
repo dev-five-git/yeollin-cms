@@ -1,13 +1,15 @@
 'use client'
 
 import { Box, Flex, VStack } from '@devup-ui/react'
+import { useQuery } from '@tanstack/react-query'
 import { usePathname } from 'next/navigation'
 import { type ReactNode, useEffect } from 'react'
 
 import { Toaster } from '@/components/common/Toaster'
+import { ErrorPage } from '@/components/error/ErrorPage'
 import { setLocale, useLocale } from '@/lib/locale'
-import { activePath, type Menu, visibleTo } from '@/lib/menu'
-import { useCurrentUser } from '@/lib/session'
+import { activePath, isAdminOnly, type Menu, visibleTo } from '@/lib/menu'
+import { currentUserQuery } from '@/lib/session'
 
 import { Header } from './Header'
 import { SessionKeeper } from './SessionKeeper'
@@ -25,11 +27,20 @@ export function AppShell({
 }) {
   const locale = useLocale()
   const pathname = usePathname()
-  const user = useCurrentUser()
+  const { data: user, isPending } = useQuery(currentUserQuery)
   // Unknown until the request answers; the server refuses the pages regardless.
   const menu = visibleTo(fullMenu, user?.role !== 'user')
   const active = activePath(fullMenu, pathname)
   const props = { active, locale, menu }
+
+  // Wait for the role rather than flash a page the person may not open.
+  const guarded = isAdminOnly(fullMenu, pathname)
+  const page =
+    guarded && user?.role === 'user' ? (
+      <ErrorPage kind="forbidden" />
+    ) : guarded && isPending ? null : (
+      children
+    )
 
   // The account's choice wins over whatever this browser remembered.
   const savedLocale = user?.locale
@@ -72,7 +83,7 @@ export function AppShell({
           overflow="auto"
           tabIndex={-1}
         >
-          {children}
+          {page}
         </Box>
       </Flex>
       <Toaster />

@@ -111,16 +111,23 @@ pub async fn auth_middleware(
             .filter(|claims| claims.is_access_token())
             .map(CurrentUser::from)
     });
-    if let Some(check) = &state.session_check {
-        if let Some(user) = valid_user.take() {
-            match check(request.extensions(), user).await {
-                Ok(user) => valid_user = user,
-                // Neither let the request through nor send the person to sign
-                // in: the session is probably fine and a retry will work.
-                Err(SessionUnavailable) => {
-                    return StatusCode::SERVICE_UNAVAILABLE.into_response()
-                }
+    if let (Some(check), Some(user)) = (&state.session_check, valid_user.clone()) {
+        match check(request.extensions(), user).await {
+            Ok(user) => valid_user = user,
+            // The session is probably fine, so do not send the person to sign in.
+            Err(SessionUnavailable) if path.starts_with("/api/") => {
+                return (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    axum::Json(serde_json::json!({
+                        "error": "The service is temporarily unavailable",
+                        "code": "UNAVAILABLE"
+                    })),
+                )
+                    .into_response();
             }
+            // A page holds no data of its own. It loads, asks the API, and
+            // explains the failure better than an empty response would.
+            Err(SessionUnavailable) => {}
         }
     }
 

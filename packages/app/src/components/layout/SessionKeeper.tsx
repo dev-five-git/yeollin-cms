@@ -5,9 +5,14 @@ import { useEffect, useState } from 'react'
 
 import { Button } from '@/components/common/Button'
 import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
-import { lastRenewed, lastUsed, markUsed } from '@/lib/activity'
+import { endedSince, lastRenewed, lastUsed, markUsed } from '@/lib/activity'
 import { type Locale, useLocale } from '@/lib/locale'
-import { leaveExpiredSession, renewSession, signOut } from '@/lib/session'
+import {
+  goToSignIn,
+  leaveExpiredSession,
+  renewSession,
+  signOut,
+} from '@/lib/session'
 
 /** How long before the end the warning opens. */
 const WARNING_MS = 60_000
@@ -15,7 +20,8 @@ const WARNING_MS = 60_000
 const RENEW_MS = 5 * 60_000
 const RETRY_MS = 60_000
 
-const ACTIVITY = ['keydown', 'pointerdown', 'pointermove', 'wheel'] as const
+/** What a person does on purpose. Moving the mouse is not enough. */
+const ACTIVITY = ['keydown', 'pointerdown', 'touchmove', 'wheel'] as const
 
 const TEXT = {
   en: {
@@ -23,16 +29,16 @@ const TEXT = {
     seconds: (count: number) => `${count} seconds left`,
     signOut: 'Sign out',
     stay: 'Stay signed in',
-    title: 'You will be signed out in 1 minute',
-    unsaved: 'Anything you have not saved will be lost.',
+    title: 'You will be signed out soon',
+    unsaved: 'Unsaved changes will be lost when you are signed out.',
   },
   ko: {
     left: '남은 시간',
     seconds: (count: number) => `${count}초 남았습니다`,
     signOut: '로그아웃',
     stay: '계속 사용',
-    title: '1분 뒤 자동으로 로그아웃됩니다',
-    unsaved: '저장하지 않은 내용은 사라집니다.',
+    title: '곧 자동으로 로그아웃됩니다',
+    unsaved: '로그아웃되면 저장하지 않은 내용은 사라집니다.',
   },
 }
 
@@ -48,8 +54,10 @@ export function SessionKeeper({ idleSeconds }: { idleSeconds: number }) {
   useEffect(() => {
     const limit = idleSeconds * 1000
     const idle = () => Date.now() - lastUsed()
+    const openedAt = Date.now()
     let leaving = false
     let triedAt = 0
+    let uploads = 0
 
     const leave = () => {
       if (leaving) return
@@ -67,6 +75,15 @@ export function SessionKeeper({ idleSeconds }: { idleSeconds: number }) {
 
     const check = () => {
       if (leaving) return
+      // Another tab ended the session. The cookies may belong to the next
+      // person by now, so leave without touching them.
+      const ending = endedSince(openedAt)
+      if (ending) {
+        leaving = true
+        return goToSignIn(ending)
+      }
+
+      if (uploads) markUsed()
       const rest = limit - idle()
       if (rest <= 0) return leave()
       if (rest <= WARNING_MS) return setLeft(Math.ceil(rest / 1000))
@@ -90,20 +107,32 @@ export function SessionKeeper({ idleSeconds }: { idleSeconds: number }) {
     }
     for (const type of ACTIVITY)
       window.addEventListener(type, use, { capture: true, passive: true })
+    // Timers slow down in tabs out of sight; these events do not wait.
+    window.addEventListener('storage', check)
+    window.addEventListener('pageshow', check)
 
     // The server says so when a session has ended, whoever ended it.
     const request = window.fetch
     window.fetch = async (...args) => {
-      const response = await request(...args)
-      if (response.status === 401 && response.headers.has('WWW-Authenticate'))
-        leave()
-      return response
+      // Sending a large file is use, even while nobody touches the page.
+      const upload = args[1]?.body instanceof FormData ? 1 : 0
+      uploads += upload
+      try {
+        const response = await request(...args)
+        if (response.status === 401 && response.headers.has('WWW-Authenticate'))
+          leave()
+        return response
+      } finally {
+        uploads -= upload
+      }
     }
 
     return () => {
       clearInterval(timer)
       for (const type of ACTIVITY)
         window.removeEventListener(type, use, { capture: true })
+      window.removeEventListener('storage', check)
+      window.removeEventListener('pageshow', check)
       window.fetch = request
     }
   }, [idleSeconds])

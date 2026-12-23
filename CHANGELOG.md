@@ -25,6 +25,8 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 - First-run setup at `/setup`. While no account exists, the server prints a one-time key (or takes `YEOLLIN_SETUP_KEY`), and the page uses it to create the administrator and name the site. The environment variables for unattended installs keep working and leave setup closed.
 - The `site` plugin stores the site name, default content language, and time zone. `/api/site/public` serves them without a session, and the header and sign-in page show the name.
+- Error pages for an unknown address, a page the person may not open, and a page that failed. Standard administrators who open the address of a page for administrators, including plugin settings, get the second one.
+- Signing out in one tab ends the others at once. They used to stay open and could send requests for whoever signed in next.
 - The admin signs people out after 30 minutes without use. It warns them a minute before, and they return to the same page after signing in again. While the admin is in use the session is renewed; it used to end after an hour whatever the person was doing.
 - The audit log records accounts that are created or deleted, role changes, password resets, and people turning off their own two-step verification.
 - `<app> auth recover-admin` lets a locked-out administrator back in from the server. It prints a temporary password that lasts seven days, and sign-in then asks for a new one.

@@ -142,6 +142,18 @@ export function activePath(menu: Menu, pathname: string): string | undefined {
     .sort((a, b) => b.length - a.length)[0]
 }
 
+/** Whether only an administrator may open the page. The server decides on data. */
+export function isAdminOnly(menu: Menu, pathname: string): boolean {
+  // Settings pages of plugins are not in the menu.
+  if (/^\/settings(\/|$)|\/settings$/.test(pathname)) return true
+
+  const active = activePath(menu, pathname)
+  return [...menu.main, ...menu.settings, ...menu.pinned].some(
+    (section) =>
+      section.adminOnly && section.links.some((link) => link.path === active),
+  )
+}
+
 export function visibleTo(menu: Menu, isAdmin: boolean): Menu {
   if (isAdmin) return menu
   const visible = (section: MenuSection) => !section.adminOnly
