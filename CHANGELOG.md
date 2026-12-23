@@ -25,6 +25,8 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Added
 
+- A new editor for content: every language in a tab of its own, with a mark for a changed original or image and a check that makes a translation public, the main image with a description per language, old addresses, and publishing with the reasons below the fields if something is missing. A published entry that gets another address asks whether to remember the old one.
+- Entries answer `sourceRevision`, and `oldSlugs` tells until when each one was used. `GET /api/media/{id}` answers the name and size of one file.
 - An editor for formatted text: headings, bold, italic, underline, lists, quotes, links, images of the media library with a description, and tables. Pasting from a document keeps these formats and merged cells, drops fonts, colors, and sizes, and tells how many images were left out. Every screen with a formatted text can use it.
 - The media list can be searched by file name.
 - Collections have a new list: search, filters by status and unfinished language, sorting, an Excel file, and publishing, unpublishing, or deleting several entries at once. The conditions stay in the address, so they are still there after editing an entry.
