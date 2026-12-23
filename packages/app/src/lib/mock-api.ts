@@ -624,13 +624,17 @@ function handleMedia(
     return json({ maxUploadMegabytes: 5 })
   }
   if (path === '/api/media' && method === 'GET') {
-    const page = pageOf(state.media, url, 24)
+    const search = (url.searchParams.get('search') ?? '').toLowerCase()
+    const found = state.media.filter((item) =>
+      String(item.originalName).toLowerCase().includes(search),
+    )
+    const page = pageOf(found, url, 24)
     return json({
       maxUploadMegabytes: 5,
       media: page.items,
       page: page.page,
       pageSize: page.pageSize,
-      total: state.media.length,
+      total: found.length,
     })
   }
   if (path === '/api/media' && method === 'POST') {

@@ -20,6 +20,8 @@ export function LeaveGuard() {
         event.target instanceof Element && event.target.closest('a[href]')
       if (
         !(link instanceof HTMLAnchorElement) ||
+        // Part of a text that is being written.
+        link.isContentEditable ||
         event.button ||
         event.metaKey ||
         event.ctrlKey ||

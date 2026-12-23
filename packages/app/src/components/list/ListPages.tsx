@@ -21,7 +21,8 @@ export function ListPages({
   total,
 }: {
   onChange: (page: number) => void
-  onPageSize: (pageSize: number) => void
+  /** Left out where the size is fixed. */
+  onPageSize?: (pageSize: number) => void
   page: number
   pageSize: number
   total: number
@@ -103,7 +104,7 @@ export function ListPages({
       <Flex display={['none', 'flex']} justifyContent="flex-end">
         {/* Stays once there are more rows than the smallest page holds, so
             there is a way back from a page that shows them all. */}
-        {total > PAGE_SIZES[0] && (
+        {onPageSize && total > PAGE_SIZES[0] && (
           <Box w="104px">
             <SelectField
               compact
