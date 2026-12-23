@@ -170,7 +170,7 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
                 pub title: String,
                 pub slug: String,
                 /// Slugs that still lead here, oldest first.
-                pub old_slugs: Vec<String>,
+                pub old_slugs: Vec<yeollin_plugin::yeollin_core::OldSlug>,
                 pub status: yeollin_plugin::ContentStatus,
                 pub author: String,
                 pub fields: #fields,

@@ -730,6 +730,18 @@ async fn assembled_system_uploads_serves_and_deletes_runtime_media() {
         reference
     );
 
+    let known: Value = client
+        .get(server.url(&format!("/api/media/{id}")))
+        .bearer_auth(&token)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(known["id"], id);
+    assert!(known["sizeBytes"].as_i64().unwrap() > 0);
+
     let deleted = client
         .delete(server.url(&format!("/api/media/{id}")))
         .bearer_auth(&token)
@@ -951,7 +963,8 @@ async fn assembled_system_manages_typed_content_publication() {
         .await
         .unwrap();
     let moved: Value = moved.json().await.unwrap();
-    assert_eq!(moved["oldSlugs"], serde_json::json!(["renamed-page"]));
+    assert_eq!(moved["oldSlugs"][0]["slug"], "renamed-page");
+    assert!(moved["oldSlugs"][0]["usedUntil"].is_string());
     let old = client
         .get(server.url("/api/content/pages/published?slug=renamed-page"))
         .send()

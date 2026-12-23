@@ -453,8 +453,8 @@ that is a draft or deleted, answers `404`.
 
 - After several changes every old slug leads to the current one. An entry that
   goes back to an old slug stops listing it as old.
-- `oldSlugs` in the response lists them. Send the list back without one of them to
-  let it go.
+- `oldSlugs` in the response lists each `slug` and until when it was used
+  (`usedUntil`). Send the slugs to keep, as `["about"]`, to let the others go.
 - Another entry cannot take a slug that still leads somewhere. The answer is `409`
   with the code `OLD_SLUG` and the title of that entry in `usedBy`; a slug in use
   has the code `DUPLICATE_SLUG`.
