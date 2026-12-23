@@ -286,7 +286,7 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
                 yeollin_plugin::vespera::axum::extract::Query(query):
                     yeollin_plugin::vespera::axum::extract::Query<#list_query>,
             ) -> Result<yeollin_plugin::vespera::axum::Json<#list_response>, yeollin_plugin::PluginError> {
-                yeollin_plugin::Authorize::require_role(&current, "admin")?;
+                yeollin_plugin::Authorize::require_staff(&current)?;
                 let page = query.page.unwrap_or(1);
                 let page_size = query.page_size.unwrap_or(yeollin_plugin::DEFAULT_CONTENT_PAGE_SIZE);
                 let result = yeollin_plugin::ContentRepository::<#fields>::new(db, #name)
@@ -304,7 +304,7 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
                 yeollin_plugin::vespera::axum::extract::Path(id):
                     yeollin_plugin::vespera::axum::extract::Path<String>,
             ) -> Result<yeollin_plugin::vespera::axum::Json<#response>, yeollin_plugin::PluginError> {
-                yeollin_plugin::Authorize::require_role(&current, "admin")?;
+                yeollin_plugin::Authorize::require_staff(&current)?;
                 let result = yeollin_plugin::ContentRepository::<#fields>::new(db, #name)
                     .get(&id)
                     .await?;
@@ -322,7 +322,7 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
                 yeollin_plugin::vespera::axum::Json(request):
                     yeollin_plugin::vespera::axum::Json<#create_request>,
             ) -> Result<yeollin_plugin::vespera::axum::Json<#response>, yeollin_plugin::PluginError> {
-                yeollin_plugin::Authorize::require_role(&current, "admin")?;
+                yeollin_plugin::Authorize::require_staff(&current)?;
                 let result = yeollin_plugin::ContentRepository::<#fields>::new(db, #name)
                     .create(
                         &events,
@@ -350,7 +350,7 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
                 yeollin_plugin::vespera::axum::Json(request):
                     yeollin_plugin::vespera::axum::Json<#update_request>,
             ) -> Result<yeollin_plugin::vespera::axum::Json<#response>, yeollin_plugin::PluginError> {
-                yeollin_plugin::Authorize::require_role(&current, "admin")?;
+                yeollin_plugin::Authorize::require_staff(&current)?;
                 let result = yeollin_plugin::ContentRepository::<#fields>::new(db, #name)
                     .update(
                         &events,
@@ -377,7 +377,7 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
                 yeollin_plugin::vespera::axum::extract::Path(id):
                     yeollin_plugin::vespera::axum::extract::Path<String>,
             ) -> Result<yeollin_plugin::vespera::axum::Json<#response>, yeollin_plugin::PluginError> {
-                yeollin_plugin::Authorize::require_role(&current, "admin")?;
+                yeollin_plugin::Authorize::require_staff(&current)?;
                 let result = yeollin_plugin::ContentRepository::<#fields>::new(db, #name)
                     .publish(&events, &current.sub, &id)
                     .await?;
@@ -395,7 +395,7 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
                 yeollin_plugin::vespera::axum::extract::Path(id):
                     yeollin_plugin::vespera::axum::extract::Path<String>,
             ) -> Result<yeollin_plugin::vespera::axum::Json<#response>, yeollin_plugin::PluginError> {
-                yeollin_plugin::Authorize::require_role(&current, "admin")?;
+                yeollin_plugin::Authorize::require_staff(&current)?;
                 let result = yeollin_plugin::ContentRepository::<#fields>::new(db, #name)
                     .unpublish(&events, &current.sub, &id)
                     .await?;
@@ -413,7 +413,7 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
                 yeollin_plugin::vespera::axum::extract::Path(id):
                     yeollin_plugin::vespera::axum::extract::Path<String>,
             ) -> Result<yeollin_plugin::vespera::axum::Json<#delete_response>, yeollin_plugin::PluginError> {
-                yeollin_plugin::Authorize::require_role(&current, "admin")?;
+                yeollin_plugin::Authorize::require_staff(&current)?;
                 let deleted_id = yeollin_plugin::ContentRepository::<#fields>::new(db, #name)
                     .delete(&events, &current.sub, &id)
                     .await?;

@@ -74,6 +74,8 @@ pub struct ListMediaResponse {
     pub total: u64,
     pub page: u64,
     pub page_size: u64,
+    /// Largest file an upload may have, which people see before choosing one.
+    pub max_upload_megabytes: u32,
 }
 
 /// Multipart upload contract. A hard cap protects the temporary file before
@@ -125,10 +127,11 @@ impl Event for MediaDeleted {
 #[vespera::route(get, tags = ["media"])]
 pub async fn list_media(
     Extension(db): Extension<DatabaseConnection>,
+    Extension(settings): Extension<SettingsStore>,
     Extension(current): Extension<CurrentUser>,
     Query(query): Query<ListMediaQuery>,
 ) -> Result<Json<ListMediaResponse>, PluginError> {
-    current.require_role("admin")?;
+    current.require_staff()?;
     let page = query.page.unwrap_or(1).max(1);
     let page_size = query
         .page_size
@@ -145,11 +148,14 @@ pub async fn list_media(
         .map(MediaResponse::from)
         .collect();
 
+    let settings = settings.get::<MediaSettings>(PLUGIN_NAME).await?;
+
     Ok(Json(ListMediaResponse {
         media,
         total,
         page,
         page_size,
+        max_upload_megabytes: settings.max_upload_megabytes,
     }))
 }
 
@@ -162,7 +168,7 @@ pub async fn upload_media(
     Extension(current): Extension<CurrentUser>,
     TypedMultipart(upload): TypedMultipart<UploadMediaRequest>,
 ) -> Result<Json<MediaResponse>, PluginError> {
-    current.require_role("admin")?;
+    current.require_staff()?;
     let settings = settings.get::<MediaSettings>(PLUGIN_NAME).await?;
     let file_path = upload.file.contents.path();
     let metadata = tokio::fs::metadata(file_path).await.map_err(|error| {
@@ -298,7 +304,7 @@ pub async fn delete_media(
     Extension(current): Extension<CurrentUser>,
     axum::extract::Path(id): axum::extract::Path<String>,
 ) -> Result<Json<DeleteMediaResponse>, PluginError> {
-    current.require_role("admin")?;
+    current.require_staff()?;
     if !is_media_id(&id) {
         return Err(PluginError::not_found("Media not found"));
     }

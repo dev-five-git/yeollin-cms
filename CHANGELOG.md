@@ -9,7 +9,8 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Security
 
-- Full-text search is administrator-only because its index includes drafts. User input is converted to bounded, quoted alphanumeric prefix terms instead of being passed through as raw FTS5 syntax.
+- **Standard administrators can now read form responses.** Forms, media, pages, and content search used to refuse them although their menus were visible. Existing accounts with the `user` role get this access with the upgrade, and responses often hold personal data, so check those accounts first. Plugin settings, accounts, webhooks, redirects, and the audit log stay with administrators.
+- Full-text search needs a signed-in administrator because its index includes drafts. User input is converted to bounded, quoted alphanumeric prefix terms instead of being passed through as raw FTS5 syntax.
 - Webhook delivery signs the exact event envelope with HMAC-SHA256, disables redirects, enforces a per-request timeout, and blocks private, loopback, link-local, unspecified, multicast, and IPv6 unique-local destinations by default. Validated DNS answers are pinned to prevent rebinding; private-network delivery requires an explicit per-endpoint opt-out.
 - Authentication middleware no longer exempts any path ending in `.ico`. Only exact-match files such as `/favicon.ico` are exempt.
 - Vite dev-server asset paths (`/@`, `/__vite_hmr`, `/node_modules/`, `/src/`, `/df/`) now skip authentication only while the dev proxy is active.

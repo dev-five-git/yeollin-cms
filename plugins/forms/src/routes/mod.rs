@@ -218,7 +218,7 @@ pub async fn list_forms(
     Extension(db): Extension<DatabaseConnection>,
     Extension(current): Extension<CurrentUser>,
 ) -> Result<Json<ListFormsResponse>, PluginError> {
-    current.require_role("admin")?;
+    current.require_staff()?;
     let forms = definition::Entity::find()
         .order_by(definition::Column::CreatedAt, Order::Desc)
         .all(&db)
@@ -236,7 +236,7 @@ pub async fn create_form(
     Extension(current): Extension<CurrentUser>,
     Json(request): Json<CreateFormRequest>,
 ) -> Result<Json<FormResponse>, PluginError> {
-    current.require_role("admin")?;
+    current.require_staff()?;
     let values = validate_form_values(
         request.name,
         request.description,
@@ -282,7 +282,7 @@ pub async fn get_form(
     Extension(current): Extension<CurrentUser>,
     axum::extract::Path(id): axum::extract::Path<String>,
 ) -> Result<Json<FormResponse>, PluginError> {
-    current.require_role("admin")?;
+    current.require_staff()?;
     let form = find_form(&db, &id).await?;
     Ok(Json(FormResponse::try_from(form)?))
 }
@@ -295,7 +295,7 @@ pub async fn update_form(
     axum::extract::Path(id): axum::extract::Path<String>,
     Json(request): Json<UpdateFormRequest>,
 ) -> Result<Json<FormResponse>, PluginError> {
-    current.require_role("admin")?;
+    current.require_staff()?;
     let id = canonical_id(&id).ok_or_else(|| PluginError::not_found("Form not found"))?;
     let values = validate_form_values(
         request.name,
@@ -342,7 +342,7 @@ pub async fn delete_form(
     Extension(current): Extension<CurrentUser>,
     axum::extract::Path(id): axum::extract::Path<String>,
 ) -> Result<Json<DeleteFormResponse>, PluginError> {
-    current.require_role("admin")?;
+    current.require_staff()?;
     let id = canonical_id(&id).ok_or_else(|| PluginError::not_found("Form not found"))?;
     let mut transaction = events.begin().await?;
     let Some(form) = definition::Entity::find_by_id(&id)
@@ -458,7 +458,7 @@ pub async fn list_submissions(
     axum::extract::Path(id): axum::extract::Path<String>,
     Query(query): Query<ListSubmissionsQuery>,
 ) -> Result<Json<ListSubmissionsResponse>, PluginError> {
-    current.require_role("admin")?;
+    current.require_staff()?;
     let form = find_form(&db, &id).await?;
     let page = query.page.unwrap_or(1).max(1);
     let page_size = query

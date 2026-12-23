@@ -30,6 +30,15 @@ pub trait Authorize {
 
     /// Reject the caller unless they hold at least one of these roles.
     fn require_any_role(&self, roles: &[&str]) -> PluginResult<()>;
+
+    /// Reject anyone who does not run the site.
+    ///
+    /// For the daily work: content, media, and what visitors send in. Both
+    /// administrators (`admin`) and standard administrators (`user`) do it. Site
+    /// settings, accounts, system, and plugins need `require_role("admin")`.
+    fn require_staff(&self) -> PluginResult<()> {
+        self.require_any_role(&["admin", "user"])
+    }
 }
 
 impl Authorize for CurrentUser {
@@ -105,6 +114,14 @@ mod tests {
         assert!(editor.require_any_role(&["admin", "editor"]).is_ok());
         assert!(editor.require_any_role(&["admin", "owner"]).is_err());
         assert!(editor.require_any_role(&[]).is_err());
+    }
+
+    #[test]
+    fn staff_are_the_two_kinds_of_administrator() {
+        assert!(caller(Some("admin")).require_staff().is_ok());
+        assert!(caller(Some("user")).require_staff().is_ok());
+        assert!(caller(Some("member")).require_staff().is_err());
+        assert!(caller(None).require_staff().is_err());
     }
 
     #[test]

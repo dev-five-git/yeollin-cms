@@ -972,7 +972,7 @@ async fn assembled_system_manages_typed_content_publication() {
         .send()
         .await
         .unwrap();
-    assert_eq!(refused.status(), 403, "content management requires admin");
+    assert_eq!(refused.status(), 200, "standard administrators run the content");
 
     let audit: Value = client
         .get(server.url("/api/audit-log?eventName=content.created"))
@@ -1206,7 +1206,7 @@ async fn assembled_system_indexes_and_searches_content_on_every_write() {
         .send()
         .await
         .unwrap();
-    assert_eq!(forbidden.status(), 403, "draft-aware search requires admin");
+    assert_eq!(forbidden.status(), 200, "they search it as well");
 
     let deleted = client
         .delete(server.url(&format!("/api/content/pages/{first_id}")))
@@ -2836,4 +2836,60 @@ async fn assembled_system_keeps_people_signed_in_while_sessions_cannot_be_read()
 
     rename("auth_sessions_gone", "auth_sessions").await;
     assert_eq!(me(&client, &server, &access).await.status(), 200);
+}
+
+#[tokio::test]
+async fn assembled_system_lets_standard_administrators_do_the_daily_work() {
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let (admin, _) = sign_in(&client, &server, ADMIN).await;
+    add_user(&client, &server, &admin, "haneul").await;
+    let (member, _) = sign_in(&client, &server, "haneul").await;
+    let status = async |method: reqwest::Method, path: &str, body: Option<Value>| {
+        let mut request = client.request(method, server.url(path)).bearer_auth(&member);
+        if let Some(body) = body {
+            request = request.json(&body);
+        }
+        let response = request.send().await.unwrap();
+        (response.status().as_u16(), response.json::<Value>().await.unwrap_or_default())
+    };
+    use reqwest::Method;
+
+    // Everything behind the content and engagement menus.
+    let mut refused = vec![];
+    for path in [
+        "/api/forms",
+        "/api/media",
+        "/api/content/pages",
+        "/api/search?q=welcome",
+        "/api/example-memo-plugin",
+    ] {
+        let (code, _) = status(Method::GET, path, None).await;
+        if code != 200 {
+            refused.push(format!("{code} GET {path}"));
+        }
+    }
+    assert_eq!(refused, Vec::<String>::new());
+
+    let page = serde_json::json!({
+        "title": "Welcome", "slug": "welcome",
+        "fields": { "excerpt": "", "body": "Hello", "heroImage": null },
+    });
+    let (code, created) = status(Method::POST, "/api/content/pages", Some(page)).await;
+    assert_eq!(code, 200, "{created}");
+    let entry = format!("/api/content/pages/{}", created["id"].as_str().unwrap());
+    assert_eq!(status(Method::POST, &format!("{entry}/publish"), None).await.0, 200);
+    assert_eq!(status(Method::DELETE, &entry, None).await.0, 200);
+
+    // Not the settings of those plugins, nor the menus for administrators.
+    for path in [
+        "/api/media/settings",
+        "/api/site/settings",
+        "/api/auth/users",
+        "/api/audit-log",
+        "/api/webhooks",
+        "/api/redirects",
+    ] {
+        assert_eq!(status(Method::GET, path, None).await.0, 403, "{path}");
+    }
 }

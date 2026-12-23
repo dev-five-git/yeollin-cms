@@ -70,7 +70,7 @@ pub async fn search(
     Extension(current): Extension<CurrentUser>,
     Query(query): Query<SearchQuery>,
 ) -> Result<Json<SearchResponse>, PluginError> {
-    current.require_role("admin")?;
+    current.require_staff()?;
     Ok(Json(search_documents(&db, query).await?))
 }
 
