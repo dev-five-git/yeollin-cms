@@ -6,6 +6,7 @@ import { Suspense, useEffect, useId, useState } from 'react'
 
 export interface ContentFieldSchema {
   anyOf?: ContentFieldSchema[]
+  default?: unknown
   description?: string
   enum?: Array<string | number>
   format?: string
@@ -234,6 +235,23 @@ function JsonField({ id, onChange, required, value }: JsonFieldProps) {
   )
 }
 
+const isNullable = ({ type }: ContentFieldSchema) =>
+  [type].flat().includes('null')
+
+/** Every field is part of the data, but some have a value to fall back on. */
+function isRequired(
+  { properties, required }: ContentFieldSchema,
+  name: string,
+) {
+  const field = properties?.[name]
+  return Boolean(
+    required?.includes(name) &&
+    field &&
+    field.default === undefined &&
+    !isNullable(field),
+  )
+}
+
 interface FieldEditorProps {
   name: string
   onChange: (value: unknown) => void
@@ -253,6 +271,7 @@ function FieldEditor({
   const id = `content-${name}-${fallbackId.replaceAll(':', '')}`
   const field = concreteSchema(schema)
   const type = schemaType(field)
+  const nullable = isNullable(field)
   const label = fieldLabel(name, field)
 
   let control: React.ReactNode
@@ -345,7 +364,7 @@ function FieldEditor({
         minH="144px"
         onChange={(event: React.ChangeEvent<HTMLTextAreaElement>) =>
           onChange(
-            event.target.value === '' && !required ? null : event.target.value,
+            event.target.value === '' && nullable ? null : event.target.value,
           )
         }
         outline="none"
@@ -364,7 +383,7 @@ function FieldEditor({
         id={id}
         onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
           onChange(
-            event.target.value === '' && !required ? null : event.target.value,
+            event.target.value === '' && nullable ? null : event.target.value,
           )
         }
         outline="none"
@@ -959,7 +978,7 @@ function Entries({
                         key={name}
                         name={name}
                         onChange={(value) => updateField(name, value)}
-                        required={schema.required?.includes(name) ?? false}
+                        required={isRequired(schema, name)}
                         schema={field}
                         value={form.fields[name]}
                       />

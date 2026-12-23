@@ -60,6 +60,43 @@
       "type": "timestamptz",
       "nullable": true,
       "index": true
+    },
+    {
+      "name": "updated_by",
+      "type": "text",
+      "nullable": true
+    },
+    {
+      "name": "first_published_at",
+      "type": "timestamptz",
+      "nullable": true
+    },
+    {
+      "name": "first_published_by",
+      "type": "text",
+      "nullable": true
+    },
+    {
+      "name": "text_revision",
+      "type": "integer",
+      "nullable": false,
+      "default": 0
+    },
+    {
+      "name": "text_changed_at",
+      "type": "timestamptz",
+      "nullable": true
+    },
+    {
+      "name": "media_revision",
+      "type": "integer",
+      "nullable": false,
+      "default": 0
+    },
+    {
+      "name": "media_changed_at",
+      "type": "timestamptz",
+      "nullable": true
     }
   ],
   "constraints": [

@@ -9,6 +9,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Security
 
+- **The public content API no longer tells who wrote an entry.** `/published` answered anyone with `author`, which is the sign-in name of an administrator. The answer now has only `title`, `slug`, `fields`, `publishedAt`, `updatedAt`, `locale`, and `translated`. **Breaking** for sites that read `id`, `collection`, `status`, `author`, `createdAt`, or `oldSlugs` from it.
 - **Standard administrators can now read form responses.** Forms, media, pages, and content search used to refuse them although their menus were visible. Existing accounts with the `user` role get this access with the upgrade, and responses often hold personal data, so check those accounts first. Plugin settings, accounts, webhooks, redirects, and the audit log stay with administrators.
 - Full-text search needs a signed-in administrator because its index includes drafts. User input is converted to bounded, quoted alphanumeric prefix terms instead of being passed through as raw FTS5 syntax.
 - Webhook delivery signs the exact event envelope with HMAC-SHA256, disables redirects, enforces a per-request timeout, and blocks private, loopback, link-local, unspecified, multicast, and IPv6 unique-local destinations by default. Validated DNS answers are pinned to prevent rebinding; private-network delivery requires an explicit per-endpoint opt-out.
@@ -24,6 +25,8 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Added
 
+- Content can be written in several languages. A translation is public once someone declares it complete, and is marked as outdated when the default language changes afterwards. The public endpoint takes a `locale` and says in `translated` whether the default language had to stand in. The languages are part of the `site` settings, where the default one can no longer change once there is content; the pages to manage them and to write translations follow.
+- Content entries tell who changed them last, and when and by whom they were first published.
 - Content entries can remember the slugs they had. The public endpoint answers an old slug with `410`, the code `MOVED`, and the current slug in `movedTo`, so a customer site can redirect its visitors. Until now a new slug turned every existing link into a `404`.
 - The `dashboard` plugin turns the first page into a dashboard. Plugins offer numbers and charts through `widgets` in `yeollin_plugin!`, and every widget loads by itself. The built-in ones are new form responses, draft pages, media storage, and a form response trend.
 - Administrators choose which widgets show, their order, and shortcuts to admin pages or outside tools at `/dashboard/settings`. Standard administrators do not see shortcuts to pages that would refuse them. Leaving the page with unsaved changes asks first.
@@ -68,6 +71,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Changed
 
+- Drafts of a page may lack a title and a body. Publishing needs both, and an alternative text for the image. **A published page that has an image without one can only be saved after `heroAlt` is filled in.**
 - The first page of the admin belongs to the `dashboard` plugin. Applications get it with `yeollin plugin add dashboard`, and should delete their own `app/(dashboard)/page.tsx`, which would replace it. The example application lost that page and `/api/dashboard/stats`, which always answered zeros.
 - `/content/pages?status=draft` opens the list with that filter.
 - The admin shell follows the Figma design: a full-width header, a sidebar with sections, a scrolling top menu from 640 to 1023 pixels, and a drawer below 640. The interface language switches between Korean and English, and signing out revokes the session on the server.

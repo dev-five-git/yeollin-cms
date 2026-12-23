@@ -4644,9 +4644,9 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vespera"
-version = "0.10.0"
+version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "64719515e9f6c197b90313bcfef7ca57473d0a40bbaec10e565d92b4f8740c82"
+checksum = "c5b57285dc8ed7b56a28d9ed4ed19e495d49f833d60043421e0d77cc436eb5c5"
 dependencies = [
  "axum",
  "axum-extra",
@@ -4668,9 +4668,9 @@ dependencies = [
 
 [[package]]
 name = "vespera_core"
-version = "0.10.0"
+version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0b7d8be0825bee5ff5729aff3c3c68856c2a2063a2e6ba26c35dcce5f499fc8f"
+checksum = "0e48bb58e6801b933e096c549e241fd48bab8e00e2c8a768068bf29abcc499cb"
 dependencies = [
  "miniz_oxide",
  "regex",
@@ -4681,9 +4681,9 @@ dependencies = [
 
 [[package]]
 name = "vespera_inprocess"
-version = "0.10.0"
+version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "51799d3791a36da46af4ca08354ad7f9e850eeb71e0ea3b811c25bcbf0de78f4"
+checksum = "ee6de527e255ff86b65fffbaa5f28cc09997dea9c95553e02787aa5c6960639f"
 dependencies = [
  "arc-swap",
  "axum",
@@ -4699,9 +4699,9 @@ dependencies = [
 
 [[package]]
 name = "vespera_jni"
-version = "0.10.0"
+version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c7baaf7035aa3104e82973d0b8c7d9277077fa874250d1ec56d9c55409f16aee"
+checksum = "acaa22492a27123e7fa150f117e954a8b97cead845020077582e37c1e1238bf5"
 dependencies = [
  "futures-util",
  "jni",
@@ -4713,9 +4713,9 @@ dependencies = [
 
 [[package]]
 name = "vespera_macro"
-version = "0.10.0"
+version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "847e7d78264ccbdd303b9eb7b331365efbb17dc7f4df54d5d624cc1e1fc6b0a7"
+checksum = "5f175d997bbbdf7561a5c943e602cd77832c4ae1440ebd5e86eccf9a5f1a9247"
 dependencies = [
  "proc-macro2",
  "quote",

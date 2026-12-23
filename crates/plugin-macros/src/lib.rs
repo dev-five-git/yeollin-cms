@@ -147,8 +147,15 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
     let create_request = format_ident!("Create{type_prefix}ContentRequest");
     let update_request = format_ident!("Update{type_prefix}ContentRequest");
     let delete_response = format_ident!("Delete{type_prefix}ContentResponse");
+    let published_response = format_ident!("Published{type_prefix}ContentResponse");
+    let translation_response = format_ident!("{type_prefix}TranslationResponse");
+    let translation_request = format_ident!("Save{type_prefix}TranslationRequest");
     let collection_path = LitStr::new(&format!("/{}", name.value()), name.span());
     let item_path = LitStr::new(&format!("/{}/{{id}}", name.value()), name.span());
+    let translation_path = LitStr::new(
+        &format!("/{}/{{id}}/translations/{{locale}}", name.value()),
+        name.span(),
+    );
     let publish_path = LitStr::new(&format!("/{}/{{id}}/publish", name.value()), name.span());
     let unpublish_path = LitStr::new(&format!("/{}/{{id}}/unpublish", name.value()), name.span());
     let published_path = LitStr::new(&format!("/{}/published", name.value()), name.span());
@@ -169,7 +176,91 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
                 pub fields: #fields,
                 pub created_at: String,
                 pub updated_at: String,
+                pub updated_by: String,
                 pub published_at: Option<String>,
+                /// Stays when the entry goes back to draft.
+                pub first_published_at: Option<String>,
+                pub first_published_by: Option<String>,
+                /// The default language first, then the others of the site.
+                pub languages: Vec<yeollin_plugin::yeollin_core::LanguageStatus>,
+            }
+
+            /// An entry in one language, as anyone may read it. Accounts and
+            /// everything else that only the admin needs stay out.
+            #[derive(Clone, Debug, yeollin_plugin::serde::Serialize, yeollin_plugin::vespera::Schema)]
+            #[serde(rename_all = "camelCase")]
+            pub struct #published_response {
+                pub title: String,
+                pub slug: String,
+                pub fields: #fields,
+                pub published_at: Option<String>,
+                pub updated_at: String,
+                /// Language of the title and the fields.
+                pub locale: String,
+                /// False when the default language stands in for the one asked for.
+                pub translated: bool,
+            }
+
+            impl From<yeollin_plugin::yeollin_core::PublishedContent<#fields>> for #published_response {
+                fn from(content: yeollin_plugin::yeollin_core::PublishedContent<#fields>) -> Self {
+                    let record = content.record;
+                    Self {
+                        title: record.title,
+                        slug: record.slug,
+                        fields: record.fields,
+                        published_at: record.published_at,
+                        updated_at: record.updated_at,
+                        locale: content.locale,
+                        translated: content.translated,
+                    }
+                }
+            }
+
+            #[derive(Clone, Debug, yeollin_plugin::serde::Serialize, yeollin_plugin::vespera::Schema)]
+            #[serde(rename_all = "camelCase")]
+            pub struct #translation_response {
+                pub locale: String,
+                pub state: yeollin_plugin::yeollin_core::LanguageState,
+                pub title: String,
+                pub fields: #fields,
+                /// Declared complete by a person. Only then is it public.
+                pub complete: bool,
+                /// State of the default language now. Send it back when saving.
+                pub source_revision: i32,
+                /// Set while the texts of the default language are newer.
+                pub text_changed_at: Option<String>,
+                /// Set while the image is newer.
+                pub media_changed_at: Option<String>,
+                pub updated_at: Option<String>,
+                pub updated_by: Option<String>,
+            }
+
+            impl From<yeollin_plugin::yeollin_core::ContentTranslation<#fields>> for #translation_response {
+                fn from(translation: yeollin_plugin::yeollin_core::ContentTranslation<#fields>) -> Self {
+                    Self {
+                        locale: translation.locale,
+                        state: translation.state,
+                        title: translation.title,
+                        fields: translation.fields,
+                        complete: translation.complete,
+                        source_revision: translation.source_revision,
+                        text_changed_at: translation.text_changed_at,
+                        media_changed_at: translation.media_changed_at,
+                        updated_at: translation.updated_at,
+                        updated_by: translation.updated_by,
+                    }
+                }
+            }
+
+            #[derive(Debug, yeollin_plugin::serde::Deserialize, yeollin_plugin::vespera::Schema)]
+            #[serde(rename_all = "camelCase")]
+            pub struct #translation_request {
+                pub title: String,
+                pub fields: #fields,
+                /// Needs every required text.
+                pub complete: bool,
+                /// `sourceRevision` of the translation that was on screen.
+                pub source_revision: Option<i32>,
             }
 
             impl From<yeollin_plugin::ContentRecord<#fields>> for #response {
@@ -185,7 +276,11 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
                         fields: record.fields,
                         created_at: record.created_at,
                         updated_at: record.updated_at,
+                        updated_by: record.updated_by,
                         published_at: record.published_at,
+                        first_published_at: record.first_published_at,
+                        first_published_by: record.first_published_by,
+                        languages: record.languages,
                     }
                 }
             }
@@ -221,6 +316,8 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
             #[derive(Debug, yeollin_plugin::serde::Deserialize, yeollin_plugin::vespera::Schema)]
             pub struct #published_query {
                 pub slug: String,
+                /// Language code. The default language when left out.
+                pub locale: Option<String>,
             }
 
             #[derive(Debug, yeollin_plugin::serde::Deserialize, yeollin_plugin::vespera::Schema)]
@@ -273,6 +370,11 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
                         yeollin_plugin::vespera::axum::routing::get(get_content)
                             .put(update_content)
                             .delete(delete_content),
+                    )
+                    .route(
+                        #translation_path,
+                        yeollin_plugin::vespera::axum::routing::get(get_translation)
+                            .put(save_translation),
                     )
                     .route(
                         #publish_path,
@@ -376,6 +478,53 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
                 Ok(yeollin_plugin::vespera::axum::Json(result.into()))
             }
 
+            #[yeollin_plugin::vespera::route(get, path = #translation_path, tags = [#name])]
+            pub async fn get_translation(
+                yeollin_plugin::vespera::axum::Extension(db):
+                    yeollin_plugin::vespera::axum::Extension<yeollin_plugin::DatabaseConnection>,
+                yeollin_plugin::vespera::axum::Extension(current):
+                    yeollin_plugin::vespera::axum::Extension<yeollin_plugin::CurrentUser>,
+                yeollin_plugin::vespera::axum::extract::Path((id, locale)):
+                    yeollin_plugin::vespera::axum::extract::Path<(String, String)>,
+            ) -> Result<yeollin_plugin::vespera::axum::Json<#translation_response>, yeollin_plugin::PluginError> {
+                yeollin_plugin::Authorize::require_staff(&current)?;
+                let result = yeollin_plugin::ContentRepository::<#fields>::new(db, #name)
+                    .translation(&id, &locale)
+                    .await?;
+                Ok(yeollin_plugin::vespera::axum::Json(result.into()))
+            }
+
+            #[yeollin_plugin::vespera::route(put, path = #translation_path, tags = [#name])]
+            pub async fn save_translation(
+                yeollin_plugin::vespera::axum::Extension(db):
+                    yeollin_plugin::vespera::axum::Extension<yeollin_plugin::DatabaseConnection>,
+                yeollin_plugin::vespera::axum::Extension(events):
+                    yeollin_plugin::vespera::axum::Extension<yeollin_plugin::EventBus>,
+                yeollin_plugin::vespera::axum::Extension(current):
+                    yeollin_plugin::vespera::axum::Extension<yeollin_plugin::CurrentUser>,
+                yeollin_plugin::vespera::axum::extract::Path((id, locale)):
+                    yeollin_plugin::vespera::axum::extract::Path<(String, String)>,
+                yeollin_plugin::vespera::axum::Json(request):
+                    yeollin_plugin::vespera::axum::Json<#translation_request>,
+            ) -> Result<yeollin_plugin::vespera::axum::Json<#translation_response>, yeollin_plugin::PluginError> {
+                yeollin_plugin::Authorize::require_staff(&current)?;
+                let result = yeollin_plugin::ContentRepository::<#fields>::new(db, #name)
+                    .save_translation(
+                        &events,
+                        &current.sub,
+                        &id,
+                        &locale,
+                        yeollin_plugin::yeollin_core::TranslationInput {
+                            title: request.title,
+                            fields: request.fields,
+                            complete: request.complete,
+                            source_revision: request.source_revision,
+                        },
+                    )
+                    .await?;
+                Ok(yeollin_plugin::vespera::axum::Json(result.into()))
+            }
+
             #[yeollin_plugin::vespera::route(post, path = #publish_path, tags = [#name])]
             pub async fn publish_content(
                 yeollin_plugin::vespera::axum::Extension(db):
@@ -439,9 +588,9 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
                     yeollin_plugin::vespera::axum::Extension<yeollin_plugin::DatabaseConnection>,
                 yeollin_plugin::vespera::axum::extract::Query(query):
                     yeollin_plugin::vespera::axum::extract::Query<#published_query>,
-            ) -> Result<yeollin_plugin::vespera::axum::Json<#response>, yeollin_plugin::PluginError> {
+            ) -> Result<yeollin_plugin::vespera::axum::Json<#published_response>, yeollin_plugin::PluginError> {
                 let result = yeollin_plugin::ContentRepository::<#fields>::new(db, #name)
-                    .published(&query.slug)
+                    .published(&query.slug, query.locale.as_deref())
                     .await?;
                 Ok(yeollin_plugin::vespera::axum::Json(result.into()))
             }
@@ -462,6 +611,7 @@ struct PluginDef {
     frontend: Option<bool>,
     api_base: Option<LitStr>,
     settings: Option<Path>,
+    settings_check: Option<Path>,
     collections: Vec<Expr>,
     subscribers: Vec<Expr>,
     public_api_routes: Vec<LitStr>,
@@ -482,6 +632,7 @@ impl Parse for PluginDef {
         let mut frontend: Option<bool> = None;
         let mut api_base: Option<LitStr> = None;
         let mut settings: Option<Path> = None;
+        let mut settings_check: Option<Path> = None;
         let mut collections = vec![];
         let mut subscribers = vec![];
         let mut public_api_routes = vec![];
@@ -515,6 +666,9 @@ impl Parse for PluginDef {
                 }
                 "api_base" => {
                     api_base = Some(input.parse()?);
+                }
+                "settings_check" => {
+                    settings_check = Some(input.parse()?);
                 }
                 "settings" => {
                     settings = Some(input.parse()?);
@@ -592,6 +746,7 @@ impl Parse for PluginDef {
             frontend,
             api_base,
             settings,
+            settings_check,
             collections,
             subscribers,
             public_api_routes,
@@ -866,6 +1021,9 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
         quote! { .redirect_resolver(#resolver) }
     });
 
+    let settings_check = def.settings_check.as_ref().map(|check| {
+        quote! { #check(transaction.connection(), &value).await?; }
+    });
     let settings_tokens = def.settings.as_ref().map(|settings_type| {
         quote! {
             pub async fn __yeollin_get_plugin_settings(
@@ -892,6 +1050,7 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
             ) -> Result<yeollin_plugin::vespera::axum::Json<#settings_type>, yeollin_plugin::PluginError> {
                 yeollin_plugin::Authorize::require_role(&current, "admin")?;
                 let mut transaction = events.begin().await?;
+                #settings_check
                 let saved = settings
                     .set_in::<#settings_type>(transaction.connection(), #name_lit, value)
                     .await?;
