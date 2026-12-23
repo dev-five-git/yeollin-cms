@@ -108,7 +108,8 @@ From then on `/api/auth/login` answers a correct password with
 
 **Changing `JWT_SECRET` disconnects every authenticator app.** Recovery codes keep
 working, so tell people to have one ready, sign in with it, and connect the app
-again.
+again. `yeollin dev` makes a new secret on every run unless `JWT_SECRET` is set, so
+set one while you test this.
 
 An administrator can reset the second step of another account from the **Users**
 page. The audit log records who did it.
