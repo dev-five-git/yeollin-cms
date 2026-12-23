@@ -1,15 +1,13 @@
 'use client'
 
 import { Box, Flex, Grid, Text } from '@devup-ui/react'
-import { type ReactNode, useEffect, useRef } from 'react'
+import { type ReactNode, useRef } from 'react'
 
 import { Button } from '@/components/common/Button'
+import { useAboveBar } from '@/lib/above-bar'
 import { useLocale } from '@/lib/locale'
 
 import { listText } from './list-text'
-
-/** Toasts read it to stay above the bar. */
-const ABOVE_BAR = '--above-bar'
 
 /** What to do with the selected rows, at the bottom of the screen. */
 export function SelectionBar({
@@ -25,25 +23,7 @@ export function SelectionBar({
   const text = listText(useLocale())
   const bar = useRef<HTMLElement>(null)
 
-  useEffect(() => {
-    const root = document.documentElement
-    const measure = () => {
-      if (!bar.current) return
-      const { top } = bar.current.getBoundingClientRect()
-      root.style.setProperty(ABOVE_BAR, `${window.innerHeight - top + 16}px`)
-    }
-    const observer = new ResizeObserver(measure)
-    if (bar.current) observer.observe(bar.current)
-    window.addEventListener('resize', measure)
-    // Where the list ends, the bar moves up with it.
-    window.addEventListener('scroll', measure, true)
-    return () => {
-      observer.disconnect()
-      window.removeEventListener('resize', measure)
-      window.removeEventListener('scroll', measure, true)
-      root.style.removeProperty(ABOVE_BAR)
-    }
-  }, [])
+  useAboveBar(bar)
 
   return (
     <>

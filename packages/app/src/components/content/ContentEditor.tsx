@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ActionSheet } from '@/components/common/ActionSheet'
 import { Alert } from '@/components/common/Alert'
 import { Badge } from '@/components/common/Badge'
+import { BottomBar } from '@/components/common/BottomBar'
 import { Button } from '@/components/common/Button'
 import { FieldError } from '@/components/common/Field'
 import { IconButton } from '@/components/common/IconButton'
@@ -1031,28 +1032,11 @@ export function ContentEditor({
         </VStack>
       </Grid>
 
-      {/* Lets the last card scroll out from behind the bar. */}
-      <Box display={['block', 'none']} h="72px" />
-      <Flex
-        bg="$containerBackground"
-        borderTop="solid 1px $borderLight"
-        bottom="0"
-        boxShadow="0 -4px 16px $shadow"
-        display={['flex', 'none']}
-        gap="8px"
-        left="0"
-        pb="calc(12px + env(safe-area-inset-bottom))"
-        pos="fixed"
-        pt="12px"
-        px="16px"
-        right="0"
-        selectors={{ '& > button': { flex: '1' } }}
-        zIndex={10}
-      >
+      <BottomBar>
         {unpublishButton}
         {saveButton}
         {publishButton}
-      </Flex>
+      </BottomBar>
 
       {asking === 'delete' && entry && (
         <ConfirmEntries
