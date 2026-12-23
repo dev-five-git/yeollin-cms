@@ -1,6 +1,6 @@
 {
   "label": "Search",
-  "order": 50,
-  "access": "authenticated",
-  "menu": true
+  "labelKo": "콘텐츠 검색",
+  "group": "content",
+  "order": 70
 }

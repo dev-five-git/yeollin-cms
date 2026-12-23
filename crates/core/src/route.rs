@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use vespera::Schema;
 
-use crate::menu::{MenuConfig, MenuItem};
+use crate::menu::{MenuConfig, MenuGroup, MenuItem};
 
 /// Per-route metadata sidecar, placed next to the `page.tsx` it describes.
 pub const ROUTE_META_FILENAME: &str = "route.meta.json";
@@ -46,6 +46,8 @@ pub enum RouteAccess {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RouteMeta {
     pub label: Option<String>,
+    pub label_ko: Option<String>,
+    pub group: Option<MenuGroup>,
     pub icon: Option<String>,
     pub order: Option<i32>,
     #[serde(default)]
@@ -62,6 +64,10 @@ pub struct RouteEntry {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub plugin: Option<String>,
     pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label_ko: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<MenuGroup>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
     pub order: i32,
@@ -91,8 +97,10 @@ impl RouteManifest {
 ///
 /// Routes are attached to the deepest already-emitted ancestor, so a page whose
 /// parent directory has no `page.tsx` still appears rather than being dropped.
+/// When the root itself is hidden from the menu, its children take its place.
 pub fn build_menu(routes: &[RouteEntry], plugin: &str) -> Option<MenuConfig> {
     let root_path = format!("/{plugin}");
+    let root_entry = routes.iter().find(|route| route.path == root_path)?;
     let mut owned: Vec<&RouteEntry> = routes
         .iter()
         .filter(|route| route.menu && route.path.starts_with(&root_path))
@@ -106,7 +114,6 @@ pub fn build_menu(routes: &[RouteEntry], plugin: &str) -> Option<MenuConfig> {
             .then_with(|| a.path.cmp(&b.path))
     });
 
-    let root_entry = owned.iter().find(|route| route.path == root_path)?;
     let mut root = menu_item(root_entry);
 
     for route in owned.iter().filter(|route| route.path != root_path) {
@@ -116,9 +123,18 @@ pub fn build_menu(routes: &[RouteEntry], plugin: &str) -> Option<MenuConfig> {
 
     sort_children(&mut root);
 
+    let items = if root_entry.menu {
+        vec![root]
+    } else {
+        root.children
+    };
+    if items.is_empty() {
+        return None;
+    }
+
     Some(MenuConfig {
         plugin: plugin.to_string(),
-        items: vec![root],
+        items,
     })
 }
 
@@ -131,6 +147,8 @@ fn menu_item(route: &RouteEntry) -> MenuItem {
             .unwrap_or(&route.path)
             .to_string(),
         label: route.label.clone(),
+        label_ko: route.label_ko.clone(),
+        group: route.group,
         icon: route.icon.clone(),
         path: route.path.clone(),
         order: route.order,
@@ -345,6 +363,8 @@ fn emit_route(
         path: path.clone(),
         plugin: source.plugin.clone(),
         label: meta.label.unwrap_or(default_label),
+        label_ko: meta.label_ko,
+        group: meta.group,
         icon: meta.icon,
         order: meta.order.unwrap_or(DEFAULT_ORDER),
         access: meta.access,

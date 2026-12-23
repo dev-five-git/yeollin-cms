@@ -713,7 +713,9 @@ to `page.tsx`. There are no `route.ts` config files.
 
 ```json
 {
-  "label": "Memo",
+  "label": "Forms",
+  "labelKo": "폼",
+  "group": "engagement",
   "order": 20
 }
 ```
@@ -721,6 +723,8 @@ to `page.tsx`. There are no `route.ts` config files.
 | Field | Type | Default | Meaning |
 |-------|------|---------|---------|
 | `label` | string | the last URL segment | Display name in the menu. |
+| `labelKo` | string | `label` | Display name when the interface is in Korean. |
+| `group` | `"boards"` \| `"content"` \| `"members"` \| `"engagement"` \| `"commerce"` \| `"site"` \| `"security"` \| `"system"` | none | Menu section. Entries without one are listed on their own. Standard users do not see `site`, `security`, and `system`; guard the API as well, since the menu is not an access rule. |
 | `icon` | string | none | Icon name carried into the menu entry. |
 | `order` | integer | `50` | Sort key. Lower sorts first. |
 | `access` | `"authenticated"` \| `"public"` \| `"guest"` | `"authenticated"` | Who may reach the page. |

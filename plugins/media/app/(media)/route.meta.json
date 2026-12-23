@@ -1,6 +1,6 @@
 {
   "label": "Media",
-  "order": 30,
-  "access": "authenticated",
-  "menu": true
+  "labelKo": "미디어",
+  "group": "content",
+  "order": 60
 }

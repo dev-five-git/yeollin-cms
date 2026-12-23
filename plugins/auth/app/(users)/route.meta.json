@@ -1,4 +1,6 @@
 {
-  "label": "Users",
-  "order": 30
+  "label": "Administrators",
+  "labelKo": "관리자 계정",
+  "group": "security",
+  "order": 10
 }

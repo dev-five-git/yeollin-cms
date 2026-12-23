@@ -41,6 +41,7 @@ yeollin_plugin::yeollin_content_collection! {
     module: pages,
     name: "pages",
     label: "Pages",
+    label_ko: "페이지",
     fields: crate::PageFields,
     order: 30,
 }

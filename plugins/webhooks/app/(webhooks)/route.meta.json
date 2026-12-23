@@ -1,6 +1,6 @@
 {
   "label": "Webhooks",
-  "order": 40,
-  "access": "authenticated",
-  "menu": true
+  "labelKo": "웹훅",
+  "group": "system",
+  "order": 10
 }

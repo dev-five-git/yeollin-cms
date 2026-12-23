@@ -41,6 +41,7 @@ struct ContentCollectionDef {
     module: Ident,
     name: LitStr,
     label: LitStr,
+    label_ko: Option<LitStr>,
     fields: Type,
     order: LitInt,
 }
@@ -50,6 +51,7 @@ impl Parse for ContentCollectionDef {
         let mut module = None;
         let mut name = None;
         let mut label = None;
+        let mut label_ko = None;
         let mut fields = None;
         let mut order = None;
 
@@ -60,6 +62,7 @@ impl Parse for ContentCollectionDef {
                 "module" => module = Some(input.parse()?),
                 "name" => name = Some(input.parse()?),
                 "label" => label = Some(input.parse()?),
+                "label_ko" => label_ko = Some(input.parse()?),
                 "fields" => fields = Some(input.parse()?),
                 "order" => order = Some(input.parse()?),
                 _ => {
@@ -78,6 +81,7 @@ impl Parse for ContentCollectionDef {
             module: module.ok_or_else(|| input.error("missing required field: module"))?,
             name: name.ok_or_else(|| input.error("missing required field: name"))?,
             label: label.ok_or_else(|| input.error("missing required field: label"))?,
+            label_ko,
             fields: fields.ok_or_else(|| input.error("missing required field: fields"))?,
             order: order.ok_or_else(|| input.error("missing required field: order"))?,
         })
@@ -133,6 +137,7 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
     let module = def.module;
     let name = def.name;
     let label = def.label;
+    let label_ko = def.label_ko.map(|label| quote! { .with_label_ko(#label) });
     let fields = def.fields;
     let type_prefix = to_pascal_case(&name.value());
     let response = format_ident!("{type_prefix}ContentResponse");
@@ -244,7 +249,7 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
                         yeollin_plugin::serde_json::to_value(
                             yeollin_plugin::vespera::schema!(#fields)
                         ).expect("Vespera content schema must serialize"),
-                    );
+                    )#label_ko;
                 let router = yeollin_plugin::vespera::axum::Router::new()
                     .route(
                         #collection_path,

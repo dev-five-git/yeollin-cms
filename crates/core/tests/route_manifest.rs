@@ -3,7 +3,8 @@ use std::path::Path;
 
 use tempfile::TempDir;
 use yeollin_core::{
-    compile_route_manifest, RouteAccess, RouteSource, ROUTE_MANIFEST_SCHEMA_VERSION,
+    build_menu, compile_route_manifest, MenuGroup, RouteAccess, RouteSource,
+    ROUTE_MANIFEST_SCHEMA_VERSION,
 };
 
 fn page(root: &Path, relative: &str) {
@@ -239,4 +240,51 @@ fn private_and_hidden_directories_are_skipped() {
 
     let paths: Vec<&str> = manifest.routes.iter().map(|r| r.path.as_str()).collect();
     assert_eq!(paths, vec!["/visible"]);
+}
+
+#[test]
+fn menu_section_and_korean_label_reach_the_menu() {
+    let tmp = TempDir::new().unwrap();
+    page(tmp.path(), "(forms)");
+    meta(
+        tmp.path(),
+        "(forms)",
+        r#"{"label":"Forms","labelKo":"폼","group":"engagement"}"#,
+    );
+
+    let manifest = compile_route_manifest(&[RouteSource::plugin("forms", tmp.path())]).unwrap();
+    let menu = build_menu(&manifest.routes, "forms").expect("forms has a menu entry");
+
+    assert_eq!(menu.items[0].label, "Forms");
+    assert_eq!(menu.items[0].label_ko.as_deref(), Some("폼"));
+    assert_eq!(menu.items[0].group, Some(MenuGroup::Engagement));
+}
+
+#[test]
+fn unknown_menu_sections_fail_the_build() {
+    let tmp = TempDir::new().unwrap();
+    page(tmp.path(), "(forms)");
+    meta(tmp.path(), "(forms)", r#"{"group":"engagment"}"#);
+
+    let diagnostics = compile_route_manifest(&[RouteSource::plugin("forms", tmp.path())])
+        .expect_err("a misspelled section must not fall back silently");
+    assert!(diagnostics[0].message.contains("engagment"));
+}
+
+#[test]
+fn a_hidden_root_gives_its_place_to_its_children() {
+    let tmp = TempDir::new().unwrap();
+    page(tmp.path(), "(hub)");
+    meta(tmp.path(), "(hub)", r#"{"menu":false}"#);
+    page(tmp.path(), "(hub)/pages");
+
+    let manifest = compile_route_manifest(&[RouteSource::plugin("hub", tmp.path())]).unwrap();
+    let menu = build_menu(&manifest.routes, "hub").expect("the child stays in the menu");
+    let paths: Vec<&str> = menu.items.iter().map(|item| item.path.as_str()).collect();
+    assert_eq!(paths, ["/hub/pages"]);
+
+    // A plugin whose every page is hidden adds nothing at all.
+    fs::remove_dir_all(tmp.path().join("(hub)/pages")).unwrap();
+    let manifest = compile_route_manifest(&[RouteSource::plugin("hub", tmp.path())]).unwrap();
+    assert!(build_menu(&manifest.routes, "hub").is_none());
 }

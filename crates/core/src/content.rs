@@ -106,6 +106,7 @@ pub struct ContentPatch<T> {
 pub struct ContentCollectionRegistration {
     name: &'static str,
     label: &'static str,
+    label_ko: Option<&'static str>,
     order: i32,
     schema: Value,
     default_value: Value,
@@ -129,6 +130,7 @@ impl ContentCollectionRegistration {
         Self {
             name,
             label,
+            label_ko: None,
             order,
             schema,
             default_value: serde_json::to_value(T::default())
@@ -138,6 +140,13 @@ impl ContentCollectionRegistration {
             page_path: None,
             public_api_path: None,
         }
+    }
+
+    /// Name the collection in Korean for the admin menu.
+    #[must_use]
+    pub fn with_label_ko(mut self, label: &'static str) -> Self {
+        self.label_ko = Some(label);
+        self
     }
 
     /// Bind the collection to the plugin namespace that declared it.
@@ -157,6 +166,10 @@ impl ContentCollectionRegistration {
 
     pub fn label(&self) -> &'static str {
         self.label
+    }
+
+    pub fn label_ko(&self) -> Option<&'static str> {
+        self.label_ko
     }
 
     pub fn order(&self) -> i32 {
