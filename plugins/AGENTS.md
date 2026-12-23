@@ -70,7 +70,8 @@ pub async fn delete_everything(
 }
 ```
 
-`require_any_role(&["admin", "editor"])` accepts several. Refusals are always a
+`require_staff()` admits standard administrators as well; use it for content, media,
+and responses. `require_any_role(&["admin", "editor"])` accepts several. Refusals are always a
 plain `403 FORBIDDEN`, so probing cannot map out the role model. Role matching is
 exact — `Admin` and `admin` are different roles.
 

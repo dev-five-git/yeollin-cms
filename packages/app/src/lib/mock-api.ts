@@ -483,6 +483,7 @@ function handleMedia(
   if (path === '/api/media' && method === 'GET') {
     const page = pageOf(state.media, url, 24)
     return json({
+      maxUploadMegabytes: 5,
       media: page.items,
       page: page.page,
       pageSize: page.pageSize,

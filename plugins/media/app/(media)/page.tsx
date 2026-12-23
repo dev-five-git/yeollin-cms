@@ -19,9 +19,6 @@ interface MediaPageResponse {
   total: number
   page: number
   pageSize: number
-}
-
-interface MediaSettings {
   maxUploadMegabytes: number
 }
 
@@ -89,19 +86,11 @@ async function loadMedia(page: number): Promise<MediaPageResponse> {
     total: typeof value.total === 'number' ? value.total : 0,
     page: typeof value.page === 'number' ? value.page : page,
     pageSize: typeof value.pageSize === 'number' ? value.pageSize : 24,
+    maxUploadMegabytes:
+      typeof value.maxUploadMegabytes === 'number'
+        ? value.maxUploadMegabytes
+        : 5,
   }
-}
-
-async function loadSettings(): Promise<MediaSettings> {
-  const response = await fetch('/api/media/settings')
-  if (!response.ok) {
-    throw await responseError(response, 'Could not load media settings.')
-  }
-  const value = (await response.json()) as unknown
-  if (!isRecord(value) || typeof value.maxUploadMegabytes !== 'number') {
-    throw new Error('The server returned invalid media settings.')
-  }
-  return { maxUploadMegabytes: value.maxUploadMegabytes }
 }
 
 function formatBytes(bytes: number): string {
@@ -122,8 +111,8 @@ export default function MediaPage() {
     total: 0,
     page: 1,
     pageSize: 24,
+    maxUploadMegabytes: 5,
   })
-  const [maxUploadMegabytes, setMaxUploadMegabytes] = useState(5)
   const [page, setPage] = useState(1)
   const [refresh, setRefresh] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -135,11 +124,10 @@ export default function MediaPage() {
 
   useEffect(() => {
     let cancelled = false
-    void Promise.all([loadMedia(page), loadSettings()])
-      .then(([nextPage, settings]) => {
+    void loadMedia(page)
+      .then((nextPage) => {
         if (cancelled) return
         setMediaPage(nextPage)
-        setMaxUploadMegabytes(settings.maxUploadMegabytes)
         setError('')
         setForbidden(false)
       })
@@ -316,7 +304,8 @@ export default function MediaPage() {
                   type="file"
                 />
                 <Text color="$caption" typography="caption">
-                  JPEG, PNG, GIF, or WebP. Maximum {maxUploadMegabytes} MiB.
+                  JPEG, PNG, GIF, or WebP. Maximum{' '}
+                  {mediaPage.maxUploadMegabytes} MiB.
                 </Text>
               </VStack>
               <Box

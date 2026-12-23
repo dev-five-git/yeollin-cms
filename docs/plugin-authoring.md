@@ -326,8 +326,8 @@ The example above owns these routes:
 
 The public route is fixed and whole-path exact. The slug remains a query value,
 so no dynamic route has to be exempted from authentication. Drafts return 404
-there. Management handlers always call `require_role("admin")`; authentication
-alone does not authorize them.
+there. Management handlers always call `require_staff()`; authentication alone does
+not authorize them.
 
 All collections share the framework-owned `content_entries` table. Slugs are
 unique within a collection, while collection-specific fields are serialized
@@ -359,8 +359,8 @@ updated time, and the collection editor URL.
 The searchable document contains the title with a higher ranking weight, plus
 the collection, slug, author, and every scalar value recursively found in the
 typed `fields` JSON. Object keys and null values are not indexed. Draft and
-published entries both belong to the administrator index, so the search handler
-calls `require_role("admin")` and the frontend handles a bare 403.
+published entries both belong to the index, so the search handler calls
+`require_staff()` and the frontend handles a bare 403.
 
 Create, update, publish, unpublish, and delete are applied by an Inline
 subscriber using the same `DatabaseTransaction` as the content write. If the
@@ -677,6 +677,13 @@ pub async fn delete_memo(
     // ...
 }
 ```
+
+Pick the guard by what the endpoint is for:
+
+| Guard | For | Who passes |
+|-------|-----|------------|
+| `require_staff()` | The daily work: content, media, and what visitors send in | Administrators and standard administrators |
+| `require_role("admin")` | Site settings, accounts, system, and plugins | Administrators |
 
 `require_any_role(&["admin", "editor"])` accepts several, and `has_role` returns
 a `bool` when you want to vary a response rather than refuse it.

@@ -54,7 +54,10 @@ export default function ItemsPage() {
                 )}
               </Box>
               <Text color="$caption" fontSize="12px">
-                {new Date(item.createdAt).toLocaleDateString()}
+                {/* Fixed, because the build and the browser may differ. */}
+                {new Date(item.createdAt).toLocaleDateString('en', {
+                  timeZone: 'UTC',
+                })}
               </Text>
             </Flex>
           </Box>

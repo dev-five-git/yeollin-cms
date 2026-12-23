@@ -23,7 +23,7 @@ submission. Editing a form therefore never changes the labels or interpretation
 of a historic response. Deleting a form deliberately deletes its submission
 inbox in the same transaction.
 
-All administrator routes require the exact `admin` role:
+Every administrator of the site can use these routes, standard ones included:
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -64,8 +64,9 @@ or CAPTCHA service in front of the public endpoint.
 
 ## Privacy and events
 
-Form definitions, form configuration changes, and inbox reads are
-administrator-only. A successful public submission stores its values only in
+Form definitions, form configuration changes, and inbox reads need a signed-in
+administrator. **Standard administrators can read responses too**, and responses
+often hold personal data, so create accounts only for people who may see it. A successful public submission stores its values only in
 the form submission table. It emits `forms.submitted` transactionally with the
 form ID and submission ID but **never values**; the event is not audit-marked.
 This keeps PII out of `audit-log` and prevents generic webhook subscriptions
