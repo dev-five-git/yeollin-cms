@@ -11,18 +11,19 @@ use axum::{
     Extension, Json,
 };
 use sea_orm::{
+    sea_query::Expr,
     ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection, EntityTrait,
-    PaginatorTrait, QueryFilter, Set,
+    PaginatorTrait, QueryFilter, Set, TransactionTrait,
 };
 use serde::{Deserialize, Serialize};
 use vespera::Schema;
 use yeollin_plugin::{
     yeollin_auth::{generate_access_token, hash_password, verify_password},
-    Authorize, AuthConfig, CurrentUser, Event, EventBus, PluginError,
+    Authorize, AuthConfig, CurrentUser, EventBus, PluginError,
 };
 
 use crate::models::{session, user};
-use crate::{normalize_username, validate_password, throttle, token};
+use crate::{audit, live, normalize_username, validate_password, throttle, token};
 
 /// Roles this plugin will store.
 ///
@@ -73,6 +74,8 @@ pub struct UserResponse {
     pub locale: Option<String>,
     /// When two-step verification was turned on, if it is.
     pub otp_enabled_at: Option<String>,
+    /// How long the page may sit unused before it signs the person out.
+    pub idle_timeout_seconds: u64,
 }
 
 #[derive(Deserialize, Schema)]
@@ -147,28 +150,36 @@ fn invalid_token() -> PluginError {
     PluginError::unauthorized("Invalid token").with_code("INVALID_TOKEN")
 }
 
+/// Start a session, or continue the one whose `family` is given.
 async fn issue_tokens(
-    db: &DatabaseConnection,
+    db: &impl ConnectionTrait,
     config: &AuthConfig,
     account: &user::Model,
+    family: Option<String>,
 ) -> Result<Json<TokenResponse>, PluginError> {
-    let access_token = generate_access_token(config, &account.username, Some(&account.role), None)
-        .map_err(|error| {
+    let family = family.unwrap_or_else(token::generate_session_family);
+    let claims = serde_json::json!({ live::SESSION_CLAIM: &family });
+    let access_token =
+        generate_access_token(config, &account.username, Some(&account.role), Some(claims))
+            .map_err(|error| {
             tracing::error!(%error, "failed to sign access token");
             PluginError::internal().with_code("TOKEN_ERROR")
         })?;
 
     let refresh_token = token::generate_refresh_token();
-    let expires_at = chrono::Utc::now()
+    let now = chrono::Utc::now();
+    let expires_at = now
         + chrono::Duration::from_std(config.refresh_token_expiry)
             .unwrap_or_else(|_| chrono::Duration::days(7));
 
     session::ActiveModel {
         user_id: Set(account.id),
+        family: Set(Some(family)),
+        last_used_at: Set(Some(now.into())),
         refresh_token_hash: Set(token::hash_refresh_token(&refresh_token)),
         expires_at: Set(expires_at.into()),
         revoked_at: Set(None),
-        created_at: Set(chrono::Utc::now().into()),
+        created_at: Set(now.into()),
         ..Default::default()
     }
     .insert(db)
@@ -241,7 +252,7 @@ pub async fn login(
     if let Some(new_password) = new_password {
         apply_new_password(&db, account.clone(), new_password).await?;
     }
-    issue_tokens(&db, &config, &account).await
+    issue_tokens(&db, &config, &account, None).await
 }
 
 /// The password that replaces a temporary one before the first session starts.
@@ -284,26 +295,32 @@ pub async fn refresh(
         .ok_or_else(invalid_token)?;
 
     let now = chrono::Utc::now();
-    if stored.revoked_at.is_some() || stored.expires_at < now {
+    if !live::is_live(&stored, now) {
         return Err(invalid_token());
     }
-
-    // Revoked before the replacement is minted, so replaying the presented token
-    // can never yield a second valid pair.
-    let user_id = stored.user_id;
-    let mut spent: session::ActiveModel = stored.into();
-    spent.revoked_at = Set(Some(now.into()));
-    spent.update(&db).await?;
-
-    let account = user::Entity::find_by_id(user_id)
+    let account = user::Entity::find_by_id(stored.user_id)
         .one(&db)
         .await?
         .ok_or_else(invalid_token)?;
 
-    issue_tokens(&db, &config, &account).await
+    // In one transaction, so that no request in between finds the session gone.
+    let transaction = db.begin().await?;
+    // The update decides: of two requests with the same token, only one goes on.
+    let spent = session::Entity::update_many()
+        .col_expr(session::Column::RevokedAt, Expr::value(now.fixed_offset()))
+        .filter(session::Column::Id.eq(stored.id))
+        .filter(session::Column::RevokedAt.is_null())
+        .exec(&transaction)
+        .await?;
+    if spent.rows_affected != 1 {
+        return Err(invalid_token());
+    }
+    let tokens = issue_tokens(&transaction, &config, &account, stored.family).await?;
+    transaction.commit().await?;
+    Ok(tokens)
 }
 
-/// Revoke the presented refresh token
+/// End the session that the presented refresh token belongs to
 #[vespera::route(post, path = "/logout", tags = ["auth"])]
 pub async fn logout(
     Extension(db): Extension<DatabaseConnection>,
@@ -316,11 +333,21 @@ pub async fn logout(
         .one(&db)
         .await?
     {
-        if stored.revoked_at.is_none() {
-            let mut spent: session::ActiveModel = stored.into();
-            spent.revoked_at = Set(Some(chrono::Utc::now().into()));
-            spent.update(&db).await?;
-        }
+        // The whole sign-in and not only this token, which a renewal may have
+        // replaced while this request was on its way.
+        let same_session = match stored.family {
+            Some(family) => session::Column::Family.eq(family),
+            None => session::Column::Id.eq(stored.id),
+        };
+        session::Entity::update_many()
+            .col_expr(
+                session::Column::RevokedAt,
+                Expr::value(chrono::Utc::now().fixed_offset()),
+            )
+            .filter(same_session)
+            .filter(session::Column::RevokedAt.is_null())
+            .exec(&db)
+            .await?;
     }
 
     // Always reports success: whether the token existed is not the caller's business.
@@ -375,6 +402,7 @@ fn profile(account: user::Model) -> UserResponse {
         name: account.name,
         locale: account.locale,
         otp_enabled_at: account.otp_enabled_at.map(|at| at.to_rfc3339()),
+        idle_timeout_seconds: live::IDLE_TIMEOUT.as_secs(),
     }
 }
 
@@ -428,7 +456,7 @@ async fn find_account(db: &DatabaseConnection, id: i32) -> Result<user::Model, P
 /// Nobody could then promote one back, since promotion itself requires the role.
 /// Recovery would mean editing the database by hand.
 async fn guard_last_administrator(
-    db: &DatabaseConnection,
+    db: &impl ConnectionTrait,
     account: &user::Model,
 ) -> Result<(), PluginError> {
     if account.role != "admin" {
@@ -466,7 +494,7 @@ pub(crate) async fn revoke_sessions(
 /// Create an account. Administrators only.
 #[vespera::route(post, path = "/users", tags = ["auth"])]
 pub async fn create_user(
-    Extension(db): Extension<DatabaseConnection>,
+    Extension(events): Extension<EventBus>,
     Extension(current): Extension<CurrentUser>,
     Json(body): Json<CreateUserRequest>,
 ) -> Result<Json<UserSummary>, PluginError> {
@@ -484,6 +512,7 @@ pub async fn create_user(
         PluginError::internal()
     })?;
 
+    let mut transaction = events.begin().await?;
     let now = chrono::Utc::now();
     let created = user::ActiveModel {
         username: Set(username),
@@ -493,26 +522,34 @@ pub async fn create_user(
         updated_at: Set(now.into()),
         ..Default::default()
     }
-    .insert(&db)
+    .insert(transaction.connection())
     .await;
 
     // The unique index decides, not a prior lookup: two concurrent creates would
     // both pass a check-then-insert and one would surface as a 500.
-    match created {
-        Ok(account) => Ok(Json(summarize(account))),
-        Err(error) => Err(match error.sql_err() {
-            Some(sea_orm::SqlErr::UniqueConstraintViolation(_)) => {
-                PluginError::conflict("That username is taken")
-            }
-            _ => PluginError::from(error),
-        }),
-    }
+    let account = created.map_err(|error| match error.sql_err() {
+        Some(sea_orm::SqlErr::UniqueConstraintViolation(_)) => {
+            PluginError::conflict("That username is taken")
+        }
+        _ => PluginError::from(error),
+    })?;
+
+    transaction
+        .emit(&audit::UserCreated {
+            username: account.username.clone(),
+            role: account.role.clone(),
+            by: current.sub,
+        })
+        .await?;
+    transaction.commit().await?;
+    Ok(Json(summarize(account)))
 }
 
 /// Change an account's role. Administrators only.
 #[vespera::route(patch, path = "/users/{id}", tags = ["auth"])]
 pub async fn update_user_role(
     Extension(db): Extension<DatabaseConnection>,
+    Extension(events): Extension<EventBus>,
     Extension(current): Extension<CurrentUser>,
     Path(id): Path<i32>,
     Json(body): Json<UpdateRoleRequest>,
@@ -521,22 +558,38 @@ pub async fn update_user_role(
 
     let role = validate_role(&body.role)?;
     let account = find_account(&db, id).await?;
-
-    if role != "admin" {
-        guard_last_administrator(&db, &account).await?;
+    if role == account.role {
+        return Ok(Json(summarize(account)));
     }
 
+    let mut transaction = events.begin().await?;
+    if role != "admin" {
+        guard_last_administrator(transaction.connection(), &account).await?;
+    }
+
+    let from = account.role.clone();
     let mut changed: user::ActiveModel = account.into();
     changed.role = Set(role);
     changed.updated_at = Set(chrono::Utc::now().into());
+    let account = changed.update(transaction.connection()).await?;
 
-    Ok(Json(summarize(changed.update(&db).await?)))
+    transaction
+        .emit(&audit::RoleChanged {
+            username: account.username.clone(),
+            from,
+            to: account.role.clone(),
+            by: current.sub,
+        })
+        .await?;
+    transaction.commit().await?;
+    Ok(Json(summarize(account)))
 }
 
 /// Delete an account and every session it holds. Administrators only.
 #[vespera::route(delete, path = "/users/{id}", tags = ["auth"])]
 pub async fn delete_user(
     Extension(db): Extension<DatabaseConnection>,
+    Extension(events): Extension<EventBus>,
     Extension(current): Extension<CurrentUser>,
     Path(id): Path<i32>,
 ) -> Result<Json<DeleteUserResponse>, PluginError> {
@@ -549,11 +602,21 @@ pub async fn delete_user(
             "You cannot delete the account you are signed in as.",
         ));
     }
-    guard_last_administrator(&db, &account).await?;
 
-    revoke_sessions(&db, account.id).await?;
-    otp::delete_recovery_codes(&db, account.id).await?;
-    user::Entity::delete_by_id(account.id).exec(&db).await?;
+    let mut transaction = events.begin().await?;
+    let connection = transaction.connection();
+    guard_last_administrator(connection, &account).await?;
+    revoke_sessions(connection, account.id).await?;
+    otp::delete_recovery_codes(connection, account.id).await?;
+    user::Entity::delete_by_id(account.id).exec(connection).await?;
+
+    transaction
+        .emit(&audit::UserDeleted {
+            username: account.username,
+            by: current.sub,
+        })
+        .await?;
+    transaction.commit().await?;
 
     Ok(Json(DeleteUserResponse { success: true }))
 }
@@ -599,13 +662,14 @@ pub async fn change_password(
 
     apply_new_password(&db, account.clone(), &body.new_password).await?;
     // Every session is gone now, so give this device a new one.
-    issue_tokens(&db, &config, &account).await
+    issue_tokens(&db, &config, &account, None).await
 }
 
 /// Reset another account's password. Administrators only.
 #[vespera::route(post, path = "/users/{id}/password", tags = ["auth"])]
 pub async fn reset_password(
     Extension(db): Extension<DatabaseConnection>,
+    Extension(events): Extension<EventBus>,
     Extension(current): Extension<CurrentUser>,
     Path(id): Path<i32>,
     Json(body): Json<ResetPasswordRequest>,
@@ -614,21 +678,19 @@ pub async fn reset_password(
     validate_password(&body.new_password).map_err(PluginError::bad_request)?;
 
     let account = find_account(&db, id).await?;
-    apply_new_password(&db, account, &body.new_password).await?;
+    let username = account.username.clone();
+
+    let mut transaction = events.begin().await?;
+    apply_new_password(transaction.connection(), account, &body.new_password).await?;
+    transaction
+        .emit(&audit::PasswordReset {
+            username,
+            by: current.sub,
+        })
+        .await?;
+    transaction.commit().await?;
 
     Ok(Json(DeleteUserResponse { success: true }))
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct OtpReset {
-    username: String,
-    by: String,
-}
-
-impl Event for OtpReset {
-    const NAME: &'static str = "auth.otp.reset";
-    const AUDIT: bool = true;
 }
 
 /// Turn off two-step verification for someone who lost their app and recovery
@@ -653,7 +715,7 @@ pub async fn reset_user_otp(
     let mut transaction = events.begin().await?;
     let account = otp::remove(transaction.connection(), account).await?;
     transaction
-        .emit(&OtpReset {
+        .emit(&audit::OtpReset {
             username: account.username.clone(),
             by: current.sub,
         })
@@ -663,7 +725,7 @@ pub async fn reset_user_otp(
 }
 
 async fn apply_new_password(
-    db: &DatabaseConnection,
+    db: &impl ConnectionTrait,
     account: user::Model,
     new_password: &str,
 ) -> Result<(), PluginError> {

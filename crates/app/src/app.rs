@@ -17,7 +17,7 @@ use sea_orm::DatabaseConnection;
 use serde::Serialize;
 use std::{path::PathBuf, sync::Arc};
 use vespera::Schema;
-use yeollin_auth::{auth_middleware, AuthConfig, AuthState};
+use yeollin_auth::{auth_middleware, AuthConfig, AuthState, SessionUnavailable};
 use yeollin_core::{
     build_menu, compile_route_manifest, EventBus, ExportEnvelope, MenuConfig, PluginInfo,
     MenuGroup, RouteAccess, RouteEntry, RouteSource, RuntimeStorage, SettingsRegistration, SettingsStore,
@@ -500,6 +500,7 @@ impl YeollinAppBuilder {
         let mut redirects_required_by = vec![];
         let mut redirect_resolvers = vec![];
         let mut commands = vec![];
+        let mut session_lookup = None;
         let mut request_body_limit = None;
         let mut collection_names = std::collections::HashSet::new();
 
@@ -597,6 +598,14 @@ impl YeollinAppBuilder {
                     .into_iter()
                     .map(|subscriber| subscriber.for_plugin(plugin.name)),
             );
+
+            if let Some(lookup) = plugin.session_lookup {
+                assert!(
+                    session_lookup.replace(lookup).is_none(),
+                    "plugin `{}` adds a second session lookup; only one plugin may issue sessions",
+                    plugin.name
+                );
+            }
 
             commands.extend(
                 plugin
@@ -748,7 +757,23 @@ impl YeollinAppBuilder {
                 "Applied exact route access rules"
             );
 
-            let auth_state = AuthState::new(auth_config.clone());
+            let mut auth_state = AuthState::new(auth_config.clone());
+            if let Some(lookup) = session_lookup {
+                let database = self.database.clone();
+                auth_state = auth_state.with_session_check(Arc::new(move |extensions, user| {
+                    // `run` adds a lazily opened connection to every request.
+                    let answer = extensions
+                        .get::<DatabaseConnection>()
+                        .or(database.as_ref())
+                        .map(|db| lookup(db.clone(), user));
+                    Box::pin(async move {
+                        answer.ok_or(SessionUnavailable)?.await.map_err(|error| {
+                            tracing::error!(%error, "session lookup failed");
+                            SessionUnavailable
+                        })
+                    })
+                }));
+            }
             router = router.layer(middleware::from_fn_with_state(auth_state, auth_middleware));
             tracing::info!("Auth middleware applied");
         }

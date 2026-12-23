@@ -3,6 +3,8 @@
 //! Replaces the framework's built-in credential check. Passwords are stored as
 //! Argon2 PHC hashes and refresh tokens are opaque, hashed, and revocable.
 
+mod audit;
+pub mod live;
 pub mod models;
 pub mod otp;
 mod recovery;
@@ -53,6 +55,7 @@ yeollin_plugin::yeollin_plugin! {
     description: "Database-backed users and sessions",
     on_init: initialize,
     public_api_routes: ["/setup", "/setup/verify"],
+    session_lookup: live::lookup,
     commands: [yeollin_plugin::PluginCommand::new(
         "recover-admin",
         "[username]  Give a locked-out administrator a temporary password",

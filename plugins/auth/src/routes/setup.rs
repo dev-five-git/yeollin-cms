@@ -140,7 +140,7 @@ pub async fn complete_setup(
     throttle::clear(&bucket);
     tracing::info!(username = %account.username, "Created the first administrator");
 
-    issue_tokens(&db, &config, &account).await
+    issue_tokens(&db, &config, &account, None).await
 }
 
 fn validate_username(username: &str) -> Result<(), String> {

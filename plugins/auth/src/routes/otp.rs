@@ -11,12 +11,12 @@ use serde::{Deserialize, Serialize};
 use vespera::Schema;
 use yeollin_plugin::{
     yeollin_auth::{hash_password, verify_password},
-    AuthConfig, CurrentUser, PluginError,
+    AuthConfig, CurrentUser, EventBus, PluginError,
 };
 
 use super::{confirm_password, current_account, profile, UserResponse};
 use crate::models::{recovery_code, user};
-use crate::{otp, throttle};
+use crate::{audit, otp, throttle};
 
 #[derive(Deserialize, Schema)]
 #[serde(rename_all = "camelCase")]
@@ -264,17 +264,21 @@ pub async fn enable_otp(
 #[vespera::route(post, path = "/disable", tags = ["auth"])]
 pub async fn disable_otp(
     Extension(db): Extension<DatabaseConnection>,
+    Extension(events): Extension<EventBus>,
     Extension(current): Extension<CurrentUser>,
     Json(body): Json<DisableOtpRequest>,
 ) -> Result<Json<UserResponse>, PluginError> {
     let account = current_account(&db, &current).await?;
     confirm_password(&account, &body.current_password)?;
 
-    let transaction = db.begin().await?;
-    let account = remove(&transaction, account).await?;
+    let mut transaction = events.begin().await?;
+    let account = remove(transaction.connection(), account).await?;
+    transaction
+        .emit(&audit::OtpDisabled {
+            username: account.username.clone(),
+        })
+        .await?;
     transaction.commit().await?;
-
-    tracing::info!(username = %account.username, "two-step verification turned off");
     Ok(Json(profile(account)))
 }
 

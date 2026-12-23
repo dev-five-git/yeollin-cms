@@ -47,7 +47,8 @@ Deployment notes:
 
 Default token lifetimes are one hour for access tokens and seven days for refresh
 tokens. Both are configurable on `AuthConfig` through `access_token_expiry` and
-`refresh_token_expiry`.
+`refresh_token_expiry`. The admin renews a session while it is in use, and
+[unused sessions end earlier](#sessions).
 
 ## Credentials live in the `auth` plugin
 
@@ -86,10 +87,8 @@ to enumerate valid usernames.
 cannot take the account over. Five wrong answers lock the change for five minutes
 without affecting sign-in.
 
-A change revokes every refresh token of the account and returns a new pair for the
-device that made it. Access tokens are not checked against the database, so one
-already issued to another device keeps working until it expires, one hour by
-default. Lower `access_token_expiry` if that window is too long.
+A change ends every session of the account at once and returns a new token pair for
+the device that made it.
 
 ### Two-step verification
 
@@ -132,7 +131,22 @@ the username: `auth recover-admin haneul`.
 - Anyone who can run it can already read the database, so protect access to the
   server itself.
 - The audit log records it as `auth.admin.recovered`, without the password.
-- An access token issued earlier works until it expires, one hour by default.
+- Every device that was signed in to the account is signed out at once.
+
+### Sessions
+
+Every request looks up the session behind its access token, so a valid signature is
+not enough. These take effect with the next request, not when a token expires:
+
+- signing out, which ends that session only
+- changing or resetting a password, and recovering an administrator
+- deleting an account
+- changing a role, which open sessions keep working with
+
+A page left unused for 30 minutes signs the person out. It warns them one minute
+before, and signing in again returns them to the page they were on. Working in one
+tab keeps the others signed in. The server ends a session that has made no request
+for 40 minutes, which covers a closed browser and a copied token.
 
 ### Refresh tokens
 
@@ -143,7 +157,7 @@ Refresh tokens are deliberately not JWTs.
 | Opaque | 32 bytes of randomness, hex-encoded. They carry no claims. |
 | Hashed at rest | Only the SHA-256 digest is stored, in `sessions.refresh_token_hash`. A database leak exposes no usable token. |
 | Single-use | `/api/auth/refresh` revokes the presented token *before* minting the replacement, so replaying it can never yield a second valid pair. |
-| Revocable | `/api/auth/logout` sets `revoked_at`. A self-contained signed token could not express revocation, which is the reason for the design. |
+| Revocable | `/api/auth/logout` sets `revoked_at` on the whole session, including a token that has just replaced the presented one. A self-contained signed token could not express revocation, which is the reason for the design. |
 | Expiring | `sessions.expires_at` is checked on every refresh alongside `revoked_at`. |
 
 SHA-256 rather than Argon2 is the right choice here: the input is 256 bits of

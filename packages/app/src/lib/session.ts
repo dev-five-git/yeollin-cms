@@ -7,12 +7,15 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 
+import { markRenewed, markUsed } from './activity'
 import { type Locale, setLocale } from './locale'
 import { resetMockApi } from './mock-api'
 
 export const DEMO_MODE = import.meta.env.VITE_YEOLLIN_DEMO === 'true'
 
 export interface CurrentUser {
+  /** How long the page may sit unused. Absent in the demo. */
+  idleTimeoutSeconds?: number
   locale?: Locale | null
   name?: string | null
   /** When two-step verification was turned on, if it is. */
@@ -79,10 +82,7 @@ export async function changePassword(
     if (response.status !== 401) return 'failed'
 
     const { code } = (await response.json()) as { code?: string }
-    if (code === 'INVALID_CREDENTIALS') return 'mismatch'
-    // Any other 401 is this session ending, not a wrong password.
-    window.location.reload()
-    return 'failed'
+    return code === 'INVALID_CREDENTIALS' ? 'mismatch' : 'failed'
   } catch {
     return 'failed'
   }
@@ -123,6 +123,7 @@ export async function signIn(
     })
     if (response.ok) {
       storeTokens((await response.json()) as Tokens)
+      markUsed()
       return { status: 'signedIn' }
     }
     if (response.status !== 401 && response.status !== 429)
@@ -155,6 +156,7 @@ export interface Tokens {
 }
 
 export function storeTokens(tokens: Tokens) {
+  markRenewed()
   document.cookie = `access_token=${tokens.access_token}; path=/; max-age=${tokens.expires_in}; samesite=lax`
   document.cookie = `refresh_token=${tokens.refresh_token}; path=/; max-age=${REFRESH_TOKEN_MAX_AGE}; samesite=lax`
 }
@@ -166,6 +168,28 @@ function readCookie(name: string): string | undefined {
     ?.slice(name.length + 1)
 }
 
+/** Extend the session while it is in use. False once it has ended. */
+export async function renewSession(): Promise<boolean> {
+  const refreshToken = readCookie('refresh_token')
+  if (!refreshToken) return false
+
+  const response = await fetch('/api/auth/refresh', {
+    body: JSON.stringify({ refresh_token: refreshToken }),
+    headers: { 'Content-Type': 'application/json' },
+    method: 'POST',
+  })
+  if (response.ok) {
+    storeTokens((await response.json()) as Tokens)
+    return true
+  }
+  if (response.status !== 401) throw new Error(`refresh: ${response.status}`)
+
+  // Another tab may have used the same token first. Its new one arrives here
+  // with the shared cookie.
+  await new Promise((resolve) => setTimeout(resolve, 1000))
+  return readCookie('refresh_token') !== refreshToken
+}
+
 /** End the session on the server as well, so a copied token stops working. */
 export async function signOut() {
   if (DEMO_MODE) {
@@ -173,7 +197,21 @@ export async function signOut() {
     window.location.reload()
     return
   }
+  await dropSession()
+  // A full load drops everything the previous account left in memory.
+  window.location.assign('/signin')
+}
 
+/** Leave a session that ended, and come back to this page after signing in. */
+export async function leaveExpiredSession() {
+  await dropSession()
+  const { pathname, search } = window.location
+  const query = new URLSearchParams({ reason: 'expired' })
+  if (pathname !== '/') query.set('next', pathname + search)
+  window.location.assign(`/signin?${query}`)
+}
+
+async function dropSession() {
   const refreshToken = readCookie('refresh_token')
   if (refreshToken) {
     await fetch('/api/auth/logout', {
@@ -184,6 +222,4 @@ export async function signOut() {
   }
   document.cookie = 'access_token=; path=/; max-age=0'
   document.cookie = 'refresh_token=; path=/; max-age=0'
-  // A full load drops everything the previous account left in memory.
-  window.location.assign('/signin')
 }

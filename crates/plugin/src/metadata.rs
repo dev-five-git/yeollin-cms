@@ -5,6 +5,7 @@ use axum::Router;
 use sea_orm::DatabaseConnection;
 use std::future::Future;
 use std::pin::Pin;
+use yeollin_auth::CurrentUser;
 use yeollin_core::{
     ContentCollectionRegistration, EventBus, SettingsRegistration, SubscriberRegistration,
 };
@@ -36,6 +37,18 @@ impl ContentCollection {
 /// Called when plugin is loaded with database connection available
 pub type PluginInitFn = Box<
     dyn Fn(DatabaseConnection) -> Pin<Box<dyn Future<Output = anyhow::Result<()>> + Send>>
+        + Send
+        + Sync,
+>;
+
+/// Looks up the session behind a verified access token.
+///
+/// Returns the user as they are now, or `None` once the session has ended.
+pub type SessionLookup = Box<
+    dyn Fn(
+            DatabaseConnection,
+            CurrentUser,
+        ) -> Pin<Box<dyn Future<Output = anyhow::Result<Option<CurrentUser>>> + Send>>
         + Send
         + Sync,
 >;
@@ -162,6 +175,8 @@ pub struct PluginMetadata {
     pub redirect_resolver: Option<RedirectResolver>,
     /// Tasks an operator can run on the server.
     pub commands: Vec<PluginCommand>,
+    /// Session lookup of the plugin that issues access tokens.
+    pub session_lookup: Option<SessionLookup>,
 }
 
 impl PluginMetadata {
@@ -185,6 +200,7 @@ impl PluginMetadata {
             request_body_limit: None,
             redirect_resolver: None,
             commands: vec![],
+            session_lookup: None,
         }
     }
 }
@@ -208,6 +224,7 @@ pub struct PluginMetadataBuilder {
     request_body_limit: Option<usize>,
     redirect_resolver: Option<RedirectResolver>,
     commands: Vec<PluginCommand>,
+    session_lookup: Option<SessionLookup>,
 }
 
 impl PluginMetadataBuilder {
@@ -327,6 +344,19 @@ impl PluginMetadataBuilder {
         self
     }
 
+    /// Check every access token against the session it was issued for.
+    ///
+    /// Only the plugin that issues the tokens can answer, so an application
+    /// accepts one lookup.
+    pub fn session_lookup<F, Fut>(mut self, f: F) -> Self
+    where
+        F: Fn(DatabaseConnection, CurrentUser) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = anyhow::Result<Option<CurrentUser>>> + Send + 'static,
+    {
+        self.session_lookup = Some(Box::new(move |db, user| Box::pin(f(db, user))));
+        self
+    }
+
     /// Build the plugin metadata
     pub fn build(self) -> PluginMetadata {
         PluginMetadata {
@@ -347,6 +377,7 @@ impl PluginMetadataBuilder {
             request_body_limit: self.request_body_limit,
             redirect_resolver: self.redirect_resolver,
             commands: self.commands,
+            session_lookup: self.session_lookup,
         }
     }
 }
