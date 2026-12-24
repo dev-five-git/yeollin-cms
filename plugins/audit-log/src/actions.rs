@@ -65,6 +65,7 @@ const EVENTS: &[(&str, Action)] = &[
     ("trash.purged", Action::Purged),
     ("forms.changed", Action::Edited),
     ("forms.deleted", Action::Deleted),
+    ("redirects.created", Action::Created),
     ("redirects.changed", Action::Edited),
     ("redirects.deleted", Action::Deleted),
     ("webhooks.created", Action::Created),

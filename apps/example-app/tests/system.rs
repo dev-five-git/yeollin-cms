@@ -4,7 +4,7 @@
 //! plugin registration, migrations, the auth middleware, and the auth
 //! routes all have to agree for these to pass.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::fmt::Write;
 use std::net::TcpListener;
 use std::process::Stdio;
@@ -3046,16 +3046,184 @@ async fn assembled_system_redirects_legacy_pages_before_authentication() {
     let event = db
         .query_one_raw(Statement::from_string(
             DbBackend::Sqlite,
-            "SELECT audit, payload FROM events WHERE name = 'redirects.changed' ORDER BY id DESC LIMIT 1",
+            "SELECT audit, payload FROM events WHERE name = 'redirects.created' ORDER BY id DESC LIMIT 1",
         ))
         .await
         .unwrap()
-        .expect("redirect change must be audited");
+        .expect("a new redirect must be audited");
     let audit: bool = event.try_get("", "audit").unwrap();
     let payload: Value = event.try_get("", "payload").unwrap();
     assert!(audit);
     assert_eq!(payload["sourcePath"], "/paused-legacy-page");
     assert!(payload.get("destinationPath").is_some());
+}
+
+/// Browsers send every letter outside of ASCII in its percent-encoded form.
+#[tokio::test]
+async fn assembled_system_redirects_addresses_as_browsers_send_them() {
+    let server = start().await;
+    let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .unwrap();
+    let token = admin_token(&client, &server).await;
+    for (typed, kept, visited) in [
+        ("/공지/여름", "/공지/여름", "/%EA%B3%B5%EC%A7%80/%EC%97%AC%EB%A6%84"),
+        // As it is copied from the address bar.
+        ("/%EA%B3%B5%EC%A7%80", "/공지", "/%EA%B3%B5%EC%A7%80"),
+        ("/old%20page", "/old%20page", "/old%20page"),
+        ("/old-gallery/", "/old-gallery", "/old-gallery"),
+        ("/old-news", "/old-news", "/old-news/"),
+    ] {
+        let created: Value = client
+            .post(server.url("/api/redirects"))
+            .bearer_auth(&token)
+            .json(&serde_json::json!({ "sourcePath": typed, "destinationPath": "/새-주소" }))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(created["sourcePath"], kept, "{typed}: {created}");
+
+        let answer = client.get(server.url(visited)).send().await.unwrap();
+        assert_eq!(answer.status(), StatusCode::PERMANENT_REDIRECT, "{visited}");
+        assert_eq!(answer.headers()["location"], "/%EC%83%88-%EC%A3%BC%EC%86%8C");
+    }
+}
+
+/// Sends a request about redirects, and gives the status and the answer.
+async fn redirects(
+    client: &reqwest::Client,
+    server: &Server,
+    token: &str,
+    method: reqwest::Method,
+    path: &str,
+    body: Value,
+) -> (StatusCode, Value) {
+    let answer = client
+        .request(method, server.url(&format!("/api/redirects{path}")))
+        .bearer_auth(token)
+        .json(&body)
+        .send()
+        .await
+        .unwrap();
+    (answer.status(), answer.json().await.unwrap())
+}
+
+#[tokio::test]
+async fn assembled_system_finds_and_changes_redirects() {
+    use reqwest::Method;
+
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let token = admin_token(&client, &server).await;
+    let send = |method, path: String, body| {
+        let (client, server, token) = (&client, &server, &token);
+        async move { redirects(client, server, token, method, &path, body).await }
+    };
+    let rule = |source: &str, destination: &str| {
+        serde_json::json!({ "sourcePath": source, "destinationPath": destination })
+    };
+    let mut ids = HashMap::new();
+    for (source, destination) in [
+        ("/b", "/c"),
+        ("/a", "/b"),
+        ("/공지", "https://example.com/news"),
+        ("/100%25", "/sale"),
+    ] {
+        let (status, created) = send(Method::POST, String::new(), rule(source, destination)).await;
+        assert_eq!(status, 200, "{created}");
+        ids.insert(source, created["id"].as_str().unwrap().to_string());
+    }
+
+    // By the old address, in both addresses, and with letters that mean themselves.
+    for (query, total, expected) in [
+        ("", 4, vec!["/100%25", "/a", "/b", "/공지"]),
+        ("?pageSize=3&page=2", 4, vec!["/공지"]),
+        ("?search=EXAMPLE.com", 1, vec!["/공지"]),
+        ("?search=%2FB", 2, vec!["/a", "/b"]),
+        // As it is copied from the address bar.
+        ("?search=%252F%25EA%25B3%25B5", 0, vec![]),
+        ("?search=%2F%25EA%25B3%25B5", 1, vec!["/공지"]),
+        ("?search=_", 0, vec![]),
+    ] {
+        let (_, found) = send(Method::GET, query.to_string(), Value::Null).await;
+        let sources: Vec<_> = found["redirects"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|rule| rule["sourcePath"].as_str().unwrap())
+            .collect();
+        assert_eq!((found["total"].as_i64(), sources), (Some(total), expected), "{query}");
+    }
+
+    // Each reason has a code, so the page can say it at the field it is about.
+    for (source, destination, status, code) in [
+        ("old", "/new", 400, "SOURCE_INVALID"),
+        ("/", "/new", 400, "SOURCE_HOME"),
+        ("/api/old", "/new", 400, "SOURCE_RESERVED"),
+        // The old address first, whatever is wrong with the new one.
+        ("/signin", "example.com", 400, "SOURCE_ADMIN_PAGE"),
+        ("/%EA%B3%B5%EC%A7%80/", "/new", 409, "SOURCE_TAKEN"),
+        ("/%73ignin", "/new", 400, "SOURCE_ADMIN_PAGE"),
+        ("/old", "example.com", 400, "DESTINATION_INVALID"),
+        ("/old", "/old/?x=1", 400, "SAME_ADDRESS"),
+        ("/c", "/a", 409, "REDIRECT_LOOP"),
+    ] {
+        let (refused, body) = send(Method::POST, String::new(), rule(source, destination)).await;
+        assert_eq!((refused.as_u16(), &body["code"]), (status, &code.into()), "{source}");
+        if code == "SOURCE_TAKEN" {
+            assert_eq!(body["usedBy"], "/공지");
+        }
+    }
+
+    // What is off sends nobody around in circles, until someone turns it on.
+    let mut idle = rule("/c", "/a");
+    idle["enabled"] = false.into();
+    let (status, created) = send(Method::POST, String::new(), idle).await;
+    assert_eq!(status, 200, "{created}");
+    let idle = format!("/{}", created["id"].as_str().unwrap());
+    let on = serde_json::json!({ "enabled": true });
+    let off = serde_json::json!({ "enabled": false });
+    let (status, body) = send(Method::PATCH, idle.clone(), on.clone()).await;
+    assert_eq!((status.as_u16(), &body["code"]), (409, &"REDIRECT_LOOP".into()));
+
+    // Turning a rule off keeps what someone else has changed in the meantime.
+    let first = format!("/{}", ids["/a"]);
+    let moved = serde_json::json!({ "destinationPath": "/elsewhere" });
+    assert_eq!(send(Method::PATCH, first.clone(), moved).await.0, 200);
+    let (_, changed) = send(Method::PATCH, first.clone(), off.clone()).await;
+    assert_eq!(changed["destinationPath"], "/elsewhere");
+    assert_eq!(changed["enabled"], false);
+    assert_eq!(send(Method::PATCH, idle, on).await.0, 200, "the way round is open");
+
+    let db = Database::connect(server.writable_database_url()).await.unwrap();
+    let kept = db
+        .query_all_raw(Statement::from_string(
+            DbBackend::Sqlite,
+            "SELECT payload FROM events WHERE name = 'redirects.changed' ORDER BY id",
+        ))
+        .await
+        .unwrap();
+    let kept: Vec<Value> = kept.iter().map(|row| row.try_get("", "payload").unwrap()).collect();
+    assert_eq!(
+        kept[1]["changes"],
+        serde_json::json!([{ "key": "enabled", "before": true, "after": false }])
+    );
+
+    // A rule from an earlier version for a page of the admin can be turned off.
+    db.execute_raw(Statement::from_string(
+        DbBackend::Sqlite,
+        "UPDATE redirects_rules SET source_path = '/signin' WHERE source_path = '/b'",
+    ))
+    .await
+    .unwrap();
+    let second = format!("/{}", ids["/b"]);
+    assert_eq!(send(Method::PATCH, second.clone(), off).await.0, 200);
+    assert_eq!(send(Method::DELETE, second.clone(), Value::Null).await.0, 200);
+    assert_eq!(send(Method::DELETE, second, Value::Null).await.0, 404);
 }
 
 const SETUP_KEY: &str = "7F3K-92QX-LM4D";

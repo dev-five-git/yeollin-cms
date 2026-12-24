@@ -62,7 +62,8 @@ pub struct ErrorBody {
     /// Slug that the content has now, with the code `MOVED`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub moved_to: Option<String>,
-    /// Title of the content that a slug still leads to, with the code `OLD_SLUG`.
+    /// What has it already: the title of the content that a slug still leads to, with
+    /// the code `OLD_SLUG`, or the old address of a redirect, with `SOURCE_TAKEN`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub used_by: Option<String>,
     /// JSON names of the texts that are still empty, with the code `INCOMPLETE`.
@@ -234,6 +235,13 @@ impl PluginError {
 
     pub fn status(&self) -> StatusCode {
         self.status
+    }
+
+    /// Tells what has the name or address that the caller wanted.
+    #[must_use]
+    pub fn with_used_by(mut self, name: impl Into<String>) -> Self {
+        self.details.used_by = Some(name.into());
+        self
     }
 
     pub fn code(&self) -> &str {

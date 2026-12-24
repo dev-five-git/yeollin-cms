@@ -12,8 +12,8 @@ export function Switch({
   onChange,
 }: {
   checked: boolean
-  /** State or name in words, shown next to the switch. */
-  children: string
+  /** State or name in words next to the switch, unless a heading tells it. */
+  children?: string
   disabled?: boolean
   /** What it turns on or off, for people who do not see the row around it. */
   label: string
@@ -39,13 +39,15 @@ export function Switch({
         styles={{ toggle: { height: 20, width: 20 } }}
         value={checked}
       />
-      <Text
-        aria-hidden="true"
-        color={disabled ? '$gray400' : '$text'}
-        typography="body"
-      >
-        {children}
-      </Text>
+      {children && (
+        <Text
+          aria-hidden="true"
+          color={disabled ? '$gray400' : '$text'}
+          typography="body"
+        >
+          {children}
+        </Text>
+      )}
     </Flex>
   )
 }

@@ -15,8 +15,13 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 axum = { workspace = true }
 chrono = { workspace = true }
+percent-encoding = { workspace = true }
 rand = { workspace = true }
 sea-orm = { workspace = true }
 anyhow = { workspace = true }
 tracing = { workspace = true }
 vespertide = { workspace = true }
+
+[dev-dependencies]
+rstest = { workspace = true }
+tokio = { workspace = true }

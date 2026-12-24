@@ -9,6 +9,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Upgrading
 
+- `GET /api/redirects` answers in pages of 20, with `total`, `page`, and `pageSize`. `PUT /api/redirects/{id}` is `PATCH` now, and keeps what is left out. A new redirect is the event `redirects.created` instead of `redirects.changed`, which tells the values before and after.
 - **The screens of a plugin live in the plugin now**, in `ui/` beside `app/`. Pages of your own plugins that import something of a built-in plugin from `@/components/<area>` or `@/lib` need its new address, such as `@/plugins/media/api`. Shared components stay where they were. See *Screens in ui/* in [Plugin authoring](docs/plugin-authoring.md).
 - **The `site` plugin needs runtime storage** for the logos. Applications that did not call `with_storage_dir` yet have to.
 - **An application with forms needs the activity log.** `yeollin build` refuses to assemble one that handles personal data of visitors but cannot show who used it. Add `audit_log` to the plugins of `yeollin_app!`.
@@ -44,6 +45,8 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Added
 
+- **The *Redirects* page follows the design**, in Korean and English: search in both addresses, pages, a switch that applies at once, and a reason at the field when an address is refused. New addresses can have a query string.
+- A redirect that would send visitors in circles together with others is refused.
 - **A *Languages* page**, at `/site/languages`, to add, hide, and remove languages of the content and to choose what visitors get without a translation. **The default language can change although there is content**, once every entry is finished in the new one, also those in the trash. The texts of both languages change places in the transaction that saves the setting, so either all entries move or none.
 - `missingTranslation` in the settings of the site: `defaultLanguage`, as before, or `empty` for an entry without a text. `GET /api/site/languages/progress` tells how much is finished in each language. Codes can name a script, such as `zh-Hans`.
 - Webhooks get `content.updated` for every published entry that looks different since the languages of the site changed.
@@ -157,6 +160,8 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Fixed
 
+- Redirects work for old addresses with letters outside of ASCII. `/공지` could be saved, but browsers ask for `/%EA%B3%B5%EC%A7%80`, so visitors ended up on the sign-in page. Both ways to write it are the same address now, and it reads `/공지` everywhere. If a site has a rule for each, the one in use stays. A slash at the end of an address makes no difference anymore.
+- An encoded address of the admin, such as `/%73ignin`, cannot be the source of a redirect either.
 - The buttons to the two-step settings on the account page, and to the account in the menu on mobile, ask before edits that were not saved are lost, as links do. Buttons of plugins can do the same with `useVisit` of `@/lib/leave`.
 - The menu on mobile closes when someone leaves a page with edits. It stayed open on top of the next page.
 - **Without a plugin that serves images, the public API and webhooks leave images out** instead of pointing to files that nothing answers for. Alternative texts are not needed there either, to publish an entry or to complete a translation. What was saved stays, so the images are back with the plugin, and the next change of a page asks for the missing texts. Plugins declare `serves_images`.
