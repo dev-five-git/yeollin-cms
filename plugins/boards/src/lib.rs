@@ -32,6 +32,7 @@ yeollin_plugin::yeollin_plugin! {
     runtime_storage: true,
     request_body_limit: REQUEST_BODY_BYTES,
     own_content: [post::content()],
+    on_init: yeollin_plugin::yeollin_core::content_index::create,
     trash: [trash::boards(), trash::posts()],
     jobs: [
         PluginJob::new("visibility", visibility::PAUSE, visibility::watch),

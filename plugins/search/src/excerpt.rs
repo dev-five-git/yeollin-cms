@@ -4,13 +4,9 @@
 const LENGTH: usize = 100;
 const BEFORE: usize = 30;
 
-/// In small letters, one by one, so that a letter is the same wherever it stands.
-pub fn lowercase(text: &str) -> String {
-    text.chars().flat_map(char::to_lowercase).collect()
-}
-
 /// Some of the text around the first of the `words`, or its beginning if it has none.
-/// The words have to be in [`lowercase`].
+/// The words have to be in
+/// [`lowercase`](yeollin_plugin::yeollin_core::content_index::lowercase).
 pub fn excerpt(text: &str, words: &[String]) -> String {
     let letters: Vec<char> = text.chars().collect();
     let found = words.iter().filter_map(|word| position(&letters, word)).min();
@@ -43,6 +39,7 @@ fn position(letters: &[char], word: &str) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use rstest::rstest;
+    use yeollin_plugin::yeollin_core::content_index::lowercase;
 
     use super::*;
 

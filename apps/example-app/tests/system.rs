@@ -5161,6 +5161,44 @@ async fn assembled_system_answers_sites_about_posts() {
         assert_eq!(ask(path).await.0, 404, "{path}");
     }
 
+    // The posts beside it in the order of time, which the pin does not change. Those that
+    // nobody can see are skipped, as are those without a text in the language.
+    let beside = |post: &Value| [post["previous"].clone(), post["next"].clone()];
+    let none = Value::Null;
+    assert_eq!(beside(&post), [none.clone(), none.clone()], "only this one is in English");
+    let last = write("설날 행사", serde_json::json!({ "fields": { "body": "<p>떡국 <strong>나눔</strong> 잔치</p>", "heroImage": null } })).await;
+    done(Method::POST, &format!("{last}/publish"), Value::Null).await;
+    let (_, middle) = ask("/post?number=2").await;
+    let at = |number: i32, title: &str| serde_json::json!({ "number": number, "title": title });
+    assert_eq!(beside(&middle), [at(1, "축제"), at(5, "설날 행사")]);
+    let (_, end) = ask("/post?number=5").await;
+    assert_eq!(beside(&end), [at(2, "휴관"), none]);
+
+    // A search looks into what visitors get in the language, the newest first.
+    let found = async |search: &str, locale: &str| {
+        let (code, list) = ask(&format!("/posts?board=notice&search={search}&locale={locale}")).await;
+        assert_eq!(code, 200, "{search}: {list}");
+        assert_eq!(list["total"], list["posts"].as_array().unwrap().len());
+        titles(&list)
+    };
+    for (search, locale, expected) in [
+        ("떡국 나눔 잔치", "ko", vec!["설날 행사"]),
+        ("본문", "ko", vec!["휴관", "축제"]),
+        ("strong", "ko", vec![]),
+        ("초안", "ko", vec![]),
+        ("예약", "ko", vec![]),
+        ("FEST", "en", vec!["Festival"]),
+        ("떡국", "en", vec![]),
+    ] {
+        assert_eq!(found(search, locale).await, expected, "{search} in {locale}");
+    }
+    done(Method::PATCH, "/api/site/settings", languages("defaultLanguage")).await;
+    assert_eq!(found("떡국", "en").await, ["설날 행사"], "it stands in for the translation");
+    assert_eq!(found("축제", "en").await, Vec::<String>::new(), "this one is translated");
+    assert_eq!(ask("/posts?board=notice&search=a").await.0, 400);
+    done(Method::DELETE, &last, Value::Null).await;
+    assert_eq!(found("떡국", "ko").await, Vec::<String>::new());
+
     // The board moves, and stops using categories and pins.
     let changes = serde_json::json!({
         "slug": "news", "rememberOldSlug": true, "categoriesEnabled": false, "pinningEnabled": false,
@@ -5495,6 +5533,11 @@ async fn assembled_system_approves_posts_and_their_changes() {
         let path = format!("/api/boards/public/file?id={file}");
         client.get(server.url(&path)).send().await.unwrap().status() == 200
     };
+    let finds = async |word: &str| {
+        let path = format!("/api/boards/public/posts?board=jobs&search={word}");
+        let list: Value = client.get(server.url(&path)).send().await.unwrap().json().await.unwrap();
+        list["total"].as_u64().unwrap()
+    };
     let reviews = async |state: &str| {
         done(Method::GET, &format!("/api/boards/reviews?state={state}"), &admin, Value::Null).await
     };
@@ -5569,6 +5612,7 @@ async fn assembled_system_approves_posts_and_their_changes() {
     assert_eq!((opens(&old_file).await, opens(&new_file).await), (true, false));
     let found = done(Method::GET, "/api/search?q=extended", &member, Value::Null).await;
     assert_eq!(found["results"], serde_json::json!([]));
+    assert_eq!((finds("10월").await, finds("11월").await), (1, 0));
     let listed = async |query: &str| {
         let path = format!("/api/boards/posts?board={board}{query}");
         done(Method::GET, &path, &member, Value::Null).await["entries"].clone()
@@ -5596,6 +5640,7 @@ async fn assembled_system_approves_posts_and_their_changes() {
     let second = serde_json::json!(["마감 연장", ["공고문(변경).pdf"]]);
     assert_eq!(public(number).await, second);
     assert_eq!((opens(&old_file).await, opens(&new_file).await), (false, true));
+    assert_eq!((finds("10월").await, finds("11월").await), (0, 1));
     let approved = done(Method::GET, &at, &member, Value::Null).await;
     assert_eq!((&approved["edit"], &approved["review"]), (&Value::Null, &Value::Null));
     assert_eq!(approved["publishedAt"], published["publishedAt"]);

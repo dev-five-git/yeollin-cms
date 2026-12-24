@@ -5,19 +5,17 @@ use sea_orm::{prelude::DateTimeWithTimeZone, ConnectionTrait, DatabaseConnection
 use serde::{Deserialize, Serialize};
 use vespera::Schema;
 use yeollin_plugin::{
-    yeollin_core::{content_texts, ContentCollections, ContentError, ContentLanguages},
+    yeollin_core::{
+        content_index::{places, statement, update, words_of, TEXTS},
+        content_texts, ContentCollections, ContentError, ContentLanguages,
+    },
     Authorize, ContentStatus, CurrentUser, PluginError, PluginResult,
 };
 
-use crate::{
-    excerpt::{excerpt, lowercase},
-    index::{catch_up, places, statement, TEXTS},
-};
+use crate::excerpt::excerpt;
 
 const DEFAULT_PAGE_SIZE: u64 = 20;
 const MAX_PAGE_SIZE: u64 = 50;
-const MIN_LETTERS: usize = 2;
-const MAX_LETTERS: usize = 200;
 
 #[derive(Debug, Default, Deserialize, Schema)]
 #[serde(rename_all = "camelCase")]
@@ -97,7 +95,7 @@ async fn find(
         }
     }
 
-    catch_up(db, collections, &site.default).await?;
+    update(db, collections, &site.default).await?;
     let found = matches(db, collections, &site.default, &languages, &words, query.status).await?;
     let total = found.len() as u64;
     let skipped = usize::try_from((page - 1).saturating_mul(page_size)).unwrap_or(usize::MAX);
@@ -198,16 +196,6 @@ async fn matches(
     Ok(found)
 }
 
-fn words_of(query: &str) -> PluginResult<Vec<String>> {
-    let letters = query.trim().chars().count();
-    if !(MIN_LETTERS..=MAX_LETTERS).contains(&letters) {
-        return Err(PluginError::bad_request(format!(
-            "q must have {MIN_LETTERS} to {MAX_LETTERS} letters"
-        )));
-    }
-    Ok(query.split_whitespace().map(lowercase).collect())
-}
-
 #[cfg(test)]
 mod tests {
     use rstest::rstest;
@@ -215,8 +203,8 @@ mod tests {
     use serde_json::{json, Value as Json};
     use yeollin_plugin::{
         yeollin_core::{
-            change_languages, migrate_core, restore_content, take_from_trash, Images, RichText,
-            TranslationInput,
+            change_languages, content_index::create, migrate_core, restore_content,
+            take_from_trash, Images, RichText, TranslationInput,
         },
         ContentCollectionRegistration, ContentFields, ContentRepository, EventBus, NewContent,
         Trash,
@@ -249,7 +237,7 @@ mod tests {
         async fn new() -> Self {
             let db = Database::connect("sqlite::memory:").await.unwrap();
             migrate_core(&db).await.unwrap();
-            crate::index::create(db.clone()).await.unwrap();
+            create(db.clone()).await.unwrap();
             let shape = ContentCollectionRegistration::new::<Page>("pages", "Pages", 0, json!({})).shape();
             let site = Self {
                 events: EventBus::new(db.clone(), []).unwrap(),
@@ -462,7 +450,7 @@ mod tests {
         ] {
             site.db.execute_unprepared(statement).await.unwrap();
         }
-        crate::index::create(site.db.clone()).await.unwrap();
+        create(site.db.clone()).await.unwrap();
         site.page("a", "새 글", "<p>글</p>").await;
         assert_eq!(site.titles("새 글", None).await, ["새 글 ko"]);
     }

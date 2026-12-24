@@ -3,17 +3,23 @@
 //! Every row knows which version of a text it has. A search first reads the texts that
 //! have changed since, so nothing has to be told about edits, translations, another
 //! default language, or the trash, and saving content never waits for this index.
+//!
+//! A plugin that searches calls [`create`] when the server starts, and [`update`] before
+//! each search.
+
+use std::ops::RangeInclusive;
 
 use anyhow::bail;
 use sea_orm::{
-    ConnectionTrait, DatabaseBackend, DatabaseConnection, Statement, TransactionTrait, Value,
-};
-use yeollin_plugin::{
-    yeollin_core::{content_texts, ContentCollections},
-    PluginResult,
+    sea_query::{Expr, SimpleExpr},
+    ConnectionTrait, DatabaseBackend, DatabaseConnection, DbErr, Statement, TransactionTrait,
+    Value,
 };
 
-use crate::excerpt::lowercase;
+use crate::{content_texts, ContentCollections, ContentError};
+
+/// How many letters people have to look for, and the most.
+const LETTERS: RangeInclusive<usize> = 2..=200;
 
 /// The versions of everything that is written now. The first value is the default
 /// language, which the entries hold themselves.
@@ -27,12 +33,13 @@ pub const TEXTS: &str = "(
 /// Databases limit how many values one statement may name.
 const CHUNK: usize = 500;
 
-/// Start with an empty index. The first search fills it.
+/// Start with an empty index. The first search fills it. It does no harm if several
+/// plugins do so.
 ///
 /// An upgrade may read texts in another way, so what is there does not count.
 pub async fn create(db: DatabaseConnection) -> anyhow::Result<()> {
     if db.get_database_backend() != DatabaseBackend::Sqlite {
-        bail!("the search plugin requires SQLite");
+        bail!("searching content requires SQLite");
     }
     let transaction = db.begin().await?;
     for statement in [
@@ -63,12 +70,41 @@ pub fn places(count: usize) -> String {
     vec!["?"; count].join(", ")
 }
 
+/// In small letters, one by one, so that a letter is the same wherever it stands.
+pub fn lowercase(text: &str) -> String {
+    text.chars().flat_map(char::to_lowercase).collect()
+}
+
+/// What to look for. Fails if there is too little of it, or too much.
+pub fn words_of(text: &str) -> Result<Vec<String>, ContentError> {
+    if !LETTERS.contains(&text.trim().chars().count()) {
+        return Err(ContentError::Invalid(format!(
+            "a search needs {} to {} letters",
+            LETTERS.start(),
+            LETTERS.end()
+        )));
+    }
+    Ok(text.split_whitespace().map(lowercase).collect())
+}
+
+/// Entries that have every one of the [`words_of`] a search in their title or their text
+/// in one language, to use in [`ContentQuery`](crate::ContentQuery).
+pub fn entry_says(words: &[String], locale: &str) -> SimpleExpr {
+    let every = vec!["instr(words, ?) > 0"; words.len()].join(" AND ");
+    let found = format!(
+        "content_entries.id IN
+             (SELECT entry_id FROM search_documents WHERE locale = ? AND {every})"
+    );
+    let values = std::iter::once(locale).chain(words.iter().map(String::as_str));
+    Expr::cust_with_values(found, values.map(Value::from))
+}
+
 /// Read what has changed since the last search.
-pub async fn catch_up(
+pub async fn update(
     db: &DatabaseConnection,
     collections: &ContentCollections,
     default: &str,
-) -> PluginResult<()> {
+) -> Result<(), ContentError> {
     // Entries of a plugin that is not there anymore cannot be read.
     let names: Vec<Value> = collections.iter().map(|shape| shape.name.into()).collect();
     let changed = format!(
@@ -95,7 +131,7 @@ pub async fn catch_up(
                 row.try_get::<String>("", "version")?,
             ))
         })
-        .collect::<Result<Vec<_>, sea_orm::DbErr>>()?;
+        .collect::<Result<Vec<_>, DbErr>>()?;
 
     for some in changed.chunks(CHUNK) {
         let mut ids: Vec<_> = some.iter().map(|(id, ..)| id.clone()).collect();
