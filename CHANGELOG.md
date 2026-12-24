@@ -167,6 +167,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Fixed
 
+- Comparing two versions of a text shows a list with one line for each item instead of three.
 - Deliveries that wait for another attempt end when their webhook is turned off or no longer asks for the event. They stayed pending for good. Those from earlier versions end when the server starts.
 - Webhooks can have the number of an IPv6 host as their address.
 - Sending a delivery again only reaches its own webhook. It also told every webhook that had been added, turned on, or set to that event in the meantime, and so did automatic attempts.

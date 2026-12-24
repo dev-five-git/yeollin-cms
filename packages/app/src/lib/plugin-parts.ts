@@ -153,6 +153,8 @@ export interface DemoRequest {
 export interface DemoDocument {
   collection: string
   id: string
+  /** How far it is in each language, also in those that the site had before. */
+  languages: { locale: string; state: string }[]
   /** Everything that it is made of, such as the references of its files. */
   source: string
   status: 'draft' | 'published'

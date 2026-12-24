@@ -3,6 +3,7 @@ import type { DemoRecord, PluginDemo } from '@/lib/plugin-parts'
 
 import {
   answerContent,
+  answerOf,
   changeDefault,
   demoEntries,
   type DemoEntry,
@@ -128,6 +129,9 @@ export const demo: PluginDemo = (server) => {
       entries.map((entry) => ({
         collection: entry.collection,
         id: entry.id,
+        languages: answerOf(entry, [
+          ...new Set([...languages(), ...Object.keys(entry.translations)]),
+        ]).languages,
         source: JSON.stringify([entry.fields, entry.translations]),
         status: entry.status,
         texts: languages().flatMap((locale, index) => {
