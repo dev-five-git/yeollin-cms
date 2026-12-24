@@ -259,7 +259,7 @@ function Library({ menu }: { menu: Menu }) {
             as="p"
             color="$caption"
             m="0"
-            px="24px"
+            px={['4px', '24px']}
             textAlign="center"
             typography="caption"
             wordBreak="keep-all"
