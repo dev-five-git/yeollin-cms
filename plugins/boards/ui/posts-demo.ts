@@ -61,7 +61,7 @@ const NEWEST: [string, string, number, PostStatus, string, boolean?][] = [
     'published',
     'complete',
   ],
-  ['홈페이지 개편 안내', '', 0, 'draft', 'missing'],
+  ['홈페이지 개편 안내', '', 0, 'unpublished', 'missing'],
   [
     '여름 특별전 종료 안내',
     'Summer exhibition is over',

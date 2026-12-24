@@ -94,7 +94,7 @@ export function PostEditor({
         <Alert
           description={text.endedNote}
           title={text.endedTitle(String(known.values.endsOn))}
-          tone="warning"
+          tone="info"
         />
       ),
     parse: parsePost,
