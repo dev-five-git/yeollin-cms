@@ -464,9 +464,9 @@ async fn assembled_system_validates_and_persists_plugin_settings() {
         .unwrap();
     assert_eq!(persisted, updated);
 
-    add_user(&client, &server, &token, "settings-reader").await;
+    add_user(&client, &server, &token, "settingsreader").await;
 
-    let user_tokens: Value = login_as(&client, &server, "settings-reader", PASSWORD)
+    let user_tokens: Value = login_as(&client, &server, "settingsreader", PASSWORD)
     .await
     .json()
     .await
@@ -577,9 +577,9 @@ async fn assembled_system_exposes_only_audited_events_to_admins() {
         .unwrap();
     assert_eq!(invalid_settings.status(), 422);
 
-    add_user(&client, &server, &token, "audit-reader").await;
+    add_user(&client, &server, &token, "auditreader").await;
 
-    let user_tokens: Value = login_as(&client, &server, "audit-reader", PASSWORD)
+    let user_tokens: Value = login_as(&client, &server, "auditreader", PASSWORD)
         .await
         .json()
         .await
@@ -1146,8 +1146,8 @@ async fn assembled_system_manages_typed_content_publication() {
         .unwrap();
     assert_eq!(hidden_again.status(), 404);
 
-    add_user(&client, &server, &token, "content-reader").await;
-    let user_tokens: Value = login_as(&client, &server, "content-reader", PASSWORD)
+    add_user(&client, &server, &token, "contentreader").await;
+    let user_tokens: Value = login_as(&client, &server, "contentreader", PASSWORD)
     .await
     .json()
     .await
@@ -1434,8 +1434,8 @@ async fn assembled_system_indexes_and_searches_content_on_every_write() {
         .unwrap();
     assert_eq!(draft_only["total"], 0);
 
-    add_user(&client, &server, &token, "search-reader").await;
-    let user_tokens: Value = login_as(&client, &server, "search-reader", PASSWORD)
+    add_user(&client, &server, &token, "searchreader").await;
+    let user_tokens: Value = login_as(&client, &server, "searchreader", PASSWORD)
         .await
         .json()
         .await
@@ -1485,8 +1485,8 @@ async fn assembled_system_configures_signs_and_retries_webhooks() {
     );
 
     let token = admin_token(&client, &server).await;
-    add_user(&client, &server, &token, "webhook-reader").await;
-    let user_tokens: Value = login_as(&client, &server, "webhook-reader", PASSWORD)
+    add_user(&client, &server, &token, "webhookreader").await;
+    let user_tokens: Value = login_as(&client, &server, "webhookreader", PASSWORD)
     .await
     .json()
     .await
