@@ -41,14 +41,14 @@ export function TextArea({
         color="$text"
         id={id}
         maxLength={maxLength}
-        minH="80px"
+        minH="88px"
         onChange={(event: ChangeEvent<HTMLTextAreaElement>) =>
           onChange(event.target.value)
         }
         outline="none"
         placeholder={placeholder}
         px="12px"
-        py="8px"
+        py="10px"
         resize="vertical"
         typography="body"
         value={value}

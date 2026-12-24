@@ -18,19 +18,32 @@ export const STATE_COLORS = {
   outdated: '$error',
 } as const
 
+const STATE_ICONS = {
+  complete: CheckCircleIcon,
+  draft: CircleHalfIcon,
+  missing: CircleIcon,
+  outdated: WarningCircleIcon,
+}
+
+/** Filled where it is small and stands without a word. */
 export function StateIcon({
-  size = 14,
+  filled = false,
+  size,
   state,
 }: {
-  size?: number
+  filled?: boolean
+  size: number
   state: LanguageState
 }) {
-  if (state === 'complete') return <CheckCircleIcon size={size} weight="fill" />
-  if (state === 'draft') return <CircleHalfIcon size={size} weight="fill" />
-  if (state === 'outdated') {
-    return <WarningCircleIcon size={size} weight="fill" />
-  }
-  return <CircleIcon size={size} />
+  const Icon = STATE_ICONS[state]
+  return (
+    <Icon
+      // The left half is the filled one.
+      mirrored={state === 'draft'}
+      size={size}
+      weight={filled && state !== 'missing' ? 'fill' : 'regular'}
+    />
+  )
 }
 
 /** How far each language is. The shapes differ, not only the colors. */
@@ -86,7 +99,7 @@ export function LanguageMarks({
                 }[state]
               }
             >
-              <StateIcon state={state} />
+              <StateIcon filled size={14} state={state} />
             </Flex>
           </Flex>
         ))}

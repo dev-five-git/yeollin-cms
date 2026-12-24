@@ -104,6 +104,8 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Fixed
 
+- Paragraphs, headings, and lists in the editor for formatted text have space between them, as they were meant to.
+- The page editor follows the design more closely: spacing, the delete button, the marks on the language tabs, and on mobile one row of tools that scrolls sideways instead of three.
 - On mobile, messages appear 16 pixels above the buttons at the bottom of the page editor instead of over them.
 - The list of pages and the dashboard show a page as it was just saved, published, or deleted. They could show the old title and state for up to a minute.
 - The help below the address of a page says that every language uses it only if the site has more than one language.

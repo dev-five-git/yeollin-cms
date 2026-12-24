@@ -36,6 +36,7 @@ import { extensions } from './extensions'
 import { LinkDialog, type LinkValue } from './LinkDialog'
 import { MediaPicker } from './MediaPicker'
 import { TableDialog } from './TableDialog'
+import { ToolBar } from './ToolBar'
 import { ToolButton } from './ToolButton'
 
 type Dialog = 'alt' | 'image' | 'link' | 'table'
@@ -66,7 +67,7 @@ const stateOf = ({ editor }: { editor: Editor }) => ({
 })
 
 function Divider() {
-  return <Box bg="$border" h="20px" mx="2px" w="1px" />
+  return <Box bg="$border" flexShrink={0} h="20px" w="1px" />
 }
 
 /**
@@ -341,20 +342,14 @@ function EditorFrame({
       boxShadow={invalid ? 'inset 0 0 0 1px $error' : 'none'}
       lang={locale}
     >
-      <Flex
-        alignItems="center"
-        aria-label={text.toolbar}
-        bg="$gray100"
-        borderBottom="solid 1px $border"
-        borderRadius="7px 7px 0 0"
-        flexWrap="wrap"
-        gap="2px"
-        px="8px"
-        py="6px"
-        role="toolbar"
-      >
+      <ToolBar label={text.toolbar}>
         {groups.map((group, index) => (
-          <Flex key={group[0].name} alignItems="center" gap="2px">
+          <Flex
+            key={group[0].name}
+            alignItems="center"
+            flexShrink={0}
+            gap="2px"
+          >
             {index > 0 && <Divider />}
             {group.map(({ icon: Icon, ...tool }) => (
               <ToolButton
@@ -367,7 +362,7 @@ function EditorFrame({
             ))}
           </Flex>
         ))}
-      </Flex>
+      </ToolBar>
       {(state.image || state.table) && (
         <Flex
           aria-label={state.image ? text.image : text.table}
@@ -397,12 +392,13 @@ function EditorFrame({
         color="$text"
         selectors={{
           '& .ProseMirror': {
-            minHeight: '280px',
+            minHeight: '320px',
             outline: 'none',
             overflowWrap: 'anywhere',
-            padding: '16px',
+            padding: '20px 24px 24px',
           },
-          '& .ProseMirror > * + *': { marginTop: '12px' },
+          // The class twice, to win over the margins of the blocks below.
+          '& .ProseMirror.ProseMirror > * + *': { marginTop: '12px' },
           '& .ProseMirror:has(> p:only-child > br:only-child)::before': {
             color: '$caption',
             content: 'attr(data-placeholder)',
