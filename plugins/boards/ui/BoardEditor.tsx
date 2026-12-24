@@ -20,6 +20,7 @@ import { IconButton } from '@/components/common/IconButton'
 import { InfoTable } from '@/components/common/InfoTable'
 import { LabeledCheckbox } from '@/components/common/LabeledCheckbox'
 import { LeaveGuard } from '@/components/common/LeaveGuard'
+import { Question } from '@/components/common/Question'
 import { Skeleton } from '@/components/common/Skeleton'
 import { Switch } from '@/components/common/Switch'
 import { TextField, TextInput } from '@/components/common/TextField'
@@ -59,7 +60,6 @@ import { boardsText } from './boards-text'
 import { CategoryDialog } from './CategoryDialog'
 import { CategoryRows, focusCategory } from './CategoryRows'
 import { DeleteBoard } from './DeleteBoard'
-import { Question } from './Question'
 
 interface BoardEditorProps {
   /** Null for a new board. */

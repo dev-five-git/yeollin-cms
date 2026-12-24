@@ -15,12 +15,12 @@ import { Badge } from '@/components/common/Badge'
 import { IconButton } from '@/components/common/IconButton'
 import { Skeleton } from '@/components/common/Skeleton'
 import { Switch } from '@/components/common/Switch'
+import { OrderButtons } from '@/components/list/OrderButtons'
+import { cell, head, oneLine } from '@/components/list/table'
 
 import type { Board } from './api'
 import type { BoardsText } from './boards-text'
-import { OrderButtons } from './OrderButtons'
 import { postsAddress } from './posts-api'
-import { cell, head, oneLine } from './table'
 
 const LOADING_ROWS = [0, 1, 2]
 

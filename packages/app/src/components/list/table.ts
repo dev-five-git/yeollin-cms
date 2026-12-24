@@ -1,4 +1,4 @@
-/** Cells of the tables of this plugin. */
+/** Cells of tables whose rows people arrange. */
 export const cell = {
   borderBottom: 'solid 1px $borderLight',
   px: '16px',

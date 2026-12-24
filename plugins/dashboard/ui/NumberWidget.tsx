@@ -10,7 +10,7 @@ import { Skeleton } from '@/components/common/Skeleton'
 import type { Locale } from '@/lib/locale'
 
 import { numberQuery, type WidgetSummary } from './api'
-import type { DashboardText } from './dashboard-text'
+import { type DashboardText, unitFor } from './dashboard-text'
 import { WidgetFailure } from './WidgetFailure'
 
 /** A number that leads to the list behind it. */
@@ -100,7 +100,7 @@ export function NumberWidget({
               {data.value.toLocaleString(locale)}
             </Text>
             <Text color="$caption" typography="body">
-              {data.unit[locale]}
+              {unitFor(data.value, data.unit[locale], locale)}
             </Text>
           </>
         ) : (

@@ -112,7 +112,7 @@ export function DashboardSettings() {
     >
       {draft && <LeaveGuard />}
       {isError && !current ? (
-        <Card title={setup.widget}>
+        <Card title={setup.widgets}>
           <WidgetFailure
             onRetry={() => void refetch()}
             text={text}
@@ -121,7 +121,7 @@ export function DashboardSettings() {
         </Card>
       ) : (
         <VStack gap="16px">
-          <Card description={setup.widgetsHelp} title={setup.widget}>
+          <Card description={setup.widgetsHelp} title={setup.widgets}>
             {current ? (
               <>
                 <NewWidgets
@@ -163,7 +163,7 @@ export function DashboardSettings() {
                     }
                   })}
                   text={setup}
-                  title={setup.widget}
+                  title={setup.widgets}
                 />
               </>
             ) : (
@@ -383,7 +383,8 @@ function Shortcuts({
             shown: shortcut.shown,
             summary: [
               shortcut.address,
-              `${setup.opens} ${opens}`,
+              // In the middle of a sentence.
+              `${setup.opens} ${opens[0].toLowerCase()}${opens.slice(1)}`,
               ...(kept ? [kept] : []),
             ].join(' · '),
             ...(!offered && {

@@ -126,6 +126,7 @@ const ko = {
     tooMany: '바로가기는 50개까지 추가할 수 있습니다.',
     up: '위로 옮기기',
     widget: '위젯',
+    widgets: '위젯',
     widgetsHelp:
       '설치한 플러그인이 내놓은 위젯입니다. 보일 위젯과 순서를 정하면 모든 관리자의 대시보드에 함께 적용됩니다. 일반 관리자에게는 쓸 수 없는 메뉴의 위젯이 보이지 않습니다.',
   },
@@ -234,6 +235,7 @@ const en: typeof ko = {
     tooMany: 'You can add up to 50 shortcuts.',
     up: 'Move up',
     widget: 'Widget',
+    widgets: 'Widgets',
     widgetsHelp:
       'Widgets of the installed plugins. Which ones show, and in which order, is the same for every administrator. Standard administrators do not see widgets of menus they cannot use.',
   },
@@ -258,6 +260,17 @@ export const shortBars = (bars: Bar[], { chart }: DashboardText) => {
     .join(', ')
 }
 
+const shownCount = (count: number, locale: Locale) =>
+  count.toLocaleString(locale, { maximumFractionDigits: 1 })
+
+/** Plugins name units in the plural. English has another word for one of them. */
+export const unitFor = (count: number, unit: string, locale: Locale) =>
+  locale === 'en' && shownCount(count, locale) === '1'
+    ? unit.replace(/ies$/, 'y').replace(/s$/, '')
+    : unit
+
 /** Korean counts follow the number directly; English needs a space. */
 export const withUnit = (count: number, unit: string, locale: Locale) =>
-  `${count.toLocaleString(locale, { maximumFractionDigits: 1 })}${locale === 'en' ? ' ' : ''}${unit}`
+  shownCount(count, locale) +
+  (locale === 'en' ? ' ' : '') +
+  unitFor(count, unit, locale)
