@@ -4,12 +4,7 @@ import { VStack } from '@devup-ui/react'
 import { type FormEvent, useState } from 'react'
 
 import { Button } from '@/components/common/Button'
-import {
-  Modal,
-  ModalActions,
-  useCloseModal,
-  useFirstFocus,
-} from '@/components/common/Modal'
+import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
 import { TextField } from '@/components/common/TextField'
 
 import { isAddress, type Shortcut } from './api'
@@ -24,7 +19,6 @@ interface ShortcutFormProps {
 
 function Fields({ initial, onDone, text }: ShortcutFormProps) {
   const close = useCloseModal()
-  useFirstFocus('shortcut-name')
   const [values, setValues] = useState({
     address: initial?.address ?? '',
     name: initial?.name ?? '',

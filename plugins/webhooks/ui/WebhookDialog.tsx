@@ -8,12 +8,7 @@ import { type FormEvent, useState } from 'react'
 
 import { Button } from '@/components/common/Button'
 import { Field, FieldError } from '@/components/common/Field'
-import {
-  Modal,
-  ModalActions,
-  useCloseModal,
-  useFirstFocus,
-} from '@/components/common/Modal'
+import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
 import { Skeleton } from '@/components/common/Skeleton'
 import { TextField, TextInput } from '@/components/common/TextField'
 import { useLocale } from '@/lib/locale'
@@ -99,8 +94,6 @@ function WebhookForm({
   )
   const [pending, setPending] = useState(false)
   const waiting = webhook !== undefined && !before
-
-  useFirstFocus(FIELDS.NAME_INVALID)
 
   const change = (changes: Partial<WebhookDraft>, ...solved: Problem[]) => {
     setTyped({ ...typed, ...changes })

@@ -6,7 +6,6 @@ import {
   createContext,
   type ReactNode,
   useContext,
-  useEffect,
   useId,
   useLayoutEffect,
   useRef,
@@ -27,10 +26,13 @@ const CloseContext = createContext(() => {})
 /** Closes the surrounding modal the way its X button does. */
 export const useCloseModal = () => useContext(CloseContext)
 
-/** Starts in the first field. On its own a dialog focuses the button that closes it. */
-export function useFirstFocus(id: string) {
-  useEffect(() => document.getElementById(id)?.focus(), [id])
-}
+/** What people fill in. Searching is only one way to choose, and needs no keyboard on screen. */
+const FIELDS = ['input', 'select', 'textarea']
+  .map(
+    (field) =>
+      `${field}:not([type=checkbox], [type=file], [type=radio], [type=search], :disabled, [readonly])`,
+  )
+  .join()
 
 /**
  * Dialog that is open while it is mounted. Esc, X, and `useCloseModal` close it;
@@ -72,11 +74,12 @@ export function Modal({
   // Figma: 124:195685. Dialogs of more than 520px take all of a small screen.
   const large = medium || pairs || wide
 
-  // Before the dialog leaves the page, close it so focus returns to the button
-  // that opened it.
+  // Starts in the first field; on its own a dialog focuses the button that closes it.
+  // Before it leaves the page, close it so focus returns to the button that opened it.
   useLayoutEffect(() => {
     const element = dialog.current
     element?.showModal()
+    element?.querySelector<HTMLElement>(FIELDS)?.focus()
     return () => element?.close()
   }, [])
 
