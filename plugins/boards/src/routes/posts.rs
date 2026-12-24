@@ -23,7 +23,7 @@ use yeollin_plugin::{
         TranslationInput,
     },
     Authorize, ContentBase, ContentError, ContentPatch, ContentRecord, ContentStatus, CurrentUser,
-    EditConflict, EventBus, FieldsToSave, NewContent, PluginError, PluginResult, Trash,
+    EditConflict, EventBus, FieldsToSave, NewContent, PluginError, Trash,
     DEFAULT_CONTENT_PAGE_SIZE,
 };
 
