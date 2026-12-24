@@ -13,12 +13,25 @@ import { useLocale } from '@/lib/locale'
 import { listText } from './list-text'
 
 export interface ListFilter {
+  /** Said above the list on mobile even if it is the usual one. */
+  always?: boolean
   id: string
   label: string
+  /**
+   * What the list is about. It comes before the search, with room for names, and
+   * stays when the conditions are cleared.
+   */
+  leading?: boolean
   /** The first one means no condition. Its value is empty. */
   options: { label: string; value: string }[]
   value: string
 }
+
+/** The filters without the conditions that people set. */
+export const clearedFilters = (filters: ListFilter[]) =>
+  Object.fromEntries(
+    filters.map(({ id, leading, value }) => [id, leading ? value : '']),
+  )
 
 /** Filters on mobile. They count once applied. Figma: 212:48499. */
 export function FilterSheet({
@@ -75,9 +88,7 @@ export function FilterSheet({
         </VStack>
         <Flex gap="12px" selectors={{ '& > button': { flex: '1' } }}>
           <Button
-            onClick={() =>
-              apply(Object.fromEntries(filters.map(({ id }) => [id, ''])))
-            }
+            onClick={() => apply(clearedFilters(filters))}
             variant="secondary"
           >
             {text.clear}

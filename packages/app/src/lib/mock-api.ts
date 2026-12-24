@@ -4,6 +4,7 @@ import {
   demoEntries,
   type DemoEntry,
 } from './mock-content'
+import { answerSubmissions, demoForms, demoSubmissions } from './mock-forms'
 
 interface DemoState {
   auditEvents: Array<Record<string, unknown>>
@@ -204,6 +205,7 @@ function createDemoState(): DemoState {
       },
     ],
     forms: [
+      ...demoForms(),
       {
         createdAt: '2026-08-27T09:00:00.000Z',
         createdBy: 'admin',
@@ -269,13 +271,16 @@ function createDemoState(): DemoState {
       },
     },
     submissions: {
+      ...demoSubmissions(),
       'contact-form': [
         {
           createdAt: '2026-09-01T00:20:00.000Z',
           fields: formFields,
+          files: [],
           formId: 'contact-form',
           formName: 'Contact us',
           id: 'submission-1',
+          number: 1,
           values: {
             email: 'hello@example.com',
             message: 'Can I build a multilingual publication with Yeollin?',
@@ -439,7 +444,7 @@ const DEMO_WIDGETS = [
     }),
     id: 'forms.new-responses',
     kind: 'number',
-    path: '/forms',
+    path: '/forms/submissions?days=1',
     plugin: 'forms',
     title: { en: 'New form responses', ko: '새 폼 응답' },
     unit: { en: 'responses', ko: '건' },
@@ -618,9 +623,23 @@ function handleRedirects(path: string, method: string, init?: RequestInit) {
   return json(redirect)
 }
 
-function handleForms(path: string, method: string, init?: RequestInit) {
+function handleForms(
+  path: string,
+  method: string,
+  init: RequestInit | undefined,
+  url: URL,
+) {
+  const answer = answerSubmissions(state, path, method, url, () => bodyOf(init))
+  if (answer) return json(answer.body, answer.status)
+  if (path.startsWith('/api/forms/files/'))
+    return new Response('A file of the demo')
   if (path === '/api/forms' && method === 'GET')
-    return json({ forms: state.forms })
+    return json({
+      forms: state.forms.map((form) => ({
+        ...form,
+        submissionCount: state.submissions[String(form.id)]?.length ?? 0,
+      })),
+    })
   if (path === '/api/forms' && method === 'POST') {
     const form = {
       ...bodyOf(init),
@@ -878,7 +897,7 @@ function mockResponse(url: URL, method: string, init?: RequestInit): Response {
     handleDashboard(path, method, url) ??
     handleMemos(path, method, init) ??
     handleRedirects(path, method, init) ??
-    handleForms(path, method, init) ??
+    handleForms(path, method, init, url) ??
     handleMedia(path, method, init, url) ??
     handleAudit(path, method, url) ??
     handleSearch(path, method, url) ??

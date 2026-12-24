@@ -9,7 +9,7 @@ export function ListMessage({
   title,
 }: {
   /** What the person can do about it. */
-  children: ReactNode
+  children?: ReactNode
   failed?: boolean
   icon: ReactNode
   title: string

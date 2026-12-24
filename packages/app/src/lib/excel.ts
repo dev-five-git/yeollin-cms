@@ -1,8 +1,12 @@
-/** Save rows as an Excel file. Numbers stay numbers, so they can be summed. */
+/**
+ * Save rows as an Excel file, unless someone stopped it in the meantime. Numbers
+ * stay numbers, so they can be summed.
+ */
 export async function downloadExcel(
   name: string,
   header: string[],
   rows: (number | string)[][],
+  signal?: AbortSignal,
 ) {
   // Few people download, so the writer is not part of the page.
   const { default: writeExcelFile } =
@@ -15,6 +19,7 @@ export async function downloadExcel(
     { columns: header.map(() => ({ width: 18 })), stickyRowsCount: 1 },
   ).toBlob()
 
+  signal?.throwIfAborted()
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url

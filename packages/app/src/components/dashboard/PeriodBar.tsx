@@ -1,20 +1,16 @@
 'use client'
 
-import { PeriodPicker } from '@devup-ui/components'
-import { Box, css, Flex } from '@devup-ui/react'
+import { Box, Flex } from '@devup-ui/react'
 
+import { PeriodField } from '@/components/common/PeriodField'
 import { SegmentedControl } from '@/components/common/SegmentedControl'
 import type { Period } from '@/lib/dashboard'
+import { daysBefore } from '@/lib/days'
 import type { Locale } from '@/lib/locale'
 
 import type { DashboardText } from './dashboard-text'
 
 const PRESETS = [7, 30, 90]
-/** Three years, one of them a leap year. The server has the same limit. */
-const MAX_DAYS = 1096
-
-const daysBefore = (date: string, count: number) =>
-  new Date(Date.parse(date) - count * 86_400_000).toISOString().slice(0, 10)
 
 /** Which days the page is about. The dates always tell the exact period. */
 export function PeriodBar({
@@ -61,29 +57,13 @@ export function PeriodBar({
         value={'days' in value ? String(value.days) : 'custom'}
       />
       <Box w={['100%', '300px']}>
-        <PeriodPicker
-          aria-label={text.detail.period}
-          classNames={{ field: css({ h: ['48px', '40px'] }) }}
-          colors={{
-            icon: 'var(--caption)',
-            primary20: 'var(--primaryBg)',
-            primaryBackground: 'var(--primaryBg)',
-            primaryFocus: 'var(--primary)',
-          }}
-          disabled={!range}
-          labels={text.picker}
+        <PeriodField
+          label={text.detail.period}
           locale={locale}
-          max={today}
-          maxDays={MAX_DAYS}
-          onChange={({ end, start }) => {
-            if (start && end) onChange({ from: start, to: end })
-          }}
-          value={
-            range
-              ? { end: range.to, start: range.from }
-              : { end: '', start: '' }
-          }
-          width="100%"
+          onChange={onChange}
+          range={range || undefined}
+          text={text.picker}
+          today={today}
         />
       </Box>
     </Flex>

@@ -15,7 +15,7 @@ export interface ButtonProps extends Omit<ComponentProps<'button'>, 'color'> {
   variant?: 'danger' | 'dangerSecondary' | 'primary' | 'secondary' | 'text'
 }
 
-/** Figma: 02_Components / Button (10:3672). `md` grows to 48px on mobile. */
+/** Figma: 02_Components / Button (10:3672). Both sizes grow on mobile. */
 export function Button({
   children,
   download,
@@ -119,7 +119,7 @@ export function Button({
       // Full-width buttons in one row share it evenly.
       flexShrink={fullWidth ? 1 : 0}
       gap={{ md: '8px', sm: '6px' }[size]}
-      h={{ md: ['48px', '40px'], sm: ['40px', '32px'] }[size]}
+      h={{ md: ['48px', '40px'], sm: ['44px', '32px'] }[size]}
       justifyContent="center"
       px={
         // The 1px transparent border counts toward the padding of borderless variants.

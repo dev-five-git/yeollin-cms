@@ -29,6 +29,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Added
 
+- A new inbox for responses, `/forms/submissions`: one form or all, by period and by text in the answers, with the whole response next to the list. It shows the text of a consent as people saw it, downloads files, deletes a response for good, and asks for the reason before it saves an Excel file. *New form responses* on the dashboard leads to those of today. Small buttons are 44 pixels high on mobile.
 - Responses of forms have a number that counts from 1 in every form. Existing ones are numbered in the order they came, and the number of a deleted response stays unused.
 - `GET /api/forms/submissions` lists the responses of one form or of all, by period and by text in the answers. A row has the first two answers; `GET /api/forms/submissions/{id}` answers the whole response and `DELETE` removes it for good. `POST /api/forms/submissions/export` answers every response that fits the conditions, once it has recorded why they are taken out. The activity log keeps who opened, exported, or deleted which responses by their number, without the answers and the search text.
 - Forms ask for phone numbers, numbers, dates, several options (`multiselect`), and consent. A consent field has the full text that people agree to, and the response keeps it as it was shown. **Checkbox fields can no longer be added**; forms that have one keep it.
