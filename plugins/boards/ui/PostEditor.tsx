@@ -12,6 +12,7 @@ import { siteQuery } from '@/lib/site'
 
 import { type Board, nameOf } from './api'
 import { Attachments } from './Attachments'
+import { deletionEffect } from './post-effects'
 import {
   attachmentsOf,
   parsePost,
@@ -79,6 +80,13 @@ export function PostEditor({
         )}
       </>
     ),
+    deletionEffect: ({ own: known, publishedAt }) =>
+      deletionEffect(
+        [{ publishedAt, status: (known?.state ?? 'draft') as PostStatus }],
+        board,
+        text,
+        timeZone,
+      ),
     describe: ({ attachments, categoryId, endsOn, pinned, publishAt }) => [
       {
         label: text.attachments.title,
@@ -120,21 +128,28 @@ export function PostEditor({
     parse: parsePost,
     place: { boardId: board.id },
     publishable: !board.approvalEnabled,
-    refusals: {
-      ATTACHMENTS_DISABLED: {
-        message: text.attachments.refused.disabled,
-        value: 'attachments',
-      },
-      END_TOO_EARLY: { message: text.endTooEarly, value: 'endsOn' },
-      PAST_TIME: { message: text.pastTime, value: 'publishAt' },
-      TOO_MANY_ATTACHMENTS: {
-        message: text.attachments.refused.many,
-        value: 'attachments',
-      },
-      UNKNOWN_ATTACHMENT: {
-        message: text.attachments.refused.lost,
-        value: 'attachments',
-      },
+    refusals: (entry, { publishAt }) => {
+      const state = entry?.own?.state
+      const waits = publishAt && state !== 'published' && state !== 'ended'
+      return {
+        ATTACHMENTS_DISABLED: {
+          message: text.attachments.refused.disabled,
+          value: 'attachments',
+        },
+        END_TOO_EARLY: {
+          message: text.endTooEarly[waits ? 'planned' : 'atOnce'],
+          value: 'endsOn',
+        },
+        PAST_TIME: { message: text.pastTime, value: 'publishAt' },
+        TOO_MANY_ATTACHMENTS: {
+          message: text.attachments.refused.many,
+          value: 'attachments',
+        },
+        UNKNOWN_ATTACHMENT: {
+          message: text.attachments.refused.lost,
+          value: 'attachments',
+        },
+      }
     },
     request: ({ attachments, ...values }) => ({
       ...values,
@@ -142,6 +157,7 @@ export function PostEditor({
         attachments: attachmentsOf({ attachments }).map(({ id }) => id),
       }),
     }),
+    shared: text.shared,
     statusOf: ({ own: known }) => {
       const shown = (known?.state ?? 'draft') as PostStatus
       return { label: text.statuses[shown], tone: STATUS_TONES[shown] }
@@ -149,11 +165,16 @@ export function PostEditor({
     thing: text.thing,
     words: (entry, values) => ({
       ...text.editor,
+      ...((entry?.own?.state === 'ended' || !board.public) && {
+        unpublishNote: text.effects.hidden,
+      }),
       ...(entry?.own?.state === 'scheduled' && {
         ...text.cancelPlan,
         unpublishNote: text.plannedNote(
           localTime(entry.publishedAt ?? '', timeZone),
         ),
+        // It does not wait any longer once that is saved.
+        ...(!values.publishAt && text.publishAtOnce),
       }),
       ...(Boolean(values.publishAt) && { published: text.plannedToast }),
       ...((entry?.own?.state ?? 'draft') === 'draft' && {

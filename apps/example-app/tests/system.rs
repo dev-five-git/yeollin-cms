@@ -5003,6 +5003,12 @@ async fn assembled_system_shows_posts_from_one_time_to_another() {
     let at = format!("{posts}/{}", planned["id"].as_str().unwrap());
     let waiting = done(Method::POST, &format!("{at}/publish"), Value::Null).await;
     assert_eq!((&waiting["status"], &waiting["publishedAt"]), (&"scheduled".into(), &planned["publishAt"]));
+    // Not to a day after its last one, or nobody would ever see it.
+    let too_late = serde_json::json!({ "publishAt": after(3 * 86_400) });
+    let (status, refused) = send(Method::PUT, &at, too_late).await;
+    assert_eq!((status, &refused["code"]), (400, &"END_TOO_EARLY".into()));
+    let unchanged = done(Method::GET, &at, Value::Null).await;
+    assert_eq!(unchanged["publishedAt"], planned["publishAt"]);
     let soon = after(2);
     let waiting = done(Method::PUT, &at, serde_json::json!({ "publishAt": soon })).await;
     let time = |value: &Value| DateTime::parse_from_rfc3339(value.as_str().unwrap()).unwrap();

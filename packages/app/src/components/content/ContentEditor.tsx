@@ -133,7 +133,7 @@ export function ContentEditor({
   const locale = useLocale()
   const mutate = useMutate()
   const name = locale === 'ko' ? (labelKo ?? label) : label
-  const listWords = contentText(locale, name)
+  const listWords = own?.shared ?? contentText(locale, name)
   const { text: editText } = useEditText(own?.thing)
   const parse = own?.parse ?? parseEntry
   const roles = rolesOf(defaultValue)
@@ -402,7 +402,7 @@ export function ContentEditor({
       })
       return true
     }
-    const refusal = own?.refusals[String(body.code)]
+    const refusal = own?.refusals(entry, values)[String(body.code)]
     if (refusal) {
       refuse(owner, { [refusal.value]: refusal.message })
       return true
@@ -1155,6 +1155,7 @@ export function ContentEditor({
       {asking === 'delete' && entry && (
         <ConfirmEntries
           action="delete"
+          effect={own?.deletionEffect(entry)}
           entries={[entry]}
           onClose={() => setAsking(null)}
           onConfirm={() => void remove()}

@@ -55,14 +55,17 @@ impl Options {
         if let Some(day) = changes.ends_on {
             self.ends_on = read(&day, str::parse)?;
         }
-        if self.publish_at != before.publish_at {
+        let starts_elsewhere = self.publish_at != before.publish_at;
+        let ends_elsewhere = self.ends_on != before.ends_on;
+        if starts_elsewhere {
             self.check_start(clock)?;
         }
-        if self.ends_on != before.ends_on {
-            if !board.board.periods_enabled && before.ends_on.is_none() {
-                return Err(PluginError::bad_request("Posts of this board do not end")
-                    .with_code("PERIODS_DISABLED"));
-            }
+        if ends_elsewhere && !board.board.periods_enabled && before.ends_on.is_none() {
+            return Err(PluginError::bad_request("Posts of this board do not end")
+                .with_code("PERIODS_DISABLED"));
+        }
+        // Nobody would ever see a post that starts after its last day.
+        if starts_elsewhere || ends_elsewhere {
             self.check_end(clock)?;
         }
         Ok(self)
