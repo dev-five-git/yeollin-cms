@@ -19,10 +19,13 @@ export interface SheetAction {
 export function ActionSheet({
   actions,
   label,
+  large = false,
   onClose,
   open,
 }: {
   actions: SheetAction[]
+  /** For icons of 20px, as in the menu of forms (238:59480). */
+  large?: boolean
   /** What the actions apply to. */
   label: string
   onClose: () => void
@@ -58,7 +61,7 @@ export function ActionSheet({
             data-option=""
             disabled={action.disabled}
             display="flex"
-            gap="8px"
+            gap={large ? '12px' : '8px'}
             minH="48px"
             onClick={() => {
               onClose()
@@ -69,7 +72,11 @@ export function ActionSheet({
             type="button"
             w="100%"
           >
-            <Flex aria-hidden="true" flexShrink={0}>
+            <Flex
+              aria-hidden="true"
+              color={large ? '$caption' : undefined}
+              flexShrink={0}
+            >
               {action.icon}
             </Flex>
             <Text typography="body">{action.label}</Text>

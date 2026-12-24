@@ -138,6 +138,42 @@ export const formsQuery = queryOptions({
   queryKey: [...formsKey, 'list'],
 })
 
+export const formQuery = (id: string) =>
+  queryOptions({
+    // Edits start from what the server has now.
+    gcTime: 0,
+    queryFn: () => request<Form>(`/${id}`),
+    queryKey: [...formsKey, 'form', id],
+    refetchOnReconnect: false,
+    refetchOnWindowFocus: false,
+    retry: (failures, cause) =>
+      !(cause instanceof FormRequestError && cause.status < 500) &&
+      failures < 2,
+    staleTime: Infinity,
+  })
+
+export type FormChanges = Pick<
+  Form,
+  | 'description'
+  | 'enabled'
+  | 'fields'
+  | 'maxSubmissionsPerHour'
+  | 'name'
+  | 'successMessage'
+  | 'successMessageTranslations'
+>
+
+/** Without an id, it makes a new form. */
+export const saveForm = (id: string, changes: FormChanges) =>
+  request<Form>(id && `/${id}`, {
+    body: JSON.stringify(changes),
+    headers: { 'Content-Type': 'application/json' },
+    method: id ? 'PUT' : 'POST',
+  })
+
+export const deleteForm = (id: string) =>
+  request<unknown>(`/${id}`, { method: 'DELETE' })
+
 export const submissionsQuery = (
   { formId, period, search }: SubmissionConditions,
   page: number,

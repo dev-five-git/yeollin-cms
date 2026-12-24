@@ -6,7 +6,9 @@ import { describedBy, Field, type FieldProps } from './Field'
 /** Several lines of plain text. */
 export function TextArea({
   error,
+  height = '88px',
   help,
+  hideLabel,
   id,
   label,
   maxLength,
@@ -16,12 +18,14 @@ export function TextArea({
   value,
   warning,
 }: FieldProps & {
+  /** To start with. People can make it larger. */
+  height?: string
   maxLength?: number
   onChange: (value: string) => void
   placeholder?: string
   value: string
 }) {
-  const field = { error, help, id, label, optional, warning }
+  const field = { error, help, hideLabel, id, label, optional, warning }
   return (
     <Field {...field}>
       <Box
@@ -34,12 +38,14 @@ export function TextArea({
         _placeholder={{ color: '$caption' }}
         aria-describedby={describedBy(field)}
         aria-invalid={error ? true : undefined}
+        aria-label={hideLabel ? label : undefined}
         as="textarea"
         bg="$innerBg"
         border="solid 1px"
         borderColor={error ? '$error' : '$border'}
         borderRadius="8px"
         color="$text"
+        h={height}
         id={id}
         maxLength={maxLength}
         minH="88px"

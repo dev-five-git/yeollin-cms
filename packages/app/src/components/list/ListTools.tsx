@@ -54,7 +54,10 @@ export function ListTools({
       ? [options.find((option) => option.value === value)?.label ?? value]
       : [],
   )
-  const conditions = [...(search ? [`"${search}"`] : []), ...chosen]
+  // Without filters, the box itself shows the only condition.
+  const conditions = filters.length
+    ? [...(search ? [`"${search}"`] : []), ...chosen]
+    : []
   const leads = filters.some(({ leading }) => leading)
   const clearable =
     Boolean(search) || filters.some(({ leading, value }) => value && !leading)
@@ -121,19 +124,21 @@ export function ListTools({
             />
           </Box>
           {selects(false)}
-          <Box
-            display={['block', 'none']}
-            selectors={{ '& > button': { px: '13px' } }}
-          >
-            <Button
-              aria-haspopup="dialog"
-              aria-label={text.filter}
-              onClick={() => setOpen(true)}
-              variant="secondary"
+          {filters.length > 0 && (
+            <Box
+              display={['block', 'none']}
+              selectors={{ '& > button': { px: '13px' } }}
             >
-              <FunnelIcon aria-hidden="true" size={20} />
-            </Button>
-          </Box>
+              <Button
+                aria-haspopup="dialog"
+                aria-label={text.filter}
+                onClick={() => setOpen(true)}
+                variant="secondary"
+              >
+                <FunnelIcon aria-hidden="true" size={20} />
+              </Button>
+            </Box>
+          )}
           {children && (
             <Box display={['none', 'block']} ml="auto">
               {children}

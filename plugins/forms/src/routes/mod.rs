@@ -29,8 +29,6 @@ use crate::{
     uploads::{read_answers, read_files},
 };
 
-const DEFAULT_PAGE_SIZE: u64 = 25;
-const MAX_PAGE_SIZE: u64 = 100;
 const ID_BYTES: usize = 16;
 const MAX_FORM_NAME_CHARS: usize = 120;
 const MAX_DESCRIPTION_CHARS: usize = 500;
@@ -131,33 +129,6 @@ pub struct SubmitFormRequest {
 pub struct SubmitFormResponse {
     pub submission_id: String,
     pub success_message: String,
-}
-
-#[derive(Debug, Default, Deserialize, Schema)]
-#[serde(rename_all = "camelCase")]
-pub struct ListFormSubmissionsQuery {
-    pub page: Option<u64>,
-    pub page_size: Option<u64>,
-}
-
-#[derive(Clone, Debug, Serialize, Schema)]
-#[serde(rename_all = "camelCase")]
-pub struct FormSubmissionResponse {
-    pub id: String,
-    pub form_id: String,
-    pub form_name: String,
-    pub fields: Vec<FormField>,
-    pub values: Value,
-    pub created_at: String,
-}
-
-#[derive(Debug, Serialize, Schema)]
-#[serde(rename_all = "camelCase")]
-pub struct ListFormSubmissionsResponse {
-    pub submissions: Vec<FormSubmissionResponse>,
-    pub total: u64,
-    pub page: u64,
-    pub page_size: u64,
 }
 
 #[derive(Debug, Serialize, Schema)]
@@ -430,41 +401,6 @@ pub async fn submit_form_with_files(
     Ok(Json(response))
 }
 
-/// Read preserved submission snapshots for one form. The current admin screen
-/// uses it until the new inbox takes its place.
-#[vespera::route(get, path = "/{id}/submissions", tags = ["forms"])]
-pub async fn list_form_submissions(
-    Extension(db): Extension<DatabaseConnection>,
-    Extension(current): Extension<CurrentUser>,
-    axum::extract::Path(id): axum::extract::Path<String>,
-    Query(query): Query<ListFormSubmissionsQuery>,
-) -> Result<Json<ListFormSubmissionsResponse>, PluginError> {
-    current.require_staff()?;
-    let form = find_form(&db, &id).await?;
-    let page = query.page.unwrap_or(1).max(1);
-    let page_size = query
-        .page_size
-        .unwrap_or(DEFAULT_PAGE_SIZE)
-        .clamp(1, MAX_PAGE_SIZE);
-    let paginator = submission::Entity::find()
-        .filter(submission::Column::FormId.eq(form.id))
-        .order_by(submission::Column::CreatedAt, Order::Desc)
-        .paginate(&db, page_size);
-    let total = paginator.num_items().await?;
-    let submissions = paginator
-        .fetch_page(page - 1)
-        .await?
-        .into_iter()
-        .map(FormSubmissionResponse::try_from)
-        .collect::<Result<Vec<_>, _>>()?;
-    Ok(Json(ListFormSubmissionsResponse {
-        submissions,
-        total,
-        page,
-        page_size,
-    }))
-}
-
 impl FormResponse {
     fn new(
         model: definition::Model,
@@ -525,21 +461,6 @@ async fn count_submissions(connection: &impl ConnectionTrait, form_id: &str) -> 
         .filter(submission::Column::FormId.eq(form_id))
         .count(connection)
         .await?)
-}
-
-impl TryFrom<submission::Model> for FormSubmissionResponse {
-    type Error = PluginError;
-
-    fn try_from(model: submission::Model) -> Result<Self, Self::Error> {
-        Ok(Self {
-            id: model.id,
-            form_id: model.form_id,
-            form_name: model.form_name,
-            fields: decode_fields(model.form_fields)?,
-            values: model.values,
-            created_at: model.created_at.to_rfc3339(),
-        })
-    }
 }
 
 /// What a form is saved with.

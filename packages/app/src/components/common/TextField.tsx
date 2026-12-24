@@ -21,16 +21,19 @@ export function TextField({
   hideLabel,
   id,
   label,
+  note,
+  optional,
   trailing,
   warning,
   ...props
 }: TextFieldProps) {
-  const field = { error, help, hideLabel, id, label, warning }
+  const field = { error, help, hideLabel, id, label, note, optional, warning }
   return (
     <Field {...field}>
       <TextInput
         {...props}
         aria-describedby={describedBy(field)}
+        aria-label={hideLabel ? label : undefined}
         disabled={disabled}
         id={id}
         invalid={Boolean(error)}

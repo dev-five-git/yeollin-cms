@@ -10,6 +10,8 @@ export interface FieldProps {
   hideLabel?: boolean
   id: string
   label: string
+  /** Said below the control, about what was chosen in it. */
+  note?: string
   /** Said after the label, such as (optional). */
   optional?: string
   /** What to know about a value that is accepted. An error comes first. */
@@ -22,10 +24,12 @@ export const describedBy = ({
   help,
   hideLabel,
   id,
+  note,
   warning,
 }: FieldProps) =>
   [
     help && !(hideLabel && error) && `${id}-help`,
+    note && `${id}-note`,
     error ? `${id}-error` : warning && `${id}-warning`,
   ]
     .filter(Boolean)
@@ -39,6 +43,7 @@ export function Field({
   hideLabel,
   id,
   label,
+  note,
   optional,
   warning,
 }: FieldProps & { children: ReactNode }) {
@@ -80,6 +85,16 @@ export function Field({
       )}
       {children}
       {hideLabel && !error && helpText}
+      {note && (
+        <Text
+          color="$caption"
+          id={`${id}-note`}
+          typography="caption"
+          wordBreak="keep-all"
+        >
+          {note}
+        </Text>
+      )}
       {error ? (
         <FieldError id={id}>{error}</FieldError>
       ) : (

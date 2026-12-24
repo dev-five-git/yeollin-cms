@@ -133,25 +133,6 @@ function demoMedia() {
 }
 
 function createDemoState(): DemoState {
-  const formFields = [
-    {
-      id: 'email',
-      kind: 'email',
-      label: 'Work email',
-      options: [],
-      placeholder: 'you@example.com',
-      required: true,
-    },
-    {
-      id: 'message',
-      kind: 'textarea',
-      label: 'How can we help?',
-      options: [],
-      placeholder: 'Tell us about your project',
-      required: true,
-    },
-  ]
-
   return {
     auditEvents: [
       {
@@ -204,21 +185,7 @@ function createDemoState(): DemoState {
         webhookId: 'webhook-1',
       },
     ],
-    forms: [
-      ...demoForms(),
-      {
-        createdAt: '2026-08-27T09:00:00.000Z',
-        createdBy: 'admin',
-        description: 'Collect questions from prospective Yeollin users.',
-        enabled: true,
-        fields: formFields,
-        id: 'contact-form',
-        maxSubmissionsPerHour: 100,
-        name: 'Contact us',
-        successMessage: 'Thanks - we will get back to you soon.',
-        updatedAt: '2026-08-31T11:25:00.000Z',
-      },
-    ],
+    forms: demoForms(),
     media: demoMedia(),
     memos: [
       {
@@ -270,24 +237,7 @@ function createDemoState(): DemoState {
         maxUploadMegabytes: 5,
       },
     },
-    submissions: {
-      ...demoSubmissions(),
-      'contact-form': [
-        {
-          createdAt: '2026-09-01T00:20:00.000Z',
-          fields: formFields,
-          files: [],
-          formId: 'contact-form',
-          formName: 'Contact us',
-          id: 'submission-1',
-          number: 1,
-          values: {
-            email: 'hello@example.com',
-            message: 'Can I build a multilingual publication with Yeollin?',
-          },
-        },
-      ],
-    },
+    submissions: demoSubmissions(),
     users: [
       {
         createdAt: '2026-08-24T01:00:00.000Z',
@@ -623,6 +573,11 @@ function handleRedirects(path: string, method: string, init?: RequestInit) {
   return json(redirect)
 }
 
+const FORM_NAME_IN_USE = {
+  code: 'FORM_NAME_IN_USE',
+  error: 'A form with this name already exists',
+}
+
 function handleForms(
   path: string,
   method: string,
@@ -640,33 +595,28 @@ function handleForms(
         submissionCount: state.submissions[String(form.id)]?.length ?? 0,
       })),
     })
+  const match = path.match(/^\/api\/forms\/([^/]+)$/)
+  const form = state.forms.find((entry) => entry.id === match?.[1])
+  const taken = (name: unknown) =>
+    state.forms.some((entry) => entry !== form && entry.name === name)
   if (path === '/api/forms' && method === 'POST') {
-    const form = {
+    const created = {
       ...bodyOf(init),
       createdAt: DEMO_NOW,
       createdBy: 'demo-admin',
       id: id('form'),
       updatedAt: DEMO_NOW,
     }
-    state.forms.unshift(form)
-    return json(form, 201)
+    if (taken(bodyOf(init).name)) return json(FORM_NAME_IN_USE, 409)
+    state.forms.unshift(created)
+    return json(created, 201)
   }
-  const submissions = path.match(/^\/api\/forms\/([^/]+)\/submissions$/)
-  if (submissions && method === 'GET') {
-    const items = state.submissions[submissions[1]] ?? []
-    return json({
-      page: 1,
-      pageSize: 50,
-      submissions: items,
-      total: items.length,
-    })
-  }
-  const match = path.match(/^\/api\/forms\/([^/]+)$/)
   if (!match) return null
-  const form = state.forms.find((entry) => entry.id === match[1])
   if (!form) return json({ error: 'Form not found.' }, 404)
-  if (method === 'PUT')
+  if (method === 'PUT') {
+    if (taken(bodyOf(init).name)) return json(FORM_NAME_IN_USE, 409)
     Object.assign(form, bodyOf(init), { updatedAt: DEMO_NOW })
+  }
   if (method === 'DELETE') {
     state.forms = state.forms.filter((item) => item !== form)
     delete state.submissions[match[1]]
