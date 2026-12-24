@@ -1684,22 +1684,6 @@ impl TryFrom<content_entries::Model> for ContentSnapshot {
     }
 }
 
-/// Read every content entry without requiring its collection-specific field type.
-///
-/// Search uses this at startup to populate a newly installed index. Ongoing
-/// writes stay synchronized through the typed content events below.
-pub async fn list_content_snapshots<C>(db: &C) -> Result<Vec<ContentSnapshot>, ContentError>
-where
-    C: ConnectionTrait,
-{
-    content_entries::Entity::find()
-        .all(db)
-        .await?
-        .into_iter()
-        .map(ContentSnapshot::try_from)
-        .collect()
-}
-
 macro_rules! content_event {
     ($type_name:ident, $event_name:expr) => {
         #[derive(Clone, Debug, Serialize, Deserialize)]

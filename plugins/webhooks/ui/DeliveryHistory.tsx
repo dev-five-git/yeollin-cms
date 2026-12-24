@@ -106,11 +106,7 @@ export function DeliveryHistory({
         ? undefined
         : text.sendNotChosen
     if (reason) {
-      return (
-        <CannotSendAgain id={`cannot-send-${delivery.id}`} reason={reason}>
-          {text.sendAgain}
-        </CannotSendAgain>
-      )
+      return <CannotSendAgain reason={reason}>{text.sendAgain}</CannotSendAgain>
     }
     return (
       <Button

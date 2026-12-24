@@ -1,265 +1,469 @@
-//! Ranked search API, mounted at `/api/search`.
+//! Search API, mounted at `/api/search`.
 
 use axum::{extract::Query, Extension, Json};
-use sea_orm::{ConnectionTrait, DatabaseBackend, DatabaseConnection, Statement, Value};
+use sea_orm::{prelude::DateTimeWithTimeZone, ConnectionTrait, DatabaseConnection, Value};
 use serde::{Deserialize, Serialize};
 use vespera::Schema;
-use yeollin_plugin::{Authorize, CurrentUser, PluginError, PluginResult};
+use yeollin_plugin::{
+    yeollin_core::{content_texts, ContentCollections, ContentError, ContentLanguages},
+    Authorize, ContentStatus, CurrentUser, PluginError, PluginResult,
+};
+
+use crate::{
+    excerpt::{excerpt, lowercase},
+    index::{catch_up, places, statement, TEXTS},
+};
 
 const DEFAULT_PAGE_SIZE: u64 = 20;
 const MAX_PAGE_SIZE: u64 = 50;
-const MAX_PAGE: u64 = 10_000;
-const MAX_QUERY_CHARS: usize = 200;
-const MAX_QUERY_TERMS: usize = 12;
-const MAX_COLLECTION_CHARS: usize = 64;
-
-#[derive(Debug, Clone, Copy, Deserialize, Schema)]
-#[serde(rename_all = "lowercase")]
-pub enum SearchStatusFilter {
-    Draft,
-    Published,
-}
-
-impl SearchStatusFilter {
-    const fn as_str(self) -> &'static str {
-        match self {
-            Self::Draft => "draft",
-            Self::Published => "published",
-        }
-    }
-}
+const MIN_LETTERS: usize = 2;
+const MAX_LETTERS: usize = 200;
 
 #[derive(Debug, Default, Deserialize, Schema)]
 #[serde(rename_all = "camelCase")]
 pub struct SearchQuery {
-    pub q: Option<String>,
+    /// Words of 2 to 200 letters in all. Each one may be a part of a longer word.
+    pub q: String,
     pub page: Option<u64>,
     pub page_size: Option<u64>,
-    pub collection: Option<String>,
-    pub status: Option<SearchStatusFilter>,
+    pub status: Option<ContentStatus>,
+    /// Code of a language of the site, to look in that one only.
+    pub language: Option<String>,
 }
 
 #[derive(Debug, Serialize, Schema)]
 #[serde(rename_all = "camelCase")]
 pub struct SearchResult {
-    pub subject: String,
     pub id: String,
     pub collection: String,
+    /// Empty for a draft without a title.
     pub title: String,
+    /// Plain text around what was found, or the beginning if only the title has it.
     pub excerpt: String,
-    pub url: String,
-    pub status: String,
+    /// Languages that have every word, in the order of the site. The title and the
+    /// excerpt are in the first one.
+    pub languages: Vec<String>,
+    pub status: ContentStatus,
     pub updated_at: String,
-    pub relevance: f64,
 }
 
 #[derive(Debug, Serialize, Schema)]
 #[serde(rename_all = "camelCase")]
 pub struct SearchResponse {
-    pub query: String,
     pub results: Vec<SearchResult>,
     pub total: u64,
     pub page: u64,
     pub page_size: u64,
 }
 
-/// Search indexed content with title-weighted SQLite FTS5 ranking.
+/// Find entries with every word in their title or text, in any language of the site.
+///
+/// Those with the words in the title come first, and the ones changed last among them.
 #[vespera::route(get, tags = ["search"])]
 pub async fn search(
     Extension(db): Extension<DatabaseConnection>,
+    Extension(collections): Extension<ContentCollections>,
     Extension(current): Extension<CurrentUser>,
     Query(query): Query<SearchQuery>,
 ) -> Result<Json<SearchResponse>, PluginError> {
     current.require_staff()?;
-    Ok(Json(search_documents(&db, query).await?))
+    Ok(Json(find(&db, &collections, query).await?))
 }
 
-async fn search_documents(
+/// An entry with the words, before its text is read.
+struct Found {
+    id: String,
+    collection: String,
+    status: String,
+    updated_at: DateTimeWithTimeZone,
+    /// Place of the language in the site, and whether the title has every word.
+    languages: Vec<(usize, bool)>,
+}
+
+async fn find(
     db: &DatabaseConnection,
+    collections: &ContentCollections,
     query: SearchQuery,
 ) -> PluginResult<SearchResponse> {
-    if db.get_database_backend() != DatabaseBackend::Sqlite {
-        tracing::error!("search route received a non-SQLite database");
-        return Err(PluginError::internal());
+    let words = words_of(&query.q)?;
+    let page = query.page.unwrap_or(1).max(1);
+    let page_size = query.page_size.unwrap_or(DEFAULT_PAGE_SIZE).clamp(1, MAX_PAGE_SIZE);
+    let site = ContentLanguages::load(db).await?;
+    let mut languages = site.codes();
+    if let Some(wanted) = query.language.filter(|code| !code.is_empty()) {
+        languages.retain(|code| *code == wanted);
+        if languages.is_empty() {
+            return Err(ContentError::UnknownLanguage(wanted).into());
+        }
     }
 
-    let raw_query = query
-        .q
-        .as_deref()
-        .ok_or_else(|| PluginError::bad_request("q is required"))?;
-    let display_query = raw_query.trim().to_string();
-    let match_query = build_match_query(raw_query)?;
-    let collection = normalize_collection(query.collection.as_deref())?;
-    let page = query.page.unwrap_or(1).clamp(1, MAX_PAGE);
-    let page_size = query
-        .page_size
-        .unwrap_or(DEFAULT_PAGE_SIZE)
-        .clamp(1, MAX_PAGE_SIZE);
+    catch_up(db, collections, &site.default).await?;
+    let found = matches(db, collections, &site.default, &languages, &words, query.status).await?;
+    let total = found.len() as u64;
+    let skipped = usize::try_from((page - 1).saturating_mul(page_size)).unwrap_or(usize::MAX);
+    let shown: Vec<_> = found.into_iter().skip(skipped).take(page_size as usize).collect();
 
-    let mut predicate = String::from("search_documents_fts MATCH ? AND d.subject = 'content'");
-    let mut values: Vec<Value> = vec![match_query.into()];
-    if let Some(collection) = &collection {
-        predicate.push_str(" AND d.collection = ?");
-        values.push(collection.clone().into());
-    }
-    if let Some(status) = query.status {
-        predicate.push_str(" AND d.status = ?");
+    let ids: Vec<_> = shown.iter().map(|found| found.id.clone()).collect();
+    let texts = content_texts(db, collections, &ids).await?;
+    let results = shown
+        .into_iter()
+        .filter_map(|found| {
+            let codes: Vec<_> =
+                found.languages.iter().map(|(place, _)| languages[*place].clone()).collect();
+            // Nothing if someone has just deleted it.
+            let text = texts
+                .iter()
+                .find(|text| text.entry_id == found.id && text.locale == codes[0])?;
+            Some(found.status.parse().map(|status| SearchResult {
+                id: found.id,
+                collection: found.collection,
+                title: text.title.clone(),
+                excerpt: excerpt(&text.words, &words),
+                languages: codes,
+                status,
+                updated_at: found.updated_at.to_rfc3339(),
+            }))
+        })
+        .collect::<Result<_, ContentError>>()?;
+    Ok(SearchResponse { results, total, page, page_size })
+}
+
+async fn matches(
+    db: &DatabaseConnection,
+    collections: &ContentCollections,
+    default: &str,
+    languages: &[String],
+    words: &[String],
+    status: Option<ContentStatus>,
+) -> PluginResult<Vec<Found>> {
+    let all_in = |column: &str| vec![format!("instr({column}, ?) > 0"); words.len()].join(" AND ");
+    let names: Vec<_> = collections.iter().map(|shape| shape.name.to_string()).collect();
+    // The words narrow it down first. Left to itself, SQLite compares every version with
+    // every other one.
+    let mut sql = format!(
+        "WITH found AS MATERIALIZED (
+             SELECT entry_id, locale, version, ({}) AS in_title
+             FROM search_documents
+             WHERE {} AND locale IN ({})
+         )
+         SELECT entry.id, entry.collection, entry.status, entry.updated_at, found.locale,
+             found.in_title
+         FROM found
+         JOIN {TEXTS} text ON text.entry_id = found.entry_id
+             AND text.locale = found.locale AND text.version = found.version
+         JOIN content_entries entry ON entry.id = found.entry_id
+         WHERE entry.collection IN ({})",
+        all_in("title"),
+        all_in("words"),
+        places(languages.len()),
+        places(names.len()),
+    );
+    let mut values: Vec<Value> = words
+        .iter()
+        .chain(words)
+        .chain(languages)
+        .map(String::as_str)
+        .chain([default])
+        .chain(names.iter().map(String::as_str))
+        .map(Value::from)
+        .collect();
+    if let Some(status) = status {
+        sql.push_str(" AND entry.status = ?");
         values.push(status.as_str().into());
     }
+    sql.push_str(" ORDER BY entry.updated_at DESC, entry.id");
 
-    let count_sql = format!(
-        "SELECT COUNT(*) AS total \
-         FROM search_documents_fts \
-         JOIN search_documents d ON d.id = search_documents_fts.rowid \
-         WHERE {predicate}"
-    );
-    let total = db
-        .query_one_raw(Statement::from_sql_and_values(
-            DatabaseBackend::Sqlite,
-            count_sql,
-            values.clone(),
-        ))
-        .await?
-        .ok_or_else(PluginError::internal)?
-        .try_get::<i64>("", "total")?;
-    let total = u64::try_from(total).unwrap_or_default();
-
-    let offset = (page - 1) * page_size;
-    let result_sql = format!(
-        "SELECT \
-             d.subject AS subject, \
-             d.subject_id AS subject_id, \
-             d.collection AS collection, \
-             d.title AS title, \
-             snippet(search_documents_fts, 1, '', '', ' … ', 28) AS excerpt, \
-             d.url AS url, \
-             d.status AS status, \
-             d.updated_at AS updated_at, \
-             -bm25(search_documents_fts, 8.0, 1.0) AS relevance \
-         FROM search_documents_fts \
-         JOIN search_documents d ON d.id = search_documents_fts.rowid \
-         WHERE {predicate} \
-         ORDER BY bm25(search_documents_fts, 8.0, 1.0), d.updated_at DESC, d.id ASC \
-         LIMIT ? OFFSET ?"
-    );
-    values.push(i64::try_from(page_size).unwrap_or(i64::MAX).into());
-    values.push(i64::try_from(offset).unwrap_or(i64::MAX).into());
-
-    let results = db
-        .query_all_raw(Statement::from_sql_and_values(
-            DatabaseBackend::Sqlite,
-            result_sql,
-            values,
-        ))
-        .await?
-        .into_iter()
-        .map(|row| {
-            Ok(SearchResult {
-                subject: row.try_get("", "subject")?,
-                id: row.try_get("", "subject_id")?,
+    let mut found: Vec<Found> = vec![];
+    for row in db.query_all_raw(statement(sql, values)).await? {
+        let id: String = row.try_get("", "id")?;
+        let locale: String = row.try_get("", "locale")?;
+        let place = languages.iter().position(|code| *code == locale).unwrap_or_default();
+        let language = (place, row.try_get("", "in_title")?);
+        match found.last_mut().filter(|last| last.id == id) {
+            Some(entry) => entry.languages.push(language),
+            None => found.push(Found {
+                id,
                 collection: row.try_get("", "collection")?,
-                title: row.try_get("", "title")?,
-                excerpt: row.try_get("", "excerpt")?,
-                url: row.try_get("", "url")?,
                 status: row.try_get("", "status")?,
                 updated_at: row.try_get("", "updated_at")?,
-                relevance: row.try_get("", "relevance")?,
-            })
-        })
-        .collect::<Result<Vec<_>, sea_orm::DbErr>>()?;
-
-    Ok(SearchResponse {
-        query: display_query,
-        results,
-        total,
-        page,
-        page_size,
-    })
+                languages: vec![language],
+            }),
+        }
+    }
+    for entry in &mut found {
+        entry.languages.sort_unstable();
+    }
+    // What people see is the first language. The sort keeps the order by time.
+    found.sort_by_key(|entry| !entry.languages[0].1);
+    Ok(found)
 }
 
-fn build_match_query(value: &str) -> PluginResult<String> {
-    let value = value.trim();
-    if value.is_empty() {
-        return Err(PluginError::bad_request("q must not be empty"));
-    }
-    if value.chars().count() > MAX_QUERY_CHARS {
+fn words_of(query: &str) -> PluginResult<Vec<String>> {
+    let letters = query.trim().chars().count();
+    if !(MIN_LETTERS..=MAX_LETTERS).contains(&letters) {
         return Err(PluginError::bad_request(format!(
-            "q must be at most {MAX_QUERY_CHARS} characters"
+            "q must have {MIN_LETTERS} to {MAX_LETTERS} letters"
         )));
     }
-
-    let terms: Vec<&str> = value
-        .split(|character: char| !character.is_alphanumeric())
-        .filter(|term| !term.is_empty())
-        .collect();
-    if terms.is_empty() {
-        return Err(PluginError::bad_request(
-            "q must contain at least one letter or number",
-        ));
-    }
-    if terms.len() > MAX_QUERY_TERMS {
-        return Err(PluginError::bad_request(format!(
-            "q must contain at most {MAX_QUERY_TERMS} terms"
-        )));
-    }
-
-    Ok(terms
-        .into_iter()
-        .map(|term| format!("\"{term}\"*"))
-        .collect::<Vec<_>>()
-        .join(" AND "))
-}
-
-fn normalize_collection(value: Option<&str>) -> PluginResult<Option<String>> {
-    let Some(value) = value.map(str::trim).filter(|value| !value.is_empty()) else {
-        return Ok(None);
-    };
-    if value.len() > MAX_COLLECTION_CHARS
-        || value.starts_with('-')
-        || value.ends_with('-')
-        || value.contains("--")
-        || !value
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
-    {
-        return Err(PluginError::bad_request(
-            "collection must be lowercase kebab-case",
-        ));
-    }
-    Ok(Some(value.to_string()))
+    Ok(query.split_whitespace().map(lowercase).collect())
 }
 
 #[cfg(test)]
 mod tests {
+    use rstest::rstest;
+    use sea_orm::Database;
+    use serde_json::{json, Value as Json};
+    use yeollin_plugin::{
+        yeollin_core::{
+            change_languages, migrate_core, restore_content, take_from_trash, Images, RichText,
+            TranslationInput,
+        },
+        ContentCollectionRegistration, ContentFields, ContentRepository, EventBus, NewContent,
+        Trash,
+    };
+
     use super::*;
 
-    #[test]
-    fn fts_operators_are_plain_terms_and_every_term_is_prefix_matched() {
-        assert_eq!(
-            build_match_query("alpha OR beta*").unwrap(),
-            "\"alpha\"* AND \"OR\"* AND \"beta\"*"
-        );
-        assert_eq!(
-            build_match_query("검색 문서").unwrap(),
-            "\"검색\"* AND \"문서\"*"
-        );
+    #[derive(Clone, Debug, Default, Serialize, Deserialize, Schema)]
+    struct Page {
+        excerpt: String,
+        body: RichText,
+        image: Option<String>,
     }
 
-    #[test]
-    fn empty_operator_only_and_oversized_queries_are_refused() {
-        assert!(build_match_query("  ---  ").is_err());
-        assert!(build_match_query(&"x".repeat(MAX_QUERY_CHARS + 1)).is_err());
-        assert!(build_match_query(&vec!["x"; MAX_QUERY_TERMS + 1].join(" ")).is_err());
-    }
-
-    #[test]
-    fn collection_filters_are_canonical() {
-        assert_eq!(
-            normalize_collection(Some(" pages ")).unwrap(),
-            Some("pages".to_string())
-        );
-        for invalid in ["Pages/../../secret", "-pages", "pages-", "all--pages"] {
-            assert!(normalize_collection(Some(invalid)).is_err());
+    impl ContentFields for Page {
+        fn text(&self) -> Result<Json, serde_json::Error> {
+            Ok(json!([self.excerpt, self.body]))
         }
+    }
+
+    struct Site {
+        db: DatabaseConnection,
+        events: EventBus,
+        pages: ContentRepository<Page>,
+        collections: ContentCollections,
+    }
+
+    impl Site {
+        /// Korean first, then English and Japanese.
+        async fn new() -> Self {
+            let db = Database::connect("sqlite::memory:").await.unwrap();
+            migrate_core(&db).await.unwrap();
+            crate::index::create(db.clone()).await.unwrap();
+            let shape = ContentCollectionRegistration::new::<Page>("pages", "Pages", 0, json!({})).shape();
+            let site = Self {
+                events: EventBus::new(db.clone(), []).unwrap(),
+                pages: ContentRepository::new(db.clone(), "pages"),
+                collections: ContentCollections::new([shape], Images::Served),
+                db,
+            };
+            site.languages("ko", &["en", "ja"]).await;
+            site
+        }
+
+        async fn languages(&self, default: &str, others: &[&str]) {
+            let others: Vec<_> =
+                others.iter().map(|code| json!({ "code": code, "public": true })).collect();
+            let after = json!({ "defaultLocale": default, "languages": others });
+            let mut transaction = self.events.begin().await.unwrap();
+            let before = ContentLanguages::load(transaction.connection()).await.unwrap();
+            let next = serde_json::from_value(after.clone()).unwrap();
+            change_languages(&mut transaction, &self.collections, Trash::Kept, &before, &next)
+                .await
+                .unwrap();
+            transaction
+                .connection()
+                .execute_raw(statement(
+                    "INSERT OR REPLACE INTO settings (plugin_name, value) VALUES ('site', ?)".to_string(),
+                    vec![after.to_string().into()],
+                ))
+                .await
+                .unwrap();
+            transaction.commit().await.unwrap();
+        }
+
+        async fn page(&self, slug: &str, title: &str, body: &str) -> String {
+            let fields = page(body);
+            let input = NewContent { title: title.to_string(), slug: slug.to_string(), fields };
+            self.pages.create(&self.events, "kim", input).await.unwrap().id
+        }
+
+        async fn translate(&self, id: &str, locale: &str, title: &str, body: &str) {
+            let input = TranslationInput {
+                title: title.to_string(),
+                fields: page(body),
+                complete: true,
+                source_revision: None,
+                revision: None,
+            };
+            self.pages.save_translation(&self.events, "lee", id, locale, input).await.unwrap();
+        }
+
+        async fn find(&self, query: SearchQuery) -> PluginResult<SearchResponse> {
+            find(&self.db, &self.collections, query).await
+        }
+
+        /// Titles with the languages that they were found in, such as `안내 ko,en`.
+        async fn titles(&self, q: &str, language: Option<&str>) -> Vec<String> {
+            let query = SearchQuery {
+                q: q.to_string(),
+                language: language.map(str::to_string),
+                ..Default::default()
+            };
+            let found = self.find(query).await.unwrap();
+            assert_eq!(found.total, found.results.len() as u64);
+            found
+                .results
+                .iter()
+                .map(|result| format!("{} {}", result.title, result.languages.join(",")))
+                .collect()
+        }
+    }
+
+    fn page(body: &str) -> Page {
+        Page {
+            excerpt: String::new(),
+            body: RichText::from_html(body),
+            image: Some("media:0123".to_string()),
+        }
+    }
+
+    #[rstest]
+    #[case::part_of_a_word("축제", None, &["시민 문화축제 ko", "오시는 길 ko"])]
+    #[case::title_before_text("문화축제", None, &["시민 문화축제 ko"])]
+    #[case::every_word_somewhere("앞마당  문화", None, &["시민 문화축제 ko"])]
+    #[case::words_of_two_pages("앞마당 주차", None, &[])]
+    #[case::capitals("FESTIVAL", None, &["Civic Festival en", "Directions en"])]
+    #[case::found_in_two_languages("2026", None, &["시민 문화축제 ko,en"])]
+    #[case::one_language("2026", Some("en"), &["Civic Festival en"])]
+    #[case::default_language("2026", Some("ko"), &["시민 문화축제 ko"])]
+    #[case::not_in_that_language("축제", Some("en"), &[])]
+    #[case::across_formatting("한글날", None, &["시민 문화축제 ko"])]
+    #[case::tags("strong", None, &[])]
+    #[case::files("media", None, &[])]
+    #[case::wildcards("%%", None, &[])]
+    #[tokio::test]
+    async fn words_are_found_in_every_language(
+        #[case] q: &str,
+        #[case] language: Option<&str>,
+        #[case] titles: &[&str],
+    ) {
+        let site = Site::new().await;
+        let festival =
+            site.page("festival", "시민 문화축제", "<p>2026 한<strong>글</strong>날, 앞마당</p>").await;
+        site.translate(&festival, "en", "Civic Festival", "<p>2026, in the yard</p>").await;
+        // Changed later, so it would come first if the title did not count.
+        let way = site.page("way", "오시는 길", "<p>축제 기간에는 주차할 수 없습니다</p>").await;
+        site.translate(&way, "en", "Directions", "<p>No parking during the festival</p>").await;
+        assert_eq!(site.titles(q, language).await, titles);
+    }
+
+    #[rstest]
+    #[case::one_letter("축")]
+    #[case::one_letter_between_spaces(" 축 ")]
+    #[case::nothing("")]
+    #[case::too_long(&"가".repeat(201))]
+    #[tokio::test]
+    async fn too_little_or_too_much_is_refused(#[case] q: &str) {
+        let site = Site::new().await;
+        let query = SearchQuery { q: q.to_string(), ..Default::default() };
+        assert!(site.find(query).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn a_search_sees_every_change_at_once() {
+        let site = Site::new().await;
+        let id = site.page("a", "가을 행사", "<p>본문</p>").await;
+        site.translate(&id, "en", "Autumn event", "<p>text</p>").await;
+        site.translate(&id, "ja", "秋の行事", "<p>text</p>").await;
+        assert_eq!(site.titles("행사", None).await, ["가을 행사 ko"]);
+
+        // Another edit of a translation.
+        site.translate(&id, "en", "Winter event", "<p>text</p>").await;
+        assert_eq!(site.titles("autumn", None).await, Vec::<String>::new());
+        assert_eq!(site.titles("winter", None).await, ["Winter event en"]);
+
+        // A language that is removed keeps its texts, but nobody sees them.
+        site.languages("ko", &["en"]).await;
+        assert_eq!(site.titles("行事", None).await, Vec::<String>::new());
+        let query = SearchQuery {
+            q: "行事".to_string(),
+            language: Some("ja".to_string()),
+            ..Default::default()
+        };
+        assert!(site.find(query).await.is_err());
+        site.languages("ko", &["en", "ja"]).await;
+        assert_eq!(site.titles("行事", None).await, ["秋の行事 ja"]);
+
+        // Another default language moves the texts.
+        site.languages("en", &["ko", "ja"]).await;
+        assert_eq!(site.titles("text", None).await, ["Winter event en,ja"]);
+        assert_eq!(site.titles("행사", None).await, ["가을 행사 ko"]);
+
+        // The trash, and back from it under another default language.
+        site.pages.delete(&site.events, Trash::Kept, "kim", &id).await.unwrap();
+        assert_eq!(site.titles("행사", None).await, Vec::<String>::new());
+        site.languages("ko", &["en", "ja"]).await;
+        let mut transaction = site.events.begin().await.unwrap();
+        let item = take_from_trash(transaction.connection(), &id).await.unwrap().unwrap();
+        restore_content(&mut transaction, &site.collections, "kim", &item, None).await.unwrap();
+        transaction.commit().await.unwrap();
+        assert_eq!(site.titles("행사", None).await, ["가을 행사 ko"]);
+        assert_eq!(site.titles("text", None).await, ["Winter event en,ja"]);
+    }
+
+    #[tokio::test]
+    async fn conditions_and_pages_count_the_same_entries() {
+        let site = Site::new().await;
+        for number in 0..5 {
+            let id = site.page(&format!("p{number}"), &format!("안내 {number}"), "<p>글</p>").await;
+            if number % 2 == 0 {
+                site.pages.publish(&site.events, "kim", &id).await.unwrap();
+            }
+        }
+        let query = |page, status| SearchQuery {
+            q: "안내".to_string(),
+            page: Some(page),
+            page_size: Some(2),
+            status,
+            language: None,
+        };
+        let mut seen = vec![];
+        for page in 1..=3 {
+            let found = site.find(query(page, None)).await.unwrap();
+            assert_eq!(found.total, 5);
+            seen.extend(found.results.into_iter().map(|result| result.title));
+        }
+        assert_eq!(seen, ["안내 4", "안내 3", "안내 2", "안내 1", "안내 0"]);
+        let published = site.find(query(1, Some(ContentStatus::Published))).await.unwrap();
+        assert_eq!(published.total, 3);
+        assert!(published.results.iter().all(|result| result.status == ContentStatus::Published));
+    }
+
+    #[tokio::test]
+    async fn content_of_a_plugin_that_was_left_out_is_not_found() {
+        let site = Site::new().await;
+        site.page("a", "남은 글", "<p>글</p>").await;
+        let query = SearchQuery { q: "남은".to_string(), ..Default::default() };
+        let found = find(&site.db, &ContentCollections::default(), query).await.unwrap();
+        assert_eq!(found.total, 0);
+        assert_eq!(site.titles("남은", None).await, ["남은 글 ko"]);
+    }
+
+    #[tokio::test]
+    async fn an_upgrade_replaces_the_index_of_older_versions() {
+        let site = Site::new().await;
+        for statement in [
+            "DROP TABLE search_documents",
+            "CREATE TABLE search_documents (id INTEGER PRIMARY KEY, title TEXT, body TEXT)",
+            "CREATE VIRTUAL TABLE search_documents_fts USING fts5(title, body, content = 'search_documents', content_rowid = 'id')",
+            "CREATE TRIGGER search_documents_after_insert AFTER INSERT ON search_documents BEGIN INSERT INTO search_documents_fts(rowid, title, body) VALUES (new.id, new.title, new.body); END",
+            "INSERT INTO search_documents (title, body) VALUES ('old', 'old')",
+        ] {
+            site.db.execute_unprepared(statement).await.unwrap();
+        }
+        crate::index::create(site.db.clone()).await.unwrap();
+        site.page("a", "새 글", "<p>글</p>").await;
+        assert_eq!(site.titles("새 글", None).await, ["새 글 ko"]);
     }
 }

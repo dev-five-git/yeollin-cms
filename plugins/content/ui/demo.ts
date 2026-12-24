@@ -3,7 +3,6 @@ import type { DemoRecord, PluginDemo } from '@/lib/plugin-parts'
 
 import {
   answerContent,
-  answerOf,
   changeDefault,
   demoEntries,
   type DemoEntry,
@@ -12,6 +11,16 @@ import {
 } from './demo-entries'
 
 const KIND = 'content.pages'
+
+/** The summary and the body without their formatting. */
+const wordsOf = (fields: Record<string, unknown>) => {
+  const { html = '' } = (fields.body ?? {}) as { html?: string }
+  return `${fields.excerpt ?? ''} ${html}`
+    .replace(/<\/?(?:strong|em|u|a)\b[^>]*>/g, '')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
 
 export const demo: PluginDemo = (server) => {
   const entries = demoEntries()
@@ -118,17 +127,19 @@ export const demo: PluginDemo = (server) => {
     documents: () =>
       entries.map((entry) => ({
         collection: entry.collection,
-        excerpt: String(entry.fields.excerpt ?? ''),
         id: entry.id,
-        languages: answerOf(entry, [
-          ...new Set([...languages(), ...Object.keys(entry.translations)]),
-        ]).languages,
+        source: JSON.stringify([entry.fields, entry.translations]),
         status: entry.status,
-        text: `${entry.title} ${entry.slug} ${JSON.stringify(entry.fields)}`,
+        texts: languages().flatMap((locale, index) => {
+          const { fields, title } = index
+            ? (entry.translations[locale] ?? {})
+            : entry
+          return fields
+            ? [{ locale, text: wordsOf(fields), title: title ?? '' }]
+            : []
+        }),
         title: entry.title,
-        translations: JSON.stringify(entry.translations),
         updatedAt: entry.updatedAt,
-        url: '/content/pages',
       })),
     records: RECORDS,
     trashKinds: [{ name: KIND, title: { en: 'Pages', ko: '페이지' } }],

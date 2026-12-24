@@ -339,7 +339,7 @@ async fn entry_ids(db: &impl ConnectionTrait) -> Result<Vec<String>, ContentErro
         .await?)
 }
 
-async fn load(db: &impl ConnectionTrait, ids: &[String]) -> Result<Vec<Entry>, ContentError> {
+pub(crate) async fn load(db: &impl ConnectionTrait, ids: &[String]) -> Result<Vec<Entry>, ContentError> {
     let entries = content_entries::Entity::find()
         .filter(content_entries::Column::Id.is_in(ids))
         .all(db)

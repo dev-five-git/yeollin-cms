@@ -28,7 +28,10 @@ export function ContentCollectionCrud(props: ContentCollectionCrudProps) {
   )
 }
 
-/** The list, or the entry named by `edit`. The list keeps its conditions. */
+/**
+ * The list, or the entry named by `edit`, which opens in the language `lang`. The
+ * list keeps its conditions.
+ */
 function Collection({
   apiPath,
   defaultValue,
@@ -46,6 +49,7 @@ function Collection({
 
   const address = (id: string | null) => {
     const next = new URLSearchParams(params)
+    next.delete('lang')
     if (id === null) next.delete('edit')
     else next.set('edit', id)
     const query = next.toString()
@@ -70,6 +74,7 @@ function Collection({
       id={edit === 'new' ? null : edit}
       label={label}
       labelKo={labelKo}
+      language={params.get('lang')}
       listAddress={address(null)}
       onClose={() => router.push(address(null))}
       onCreated={(id) => router.replace(address(id))}

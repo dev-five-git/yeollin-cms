@@ -9,7 +9,7 @@ use serde_json::Value;
 
 use crate::{
     content::{is_blank, source_state},
-    ContentError, ContentFields, Images, LanguageState,
+    ContentError, ContentFields, Images, LanguageState, RichText,
 };
 
 /// The parts of [`ContentFields`] that work on stored entries.
@@ -22,6 +22,7 @@ pub struct ContentShape {
     is_blank: fn(&str, &Value) -> Result<bool, ContentError>,
     shared: fn(&Value, Option<&Value>) -> Result<Value, ContentError>,
     without_images: fn(&Value) -> Result<Value, ContentError>,
+    text: fn(&Value) -> Result<Value, ContentError>,
 }
 
 impl ContentShape {
@@ -41,6 +42,7 @@ impl ContentShape {
                 Ok(serde_json::to_value(fields)?)
             },
             without_images: |fields| Ok(serde_json::to_value(read::<T>(fields)?.without_images()?)?),
+            text: |fields| Ok(read::<T>(fields)?.text()?),
         }
     }
 
@@ -60,6 +62,46 @@ impl ContentShape {
         fields: Option<&Value>,
     ) -> Result<Value, ContentError> {
         (self.shared)(source, fields)
+    }
+
+    /// What translators work from, as plain words.
+    pub(crate) fn words(&self, fields: &Value) -> Result<String, ContentError> {
+        let mut words = vec![];
+        collect_words(&(self.text)(fields)?, &mut words);
+        Ok(words.join(" "))
+    }
+}
+
+fn collect_words(value: &Value, words: &mut Vec<String>) {
+    match value {
+        Value::Null | Value::Bool(_) => {}
+        Value::Number(number) => words.push(number.to_string()),
+        Value::String(text) => words.extend(text.split_whitespace().map(str::to_string)),
+        Value::Array(values) => values.iter().for_each(|value| collect_words(value, words)),
+        Value::Object(values) => match (values.len(), values.get("html")) {
+            // Formatted text. Its tags are not words that people look for.
+            (1, Some(Value::String(html))) => words.push(RichText::from_html(html).plain_text()),
+            _ => values.values().for_each(|value| collect_words(value, words)),
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::collect_words;
+
+    #[test]
+    fn words_have_neither_tags_nor_names_of_fields() {
+        let mut words = vec![];
+        let fields = json!([
+            "요약\n  두 줄",
+            { "html": "<p>한<strong>글</strong></p><p>다음</p>" },
+            { "nested": [42, true, null, ""] },
+        ]);
+        collect_words(&fields, &mut words);
+        assert_eq!(words.join(" "), "요약 두 줄 한글 다음 42");
     }
 }
 

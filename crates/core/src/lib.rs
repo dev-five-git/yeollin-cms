@@ -5,6 +5,7 @@
 mod content;
 mod content_collections;
 mod content_languages;
+mod content_texts;
 mod content_trash;
 mod error;
 mod events;
@@ -24,6 +25,7 @@ mod trash;
 pub use content::*;
 pub use content_collections::*;
 pub use content_languages::*;
+pub use content_texts::*;
 pub use content_trash::*;
 pub use error::*;
 pub use events::*;

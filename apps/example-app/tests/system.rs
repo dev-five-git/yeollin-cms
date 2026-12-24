@@ -1375,7 +1375,7 @@ async fn assembled_system_indexes_and_searches_content_on_every_write() {
     assert_eq!(anonymous.status(), 401, "search is authenticated");
 
     let token = admin_token(&client, &server).await;
-    for path in ["/api/search", "/api/search?q=---"] {
+    for path in ["/api/search", "/api/search?q=c", "/api/search?q=%20c%20"] {
         let invalid = client
             .get(server.url(path))
             .bearer_auth(&token)
@@ -1435,11 +1435,13 @@ async fn assembled_system_indexes_and_searches_content_on_every_write() {
     assert_eq!(ranked["page"], 1);
     assert_eq!(ranked["pageSize"], 1);
     assert_eq!(ranked["results"][0]["id"], first_id);
-    assert_eq!(ranked["results"][0]["subject"], "content");
+    assert_eq!(ranked["results"][0]["languages"], serde_json::json!(["ko"]));
     assert_eq!(ranked["results"][0]["collection"], "pages");
     assert_eq!(ranked["results"][0]["status"], "draft");
-    assert_eq!(ranked["results"][0]["url"], "/content/pages");
-    assert!(ranked["results"][0]["relevance"].as_f64().is_some());
+    assert_eq!(
+        ranked["results"][0]["excerpt"],
+        "A guide for stargazers Observe the northern sky and record each sighting."
+    );
 
     let second_page: Value = client
         .get(server.url("/api/search?q=constell&page=2&pageSize=1"))
@@ -1453,8 +1455,8 @@ async fn assembled_system_indexes_and_searches_content_on_every_write() {
     assert_eq!(second_page["total"], 2);
     assert_eq!(second_page["results"][0]["id"], second["id"]);
 
-    let collection_filtered: Value = client
-        .get(server.url("/api/search?q=constell&collection=other"))
+    let part_of_a_word: Value = client
+        .get(server.url("/api/search?q=STELLA"))
         .bearer_auth(&token)
         .send()
         .await
@@ -1462,14 +1464,14 @@ async fn assembled_system_indexes_and_searches_content_on_every_write() {
         .json()
         .await
         .unwrap();
-    assert_eq!(collection_filtered["total"], 0);
-    let invalid_collection = client
-        .get(server.url("/api/search?q=constell&collection=../../pages"))
+    assert_eq!(part_of_a_word["total"], 2);
+    let unknown_language = client
+        .get(server.url("/api/search?q=constell&language=xx"))
         .bearer_auth(&token)
         .send()
         .await
         .unwrap();
-    assert_eq!(invalid_collection.status(), 400);
+    assert_eq!(unknown_language.status(), 404);
 
     let updated = client
         .put(server.url(&format!("/api/content/pages/{first_id}")))
@@ -1497,7 +1499,7 @@ async fn assembled_system_indexes_and_searches_content_on_every_write() {
         .json()
         .await
         .unwrap();
-    assert_eq!(old_term["total"], 1, "updated terms leave the index");
+    assert_eq!(old_term["total"], 1, "nobody finds what an entry no longer says");
     assert_eq!(old_term["results"][0]["id"], second["id"]);
 
     let new_term: Value = client
@@ -1570,7 +1572,7 @@ async fn assembled_system_indexes_and_searches_content_on_every_write() {
         .json()
         .await
         .unwrap();
-    assert_eq!(removed["total"], 0, "deletes leave no stale search row");
+    assert_eq!(removed["total"], 0, "the trash is not searched");
 }
 
 #[tokio::test]

@@ -16,7 +16,12 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useDeferredValue, useRef, useState } from 'react'
 
 import { Button } from '@/components/common/Button'
-import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import {
+  Modal,
+  ModalActions,
+  ModalBody,
+  useCloseModal,
+} from '@/components/common/Modal'
 import { TextField, TextInput } from '@/components/common/TextField'
 import { ListPages } from '@/components/list/ListPages'
 import { useLocale } from '@/lib/locale'
@@ -87,7 +92,7 @@ export function MediaPicker({ onClose, onPick, suggestAlt }: ImagePickerProps) {
 
   return (
     <Modal medium onClose={onClose} title={text.insertImage}>
-      <VStack gap="16px">
+      <ModalBody>
         <Flex
           aria-label={text.source}
           borderBottom="solid 1px $border"
@@ -273,7 +278,7 @@ export function MediaPicker({ onClose, onPick, suggestAlt }: ImagePickerProps) {
             warning={altRequired || alt.trim() ? undefined : text.altMissing}
           />
         )}
-      </VStack>
+      </ModalBody>
       <ModalActions>
         <CancelButton>{text.cancel}</CancelButton>
         <Button

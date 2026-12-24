@@ -45,7 +45,7 @@ export function Modal({
   children: ReactNode
   /** Id of the text to read out together with the title. */
   describedBy?: string
-  /** Room for a grid of pictures. */
+  /** Room for a grid of pictures. The whole screen on mobile. */
   medium?: boolean
   /** Called once the closing animation is over, to unmount the modal. */
   onClose: () => void
@@ -55,7 +55,7 @@ export function Modal({
   role?: 'alertdialog'
   small?: boolean
   title: string
-  /** Room for two columns. */
+  /** Room for two columns. The whole screen on mobile. */
   wide?: boolean
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
@@ -63,6 +63,8 @@ export function Modal({
   const titleId = useId()
   const locale = useLocale()
   const close = () => setClosing(true)
+  // Figma: 124:195685. Dialogs of more than 520px take all of a small screen.
+  const large = medium || pairs || wide
 
   // Before the dialog leaves the page, close it so focus returns to the button
   // that opened it.
@@ -90,11 +92,11 @@ export function Modal({
       as="dialog"
       bg="$containerBackground"
       border="none"
-      borderRadius={[pairs ? '0' : '16px', '16px']}
+      borderRadius={[large ? '0' : '16px', '16px']}
       boxShadow="0 12px 32px $shadow"
-      h={[pairs ? '100dvh' : 'fit-content', 'fit-content']}
-      m={[pairs ? '0' : 'auto', 'auto']}
-      maxH={[pairs ? '100dvh' : 'calc(100dvh - 32px)', 'calc(100dvh - 32px)']}
+      h={[large ? '100dvh' : 'fit-content', 'fit-content']}
+      m={[large ? '0' : 'auto', 'auto']}
+      maxH={[large ? '100dvh' : 'calc(100dvh - 32px)', 'calc(100dvh - 32px)']}
       maxW={
         wide
           ? '880px'
@@ -115,9 +117,9 @@ export function Modal({
       }}
       p="24px"
       role={role}
-      w={[pairs ? '100%' : 'calc(100% - 32px)', 'calc(100% - 32px)']}
+      w={[large ? '100%' : 'calc(100% - 32px)', 'calc(100% - 32px)']}
     >
-      <VStack gap="24px">
+      <VStack gap="24px" h={[medium || wide ? '100%' : 'auto', 'auto']}>
         <Flex alignItems="center" gap="12px">
           <Text
             as="h2"
@@ -157,6 +159,26 @@ export function Modal({
       </VStack>
       <ToastArea inDialog />
     </Box>
+  )
+}
+
+/**
+ * Between the title and the buttons of a `medium` or `wide` modal. On mobile only
+ * this part scrolls, so the buttons stay in reach. Figma: 225:55897.
+ */
+export function ModalBody({ children }: { children: ReactNode }) {
+  return (
+    <VStack
+      flex={['1', '0 0 auto']}
+      gap="16px"
+      // Up to the edge of the screen, with room for the focus of its controls.
+      m={['-4px -24px', '0']}
+      minH="0"
+      overflowY={['auto', 'visible']}
+      p={['4px 24px', '0']}
+    >
+      {children}
+    </VStack>
   )
 }
 
