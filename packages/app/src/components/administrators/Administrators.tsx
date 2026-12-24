@@ -412,7 +412,8 @@ export function Administrators() {
                         overflowWrap="anywhere"
                         typography="caption"
                       >
-                        {`${account.username} · ${text.roles[account.role]}`}
+                        {account.name && `${account.username} · `}
+                        {text.roles[account.role]}
                       </Text>
                       <Text color="$caption" typography="caption">
                         {account.lastSignInAt || !account.temporaryPasswordUntil

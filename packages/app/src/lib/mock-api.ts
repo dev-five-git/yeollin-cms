@@ -18,6 +18,8 @@ interface DemoState {
   memos: Array<Record<string, unknown>>
   otpEnabledAt: string | null
   redirects: Array<Record<string, unknown>>
+  /** Usernames of deleted accounts. */
+  retired: string[]
   security: SecuritySettings
   settings: Record<string, Record<string, unknown>>
   submissions: Record<string, Array<Record<string, unknown>>>
@@ -264,6 +266,7 @@ function createDemoState(): DemoState {
         updatedAt: '2026-08-31T05:00:00.000Z',
       },
     ],
+    retired: [],
     security: {
       allowedAddresses: [
         { note: '본사 사무실', range: '203.0.113.0/24' },
@@ -445,6 +448,9 @@ function handleUsers(path: string, method: string, init?: RequestInit) {
     if (state.users.some((entry) => entry.username === username)) {
       return json({ code: 'USERNAME_TAKEN' }, 409)
     }
+    if (state.retired.includes(username)) {
+      return json({ code: 'USERNAME_RETIRED' }, 409)
+    }
     sequence += 1
     const user = demoAdministrator(
       sequence,
@@ -465,8 +471,10 @@ function handleUsers(path: string, method: string, init?: RequestInit) {
   }
   if (match[2] === '/otp') user.otpEnabled = false
   else if (method === 'PATCH') Object.assign(user, bodyOf(init))
-  else if (method === 'DELETE')
+  else if (method === 'DELETE') {
     state.users = state.users.filter((item) => item !== user)
+    state.retired.push(user.username)
+  }
   return json(user)
 }
 

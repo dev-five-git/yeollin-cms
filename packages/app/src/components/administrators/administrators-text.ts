@@ -14,7 +14,9 @@ const TEXT = {
     },
     create: {
       errors: {
+        invalid: 'Enter 4 to 32 lowercase letters or digits.',
         name: 'Enter a name.',
+        retired: 'This username was used before and cannot be used again.',
         taken: 'This username is taken. Enter another one.',
         username: 'Enter a username.',
       },
@@ -24,6 +26,7 @@ const TEXT = {
       submit: 'Create',
       title: 'New administrator account',
       username: 'Username',
+      usernameHelp: '4 to 32 lowercase letters or digits',
     },
     delete: {
       confirm: 'Delete',
@@ -119,7 +122,9 @@ const TEXT = {
     },
     create: {
       errors: {
+        invalid: '영문 소문자·숫자로 4~32자를 넣어 주세요.',
         name: '이름을 입력하세요.',
+        retired: '전에 쓰던 아이디라 다시 쓸 수 없습니다.',
         taken: '이미 쓰고 있는 아이디입니다. 다른 아이디를 입력하세요.',
         username: '아이디를 입력하세요.',
       },
@@ -129,6 +134,7 @@ const TEXT = {
       submit: '만들기',
       title: '관리자 계정 만들기',
       username: '아이디',
+      usernameHelp: '영문 소문자와 숫자 4~32자',
     },
     delete: {
       confirm: '삭제',

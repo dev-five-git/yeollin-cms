@@ -1853,6 +1853,10 @@ async fn assembled_system_manages_accounts() {
     {
         assert_eq!(create(username, name, role).await.0, 400, "{username} {name} {role}");
     }
+    for username in ["abc", "some-one", "some one", "박서준서준"] {
+        let (status, body) = create(username, "박서준", "user").await;
+        assert_eq!((status, &body["code"]), (400, &"USERNAME_INVALID".into()), "{username}");
+    }
 
     let temporary = created["temporaryPassword"].as_str().unwrap();
     let asked: Value = login_as(&client, &server, "editor", temporary).await.json().await.unwrap();
@@ -1920,6 +1924,8 @@ async fn assembled_system_manages_accounts() {
 
     let gone = login_as(&client, &server, "editor", PASSWORD).await;
     assert_eq!(gone.status(), 401, "a deleted account must not sign in");
+    let (status, retired) = create("editor", "박서준", "user").await;
+    assert_eq!((status, &retired["code"]), (409, &"USERNAME_RETIRED".into()));
 }
 
 #[tokio::test]
@@ -3067,6 +3073,41 @@ async fn assembled_system_limits_guesses_at_the_current_password() {
     assert_eq!(change(PASSWORD).await.unwrap().status(), 429);
     // Guessing here must not lock the owner out of signing in.
     assert_eq!(login(&client, &server, PASSWORD).await.status(), 200);
+}
+
+#[tokio::test]
+async fn assembled_system_lets_people_change_their_own_name() {
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let admin = admin_token(&client, &server).await;
+    add_user(&client, &server, &admin, "haneul").await;
+    let (member, _) = sign_in(&client, &server, "haneul").await;
+    let rename = async |name: &str| {
+        let request = client.patch(server.url("/api/auth/me")).bearer_auth(&member);
+        let request = request.json(&serde_json::json!({ "name": name }));
+        let response = request.send().await.unwrap();
+        (response.status().as_u16(), response.json::<Value>().await.unwrap())
+    };
+
+    let (status, renamed) = rename(" 김하늘 ").await;
+    assert_eq!((status, &renamed["name"]), (200, &"김하늘".into()));
+    assert_eq!(renamed["locale"], Value::Null, "the rest stays as it was");
+    assert_eq!(rename("김하늘").await.0, 200, "the same name again changes nothing");
+    for refused in ["  ".to_string(), "가".repeat(51)] {
+        assert_eq!(rename(&refused).await.0, 400);
+    }
+
+    let history = client
+        .get(server.url("/api/audit-log?eventName=auth.user.renamed"))
+        .bearer_auth(&admin)
+        .send()
+        .await;
+    let history: Value = history.unwrap().json().await.unwrap();
+    let payloads: Vec<_> = history["events"].as_array().unwrap().iter().map(|event| &event["payload"]).collect();
+    assert_eq!(
+        payloads,
+        [&serde_json::json!({ "username": "haneul", "from": "haneul", "to": "김하늘" })]
+    );
 }
 
 #[tokio::test]

@@ -28,6 +28,20 @@ audited!(OtpDisabled = "auth.otp.disabled" { username });
 audited!(OtpReset = "auth.otp.reset" { username, by });
 audited!(AdminRecovered = "auth.admin.recovered" { username });
 
+/// Someone gave themselves another name.
+#[derive(Serialize)]
+pub(crate) struct UserRenamed {
+    pub(crate) username: String,
+    /// Null for accounts from before names were asked for.
+    pub(crate) from: Option<String>,
+    pub(crate) to: String,
+}
+
+impl Event for UserRenamed {
+    const NAME: &'static str = "auth.user.renamed";
+    const AUDIT: bool = true;
+}
+
 /// Someone changed where, how often, and for how long people may sign in.
 #[derive(Serialize)]
 pub(crate) struct SecurityChanged {

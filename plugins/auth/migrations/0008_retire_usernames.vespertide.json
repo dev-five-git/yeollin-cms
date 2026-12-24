@@ -1,0 +1,32 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/migration.schema.json",
+  "actions": [
+    {
+      "columns": [
+        {
+          "name": "username",
+          "nullable": false,
+          "primary_key": true,
+          "type": "text"
+        },
+        {
+          "default": "NOW()",
+          "name": "retired_at",
+          "nullable": false,
+          "type": "timestamptz"
+        }
+      ],
+      "constraints": [],
+      "table": "retired_usernames",
+      "type": "create_table"
+    },
+    {
+      "type": "raw_sql",
+      "sql": "INSERT INTO auth_retired_usernames (username, retired_at) SELECT json_extract(payload, '$.username'), MAX(created_at) FROM events WHERE name = 'auth.user.deleted' AND json_extract(payload, '$.username') IS NOT NULL AND json_extract(payload, '$.username') NOT IN (SELECT username FROM auth_users) GROUP BY json_extract(payload, '$.username')"
+    }
+  ],
+  "comment": "retire usernames",
+  "created_at": "2026-12-24T05:37:51Z",
+  "id": "e9a18e1b-cb1b-4835-aacc-e4472fac629e",
+  "version": 8
+}
