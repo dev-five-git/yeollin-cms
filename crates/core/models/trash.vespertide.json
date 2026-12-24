@@ -47,6 +47,13 @@
       "name": "data",
       "type": "json",
       "nullable": false
+    },
+    {
+      "name": "parent_id",
+      "type": "text",
+      "nullable": true,
+      "comment": "Another item that it came with, and comes back with",
+      "index": true
     }
   ]
 }

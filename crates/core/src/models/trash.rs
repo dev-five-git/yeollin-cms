@@ -17,9 +17,13 @@ pub struct Model {
     #[sea_orm(default_value = 0)]
     pub size_bytes: i64,
     pub data: Json,
+    /// Another item that it came with, and comes back with
+    #[sea_orm(indexed)]
+    pub parent_id: Option<String>,
 }
 
 // Index definitions (SeaORM uses Statement builders externally)
 // (unnamed) on [kind]
 // (unnamed) on [deleted_at]
+// (unnamed) on [parent_id]
 impl ActiveModelBehavior for ActiveModel {}

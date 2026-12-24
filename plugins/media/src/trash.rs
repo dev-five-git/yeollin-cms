@@ -32,6 +32,7 @@ pub(crate) async fn discard(
         storage: Some(PLUGIN_NAME.to_string()),
         size_bytes: file.size_bytes,
         data: serde_json::to_value(file).map_err(unreadable)?,
+        parent: None,
     };
     trash.discard(db, actor, item).await?;
     Ok(())

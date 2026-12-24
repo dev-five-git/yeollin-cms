@@ -83,6 +83,7 @@ pub(crate) async fn discard_entry(
             translations,
             own,
         })?,
+        parent: None,
     };
     trash.discard(db, actor, item).await?;
     Ok(())
