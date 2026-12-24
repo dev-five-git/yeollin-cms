@@ -441,7 +441,7 @@ impl ContentCollectionRegistration {
     }
 }
 
-fn assert_valid_collection_name(name: &str) {
+pub(crate) fn assert_valid_collection_name(name: &str) {
     let valid = !name.is_empty()
         && name.len() <= 64
         && !name.starts_with('-')

@@ -5,15 +5,18 @@ import { useSyncExternalStore } from 'react'
 
 import type { Locale } from './locale'
 
+export interface Collection {
+  label: string
+  labelKo?: string
+  name: string
+  /** Address of its list. */
+  pagePath: string
+}
+
 /** What every screen knows about the plugins of the build. */
 export interface Plugin {
-  collections?: {
-    label: string
-    labelKo?: string
-    name: string
-    /** Address of its list. */
-    pagePath: string
-  }[]
+  /** Also those that the plugin has its own screens for. */
+  collections?: Collection[]
   name: string
   /** Brings back what people delete. */
   restores_trash?: boolean
@@ -26,6 +29,7 @@ export interface ListedPlugin extends Plugin {
   always_in_menu: boolean
   description?: string
   description_ko?: string
+  own_content?: Collection[]
   /** Such as `GET /api/media/file`. */
   public_apis: string[]
   settings_page: string | null
