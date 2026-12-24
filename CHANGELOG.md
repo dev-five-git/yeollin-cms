@@ -37,6 +37,11 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Added
 
+- A new screen for the activity log, `/audit-log`, with tabs for visits, the use of personal data, and changes of settings and accounts. It narrows the records down by period, administrator, action, and target, opens each one as a whole, and saves them as an Excel file once someone gives a reason. `/audit-log/settings` sets for how long records are kept and tells how many would be deleted before it shortens the time.
+- **The activity log records who signed in and who tried to**, with the IP address and the browser: success, wrong password, wrong second step, lock, address that is not allowed, and sign-out. Usernames that do not exist are not written down. Every other record has the IP address too, and changed plugin settings are recorded with their old and new values. Records from before the upgrade have no address. Someone who keeps trying while shut out, or with usernames that do not exist, is recorded once in five minutes.
+- **The activity log records who created, changed, or deleted a webhook**, with the old and the new events and other settings. Of the address it keeps only the host and the last four letters, because whoever knows the address of a messenger can post there, and of the secret only that there is another one.
+- `GET /api/audit-log` filters by `kind`, `action`, `actor`, `search`, `from`, and `to`, and answers `actor`, `address`, `action`, and the names of `people`. `POST /api/audit-log/export` returns all matching records and records the reason. `GET /api/audit-log/expiring` tells how many records shorter retention would delete.
+- Plugins name the administrator and the target of an audited event with `Event::actor` and `Event::subject`. **Breaking for plugins**: `EventBus::audited_events` takes an `AuditFilter` and returns `AuditRecord`s, and `SettingsChanged` has `changes`.
 - A new screen for administrator accounts, `/auth`: who they are, their role, two-step verification, and when they last signed in. **Breaking**: the server makes the password of a new account. `POST /api/auth/users` takes `username`, `name`, and `role` and answers the `user` with a `temporaryPassword` that is shown once, works for 7 days, and is replaced at the first sign-in. `POST /api/auth/users/{id}/password` takes no password either and answers the same. Nobody can use it for their own account or change their own role. A taken username answers `USERNAME_TAKEN`, and the last administrator `LAST_ADMINISTRATOR`.
 - `GET /api/auth/users` tells `name`, `lastSignInAt`, and `temporaryPasswordUntil`. The last sign-in is known from the sessions that are open at the upgrade, and null for others until they sign in again.
 - New usernames have 4 to 32 lowercase letters or digits (`USERNAME_INVALID`), as the first administrator's already did, and the username of a deleted account cannot be taken again (`USERNAME_RETIRED`) until its records have expired, so the activity log never mixes two people. Accounts from before are not affected. The upgrade also retires the accounts that the activity log knows as deleted.
@@ -133,6 +138,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Fixed
 
+- The menu no longer has an entry called *settings* below *Media*.
 - After saving, the first press of the browser's back button did not ask about edits that were made since. It does now, on every screen that can be edited.
 - An error message closes when someone goes to another screen instead of following them there.
 - Paragraphs, headings, and lists in the editor for formatted text have space between them, as they were meant to.

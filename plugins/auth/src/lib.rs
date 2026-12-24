@@ -13,6 +13,7 @@ pub mod security;
 pub mod setup;
 pub mod throttle;
 pub mod token;
+mod visits;
 
 use std::time::Duration;
 
@@ -111,6 +112,29 @@ pub async fn forget_deleted_accounts(
         .exec(db)
         .await?
         .rows_affected)
+}
+
+/// Someone the activity log may mention.
+pub struct Person {
+    pub username: String,
+    /// The one they have now, or the last one of a deleted account. Accounts from
+    /// before names were asked for have none.
+    pub name: Option<String>,
+}
+
+/// Every account, and the deleted ones that are still remembered.
+pub async fn people(db: &DatabaseConnection) -> Result<Vec<Person>, sea_orm::DbErr> {
+    let accounts = user::Entity::find().all(db).await?;
+    let deleted = retired_username::Entity::find().all(db).await?;
+    let accounts = accounts.into_iter().map(|account| Person {
+        username: account.username,
+        name: account.name,
+    });
+    let deleted = deleted.into_iter().map(|account| Person {
+        username: account.username,
+        name: account.name,
+    });
+    Ok(accounts.chain(deleted).collect())
 }
 
 fn spawn_session_pruner(db: DatabaseConnection) {

@@ -6,7 +6,7 @@ use sea_orm::{
 };
 use serde::{Deserialize, Serialize};
 use vespera::Schema;
-use yeollin_plugin::{Event, EventBus, PluginError, PluginResult};
+use yeollin_plugin::{CurrentUser, Event, EventBus, PluginError, PluginResult};
 
 use crate::models::memo;
 
@@ -68,34 +68,57 @@ pub struct DeleteMemoResponse {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct MemoCreated {
+    actor: String,
     memo: MemoResponse,
 }
 
 impl Event for MemoCreated {
     const NAME: &'static str = "memo.created";
     const AUDIT: bool = true;
+
+    fn actor(&self) -> Option<String> {
+        Some(self.actor.clone())
+    }
+
+    fn subject(&self) -> Option<String> {
+        Some(self.memo.title.clone())
+    }
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct MemoUpdated {
+    actor: String,
     memo: MemoResponse,
 }
 
 impl Event for MemoUpdated {
     const NAME: &'static str = "memo.updated";
     const AUDIT: bool = true;
+
+    fn actor(&self) -> Option<String> {
+        Some(self.actor.clone())
+    }
+
+    fn subject(&self) -> Option<String> {
+        Some(self.memo.title.clone())
+    }
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct MemoDeleted {
+    actor: String,
     id: i32,
 }
 
 impl Event for MemoDeleted {
     const NAME: &'static str = "memo.deleted";
     const AUDIT: bool = true;
+
+    fn actor(&self) -> Option<String> {
+        Some(self.actor.clone())
+    }
 }
 
 async fn find_memo<C>(db: &C, id: i32) -> PluginResult<memo::Model>
@@ -137,6 +160,7 @@ pub async fn get_memo(
 #[vespera::route(post, tags = ["memo"])]
 pub async fn create_memo(
     Extension(events): Extension<EventBus>,
+    Extension(current): Extension<CurrentUser>,
     Json(req): Json<CreateMemoRequest>,
 ) -> Result<Json<MemoResponse>, PluginError> {
     let mut transaction = events.begin().await?;
@@ -153,6 +177,7 @@ pub async fn create_memo(
     let response = MemoResponse::from(memo);
     transaction
         .emit(&MemoCreated {
+            actor: current.sub,
             memo: response.clone(),
         })
         .await?;
@@ -165,6 +190,7 @@ pub async fn create_memo(
 #[vespera::route(patch, path = "/{id}", tags = ["memo"])]
 pub async fn update_memo(
     Extension(events): Extension<EventBus>,
+    Extension(current): Extension<CurrentUser>,
     Path(id): Path<i32>,
     Json(req): Json<UpdateMemoRequest>,
 ) -> Result<Json<MemoResponse>, PluginError> {
@@ -182,6 +208,7 @@ pub async fn update_memo(
     let response = MemoResponse::from(memo.update(transaction.connection()).await?);
     transaction
         .emit(&MemoUpdated {
+            actor: current.sub,
             memo: response.clone(),
         })
         .await?;
@@ -194,6 +221,7 @@ pub async fn update_memo(
 #[vespera::route(delete, path = "/{id}", tags = ["memo"])]
 pub async fn delete_memo(
     Extension(events): Extension<EventBus>,
+    Extension(current): Extension<CurrentUser>,
     Path(id): Path<i32>,
 ) -> Result<Json<DeleteMemoResponse>, PluginError> {
     let mut transaction = events.begin().await?;
@@ -205,7 +233,8 @@ pub async fn delete_memo(
         return Err(PluginError::not_found("Memo not found"));
     }
 
-    transaction.emit(&MemoDeleted { id }).await?;
+    let actor = current.sub;
+    transaction.emit(&MemoDeleted { actor, id }).await?;
     transaction.commit().await?;
 
     Ok(Json(DeleteMemoResponse {

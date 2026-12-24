@@ -158,6 +158,14 @@ struct FormChanged {
 impl Event for FormChanged {
     const NAME: &'static str = "forms.changed";
     const AUDIT: bool = true;
+
+    fn actor(&self) -> Option<String> {
+        Some(self.actor.clone())
+    }
+
+    fn subject(&self) -> Option<String> {
+        Some(self.name.clone())
+    }
 }
 
 #[derive(Serialize)]
@@ -173,6 +181,14 @@ struct FormDeleted {
 impl Event for FormDeleted {
     const NAME: &'static str = "forms.deleted";
     const AUDIT: bool = true;
+
+    fn actor(&self) -> Option<String> {
+        Some(self.actor.clone())
+    }
+
+    fn subject(&self) -> Option<String> {
+        Some(self.name.clone())
+    }
 }
 
 /// List every administrator-managed form.

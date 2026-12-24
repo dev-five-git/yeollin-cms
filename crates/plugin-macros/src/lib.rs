@@ -1091,15 +1091,22 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
                 yeollin_plugin::Authorize::require_role(&current, "admin")?;
                 let mut transaction = events.begin().await?;
                 #settings_check
+                let before = yeollin_plugin::SettingsStore::read_persisted::<#settings_type>(
+                    transaction.connection(),
+                    #name_lit,
+                )
+                .await?;
                 let saved = settings
                     .set_in::<#settings_type>(transaction.connection(), #name_lit, value)
                     .await?;
-                transaction
-                    .emit(&yeollin_plugin::SettingsChanged {
-                        plugin: #name_lit.to_string(),
-                        by: current.sub,
-                    })
-                    .await?;
+                if let Some(changed) = yeollin_plugin::SettingsChanged::between(
+                    #name_lit,
+                    current.sub,
+                    &before,
+                    &saved,
+                )? {
+                    transaction.emit(&changed).await?;
+                }
                 transaction.commit().await?;
                 Ok(yeollin_plugin::vespera::axum::Json(saved))
             }

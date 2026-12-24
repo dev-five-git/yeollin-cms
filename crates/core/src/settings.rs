@@ -253,11 +253,62 @@ impl SettingsStore {
 pub struct SettingsChanged {
     pub plugin: String,
     pub by: String,
+    pub changes: Vec<SettingChange>,
+}
+
+/// One setting that has another value now.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct SettingChange {
+    pub key: String,
+    pub before: Value,
+    pub after: Value,
+}
+
+impl SettingsChanged {
+    /// What a save changed, or `None` if everything stayed as it was.
+    pub fn between<T: Serialize>(
+        plugin: &str,
+        by: String,
+        before: &T,
+        after: &T,
+    ) -> Result<Option<Self>, SettingsError> {
+        let before = serde_json::to_value(before).map_err(SettingsError::Serialize)?;
+        let after = serde_json::to_value(after).map_err(SettingsError::Serialize)?;
+        let changes = SettingChange::all(&before, &after);
+        Ok((!changes.is_empty()).then(|| Self {
+            plugin: plugin.to_string(),
+            by,
+            changes,
+        }))
+    }
+}
+
+impl SettingChange {
+    /// Every key of an object that has another value than before.
+    pub fn all(before: &Value, after: &Value) -> Vec<Self> {
+        let value = |settings: &Value, key: &str| settings.get(key).cloned().unwrap_or_default();
+        let keys = after.as_object().into_iter().flatten().map(|(key, _)| key);
+        keys.map(|key| Self {
+            key: key.clone(),
+            before: value(before, key),
+            after: value(after, key),
+        })
+        .filter(|change| change.before != change.after)
+        .collect()
+    }
 }
 
 impl Event for SettingsChanged {
     const NAME: &'static str = "settings.changed";
     const AUDIT: bool = true;
+
+    fn actor(&self) -> Option<String> {
+        Some(self.by.clone())
+    }
+
+    fn subject(&self) -> Option<String> {
+        Some(self.plugin.clone())
+    }
 }
 
 async fn write(
@@ -299,6 +350,25 @@ mod tests {
     struct ExampleSettings {
         enabled: bool,
         label: String,
+    }
+
+    #[test]
+    fn a_change_tells_only_the_settings_that_differ() {
+        let settings = |enabled: bool, label: &str| ExampleSettings {
+            enabled,
+            label: label.to_string(),
+        };
+        let between = |before, after| {
+            SettingsChanged::between("example", "haneul".to_string(), &before, &after).unwrap()
+        };
+        assert!(between(settings(true, "a"), settings(true, "a")).is_none());
+        let changed = between(settings(true, "a"), settings(true, "b")).unwrap();
+        let label = SettingChange {
+            key: "label".to_string(),
+            before: "a".into(),
+            after: "b".into(),
+        };
+        assert_eq!(changed.changes, [label]);
     }
 
     fn registration() -> SettingsRegistration {

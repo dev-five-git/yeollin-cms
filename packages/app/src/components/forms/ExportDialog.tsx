@@ -19,6 +19,8 @@ const spin = keyframes({ to: { transform: 'rotate(360deg)' } })
 const MAX_DETAIL = 200
 
 interface ExportDialogProps {
+  /** Why a reason is asked for, if it is not about responses. */
+  note?: string
   onClose: () => void
   /** Makes the file. Refuses if it could not, or if the dialog was closed. */
   onExport: (
@@ -42,7 +44,7 @@ export function ExportDialog(props: ExportDialogProps) {
   )
 }
 
-function ExportForm({ onExport, text }: ExportDialogProps) {
+function ExportForm({ note, onExport, text }: ExportDialogProps) {
   const words = text.export
   const closeModal = useCloseModal()
   const running = useRef<AbortController>(null)
@@ -89,7 +91,7 @@ function ExportForm({ onExport, text }: ExportDialogProps) {
           typography="body"
           wordBreak="keep-all"
         >
-          {words.note}
+          {note ?? words.note}
         </Text>
         <SelectField
           disabled={busy}

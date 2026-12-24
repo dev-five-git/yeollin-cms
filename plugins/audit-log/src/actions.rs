@@ -1,0 +1,93 @@
+//! What the events are called in the activity log.
+
+use serde::{Deserialize, Serialize};
+use vespera::Schema;
+
+/// What someone did, or how their visit ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub enum Action {
+    // How a visit began or ended
+    SignedIn,
+    SignInFailed,
+    SecondStepFailed,
+    Locked,
+    AddressRefused,
+    SignedOut,
+    // Personal data
+    Viewed,
+    Downloaded,
+    // Everything else
+    Created,
+    Uploaded,
+    Edited,
+    Published,
+    Unpublished,
+    Deleted,
+    AccountCreated,
+    RoleChanged,
+    Renamed,
+    PasswordReset,
+    OtpReset,
+    OtpDisabled,
+    SettingsChanged,
+    /// A command on the server that lets administrators in again
+    Recovered,
+}
+
+const EVENTS: &[(&str, Action)] = &[
+    ("auth.signed_in", Action::SignedIn),
+    ("auth.sign_in_failed", Action::SignInFailed),
+    ("auth.second_step_failed", Action::SecondStepFailed),
+    ("auth.sign_in_locked", Action::Locked),
+    ("auth.address_refused", Action::AddressRefused),
+    ("auth.signed_out", Action::SignedOut),
+    ("forms.submission-viewed", Action::Viewed),
+    ("forms.file-downloaded", Action::Downloaded),
+    ("forms.submissions-exported", Action::Downloaded),
+    ("audit-log.exported", Action::Downloaded),
+    ("forms.submission-deleted", Action::Deleted),
+    ("content.created", Action::Created),
+    ("content.updated", Action::Edited),
+    ("content.translation_saved", Action::Edited),
+    ("content.old_slugs_changed", Action::Edited),
+    ("content.published", Action::Published),
+    ("content.unpublished", Action::Unpublished),
+    ("content.deleted", Action::Deleted),
+    ("media.uploaded", Action::Uploaded),
+    ("media.updated", Action::Edited),
+    ("media.deleted", Action::Deleted),
+    ("forms.changed", Action::Edited),
+    ("forms.deleted", Action::Deleted),
+    ("redirects.changed", Action::Edited),
+    ("redirects.deleted", Action::Deleted),
+    ("webhooks.created", Action::Created),
+    ("webhooks.updated", Action::Edited),
+    ("webhooks.deleted", Action::Deleted),
+    ("auth.user.created", Action::AccountCreated),
+    ("auth.user.deleted", Action::Deleted),
+    ("auth.user.role_changed", Action::RoleChanged),
+    ("auth.user.renamed", Action::Renamed),
+    ("auth.password.reset", Action::PasswordReset),
+    ("auth.otp.reset", Action::OtpReset),
+    ("auth.otp.disabled", Action::OtpDisabled),
+    ("auth.security.changed", Action::SettingsChanged),
+    ("settings.changed", Action::SettingsChanged),
+    ("auth.admin.recovered", Action::Recovered),
+    ("auth.address_limit.turned_off", Action::Recovered),
+];
+
+impl Action {
+    /// `None` for events of plugins that this list does not know.
+    pub fn of(event: &str) -> Option<Self> {
+        EVENTS.iter().find(|(name, _)| *name == event).map(|(_, action)| *action)
+    }
+
+    pub fn events(self) -> Vec<String> {
+        EVENTS
+            .iter()
+            .filter(|(_, action)| *action == self)
+            .map(|(name, _)| (*name).to_string())
+            .collect()
+    }
+}

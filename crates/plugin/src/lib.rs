@@ -23,6 +23,7 @@ mod client_ip;
 /// Calendar days of the site, for periods in lists and charts.
 pub mod days;
 mod error;
+mod export_reason;
 /// Formats of uploaded files.
 pub mod format;
 mod frontend;
@@ -33,6 +34,7 @@ pub use admin_pages::*;
 pub use authorize::*;
 pub use client_ip::*;
 pub use error::*;
+pub use export_reason::*;
 pub use frontend::*;
 pub use metadata::*;
 pub use widget::*;
@@ -51,9 +53,9 @@ pub use yeollin_core;
 pub use yeollin_core::{
     count_content,
     ContentBase, ContentCollectionRegistration, ContentConflict, ContentEdit, ContentError, ContentFields, ContentPage, ContentPart, ContentPatch, FieldsToSave,
-    ContentRecord, ContentRepository, ContentStatus, AuditKind, Event, EventBus, EventEnvelope, EventError,
+    ContentRecord, ContentRepository, ContentStatus, AuditFilter, AuditKind, AuditRecord, Event, EventBus, EventEnvelope, EventError,
     EventTransaction, InlineSubscriberFuture, NewContent, RuntimeStorage, SettingsError,
-    SettingsChanged, SettingsRegistration, SettingsStore, StorageError, SubscriberMode, SubscriberRegistration,
+    SettingChange, SettingsChanged, SettingsRegistration, SettingsStore, StorageError, SubscriberMode, SubscriberRegistration,
     DEFAULT_CONTENT_PAGE_SIZE,
 };
 

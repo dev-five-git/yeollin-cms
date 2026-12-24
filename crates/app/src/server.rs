@@ -14,7 +14,7 @@ use axum::{
 };
 use tower_http::cors::{Any, CorsLayer};
 use tower_http::trace::TraceLayer;
-use yeollin_plugin::TrustedProxies;
+use yeollin_plugin::{yeollin_core::requested_from, TrustedProxies};
 
 /// Addresses and ranges of the reverse proxies in front of the server.
 pub const TRUSTED_PROXIES_VAR: &str = "YEOLLIN_TRUSTED_PROXIES";
@@ -61,7 +61,8 @@ impl Server {
     }
 }
 
-/// Tells handlers who the request comes from, as an `Extension<ClientIp>`.
+/// Tells handlers who the request comes from, as an `Extension<ClientIp>`, and the
+/// audit history as well.
 async fn find_client(
     State(proxies): State<Arc<TrustedProxies>>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
@@ -79,5 +80,5 @@ async fn find_client(
     }
     let client = proxies.client(peer.ip(), request.headers());
     request.extensions_mut().insert(client);
-    next.run(request).await
+    requested_from(client.0, next.run(request)).await
 }

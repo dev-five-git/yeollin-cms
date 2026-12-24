@@ -110,6 +110,8 @@ fn every_plugin_route_lives_under_its_declared_namespace() {
         actual,
         vec![
             "/api/audit-log",
+            "/api/audit-log/expiring",
+            "/api/audit-log/export",
             "/api/auth/login",
             "/api/auth/logout",
             "/api/auth/me",

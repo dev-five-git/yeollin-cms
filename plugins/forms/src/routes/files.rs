@@ -33,6 +33,14 @@ impl Event for FileDownloaded {
     const NAME: &'static str = "forms.file-downloaded";
     const AUDIT: bool = true;
     const AUDIT_KIND: AuditKind = AuditKind::Personal;
+
+    fn actor(&self) -> Option<String> {
+        Some(self.actor.clone())
+    }
+
+    fn subject(&self) -> Option<String> {
+        Some(format!("{} #{}", self.form_name, self.number))
+    }
 }
 
 /// Download one file. The activity log keeps who did

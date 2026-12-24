@@ -3,7 +3,7 @@
 import { BottomSheet } from '@devup-ui/components'
 import { css, Flex, Text, VStack } from '@devup-ui/react'
 import { XIcon } from '@phosphor-icons/react/dist/ssr/X'
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 
 import { Button } from '@/components/common/Button'
 import { IconButton } from '@/components/common/IconButton'
@@ -35,19 +35,30 @@ export const clearedFilters = (filters: ListFilter[]) =>
 
 /** Filters on mobile. They count once applied. Figma: 212:48499. */
 export function FilterSheet({
+  before,
   filters,
   onApply,
   onClose,
 }: {
+  /** Other conditions above the filters. `values` come back with the filters. */
+  before?: {
+    render: (
+      values: Record<string, string>,
+      change: (values: Record<string, string>) => void,
+    ) => ReactNode
+    values: Record<string, string>
+  }
   filters: ListFilter[]
+  /** Clearing gives the filters alone. */
   onApply: (values: Record<string, string>) => void
   onClose: () => void
 }) {
   const locale = useLocale()
   const text = listText(locale)
-  const [values, setValues] = useState(() =>
-    Object.fromEntries(filters.map(({ id, value }) => [id, value])),
-  )
+  const [values, setValues] = useState<Record<string, string>>(() => ({
+    ...before?.values,
+    ...Object.fromEntries(filters.map(({ id, value }) => [id, value])),
+  }))
   const apply = (next: Record<string, string>) => {
     onApply(next)
     onClose()
@@ -75,6 +86,7 @@ export function FilterSheet({
           </IconButton>
         </Flex>
         <VStack gap="16px">
+          {before?.render(values, (next) => setValues({ ...values, ...next }))}
           {filters.map(({ id, label, options }) => (
             <SelectField
               key={id}

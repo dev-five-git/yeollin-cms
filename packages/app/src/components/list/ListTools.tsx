@@ -2,16 +2,15 @@
 
 import { Box, Flex, Text } from '@devup-ui/react'
 import { FunnelIcon } from '@phosphor-icons/react/dist/ssr/Funnel'
-import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/ssr/MagnifyingGlass'
-import { type ReactNode, useEffect, useState } from 'react'
+import { type ReactNode, useState } from 'react'
 
 import { Button } from '@/components/common/Button'
 import { SelectField } from '@/components/common/SelectField'
-import { TextInput } from '@/components/common/TextField'
 import { useLocale } from '@/lib/locale'
 
 import { clearedFilters, FilterSheet, type ListFilter } from './FilterSheet'
 import { listText } from './list-text'
+import { SearchBox } from './SearchBox'
 
 /** Search and filters above a list. Figma: MD-08. */
 export function ListTools({
@@ -34,20 +33,9 @@ export function ListTools({
   search: string
 }) {
   const text = listText(useLocale())
-  const [typed, setTyped] = useState(search)
-  const [known, setKnown] = useState(search)
   const [open, setOpen] = useState(false)
-  // Conditions that were cleared elsewhere also empty the box.
-  if (known !== search) {
-    setKnown(search)
-    if (typed.trim() !== search) setTyped(search)
-  }
-
-  useEffect(() => {
-    if (typed.trim() === search) return
-    const timer = setTimeout(() => onSearch(typed.trim()), 300)
-    return () => clearTimeout(timer)
-  }, [onSearch, search, typed])
+  /** A new box, in case someone clears what they have only just typed. */
+  const [box, setBox] = useState(0)
 
   const chosen = filters.flatMap(({ always, options, value }) =>
     value || always
@@ -106,21 +94,11 @@ export function ListTools({
             flex={['1', leads ? '0 1 280px' : '0 1 320px']}
             minW="0"
           >
-            <TextInput
-              aria-label={placeholder}
-              onChange={(event) => setTyped(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' && !event.nativeEvent.isComposing)
-                  onSearch(typed.trim())
-              }}
+            <SearchBox
+              key={box}
+              onSearch={onSearch}
               placeholder={placeholder}
-              trailing={
-                <Flex color="$text" flexShrink={0} order={-1}>
-                  <MagnifyingGlassIcon aria-hidden="true" size={20} />
-                </Flex>
-              }
-              type="search"
-              value={typed}
+              search={search}
             />
           </Box>
           {selects(false)}
@@ -176,7 +154,7 @@ export function ListTools({
               flexShrink={0}
               m="-12px"
               onClick={() => {
-                setTyped('')
+                setBox(box + 1)
                 onChange({ ...clearedFilters(filters), search: '' })
               }}
               p="12px"

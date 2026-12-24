@@ -8,11 +8,14 @@ import type { Locale } from '@/lib/locale'
 
 /** Three years, one of them a leap year. The server has the same limit. */
 const MAX_DAYS = 1096
+/** As long as records can be kept, for periods that have a first day. */
+const ALL_DAYS = 3660
 
 /** First and last day of a period, up to today. */
 export function PeriodField({
   label,
   locale,
+  min,
   onChange,
   range,
   text,
@@ -20,6 +23,8 @@ export function PeriodField({
 }: {
   label: string
   locale: Locale
+  /** The first day that has something, if older ones are deleted. */
+  min?: string
   onChange: (range: { from: string; to: string }) => void
   range?: { from: string; to: string }
   text: ComponentProps<typeof PeriodPicker>['labels']
@@ -40,7 +45,8 @@ export function PeriodField({
       labels={text}
       locale={locale}
       max={today}
-      maxDays={MAX_DAYS}
+      maxDays={min ? ALL_DAYS : MAX_DAYS}
+      min={min}
       onChange={({ end, start }) => {
         if (start && end) onChange({ from: start, to: end })
       }}

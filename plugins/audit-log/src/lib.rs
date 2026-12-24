@@ -1,5 +1,6 @@
 //! Administrator audit history backed directly by the core event outbox.
 
+mod actions;
 mod routes;
 
 use serde::{de, Deserialize, Deserializer, Serialize};
@@ -26,6 +27,21 @@ pub struct AuditLogSettings {
 }
 
 impl AuditLogSettings {
+    pub(crate) fn checked(access_years: u32, change_years: u32) -> Result<Self, String> {
+        for (name, years, least) in [
+            ("accessYears", access_years, LEAST_ACCESS_YEARS),
+            ("changeYears", change_years, LEAST_CHANGE_YEARS),
+        ] {
+            if !(least..=MOST_YEARS).contains(&years) {
+                return Err(format!("{name} must be between {least} and {MOST_YEARS}"));
+            }
+        }
+        Ok(Self {
+            access_years,
+            change_years,
+        })
+    }
+
     /// The moments before which records of each kind have expired.
     pub(crate) fn cutoffs(&self) -> [(AuditKind, chrono::DateTime<chrono::FixedOffset>); 3] {
         let ago = |years: u32| {
@@ -71,21 +87,13 @@ impl<'de> Deserialize<'de> for AuditLogSettings {
             let before = raw
                 .retention_days
                 .map(|days| days.div_ceil(365).clamp(least, MOST_YEARS));
-            let years = given
-                .or(before)
-                .ok_or_else(|| de::Error::missing_field(name))?;
-            if (least..=MOST_YEARS).contains(&years) {
-                Ok(years)
-            } else {
-                Err(de::Error::custom(format!(
-                    "{name} must be between {least} and {MOST_YEARS}"
-                )))
-            }
+            given.or(before).ok_or_else(|| de::Error::missing_field(name))
         };
-        Ok(Self {
-            access_years: years("accessYears", raw.access_years, LEAST_ACCESS_YEARS)?,
-            change_years: years("changeYears", raw.change_years, LEAST_CHANGE_YEARS)?,
-        })
+        Self::checked(
+            years("accessYears", raw.access_years, LEAST_ACCESS_YEARS)?,
+            years("changeYears", raw.change_years, LEAST_CHANGE_YEARS)?,
+        )
+        .map_err(de::Error::custom)
     }
 }
 

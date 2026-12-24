@@ -1,9 +1,11 @@
 //! Typed event emission and transactional deferred delivery.
 
-use std::{collections::HashSet, future::Future, pin::Pin, sync::Arc, time::Duration};
+use std::{
+    collections::HashSet, future::Future, net::IpAddr, pin::Pin, sync::Arc, time::Duration,
+};
 
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, DatabaseConnection, DatabaseTransaction, DbBackend, DbErr,
+    ActiveModelTrait, ColumnTrait, Condition, DatabaseConnection, DatabaseTransaction, DbBackend, DbErr,
     EntityTrait, PaginatorTrait, QueryFilter, QueryOrder, QuerySelect, Set, SqliteTransactionMode,
     TransactionOptions, TransactionTrait,
 };
@@ -11,10 +13,19 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::{sync::Notify, task::JoinHandle};
 
-use crate::models::events;
+use crate::{content::contains, models::events};
 
 tokio::task_local! {
     static INLINE_DISPATCH: ();
+    static REQUEST_ADDRESS: IpAddr;
+}
+
+/// Answer a request in a way that the audit history learns where it came from.
+///
+/// The server wraps every request in this, so that no handler has to pass the
+/// address on. Work that a handler spawns is not part of the request any more.
+pub async fn requested_from<F: Future>(address: IpAddr, answer: F) -> F::Output {
+    REQUEST_ADDRESS.scope(address, answer).await
 }
 
 const DEFAULT_POLL_INTERVAL: Duration = Duration::from_secs(1);
@@ -46,6 +57,16 @@ pub trait Event: Serialize + Send + Sync {
     const AUDIT: bool = false;
     /// What the audit history keeps it for.
     const AUDIT_KIND: AuditKind = AuditKind::Change;
+
+    /// Username of the administrator who did it. `None` for visitors and the server.
+    fn actor(&self) -> Option<String> {
+        None
+    }
+
+    /// What it was done to, in words that people search the audit history for.
+    fn subject(&self) -> Option<String> {
+        None
+    }
 }
 
 /// What an audited event tells. The kinds are kept for different times.
@@ -89,6 +110,70 @@ impl From<events::Model> for EventEnvelope {
             audit: event.audit,
             created_at: event.created_at,
         }
+    }
+}
+
+/// One record of the audit history.
+///
+/// Apart from [`EventEnvelope`], so that no subscriber passes on who did it from
+/// which address.
+#[derive(Clone, Debug)]
+pub struct AuditRecord {
+    pub id: i64,
+    pub name: String,
+    pub payload: Value,
+    pub actor: Option<String>,
+    pub address: Option<String>,
+    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+}
+
+impl From<events::Model> for AuditRecord {
+    fn from(event: events::Model) -> Self {
+        Self {
+            id: event.id,
+            name: event.name,
+            payload: event.payload,
+            actor: event.actor,
+            address: event.address,
+            created_at: event.created_at,
+        }
+    }
+}
+
+/// Which records of the audit history are asked for. All of them by default.
+#[derive(Clone, Debug, Default)]
+pub struct AuditFilter {
+    pub kind: Option<AuditKind>,
+    /// Names of the events, or none for every name.
+    pub names: Vec<String>,
+    pub actor: Option<String>,
+    /// Part of the subject.
+    pub search: Option<String>,
+    /// Whole subjects that a search finds as well, such as the usernames of people
+    /// whose name matches.
+    pub or_subjects: Vec<String>,
+    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
+    /// The first moment that is too late.
+    pub until: Option<chrono::DateTime<chrono::FixedOffset>>,
+}
+
+impl AuditFilter {
+    fn condition(&self) -> Condition {
+        let search = self.search.as_deref().map(|text| {
+            Condition::any()
+                .add(contains(events::Column::Subject, text))
+                .add(events::Column::Subject.is_in(&self.or_subjects))
+        });
+        Condition::all()
+            .add(events::Column::Audit.eq(true))
+            .add_option(self.kind.map(|kind| events::Column::AuditKind.eq(kind.as_str())))
+            .add_option(
+                (!self.names.is_empty()).then(|| events::Column::Name.is_in(&self.names)),
+            )
+            .add_option(self.actor.as_deref().map(|actor| events::Column::Actor.eq(actor)))
+            .add_option(search)
+            .add_option(self.from.map(|from| events::Column::CreatedAt.gte(from)))
+            .add_option(self.until.map(|until| events::Column::CreatedAt.lt(until)))
     }
 }
 
@@ -299,6 +384,13 @@ impl EventBus {
             payload: Set(serde_json::to_value(event)?),
             audit: Set(E::AUDIT),
             audit_kind: Set(E::AUDIT_KIND.as_str().to_string()),
+            actor: Set(event.actor()),
+            subject: Set(event.subject()),
+            // Only for the audit history. Visitors who send a form leave no address.
+            address: Set(REQUEST_ADDRESS
+                .try_with(|address| address.to_string())
+                .ok()
+                .filter(|_| E::AUDIT)),
             created_at: Set(now.into()),
             processed_at: Set(None),
             delivery_attempts: Set(0),
@@ -400,12 +492,9 @@ impl EventBus {
         &self,
         offset: u64,
         limit: u64,
-        event_name: Option<&str>,
-    ) -> Result<(Vec<EventEnvelope>, u64), EventError> {
-        let mut query = events::Entity::find().filter(events::Column::Audit.eq(true));
-        if let Some(event_name) = event_name.filter(|name| !name.is_empty()) {
-            query = query.filter(events::Column::Name.eq(event_name));
-        }
+        filter: &AuditFilter,
+    ) -> Result<(Vec<AuditRecord>, u64), EventError> {
+        let query = events::Entity::find().filter(filter.condition());
         let total = query.clone().count(&self.inner.db).await?;
         let events = query
             .order_by_desc(events::Column::Id)
@@ -414,9 +503,17 @@ impl EventBus {
             .all(&self.inner.db)
             .await?
             .into_iter()
-            .map(EventEnvelope::from)
+            .map(AuditRecord::from)
             .collect();
         Ok((events, total))
+    }
+
+    /// How many records match.
+    pub async fn count_audited(&self, filter: &AuditFilter) -> Result<u64, EventError> {
+        Ok(events::Entity::find()
+            .filter(filter.condition())
+            .count(&self.inner.db)
+            .await?)
     }
 
     /// Make one persisted event immediately eligible for deferred delivery again.
@@ -591,6 +688,14 @@ mod tests {
     impl Event for AuditedTestEvent {
         const NAME: &'static str = "test.audited";
         const AUDIT: bool = true;
+
+        fn actor(&self) -> Option<String> {
+            Some("haneul".to_string())
+        }
+
+        fn subject(&self) -> Option<String> {
+            Some("Spring_Festival 100%".to_string())
+        }
     }
 
     #[derive(Serialize)]
@@ -668,10 +773,10 @@ mod tests {
         transaction.emit(&AuditedTestEvent).await.unwrap();
         transaction.commit().await.unwrap();
 
-        let (audited, total) = bus.audited_events(0, 20, None).await.unwrap();
+        let everything = AuditFilter::default();
+        let (audited, total) = bus.audited_events(0, 20, &everything).await.unwrap();
         assert_eq!(total, 2);
         assert_eq!(audited[0].name, AuditedTestEvent::NAME);
-        assert!(audited[0].audit);
 
         let cutoff = (chrono::Utc::now() + chrono::Duration::minutes(1)).into();
         let purge = |kind| bus.purge_audited_before(kind, cutoff);
@@ -686,6 +791,56 @@ mod tests {
         let remaining = events::Entity::find().all(&db).await.unwrap();
         let names: Vec<_> = remaining.iter().map(|event| event.name.as_str()).collect();
         assert_eq!(names, [TestEvent::NAME, PersonalTestEvent::NAME]);
+    }
+
+    #[tokio::test]
+    async fn only_the_audit_history_learns_where_a_request_came_from() {
+        let db = database().await;
+        let bus = EventBus::new(db.clone(), []).unwrap();
+        let write = async || {
+            let mut transaction = bus.begin().await.unwrap();
+            transaction.emit(&TestEvent { value: "form" }).await.unwrap();
+            transaction.emit(&AuditedTestEvent).await.unwrap();
+            transaction.commit().await.unwrap();
+        };
+        requested_from("203.0.113.24".parse().unwrap(), write()).await;
+        write().await;
+
+        let stored = events::Entity::find().all(&db).await.unwrap();
+        let addresses: Vec<_> = stored.iter().map(|event| event.address.as_deref()).collect();
+        assert_eq!(addresses, [None, Some("203.0.113.24"), None, None]);
+    }
+
+    #[tokio::test]
+    async fn the_audit_history_is_narrowed_down() {
+        let db = database().await;
+        let bus = EventBus::new(db.clone(), []).unwrap();
+        let mut transaction = bus.begin().await.unwrap();
+        transaction.emit(&PersonalTestEvent).await.unwrap();
+        transaction.emit(&AuditedTestEvent).await.unwrap();
+        transaction.commit().await.unwrap();
+        let now = chrono::Utc::now();
+        let search = |text: &str| AuditFilter {
+            search: Some(text.to_string()),
+            ..Default::default()
+        };
+
+        for (filter, expected) in [
+            (AuditFilter { kind: Some(AuditKind::Personal), ..Default::default() }, 1),
+            (AuditFilter { kind: Some(AuditKind::Access), ..Default::default() }, 0),
+            (AuditFilter { names: vec!["test.audited".into()], ..Default::default() }, 1),
+            (AuditFilter { actor: Some("haneul".into()), ..Default::default() }, 1),
+            (AuditFilter { actor: Some("seojun".into()), ..Default::default() }, 0),
+            (AuditFilter { until: Some(now.into()), ..Default::default() }, 2),
+            (AuditFilter { from: Some(now.into()), ..Default::default() }, 0),
+            (search("festival"), 1),
+            (search("g_f"), 1),
+            (search("0%"), 1),
+            (search("n_g"), 0),
+            (AuditFilter { or_subjects: vec!["Spring_Festival 100%".into()], ..search("하늘") }, 1),
+        ] {
+            assert_eq!(bus.count_audited(&filter).await.unwrap(), expected, "{filter:?}");
+        }
     }
 
     #[tokio::test]

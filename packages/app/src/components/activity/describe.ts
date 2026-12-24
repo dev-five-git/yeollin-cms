@@ -1,0 +1,431 @@
+import { inboxText } from '@/components/forms/inbox-text'
+import type { AuditRecord, People } from '@/lib/audit-log'
+import { nativeName } from '@/lib/content-edit'
+import type { ExportReason } from '@/lib/forms'
+import type { Locale } from '@/lib/locale'
+
+import { activityText } from './activity-text'
+
+const TEXT = {
+  en: {
+    accessSecurity: 'Access security',
+    account: 'Administrator account',
+    addressLimitOff: 'Limit to allowed IP addresses turned off',
+    addresses: (count: number) => `${count} addresses`,
+    another: 'changed',
+    altText: 'Alternative text',
+    attachment: 'attached file',
+    collections: { pages: 'Page' } as Record<string, string>,
+    count: (count: number) => `${count.toLocaleString()} records`,
+    form: 'Form',
+    formState: { off: 'Closed', on: 'Open' },
+    media: 'Media',
+    noName: '(no name)',
+    notUsed: 'Not used',
+    off: 'off',
+    oldSlugs: { added: 'Old address added', removed: 'Old address removed' },
+    on: 'on',
+    pluginSettings: (name: string) => `${name} settings`,
+    plugins: {
+      'audit-log': 'Activity log',
+      dashboard: 'Dashboard',
+      media: 'Media',
+      site: 'Site',
+    } as Record<string, string>,
+    recovered: 'Temporary password given out, two-step verification off',
+    redirect: 'Redirect',
+    response: 'Response',
+    roles: { admin: 'Super administrator', user: 'Administrator' } as Record<
+      string,
+      string
+    >,
+    settings: {
+      accessYears: 'Visits and personal data',
+      allowedAddresses: 'Allowed IP addresses',
+      allowPrivateNetworks: 'Internal addresses',
+      altTextRequired: 'Required alternative text',
+      changeYears: 'Settings and accounts',
+      defaultLocale: 'Default language',
+      enabled: 'Use',
+      eventNames: 'Events',
+      idleMinutes: 'Automatic sign-out',
+      languages: 'Languages',
+      limitAddresses: 'Limit to allowed IP addresses',
+      lockMinutes: 'Length of the lock',
+      maxDocumentMegabytes: 'Largest document',
+      maxFailures: 'Lock after failures',
+      maxUploadMegabytes: 'Largest image',
+      name: 'Name',
+      requireOtp: 'Two-step verification for everyone',
+      secret: 'Signing secret',
+      shortcuts: 'Shortcuts',
+      timeoutSeconds: 'Time limit',
+      timeZone: 'Time zone',
+      url: 'Address',
+      widgets: 'Widgets',
+    } as Record<string, string>,
+    translation: (language: string) => `${language} translation`,
+    used: 'Used',
+    webhook: 'Webhook',
+    webhookEvents: {
+      'content.deleted': 'Content deleted',
+      'content.published': 'Content published',
+      'content.unpublished': 'Content unpublished',
+      'content.updated': 'Content changed',
+      'forms.submitted': 'Form sent',
+      'media.deleted': 'Media deleted',
+      'media.uploaded': 'Media uploaded',
+    } as Record<string, string>,
+    units: { Megabytes: 'MB', Minutes: ' min', Seconds: ' s', Years: ' y' },
+  },
+  ko: {
+    accessSecurity: '접속 보안',
+    account: '관리자 계정',
+    addressLimitOff: '허용 IP 제한 끔',
+    addresses: (count: number) => `${count}개`,
+    another: '바꿈',
+    altText: '대체 텍스트',
+    attachment: '첨부 파일',
+    collections: { pages: '페이지' } as Record<string, string>,
+    count: (count: number) => `${count.toLocaleString()}건`,
+    form: '폼',
+    formState: { off: '닫힘', on: '받는 중' },
+    media: '미디어',
+    noName: '(이름 없음)',
+    notUsed: '사용 안 함',
+    off: '끔',
+    oldSlugs: { added: '옛 주소 추가', removed: '옛 주소 삭제' },
+    on: '켬',
+    pluginSettings: (name: string) => `${name} 설정`,
+    plugins: {
+      'audit-log': '활동 기록',
+      dashboard: '대시보드',
+      media: '미디어',
+      site: '사이트',
+    } as Record<string, string>,
+    recovered: '임시 비밀번호 발급, 2단계 인증 끔',
+    redirect: '리다이렉트',
+    response: '폼 응답',
+    roles: { admin: '최고 관리자', user: '일반 관리자' } as Record<
+      string,
+      string
+    >,
+    settings: {
+      accessYears: '접속·개인정보 처리 기록 보관',
+      allowedAddresses: '허용 IP',
+      allowPrivateNetworks: '내부망 주소 허용',
+      altTextRequired: '대체 텍스트 필수',
+      changeYears: '설정·계정 변경 기록 보관',
+      defaultLocale: '기본 언어',
+      enabled: '사용 여부',
+      eventNames: '보낼 이벤트',
+      idleMinutes: '자동 로그아웃',
+      languages: '언어',
+      limitAddresses: '허용 IP 제한',
+      lockMinutes: '잠금 시간',
+      maxDocumentMegabytes: '문서 최대 크기',
+      maxFailures: '로그인 실패 횟수',
+      maxUploadMegabytes: '이미지 최대 크기',
+      name: '이름',
+      requireOtp: '2단계 인증 필수',
+      secret: '서명 비밀값',
+      shortcuts: '바로가기',
+      timeoutSeconds: '응답 대기 시간',
+      timeZone: '시간대',
+      url: '받는 주소',
+      widgets: '위젯',
+    } as Record<string, string>,
+    translation: (language: string) => `${language} 번역`,
+    used: '사용',
+    webhook: '웹훅',
+    webhookEvents: {
+      'content.deleted': '콘텐츠 삭제',
+      'content.published': '콘텐츠 게시',
+      'content.unpublished': '콘텐츠 게시 내림',
+      'content.updated': '콘텐츠 수정',
+      'forms.submitted': '폼 제출',
+      'media.deleted': '미디어 삭제',
+      'media.uploaded': '미디어 올림',
+    } as Record<string, string>,
+    units: { Megabytes: 'MB', Minutes: '분', Seconds: '초', Years: '년' },
+  },
+}
+
+const string = (value: unknown) => (typeof value === 'string' ? value : '')
+const strings = (value: unknown) =>
+  Array.isArray(value) ? value.map(String) : []
+const object = (value: unknown) =>
+  (typeof value === 'object' && value !== null ? value : {}) as Record<
+    string,
+    unknown
+  >
+
+export interface Described {
+  /** What someone looked for, for files. */
+  conditions?: string
+  /** Numbers of the responses in a file. */
+  numbers?: { count: number; list: string }
+  /** What changed, or why. One line each where there is room. */
+  notes: string[]
+  /** The same in one line, or empty if there is nothing to tell. */
+  short: string
+  /** What it was done to, without how many there were. */
+  subject: string
+  /** The same in the list. */
+  target: string
+}
+
+/** Someone with name and username, such as 김하늘 (kimsky). */
+export const personWith = (username: string, people: People) =>
+  people[username] ? `${people[username]} (${username})` : username
+
+/** Who did it, for one line. */
+export function whoDid(
+  { actor, name }: AuditRecord,
+  people: People,
+  locale: Locale,
+) {
+  if (actor) return personWith(actor, people)
+  const text = activityText(locale)
+  return isVisit(name) ? text.unknown : text.server
+}
+
+const VISITS = new Set([
+  'auth.address_refused',
+  'auth.second_step_failed',
+  'auth.sign_in_failed',
+  'auth.sign_in_locked',
+  'auth.signed_in',
+  'auth.signed_out',
+])
+const isVisit = (name: string) => VISITS.has(name)
+
+/** Browser and system of a visit, if the request told. */
+export const browserOf = ({ payload }: AuditRecord, locale: Locale) =>
+  string(payload.browser) || activityText(locale).unknownBrowser
+
+/** An event in words. */
+export function describe(
+  record: AuditRecord,
+  people: People,
+  locale: Locale,
+): Described {
+  const { name, payload } = record
+  const text = TEXT[locale]
+  const on = (
+    kind: string,
+    title: string,
+    notes: string[] = [],
+    short = notes.join(', '),
+  ): Described => {
+    const target = [kind, title].filter(Boolean).join(' · ')
+    return { notes, short, subject: target, target }
+  }
+  /** Settings of something. Only one of them fits into the list as a whole. */
+  const configured = (kind: string, title: string, changes: Change[]) => {
+    const notes = changes.map((change) => settingNote(change, locale))
+    const [only] = notes
+    return on(
+      kind,
+      title,
+      notes.map(({ label, value }) => (value ? `${label}: ${value}` : label)),
+      notes.length === 1
+        ? // Whether it is used needs no name.
+          [changes[0].key === 'enabled' ? '' : only.label, only.value]
+            .filter(Boolean)
+            .join(' ')
+        : notes.map(({ label }) => label).join(', '),
+    )
+  }
+  const account = (notes: string[] = []) =>
+    on(text.account, personWith(string(payload.username), people), notes)
+  const role = (value: unknown) => text.roles[string(value)] ?? string(value)
+
+  switch (name) {
+    case 'audit-log.exported': {
+      const kind = activityText(locale).kinds[payload.kind as 'access']
+      return file(on(activityText(locale).title, kind), record, locale)
+    }
+    case 'auth.address_limit.turned_off':
+      return on(text.accessSecurity, '', [text.addressLimitOff])
+    case 'auth.admin.recovered':
+      return account([text.recovered])
+    case 'auth.security.changed':
+      return configured(text.accessSecurity, '', differences(payload))
+    case 'auth.user.created':
+      return account([role(payload.role)])
+    case 'auth.user.renamed':
+      return account([
+        `${string(payload.from) || text.noName} → ${string(payload.to)}`,
+      ])
+    case 'auth.user.role_changed':
+      return account([`${role(payload.from)} → ${role(payload.to)}`])
+    case 'forms.file-downloaded':
+      return on(text.response, `${numbered(payload)} · ${text.attachment}`)
+    case 'forms.submission-deleted':
+    case 'forms.submission-viewed':
+      return on(text.response, numbered(payload))
+    case 'forms.submissions-exported':
+      return file(on(text.response, string(payload.formName)), record, locale)
+    case 'forms.changed':
+      return on(text.form, string(payload.name), [
+        payload.enabled ? text.formState.on : text.formState.off,
+      ])
+    case 'forms.deleted':
+      return on(text.form, string(payload.name))
+    case 'media.deleted':
+      return on(text.media, string(payload.originalName))
+    case 'media.updated':
+      return on(text.media, string(object(payload.media).originalName), [
+        text.altText,
+      ])
+    case 'media.uploaded':
+      return on(text.media, string(object(payload.media).originalName))
+    case 'redirects.changed':
+      return on(
+        text.redirect,
+        string(payload.sourcePath),
+        // An arrow would read as if this was changed to that.
+        [string(payload.destinationPath)],
+      )
+    case 'redirects.deleted':
+      return on(text.redirect, string(payload.sourcePath))
+    case 'settings.changed': {
+      const plugin = string(payload.plugin)
+      return configured(
+        text.pluginSettings(text.plugins[plugin] ?? plugin),
+        '',
+        changesOf(payload),
+      )
+    }
+    case 'webhooks.created':
+    case 'webhooks.deleted': {
+      const webhook = object(payload.webhook)
+      const all = ['url', 'eventNames'].map((key) => ({
+        after: webhook[key],
+        before: undefined,
+        key,
+      }))
+      const { label, value } = settingNote(all[0], locale)
+      const { notes } = configured('', '', all)
+      return on(
+        text.webhook,
+        string(webhook.name),
+        notes,
+        name === 'webhooks.created' ? `${label} ${value}` : '',
+      )
+    }
+    case 'webhooks.updated':
+      return configured(text.webhook, string(payload.name), changesOf(payload))
+  }
+  if (name.startsWith('auth.')) return account()
+  if (name.startsWith('content.')) return content(payload, on, locale)
+  return on(name, '')
+}
+
+const numbered = ({ formName, number }: Record<string, unknown>) =>
+  `${string(formName)} #${number}`
+
+function content(
+  payload: Record<string, unknown>,
+  on: (kind: string, title: string, notes?: string[]) => Described,
+  locale: Locale,
+) {
+  const text = TEXT[locale]
+  const entry = { ...payload, ...object(payload.content) }
+  const collection = string(entry.collection)
+  const { added, removed } = text.oldSlugs
+  const lists = [
+    [added, strings(entry.added)] as const,
+    [removed, strings(entry.removed)] as const,
+  ]
+  return on(text.collections[collection] ?? collection, string(entry.title), [
+    ...(string(payload.locale)
+      ? [text.translation(nativeName(string(payload.locale)))]
+      : []),
+    ...lists.flatMap(([label, slugs]) =>
+      slugs.length > 0 ? [`${label} ${slugs.join(', ')}`] : [],
+    ),
+  ])
+}
+
+/** Adds why someone made a file, and of what. */
+function file(
+  described: Described,
+  { payload }: AuditRecord,
+  locale: Locale,
+): Described {
+  const { reasons } = inboxText(locale).export
+  const text = activityText(locale)
+  const count = Number(payload.count ?? 0)
+  const period = [string(payload.from), string(payload.to)].filter(Boolean)
+  const numbers = string(payload.numbers)
+  const why = [
+    reasons[payload.reason as ExportReason],
+    string(payload.reasonDetail),
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  return {
+    ...described,
+    conditions: [
+      period.length > 0 ? period.join(' ~ ') : text.allTime,
+      ...(payload.searched ? [text.searched] : []),
+    ].join(' · '),
+    notes: [why],
+    short: why,
+    numbers: numbers
+      ? { count, list: numbers.replace(/(\d+)/g, '#$1').replaceAll('-', '~') }
+      : undefined,
+    target: `${described.target} ${TEXT[locale].count(count)}`,
+  }
+}
+
+const changesOf = ({ changes }: Record<string, unknown>) =>
+  (Array.isArray(changes) ? changes : []) as Change[]
+
+interface Change {
+  after: unknown
+  before: unknown
+  key: string
+}
+
+/** Settings that differ between `before` and `after`. */
+function differences(payload: Record<string, unknown>): Change[] {
+  const before = object(payload.before)
+  return Object.entries(object(payload.after))
+    .map(([key, after]) => ({ after, before: before[key], key }))
+    .filter(
+      (change) =>
+        JSON.stringify(change.before) !== JSON.stringify(change.after),
+    )
+}
+
+/** Old and new value of a setting, unless it has none that fits into a line. */
+function settingNote({ after, before, key }: Change, locale: Locale) {
+  const text = TEXT[locale]
+  const label = text.settings[key] ?? key
+  // Nobody may read these, so they only tell that there is another one.
+  if (before === null && after === null) return { label, value: text.another }
+  const unit = Object.entries(text.units).find(([end]) => key.endsWith(end))
+  const words = (setting: unknown) => {
+    if (typeof setting === 'boolean') {
+      if (key === 'enabled') return setting ? text.used : text.notUsed
+      return setting ? text.on : text.off
+    }
+    if (typeof setting === 'number') return `${setting}${unit?.[1] ?? ''}`
+    if (typeof setting === 'string') return setting || '-'
+    if (key === 'eventNames') {
+      const names = strings(setting)
+      return names.map((name) => text.webhookEvents[name] ?? name).join(', ')
+    }
+    return key === 'allowedAddresses' && Array.isArray(setting)
+      ? text.addresses(setting.length)
+      : ''
+  }
+  const [old, now] = [words(before), words(after)]
+  if (!old || !now || old === now) {
+    return { label, value: before === undefined ? now : '' }
+  }
+  return { label, value: `${old} → ${now}` }
+}

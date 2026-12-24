@@ -4,7 +4,7 @@ use sea_orm::{ConnectionTrait, Database, DatabaseConnection, DbBackend, Statemen
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use yeollin_core::{
-    media_uses, migrate_core, ContentError, ContentFields, ContentBase, FieldsToSave, ContentPatch, ContentRepository, EventBus,
+    media_uses, migrate_core, AuditFilter, ContentError, ContentFields, ContentBase, FieldsToSave, ContentPatch, ContentRepository, EventBus,
     LanguageState, NewContent, TranslationInput,
 };
 use LanguageState::{Complete, Draft, Missing, Outdated};
@@ -335,8 +335,11 @@ async fn a_saved_translation_tells_whether_the_site_shows_it() {
     let site = Site::new(page("본문", None, "")).await;
     let shows = async |locale: &str, complete: bool| {
         site.translate(locale, page("Body", None, ""), complete).await.unwrap();
-        let name = Some("content.translation_saved");
-        let (saved, _) = site.events.audited_events(0, 1, name).await.unwrap();
+        let filter = AuditFilter {
+            names: vec!["content.translation_saved".to_string()],
+            ..Default::default()
+        };
+        let (saved, _) = site.events.audited_events(0, 1, &filter).await.unwrap();
         saved[0].payload.get("published").map(|entry| entry["title"].clone())
     };
     let shown = Some(json!("소개"));
