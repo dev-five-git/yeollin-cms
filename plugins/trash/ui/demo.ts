@@ -1,7 +1,7 @@
 import { DAY, json, pageOf } from '@/lib/demo'
 import type { PluginDemo } from '@/lib/plugin-parts'
 
-import type { TakenSlug } from './api'
+import type { BlockedItem, TakenSlug } from './api'
 
 export const demo: PluginDemo = (server) => {
   const drop = (id: string) =>
@@ -40,16 +40,36 @@ export const demo: PluginDemo = (server) => {
   const restore = (ids: string[], slug?: string) => {
     const restored: string[] = []
     const taken: TakenSlug[] = []
-    for (const item of server.deleted.filter(({ id }) => ids.includes(id))) {
-      const inUse = item.restore(slug)
-      if (inUse) {
-        taken.push({ id: item.id, name: item.name, ...inUse })
-        continue
+    const blocked: BlockedItem[] = []
+    // What others belong to comes first, as on the server.
+    const waiting = [...ids, ...ids]
+    waiting.forEach((id, index) => {
+      const item = server.deleted.find((other) => other.id === id)
+      const known = [...taken, ...blocked].some((other) => other.id === id)
+      if (!item || known) return
+      const { name } = item
+      const problem = item.restore(slug)
+      if (!problem) {
+        drop(id)
+        restored.push(id)
+      } else if ('slug' in problem) {
+        taken.push({ id, name, ...problem })
+      } else if (index >= ids.length) {
+        const first = server.deleted.find(
+          (other) => other.id === problem.first?.id,
+        )
+        blocked.push({
+          ...problem,
+          first:
+            problem.first && first
+              ? { ...problem.first, kind: first.kind, name: first.name }
+              : null,
+          id,
+          name,
+        })
       }
-      drop(item.id)
-      restored.push(item.id)
-    }
-    return json({ restored, taken })
+    })
+    return json({ blocked, restored, taken })
   }
 
   return {

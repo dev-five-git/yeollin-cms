@@ -252,7 +252,18 @@ export const demo: PluginDemo = (server) => {
       },
     ],
     trashKinds: [
-      { name: 'boards', title: { en: 'Boards', ko: '게시판' } },
+      {
+        name: 'boards',
+        restoredNote: {
+          en: 'Restored the board {name}, which is private. You can make it public in its settings.',
+          ko: '{name} 게시판을 비공개로 복원했습니다. 게시판 설정에서 공개로 바꿀 수 있습니다.',
+        },
+        slugNote: {
+          en: 'Another board uses the slug {slug}. With a new one, this board comes back private.',
+          ko: "'{slug}' 주소 이름을 다른 게시판이 쓰고 있습니다. 새 주소 이름으로 복원하면 비공개로 돌아옵니다.",
+        },
+        title: { en: 'Boards', ko: '게시판' },
+      },
       { name: 'content.posts', title: { en: 'Posts', ko: '게시판 글' } },
     ],
   }

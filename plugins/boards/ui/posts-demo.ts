@@ -1,4 +1,11 @@
-import { DAY, DEMO_NOW, type DemoServer, json, pageOf } from '@/lib/demo'
+import {
+  DAY,
+  DEMO_NOW,
+  type DemoServer,
+  json,
+  pageOf,
+  type TrashBlock,
+} from '@/lib/demo'
 import {
   answerContent,
   answerOf,
@@ -284,6 +291,35 @@ export function demoPosts(server: DemoServer, boards: () => Board[]) {
     return json({ entries: items, page, pageSize, total: found.length })
   }
 
+  /** Why a post cannot come back, whose board is gone. */
+  const withoutBoard = (boardId: string): TrashBlock => {
+    const board = server.deleted.find(({ id }) => id === boardId)
+    if (!board) {
+      return {
+        first: null,
+        note: {
+          en: 'The board of this post has been deleted for good.',
+          ko: '이 글이 있던 게시판이 영구 삭제되었습니다.',
+        },
+        title: {
+          en: 'This post cannot be restored',
+          ko: '이 글은 복원할 수 없습니다',
+        },
+      }
+    }
+    return {
+      first: {
+        id: board.id,
+        label: { en: 'Restore the board', ko: '게시판 복원' },
+      },
+      note: {
+        en: `The board ${board.name} of this post is in the trash as well. Its posts come back with it, and it comes back private.`,
+        ko: `이 글이 있던 '${board.name}' 게시판도 휴지통에 있습니다. 게시판을 복원하면 글도 함께 돌아옵니다. 게시판은 비공개로 돌아옵니다.`,
+      },
+      title: { en: 'Restore the board first', ko: '게시판을 먼저 복원하세요' },
+    }
+  }
+
   const discard = (post: DemoPost) => {
     if (!server.keepsDeleted()) return
     server.deleted.unshift({
@@ -293,6 +329,9 @@ export function demoPosts(server: DemoServer, boards: () => Board[]) {
       kind: 'content.posts',
       name: post.title,
       restore: () => {
+        if (!boards().some(({ id }) => id === post.boardId)) {
+          return withoutBoard(post.boardId)
+        }
         posts.push({ ...post, publishedAt: null, status: 'draft' })
         return undefined
       },

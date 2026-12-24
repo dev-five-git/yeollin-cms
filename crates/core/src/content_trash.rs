@@ -1,8 +1,8 @@
 //! Content entries on their way into the trash and back.
 
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, ConnectionTrait, DbErr, EntityTrait, IntoActiveModel,
-    ModelTrait, PaginatorTrait, QueryFilter, Select,
+    ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseTransaction, DbErr, EntityTrait,
+    IntoActiveModel, ModelTrait, PaginatorTrait, QueryFilter, Select,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -123,7 +123,7 @@ pub async fn restore_content(
 /// Write an entry back that came into the trash as a part of something else, just as it
 /// was. Whoever brings that back tells others.
 pub async fn restore_content_part(
-    db: &impl ConnectionTrait,
+    db: &DatabaseTransaction,
     collections: &ContentCollections,
     part: &Discarded,
 ) -> Result<(), ContentError> {
@@ -134,7 +134,7 @@ pub async fn restore_content_part(
 
 /// An entry of the trash, in the languages that the site has now.
 async fn unpack(
-    db: &impl ConnectionTrait,
+    db: &DatabaseTransaction,
     collections: &ContentCollections,
     item: &Discarded,
     slug: Option<&str>,
@@ -155,7 +155,7 @@ async fn unpack(
 }
 
 async fn write_back(
-    db: &impl ConnectionTrait,
+    db: &DatabaseTransaction,
     EntryInTrash { entry, old_slugs, translations, .. }: EntryInTrash,
 ) -> Result<content_entries::Model, ContentError> {
     content_deletions::Entity::delete_by_id(&entry.id).exec(db).await?;

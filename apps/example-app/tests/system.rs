@@ -5390,7 +5390,8 @@ async fn assembled_system_deletes_and_restores_boards_with_their_posts() {
     };
     let blocked = restore(&[&posts[2]]).await;
     assert_eq!(blocked["blocked"][0]["title"]["ko"], "게시판을 먼저 복원하세요");
-    assert_eq!(blocked["blocked"][0]["first"]["id"], board);
+    let first = &blocked["blocked"][0]["first"];
+    assert_eq!((&first["id"], &first["name"]), (&board.as_str().into(), &"보도자료".into()));
     let both = restore(&[&posts[2], &board]).await;
     assert_eq!(both["restored"], serde_json::json!([board, posts[2]]), "{both}");
 

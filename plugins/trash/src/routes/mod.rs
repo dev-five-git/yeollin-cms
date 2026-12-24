@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 use vespera::Schema;
 use yeollin_plugin::{
     yeollin_core::{
-        list_trash, purge_trash, restore_content, suggest_slug, take_from_trash, ContentCollections, ContentError,
-        TrashFilter, TRASH_DAYS,
+        find_in_trash, list_trash, purge_trash, restore_content, suggest_slug, take_from_trash,
+        ContentCollections, ContentError, TrashFilter, TrashItem, TRASH_DAYS,
     },
     Authorize, CurrentUser, EventBus, EventTransaction, PluginError, PluginResult, Restored,
     Restoring, RuntimeStorage, TrashKinds, WidgetText,
@@ -111,6 +111,8 @@ pub struct BlockedItem {
 #[derive(Debug, Serialize, Schema)]
 pub struct FirstItem {
     pub id: String,
+    pub kind: String,
+    pub name: String,
     /// What to call restoring it.
     pub label: WidgetText,
 }
@@ -251,12 +253,24 @@ pub async fn restore_deleted(
                     ids.push_back(id);
                     continue;
                 }
+                let first = match blocked.first {
+                    Some((first, label)) => {
+                        let found = find_in_trash(events.database(), &first).await?;
+                        found.map(|TrashItem { id, kind, name, .. }| FirstItem {
+                            id,
+                            kind,
+                            name,
+                            label,
+                        })
+                    }
+                    None => None,
+                };
                 response.blocked.push(BlockedItem {
                     id,
                     name,
                     title: blocked.title,
                     note: blocked.note,
-                    first: blocked.first.map(|(id, label)| FirstItem { id, label }),
+                    first,
                 });
             }
         }

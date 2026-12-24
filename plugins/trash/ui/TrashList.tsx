@@ -26,14 +26,17 @@ import { siteQuery } from '@/lib/site'
 import { showToast } from '@/lib/toast'
 
 import {
+  type BlockedItem,
   daysUntil,
   isContent,
   purgeItems,
+  type Restored,
   restoreItems,
   type TakenSlug,
   type TrashConditions,
   trashQuery,
 } from './api'
+import { BlockedDialog } from './BlockedDialog'
 import { PurgeDialog } from './PurgeDialog'
 import { RestoreDialog } from './RestoreDialog'
 import { trashText } from './trash-text'
@@ -56,6 +59,7 @@ export function TrashList() {
   const [selected, setSelected] = useState<string[]>([])
   const [purging, setPurging] = useState<TrashRow[] | null>(null)
   const [taken, setTaken] = useState<TakenSlug | null>(null)
+  const [blocked, setBlocked] = useState<BlockedItem | null>(null)
   const [busy, setBusy] = useState(false)
 
   const { data, error, isPlaceholderData, refetch } = useQuery(
@@ -70,8 +74,8 @@ export function TrashList() {
 
   const people = [...new Set(items.map(({ deletedBy }) => deletedBy))]
   const names = useQueries({ queries: people.map(accountNameQuery) })
-  const kindTitle = (kind: string) =>
-    kinds.find(({ name }) => name === kind)?.title[locale] ?? kind
+  const kindOf = (kind: string) => kinds.find(({ name }) => name === kind)
+  const kindTitle = (kind: string) => kindOf(kind)?.title[locale] ?? kind
   const rows = items.map((item): TrashRow => ({
     ...item,
     days: daysUntil(item.expiresAt, timeZone),
@@ -99,35 +103,74 @@ export function TrashList() {
   /** Pages, media, and the numbers of the dashboard may be different now. */
   const reload = () => client.invalidateQueries()
 
+  /** What to tell about one that is back. */
+  const restoredNote = (kind: string, name: string) => {
+    const title = name || text.untitled
+    const note = kindOf(kind)?.restoredNote?.[locale]
+    return (
+      note?.replace('{name}', () => title) ??
+      text.restoredOne(title, kindTitle(kind), isContent(kind))
+    )
+  }
+
+  /** Why some of several are still here. */
+  const report = (done: number, { blocked, taken }: Restored) => {
+    const named = (left: { name: string }[]) =>
+      left.length > 1
+        ? `${left[0].name || text.untitled} ${text.more(left.length - 1)}`
+        : left[0].name || text.untitled
+    const reasons = [...new Set(blocked.map(({ title }) => title[locale]))]
+    showToast(
+      [
+        text.partly(done, blocked.length + taken.length, blocked.length > 0),
+        ...(taken.length > 0 ? [`${named(taken)}: ${text.chooseSlug}`] : []),
+        ...reasons.map((reason) => {
+          const same = blocked.filter(({ title }) => title[locale] === reason)
+          return `${named(same)}: ${reason}`
+        }),
+      ].join('\n'),
+      'error',
+    )
+  }
+
   const restore = async (targets: TrashRow[]) => {
     setBusy(true)
     try {
       const answer = await restoreItems(targets.map(({ id }) => id))
       const done = answer.restored.length
-      const [first] = answer.taken
-      if (targets.length > 1) setSelected(answer.taken.map(({ id }) => id))
+      const left = [...answer.taken, ...answer.blocked]
+      if (targets.length > 1) setSelected(left.map(({ id }) => id))
       await reload()
-      if (targets.length === 1 && first) {
-        setTaken(first)
-      } else if (first) {
-        const left = answer.taken.length
-        const name = first.name || text.untitled
-        showToast(
-          text.partly(
-            done,
-            left,
-            left > 1 ? `${name} ${text.more(left - 1)}` : name,
-          ),
-          'error',
-        )
+      if (targets.length === 1 && left.length > 0) {
+        setTaken(answer.taken[0] ?? null)
+        setBlocked(answer.blocked[0] ?? null)
+      } else if (left.length > 0) {
+        report(done, answer)
       } else if (done === 0) {
         showToast(text.gone, 'info')
       } else if (targets.length === 1) {
-        const [{ kind, kindTitle, title }] = targets
-        showToast(text.restoredOne(title, kindTitle, isContent(kind)))
+        showToast(restoredNote(targets[0].kind, targets[0].name))
       } else {
         showToast(text.restored(done))
       }
+    } catch {
+      showToast(text.restoreFailed, 'error')
+    }
+    setBusy(false)
+  }
+
+  /** Brings back what an item belongs to, and then the item. */
+  const restoreBoth = async ({ first, id }: BlockedItem) => {
+    if (!first) return
+    setBlocked(null)
+    setBusy(true)
+    try {
+      const answer = await restoreItems([first.id, id])
+      await reload()
+      if (answer.restored.includes(first.id)) {
+        showToast(restoredNote(first.kind, first.name))
+      } else if (answer.taken.length > 0) setTaken(answer.taken[0])
+      else showToast(text.gone, 'info')
     } catch {
       showToast(text.restoreFailed, 'error')
     }
@@ -141,15 +184,18 @@ export function TrashList() {
       const kind = items.find((item) => item.id === id)?.kind ?? ''
       setSelected([])
       await reload()
-      if (answer.restored.length > 0) {
-        const title = name || text.untitled
-        showToast(text.restoredOne(title, kindTitle(kind), true))
-      } else showToast(text.gone, 'info')
+      if (answer.restored.length > 0) showToast(restoredNote(kind, name))
+      else showToast(text.gone, 'info')
       return 'done'
     } catch {
       showToast(text.restoreFailed, 'error')
       return 'failed'
     }
+  }
+  const slugNote = ({ id, slug }: TakenSlug) => {
+    const kind = items.find((item) => item.id === id)?.kind ?? ''
+    const note = kindOf(kind)?.slugNote?.[locale]
+    return note?.replace('{slug}', () => slug) ?? text.slugNote(slug)
   }
 
   const purge = async (targets: TrashRow[]) => {
@@ -352,9 +398,19 @@ export function TrashList() {
       )}
       {taken && (
         <RestoreDialog
+          note={slugNote(taken)}
           onClose={() => setTaken(null)}
           onRestore={(slug) => restoreAs(taken, slug)}
           taken={taken}
+          text={text}
+        />
+      )}
+      {blocked && (
+        <BlockedDialog
+          item={blocked}
+          locale={locale}
+          onClose={() => setBlocked(null)}
+          onRestore={() => void restoreBoth(blocked)}
           text={text}
         />
       )}
