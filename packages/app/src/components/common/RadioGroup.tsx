@@ -1,6 +1,8 @@
 import { Box, Flex, Input, Text } from '@devup-ui/react'
 
 export interface RadioGroupProps<T extends string> {
+  /** Id of a text about the choice. */
+  describedBy?: string
   label: string
   name: string
   onChange: (value: T) => void
@@ -10,6 +12,7 @@ export interface RadioGroupProps<T extends string> {
 
 /** Native radios in the design's shape. Figma: Radio (10:4033). */
 export function RadioGroup<T extends string>({
+  describedBy,
   label,
   name,
   onChange,
@@ -17,7 +20,13 @@ export function RadioGroup<T extends string>({
   value,
 }: RadioGroupProps<T>) {
   return (
-    <Flex aria-label={label} flexWrap="wrap" gap="24px" role="radiogroup">
+    <Flex
+      aria-describedby={describedBy}
+      aria-label={label}
+      flexWrap="wrap"
+      gap="24px"
+      role="radiogroup"
+    >
       {options.map((option) => (
         <Flex
           key={option.value}

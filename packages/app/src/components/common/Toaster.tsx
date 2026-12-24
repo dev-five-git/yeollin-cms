@@ -3,8 +3,8 @@
 import { Box, Button, Flex, keyframes, Text } from '@devup-ui/react'
 import { CheckCircleIcon } from '@phosphor-icons/react/dist/ssr/CheckCircle'
 import { InfoIcon } from '@phosphor-icons/react/dist/ssr/Info'
-import { WarningCircleIcon } from '@phosphor-icons/react/dist/ssr/WarningCircle'
 import { XIcon } from '@phosphor-icons/react/dist/ssr/X'
+import { XCircleIcon } from '@phosphor-icons/react/dist/ssr/XCircle'
 import { usePathname } from 'next/navigation'
 import { useEffect } from 'react'
 
@@ -17,7 +17,7 @@ import {
 } from '@/lib/toast'
 
 const ICONS = {
-  error: WarningCircleIcon,
+  error: XCircleIcon,
   info: InfoIcon,
   success: CheckCircleIcon,
 }

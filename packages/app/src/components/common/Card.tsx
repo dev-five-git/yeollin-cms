@@ -1,7 +1,7 @@
 import { Flex, Text, VStack } from '@devup-ui/react'
 import type { ReactNode } from 'react'
 
-/** Titled section of a form or settings page. */
+/** Section of a form or settings page. */
 export function Card({
   aside,
   children,
@@ -12,7 +12,8 @@ export function Card({
   aside?: ReactNode
   children: ReactNode
   description?: string
-  title: string
+  /** Left out if the title of the page says it already. */
+  title?: string
 }) {
   return (
     <VStack
@@ -23,19 +24,21 @@ export function Card({
       gap="16px"
       p={['16px', '24px']}
     >
-      <Flex alignItems="center" gap="12px">
-        <VStack flex="1" gap="4px" minW="0">
-          <Text as="h2" color="$title" m="0" typography="h3">
-            {title}
-          </Text>
-          {description && (
-            <Text color="$caption" typography="caption" wordBreak="keep-all">
-              {description}
+      {title && (
+        <Flex alignItems="center" gap="12px">
+          <VStack flex="1" gap="4px" minW="0">
+            <Text as="h2" color="$title" m="0" typography="h3">
+              {title}
             </Text>
-          )}
-        </VStack>
-        {aside}
-      </Flex>
+            {description && (
+              <Text color="$caption" typography="caption" wordBreak="keep-all">
+                {description}
+              </Text>
+            )}
+          </VStack>
+          {aside}
+        </Flex>
+      )}
       {children}
     </VStack>
   )

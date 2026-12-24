@@ -36,6 +36,17 @@ interface MediaRules {
   altTextRequired: boolean
 }
 
+export interface MediaSettings extends MediaRules {
+  maxDocumentMegabytes: number
+  maxUploadMegabytes: number
+}
+
+/** The most that the settings can allow. The server refuses more. */
+export const MOST_MEGABYTES: Record<MediaKind, number> = {
+  document: 50,
+  image: 10,
+}
+
 /** An entry that refers to a file. */
 export interface MediaUse {
   collection: string
@@ -84,6 +95,19 @@ export const mediaRulesQuery = queryOptions({
   queryFn: () => request<MediaRules>('/rules'),
   queryKey: [...mediaKey, 'rules'],
 })
+
+/** Only for administrators who may change them. */
+export const mediaSettingsQuery = queryOptions({
+  queryFn: () => request<MediaSettings>('/settings'),
+  queryKey: [...mediaKey, 'settings'],
+})
+
+export const saveMediaSettings = (settings: MediaSettings) =>
+  request<MediaSettings>('/settings', {
+    body: JSON.stringify(settings),
+    headers: { 'Content-Type': 'application/json' },
+    method: 'PUT',
+  })
 
 export const mediaInfoQuery = (reference: string) =>
   queryOptions({
