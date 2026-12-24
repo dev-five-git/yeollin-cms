@@ -10,7 +10,7 @@ import { OVERVIEW_KEY } from './overview'
 export type LanguageState = 'complete' | 'draft' | 'missing' | 'outdated'
 
 /** What only the plugin of the content knows about an entry, by name. */
-export type OwnValues = Record<string, boolean | string>
+export type OwnValues = Record<string, unknown>
 
 export interface ContentEntry {
   id: string

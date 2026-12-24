@@ -2,6 +2,7 @@ import { keepPreviousData, queryOptions } from '@tanstack/react-query'
 
 import type { ContentEdit } from '@/lib/content-edit'
 import type { ExportReason } from '@/lib/export-reason'
+import { saveFile } from '@/lib/save-file'
 
 export type FieldKind =
   | 'checkbox'
@@ -253,12 +254,5 @@ export const exportSubmissions = (
   })
 
 /** Files have no public address, so a link to them could not tell of a failure. */
-export async function downloadSubmissionFile({ id, name }: SubmissionFile) {
-  const url = URL.createObjectURL(await (await answer(`/files/${id}`)).blob())
-  const link = document.createElement('a')
-  link.href = url
-  link.download = name
-  link.click()
-  // The browser reads the file after the click returns.
-  setTimeout(() => URL.revokeObjectURL(url), 10_000)
-}
+export const downloadSubmissionFile = async ({ id, name }: SubmissionFile) =>
+  saveFile(await (await answer(`/files/${id}`)).blob(), name)

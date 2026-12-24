@@ -7,12 +7,36 @@ import {
   isRecord,
   type LanguageState,
   type ListQuery,
+  type OwnValues,
   parseEdit,
   parseEntry,
   requestError,
 } from '@/lib/content'
+import { saveFile } from '@/lib/save-file'
 
 export const POSTS_API = '/api/boards/posts'
+export const ATTACHMENTS_API = '/api/boards/attachments'
+
+/** A file that visitors download from a post. */
+export interface Attachment {
+  id: string
+  mimeType: string
+  name: string
+  sizeBytes: number
+}
+
+/** Those that the editor holds. */
+export const attachmentsOf = ({ attachments }: OwnValues) =>
+  (attachments ?? []) as Attachment[]
+
+/** A link could not tell of a failure. */
+export async function downloadAttachment({ id, name }: Attachment) {
+  const response = await fetch(`${ATTACHMENTS_API}/${id}`)
+  if (!response.ok) {
+    throw await requestError(response, 'Could not download the file.')
+  }
+  saveFile(await response.blob(), name)
+}
 
 export type PostStatus =
   'draft' | 'ended' | 'published' | 'scheduled' | 'unpublished'
@@ -64,6 +88,7 @@ export function parsePost(value: unknown): ContentEntry | null {
         edit: parseEdit(value.optionsEdit),
         state: String(value.status),
         values: {
+          attachments: value.attachments ?? [],
           categoryId: String(value.categoryId ?? ''),
           endsOn: String(value.endsOn ?? ''),
           pinned: value.pinned === true,

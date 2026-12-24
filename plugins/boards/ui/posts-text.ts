@@ -7,6 +7,37 @@ const TEXT = {
     allCategories: 'All categories',
     allStatuses: 'All statuses',
     atOnce: 'Publish at once',
+    attachments: {
+      add: 'Add files',
+      cancel: (name: string) => `Cancel uploading ${name}`,
+      download: (name: string) => `Download ${name}`,
+      downloadFailed: 'Could not download the file. Try again.',
+      drop: 'Drop files here to upload',
+      failures: (count: number) =>
+        `Could not upload ${count} ${count === 1 ? 'file' : 'files'}.`,
+      help: (megabytes: number, most: number) =>
+        `Up to ${most} files with ${megabytes}MB each. Every language has the same ones.`,
+      none: 'None',
+      optional: '(optional)',
+      reasons: {
+        empty: 'The file is empty.',
+        failed: 'The upload failed.',
+        full: 'A post has at most 10 files.',
+        large: (megabytes: number) => `It is larger than ${megabytes}MB.`,
+        old: (format: string) => `Save it as ${format} and upload it again.`,
+        type: 'This format cannot be uploaded.',
+      },
+      refused: {
+        disabled:
+          'This board takes no more files. Remove the ones you have just added, and save.',
+        lost: 'A file was uploaded more than a day ago. Remove the ones you have added, and upload them again.',
+        many: 'A post has at most 10 files. Remove some, and save.',
+      },
+      remove: (name: string) => `Remove ${name}`,
+      title: 'Attachments',
+      uploading: (percent: number) => `Uploading ${percent}%`,
+      waiting: 'Waiting',
+    },
     author: 'Author',
     boards: 'Boards',
     cancelPlan: {
@@ -73,6 +104,36 @@ const TEXT = {
     allCategories: '분류 전체',
     allStatuses: '상태 전체',
     atOnce: '바로 게시',
+    attachments: {
+      add: '파일 추가',
+      cancel: (name: string) => `${name} 올리기 취소`,
+      download: (name: string) => `${name} 내려받기`,
+      downloadFailed: '파일을 내려받지 못했습니다. 다시 시도하세요.',
+      drop: '여기에 놓으면 올라갑니다',
+      failures: (count: number) => `파일 ${count}개를 올리지 못했습니다.`,
+      help: (megabytes: number, most: number) =>
+        `파일 하나에 ${megabytes}MB까지, ${most}개까지 올릴 수 있습니다. 모든 언어가 함께 씁니다.`,
+      none: '없음',
+      optional: '(선택)',
+      reasons: {
+        empty: '빈 파일입니다.',
+        failed: '올리다가 실패했습니다.',
+        full: '글 하나에 10개까지입니다.',
+        large: (megabytes: number) => `${megabytes}MB를 넘습니다.`,
+        old: (format: string) => `${format}로 다시 저장해 올리세요.`,
+        type: '올릴 수 없는 형식입니다.',
+      },
+      refused: {
+        disabled:
+          '이 게시판은 이제 첨부 파일을 받지 않습니다. 새로 올린 파일을 빼고 저장하세요.',
+        lost: '올린 지 하루가 지난 파일이 있습니다. 새로 올린 파일을 빼고 다시 올리세요.',
+        many: '글 하나에 10개까지입니다. 파일을 빼고 저장하세요.',
+      },
+      remove: (name: string) => `${name} 빼기`,
+      title: '첨부 파일',
+      uploading: (percent: number) => `올리는 중 ${percent}%`,
+      waiting: '기다리는 중',
+    },
     author: '작성자',
     boards: '게시판',
     cancelPlan: {

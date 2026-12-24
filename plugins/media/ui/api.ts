@@ -1,10 +1,10 @@
 import { keepPreviousData, queryOptions } from '@tanstack/react-query'
 
-import { whileUploading } from '@/lib/activity'
-import { DEMO_MODE } from '@/lib/session'
+import type { FileKind } from '@/lib/files'
 import { keptWhileEditing, saveSettings } from '@/lib/settings'
+import { uploadFile } from '@/lib/upload'
 
-export type MediaKind = 'document' | 'image'
+export const MEDIA_API = '/api/media'
 
 export interface MediaItem {
   /** Describes an image. Offered where the image is put into content. */
@@ -43,7 +43,7 @@ export interface MediaSettings extends MediaRules {
 }
 
 /** The most that the settings can allow. The server refuses more. */
-export const MOST_MEGABYTES: Record<MediaKind, number> = {
+export const MOST_MEGABYTES: Record<FileKind, number> = {
   document: 50,
   image: 10,
 }
@@ -67,13 +67,13 @@ export class MediaError extends Error {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`/api/media${path}`, init)
+  const response = await fetch(`${MEDIA_API}${path}`, init)
   if (!response.ok) throw new MediaError(response.status)
   return response.json()
 }
 
 export const mediaQuery = (conditions: {
-  kind: MediaKind | ''
+  kind: FileKind | ''
   page: number
   pageSize: number
   search: string
@@ -105,7 +105,7 @@ export const mediaSettingsQuery = queryOptions({
 })
 
 export const saveMediaSettings = (opened: MediaSettings, now: MediaSettings) =>
-  saveSettings('/api/media/settings', opened, now)
+  saveSettings(`${MEDIA_API}/settings`, opened, now)
 
 export const mediaInfoQuery = (reference: string) =>
   queryOptions({
@@ -135,69 +135,8 @@ export const describeMedia = (id: string, altText: string) =>
 export const deleteMedia = (id: string) =>
   request<unknown>(`/${id}`, { method: 'DELETE' })
 
-interface UploadOptions {
-  /** Told how much has been sent, from 0 to 1. */
-  onProgress?: (sent: number) => void
-  signal?: AbortSignal
-}
-
-/** `fetch` cannot tell how much of a file it has sent. */
-const send = (body: FormData, { onProgress, signal }: UploadOptions) =>
-  new Promise<MediaItem>((resolve, reject) => {
-    const upload = new XMLHttpRequest()
-    const fail = () => reject(new MediaError(upload.status))
-    upload.open('POST', '/api/media')
-    upload.responseType = 'json'
-    upload.upload.addEventListener('progress', ({ loaded, total }) =>
-      onProgress?.(total ? loaded / total : 0),
-    )
-    upload.addEventListener('load', () =>
-      upload.status === 200 ? resolve(upload.response as MediaItem) : fail(),
-    )
-    upload.addEventListener('abort', fail)
-    upload.addEventListener('error', fail)
-    signal?.addEventListener('abort', () => upload.abort())
-    upload.send(body)
-  })
-
-export function uploadMedia(file: File, options: UploadOptions = {}) {
-  const body = new FormData()
-  body.set('file', file)
-  return whileUploading(
-    // The demo answers `fetch` in the browser.
-    DEMO_MODE
-      ? request<MediaItem>('', { body, method: 'POST' })
-      : send(body, options),
-  )
-}
-
-/** Files that the server takes, by the extension people know them by. */
-const FORMATS = {
-  image: ['JPG', 'PNG', 'GIF', 'WEBP'],
-  document: ['PDF', 'HWP', 'HWPX', 'DOCX', 'XLSX', 'PPTX'],
-}
-
-export const formatNames = (kind: MediaKind) => FORMATS[kind].join('·')
-
-/** Refused formats of Office, and what to save them as instead. */
-export const OLD_FORMATS: Record<string, string> = {
-  DOC: 'DOCX',
-  PPT: 'PPTX',
-  XLS: 'XLSX',
-}
-
-/**
- * For the file dialog. The old formats can be chosen, to hear what to do: a
- * dialog that grays them out gives no reason.
- */
-export const ACCEPTED = [
-  ...FORMATS.image,
-  'JPEG',
-  ...FORMATS.document,
-  ...Object.keys(OLD_FORMATS),
-]
-  .map((name) => `.${name.toLowerCase()}`)
-  .join(',')
+export const uploadMedia = (file: File) =>
+  uploadFile<MediaItem>(MEDIA_API, file)
 
 const MIME_NAMES: Record<string, string> = {
   'application/hwp+zip': 'HWPX',
@@ -224,15 +163,3 @@ export const formatOf = ({ mimeType }: Pick<MediaItem, 'mimeType'>) =>
 /** Browsers show these themselves and save the others. */
 export const opensInBrowser = (item: Pick<MediaItem, 'mimeType'>) =>
   isImage(item) || item.mimeType === 'application/pdf'
-
-/** The format that the name of a file promises. */
-export function formatOfFile({ name }: Pick<File, 'name'>) {
-  const extension = name.split('.').at(-1)?.toUpperCase() ?? ''
-  return extension === 'JPEG' ? 'JPG' : extension
-}
-
-/** Images or documents, or nothing if the format is refused. */
-export const kindOfFormat = (format: string) =>
-  (['image', 'document'] as const).find((kind) =>
-    FORMATS[kind].includes(format),
-  )

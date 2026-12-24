@@ -1,6 +1,5 @@
+import { formatNames } from '@/lib/files'
 import type { Locale } from '@/lib/locale'
-
-import { formatNames } from './api'
 
 const TEXT = {
   en: {
