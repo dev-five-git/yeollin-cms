@@ -1,6 +1,5 @@
 //! Runtime-backed library of images and documents for Yeollin CMS.
 
-mod format;
 pub mod models;
 pub mod routes;
 mod widgets;
@@ -8,7 +7,7 @@ mod widgets;
 use serde::{de, Deserialize, Deserializer, Serialize};
 use vespera::Schema;
 
-use crate::format::MediaKind;
+use yeollin_plugin::format::MediaKind;
 
 pub(crate) const PLUGIN_NAME: &str = "media";
 const DEFAULT_IMAGE_MEGABYTES: u32 = 5;

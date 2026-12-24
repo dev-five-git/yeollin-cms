@@ -1,13 +1,17 @@
 //! Form definitions, public submission, and administrator inbox routes.
 
+pub mod files;
 pub mod submissions;
 
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write;
 
-use axum::{extract::Query, Extension, Json};
+use axum::{
+    extract::{Multipart, Query},
+    Extension, Json,
+};
 use sea_orm::{
-    sea_query::Expr, ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection,
+    sea_query::Condition, ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection,
     EntityTrait, Order, PaginatorTrait, QueryFilter, QueryOrder, QuerySelect, Set,
 };
 use serde::{Deserialize, Serialize};
@@ -15,12 +19,14 @@ use serde_json::Value;
 use vespera::Schema;
 use yeollin_plugin::{
     yeollin_core::ContentLanguages, Authorize, CurrentUser, Event, EventBus, PluginError,
-    PluginResult,
+    PluginResult, RuntimeStorage,
 };
 
 use crate::{
-    fields::{bounded_text, validate_answers, validate_fields, FormField},
-    models::{definition, submission},
+    fields::{bounded_text, validate_fields, FormField},
+    models::{definition, file, submission},
+    submit::{delete_files, open_form, save, save_with_files},
+    uploads::{read_answers, read_files},
 };
 
 const DEFAULT_PAGE_SIZE: u64 = 25;
@@ -190,19 +196,6 @@ impl Event for FormDeleted {
     const AUDIT: bool = true;
 }
 
-/// Public submissions deliberately omit values from the event envelope so PII
-/// cannot accidentally reach audit history or a generic webhook subscriber.
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct FormSubmitted {
-    form_id: String,
-    submission_id: String,
-}
-
-impl Event for FormSubmitted {
-    const NAME: &'static str = "forms.submitted";
-}
-
 /// List every administrator-managed form.
 #[vespera::route(get, tags = ["forms"])]
 pub async fn list_forms(
@@ -347,10 +340,11 @@ pub async fn update_form(
     Ok(Json(response))
 }
 
-/// Delete a form and its submissions in the same transaction.
+/// Delete a form with its submissions and their files.
 #[vespera::route(delete, path = "/{id}", tags = ["forms"])]
 pub async fn delete_form(
     Extension(events): Extension<EventBus>,
+    Extension(storage): Extension<RuntimeStorage>,
     Extension(current): Extension<CurrentUser>,
     axum::extract::Path(id): axum::extract::Path<String>,
 ) -> Result<Json<DeleteFormResponse>, PluginError> {
@@ -363,6 +357,8 @@ pub async fn delete_form(
     else {
         return Err(PluginError::not_found("Form not found"));
     };
+    let of_form = Condition::all().add(file::Column::FormId.eq(&id));
+    delete_files(transaction.connection(), &storage, of_form).await?;
     let deleted = submission::Entity::delete_many()
         .filter(submission::Column::FormId.eq(&id))
         .exec(transaction.connection())
@@ -413,65 +409,25 @@ pub async fn submit_form(
     Extension(events): Extension<EventBus>,
     Json(request): Json<SubmitFormRequest>,
 ) -> Result<Json<SubmitFormResponse>, PluginError> {
-    let form_id =
-        canonical_id(&request.form_id).ok_or_else(|| PluginError::not_found("Form not found"))?;
-    let mut transaction = events.begin().await?;
-    let Some(form) = definition::Entity::find_by_id(&form_id)
-        .one(transaction.connection())
-        .await?
-    else {
-        return Err(PluginError::not_found("Form not found"));
-    };
-    if !form.enabled {
-        return Err(PluginError::not_found("Form not found"));
-    }
-    let fields = decode_fields(form.fields.clone())?;
-    let values = validate_answers(&fields, &request.values)?;
-    let submitted_since = chrono::Utc::now() - chrono::Duration::hours(1);
-    let submissions_this_hour = submission::Entity::find()
-        .filter(submission::Column::FormId.eq(&form_id))
-        .filter(submission::Column::CreatedAt.gte(submitted_since))
-        .count(transaction.connection())
-        .await?;
-    if submissions_this_hour >= u64::try_from(form.max_submissions_per_hour).unwrap_or_default() {
-        return Err(PluginError::too_many_requests(
-            "This form has reached its submission limit. Please try again later.",
-        ));
-    }
+    Ok(Json(save(&events, request, &[]).await?))
+}
 
-    let languages = ContentLanguages::load(transaction.connection()).await?;
-    let success_message = message_for(&form, &languages, request.locale.as_deref());
-    // Nobody else writes until this is done, so no number is given twice.
-    let number = form.last_number + 1;
-    definition::Entity::update_many()
-        .col_expr(definition::Column::LastNumber, Expr::value(number))
-        .filter(definition::Column::Id.eq(&form_id))
-        .exec(transaction.connection())
-        .await?;
-    let submission_id = random_id();
-    let now = chrono::Utc::now();
-    submission::ActiveModel {
-        id: Set(submission_id.clone()),
-        form_id: Set(form_id.clone()),
-        number: Set(number),
-        form_name: Set(form.name),
-        form_fields: Set(form.fields),
-        values: Set(values),
-        created_at: Set(now.into()),
-    }
-    .insert(transaction.connection())
-    .await?;
-    transaction
-        .emit(&FormSubmitted {
-            form_id,
-            submission_id: submission_id.clone(),
-        })
-        .await?;
-    transaction.commit().await?;
-    Ok(Json(SubmitFormResponse {
-        submission_id,
-        success_message,
-    }))
+/// Store a response with files. The first part, `response`, has the JSON of
+/// `/submit`; every other part is a file named after its field.
+#[vespera::route(post, path = "/submit-files", tags = ["forms"])]
+pub async fn submit_form_with_files(
+    Extension(db): Extension<DatabaseConnection>,
+    Extension(events): Extension<EventBus>,
+    Extension(storage): Extension<RuntimeStorage>,
+    mut multipart: Multipart,
+) -> Result<Json<SubmitFormResponse>, PluginError> {
+    let request = read_answers(&mut multipart).await?;
+    // Known before anyone sends megabytes for nothing.
+    let form = open_form(&db, &request.form_id, 1).await?;
+    let fields = decode_fields(form.fields)?;
+    let uploads = read_files(&mut multipart, &fields).await?;
+    let response = save_with_files(events, storage, request, uploads).await?;
+    Ok(Json(response))
 }
 
 /// Read preserved submission snapshots for one form. The current admin screen
@@ -552,7 +508,7 @@ fn message_in(form: &definition::Model, code: &str) -> String {
 }
 
 /// The message for visitors. Languages that are not public yet do not count.
-fn message_for(
+pub(crate) fn message_for(
     form: &definition::Model,
     languages: &ContentLanguages,
     asked: Option<&str>,
@@ -673,7 +629,7 @@ async fn find_form(db: &DatabaseConnection, id: &str) -> PluginResult<definition
         .ok_or_else(|| PluginError::not_found("Form not found"))
 }
 
-fn decode_fields(value: Value) -> PluginResult<Vec<FormField>> {
+pub(crate) fn decode_fields(value: Value) -> PluginResult<Vec<FormField>> {
     serde_json::from_value(value).map_err(|error| {
         tracing::error!(%error, "Stored form field definition is invalid");
         PluginError::internal()
@@ -685,7 +641,7 @@ fn internal_serialize(error: serde_json::Error) -> PluginError {
     PluginError::internal()
 }
 
-fn canonical_id(value: &str) -> Option<String> {
+pub(crate) fn canonical_id(value: &str) -> Option<String> {
     let value = value.trim();
     (value.len() == ID_BYTES * 2
         && value
@@ -694,7 +650,7 @@ fn canonical_id(value: &str) -> Option<String> {
     .then(|| value.to_string())
 }
 
-fn random_id() -> String {
+pub(crate) fn random_id() -> String {
     rand::random::<[u8; ID_BYTES]>().iter().fold(
         String::with_capacity(ID_BYTES * 2),
         |mut output, byte| {

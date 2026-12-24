@@ -17,6 +17,7 @@ const MAX_OPTION_CHARS: usize = 100;
 const MAX_TEXT_CHARS: usize = 500;
 const MAX_TEXTAREA_CHARS: usize = 5_000;
 const MAX_EMAIL_CHARS: usize = 320;
+const MAX_FILES: u32 = 3;
 
 /// A field that public clients render and the server validates on submission.
 #[derive(Clone, Debug, Deserialize, Serialize, Schema)]
@@ -36,6 +37,8 @@ pub struct FormField {
     /// The full text of a `consent` field: why the data is collected, which
     /// data, how long it is kept, and what follows from refusing.
     pub details: Option<String>,
+    /// How many files a `file` field takes, from 1 to 3.
+    pub max_files: Option<u32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, Schema)]
@@ -52,6 +55,9 @@ pub enum FormFieldKind {
     Select,
     /// Answered with a list of options.
     Multiselect,
+    /// Answered with files, which only administrators can open. The response has
+    /// a list of their names.
+    File,
     /// Answered with `true` or `false`. The response keeps the text that was shown.
     Consent,
     /// Only in forms that had one before there was `consent`.
@@ -84,6 +90,7 @@ impl FormField {
                 _ => Err(self.refuse("must be a number")),
             },
             FormFieldKind::Multiselect => self.chosen(raw),
+            FormFieldKind::File => Err(self.refuse("must be sent as a file")),
             FormFieldKind::Text
             | FormFieldKind::Textarea
             | FormFieldKind::Email
@@ -153,11 +160,16 @@ impl FormField {
     }
 }
 
-/// Fit the answers to the fields. Those of empty fields are left out.
+/// Fit the answers to the fields. Those of empty fields are left out. `files`
+/// are the names of the files that came for a field.
 pub(crate) fn validate_answers(
     fields: &[FormField],
     answers: &BTreeMap<String, Value>,
+    files: &BTreeMap<String, Vec<String>>,
 ) -> PluginResult<Value> {
+    for (id, names) in files {
+        file_field(fields, id, names.len())?;
+    }
     if let Some(unknown) = answers
         .keys()
         .find(|id| !fields.iter().any(|field| field.id == **id))
@@ -169,7 +181,11 @@ pub(crate) fn validate_answers(
 
     let mut stored = Map::new();
     for field in fields {
-        match field.answer(answers.get(&field.id))? {
+        let answer = match files.get(&field.id) {
+            Some(names) => Some(serde_json::json!(names)),
+            None => field.answer(answers.get(&field.id))?,
+        };
+        match answer {
             None | Some(Value::Bool(false)) if field.required => return Err(field.missing()),
             Some(answer) => {
                 stored.insert(field.id.clone(), answer);
@@ -178,6 +194,24 @@ pub(crate) fn validate_answers(
         }
     }
     Ok(Value::Object(stored))
+}
+
+/// The field that takes this many files.
+pub(crate) fn file_field<'a>(
+    fields: &'a [FormField],
+    id: &str,
+    count: usize,
+) -> PluginResult<&'a FormField> {
+    let field = fields
+        .iter()
+        .find(|field| field.id == id && field.kind == FormFieldKind::File)
+        .ok_or_else(|| PluginError::bad_request(format!("Unknown file field `{id}`")))?;
+    let most = field.max_files.unwrap_or(1);
+    if u32::try_from(count).is_ok_and(|count| count <= most) {
+        Ok(field)
+    } else {
+        Err(field.refuse(format!("takes at most {most} files")))
+    }
 }
 
 /// Check the fields of a form that is saved. `before` are those it had.
@@ -238,6 +272,19 @@ fn validate_field(field: FormField) -> PluginResult<FormField> {
         ));
     }
 
+    let max_files = match (field.kind, field.max_files) {
+        (FormFieldKind::File, count) => Some(count.unwrap_or(1)),
+        (_, None) => None,
+        (_, Some(_)) => {
+            return Err(PluginError::bad_request("Only file fields take files"));
+        }
+    };
+    if max_files.is_some_and(|count| !(1..=MAX_FILES).contains(&count)) {
+        return Err(PluginError::bad_request(format!(
+            "A file field takes 1 to {MAX_FILES} files",
+        )));
+    }
+
     let options = field
         .options
         .iter()
@@ -270,6 +317,7 @@ fn validate_field(field: FormField) -> PluginResult<FormField> {
         options,
         placeholder,
         details,
+        max_files,
     })
 }
 
@@ -352,6 +400,11 @@ mod tests {
     #[case::consent_without_details(json!({ "kind": "consent", "details": " " }), false)]
     #[case::text_with_details(json!({ "kind": "text", "details": "Why" }), false)]
     #[case::new_checkbox(json!({ "kind": "checkbox" }), false)]
+    #[case::file(json!({ "kind": "file" }), true)]
+    #[case::three_files(json!({ "kind": "file", "maxFiles": 3 }), true)]
+    #[case::four_files(json!({ "kind": "file", "maxFiles": 4 }), false)]
+    #[case::no_file(json!({ "kind": "file", "maxFiles": 0 }), false)]
+    #[case::text_with_files(json!({ "kind": "text", "maxFiles": 1 }), false)]
     fn fields_are_checked_when_a_form_is_saved(#[case] value: Value, #[case] accepted: bool) {
         assert_eq!(validate_fields(vec![field(value)], &[]).is_ok(), accepted);
     }
@@ -408,7 +461,7 @@ mod tests {
         #[case] stored: Option<Value>,
     ) {
         let answers = BTreeMap::from([("answer".to_string(), answer)]);
-        let result = validate_answers(&[field(kind)], &answers).ok();
+        let result = validate_answers(&[field(kind)], &answers, &BTreeMap::new()).ok();
         assert_eq!(result, stored.map(|stored| json!({ "answer": stored })));
     }
 
@@ -423,7 +476,7 @@ mod tests {
             .collect();
         let validate = |required: bool| {
             let field = field(json!({ "kind": "email", "required": required }));
-            validate_answers(&[field], &answers)
+            validate_answers(&[field], &answers, &BTreeMap::new())
         };
         assert_eq!(validate(false).unwrap(), json!({}));
         assert!(validate(true).is_err());
@@ -433,15 +486,44 @@ mod tests {
     fn someone_who_was_asked_to_agree_and_did_not_is_on_record() {
         let asked = |required: bool| field(json!({ "kind": "consent", "required": required }));
         assert_eq!(
-            validate_answers(&[asked(false)], &BTreeMap::new()).unwrap(),
+            validate_answers(&[asked(false)], &BTreeMap::new(), &BTreeMap::new()).unwrap(),
             json!({ "answer": false })
         );
-        assert!(validate_answers(&[asked(true)], &BTreeMap::new()).is_err());
+        assert!(validate_answers(&[asked(true)], &BTreeMap::new(), &BTreeMap::new()).is_err());
     }
 
     #[test]
     fn answers_to_unknown_fields_are_refused() {
         let answers = BTreeMap::from([("other".to_string(), json!("x"))]);
-        assert!(validate_answers(&[field(json!({ "kind": "text" }))], &answers).is_err());
+        let fields = [field(json!({ "kind": "text" }))];
+        assert!(validate_answers(&fields, &answers, &BTreeMap::new()).is_err());
+    }
+
+    #[rstest]
+    #[case::none(json!({ "kind": "file" }), &[], Some(json!({})))]
+    #[case::required(json!({ "kind": "file", "required": true }), &[], None)]
+    #[case::one(json!({ "kind": "file", "required": true }), &["a.pdf"], Some(json!({ "answer": ["a.pdf"] })))]
+    #[case::too_many(json!({ "kind": "file" }), &["a.pdf", "b.pdf"], None)]
+    #[case::several(json!({ "kind": "file", "maxFiles": 2 }), &["a.pdf", "b.pdf"], Some(json!({ "answer": ["a.pdf", "b.pdf"] })))]
+    #[case::other_kind(json!({ "kind": "text" }), &["a.pdf"], None)]
+    fn responses_have_the_names_of_their_files(
+        #[case] kind: Value,
+        #[case] names: &[&str],
+        #[case] stored: Option<Value>,
+    ) {
+        let names: Vec<_> = names.iter().map(ToString::to_string).collect();
+        let files = (!names.is_empty())
+            .then(|| ("answer".to_string(), names))
+            .into_iter()
+            .collect();
+        let result = validate_answers(&[field(kind)], &BTreeMap::new(), &files);
+        assert_eq!(result.ok(), stored);
+    }
+
+    #[test]
+    fn a_file_is_not_an_answer_in_text() {
+        let answers = BTreeMap::from([("answer".to_string(), json!("a.pdf"))]);
+        let fields = [field(json!({ "kind": "file" }))];
+        assert!(validate_answers(&fields, &answers, &BTreeMap::new()).is_err());
     }
 }

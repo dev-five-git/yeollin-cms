@@ -11,7 +11,7 @@ use axum::{
 };
 use chrono::{Days, NaiveDate};
 use sea_orm::{
-    sea_query::{Expr, SimpleExpr},
+    sea_query::{Condition, Expr, SimpleExpr},
     ColumnTrait, DatabaseConnection, EntityTrait, Order, PaginatorTrait, QueryFilter, QueryOrder,
     QuerySelect, Select,
 };
@@ -21,13 +21,15 @@ use site::SiteSettings;
 use vespera::Schema;
 use yeollin_plugin::{
     days::{start_of, today, zone_named},
-    Authorize, CurrentUser, Event, EventBus, PluginError, PluginResult, SettingsStore,
+    Authorize, CurrentUser, Event, EventBus, PluginError, PluginResult, RuntimeStorage,
+    SettingsStore,
 };
 
 use super::{canonical_id, decode_fields, find_form};
 use crate::{
     fields::{bounded_text, FormField, FormFieldKind},
-    models::{definition, submission},
+    models::{definition, file, submission},
+    submit::delete_files,
 };
 
 const DEFAULT_PAGE_SIZE: u64 = 20;
@@ -97,6 +99,16 @@ pub struct ListSubmissionsResponse {
     pub page_size: u64,
 }
 
+#[derive(Debug, Serialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub struct SubmissionFile {
+    /// Opens the file at `/api/forms/files/{id}`.
+    pub id: String,
+    pub field_id: String,
+    pub name: String,
+    pub size_bytes: i64,
+}
+
 /// A whole response, with the fields as they were when it was sent.
 #[derive(Debug, Serialize, Schema)]
 #[serde(rename_all = "camelCase")]
@@ -107,6 +119,7 @@ pub struct SubmissionResponse {
     pub form_name: String,
     pub fields: Vec<FormField>,
     pub values: Value,
+    pub files: Vec<SubmissionFile>,
     pub created_at: String,
 }
 
@@ -298,6 +311,16 @@ fn answered_with(text: &str) -> SimpleExpr {
     )
 }
 
+/// The fields that a row shows. Names of files say little about a response.
+fn first_columns(fields: &[FormField]) -> Vec<SubmissionColumn> {
+    fields
+        .iter()
+        .filter(|field| field.kind != FormFieldKind::File)
+        .take(ANSWERS_IN_ROW)
+        .map(column)
+        .collect()
+}
+
 fn column(field: &FormField) -> SubmissionColumn {
     SubmissionColumn {
         id: field.id.clone(),
@@ -338,11 +361,7 @@ pub async fn list_submissions(
         None => None,
     };
     let columns = match &form {
-        Some(form) => decode_fields(form.fields.clone())?
-            .iter()
-            .take(ANSWERS_IN_ROW)
-            .map(column)
-            .collect(),
+        Some(form) => first_columns(&decode_fields(form.fields.clone())?),
         None => Vec::new(),
     };
     let form_id = form.map(|form| form.id);
@@ -382,8 +401,7 @@ pub async fn list_submissions(
             let answers = if form_id.is_some() {
                 answers(&columns, &fields, &model.values)
             } else {
-                let first: Vec<_> = fields.iter().take(ANSWERS_IN_ROW).map(column).collect();
-                let mut answers = answers(&first, &fields, &model.values);
+                let mut answers = answers(&first_columns(&fields), &fields, &model.values);
                 answers.retain(|answer| answer.value.is_some());
                 answers
             };
@@ -419,6 +437,18 @@ pub async fn get_submission(
     current.require_staff()?;
     let mut transaction = events.begin().await?;
     let (model, form_name) = find_submission(transaction.connection(), &id).await?;
+    let files = file::Entity::find()
+        .filter(file::Column::SubmissionId.eq(&model.id))
+        .all(transaction.connection())
+        .await?
+        .into_iter()
+        .map(|file| SubmissionFile {
+            id: file.id,
+            field_id: file.field_id,
+            name: file.name,
+            size_bytes: file.size_bytes,
+        })
+        .collect();
     transaction
         .emit(&SubmissionViewed {
             actor: current.sub,
@@ -436,20 +466,24 @@ pub async fn get_submission(
         form_name,
         fields: decode_fields(model.form_fields)?,
         values: model.values,
+        files,
         created_at: model.created_at.to_rfc3339(),
     }))
 }
 
-/// Delete one response for good
+/// Delete one response with its files for good
 #[vespera::route(delete, path = "/{id}", tags = ["forms"])]
 pub async fn delete_submission(
     Extension(events): Extension<EventBus>,
+    Extension(storage): Extension<RuntimeStorage>,
     Extension(current): Extension<CurrentUser>,
     Path(id): Path<String>,
 ) -> Result<Json<DeleteSubmissionResponse>, PluginError> {
     current.require_staff()?;
     let mut transaction = events.begin().await?;
     let (model, form_name) = find_submission(transaction.connection(), &id).await?;
+    let of_response = Condition::all().add(file::Column::SubmissionId.eq(&model.id));
+    delete_files(transaction.connection(), &storage, of_response).await?;
     submission::Entity::delete_by_id(&model.id)
         .exec(transaction.connection())
         .await?;
@@ -559,7 +593,7 @@ fn ranges(numbers: impl Iterator<Item = i32>) -> String {
 }
 
 /// The response and the name that its form has now.
-async fn find_submission(
+pub(crate) async fn find_submission(
     connection: &impl sea_orm::ConnectionTrait,
     id: &str,
 ) -> PluginResult<(submission::Model, String)> {

@@ -22,6 +22,8 @@ mod authorize;
 /// Calendar days of the site, for periods in lists and charts.
 pub mod days;
 mod error;
+/// Formats of uploaded files.
+pub mod format;
 mod frontend;
 mod metadata;
 mod widget;

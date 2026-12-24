@@ -24,6 +24,7 @@ a different value in future submissions.
 | `number` | A number | JSON number |
 | `date` | A day | Text such as `2026-12-24` |
 | `select`, `multiselect` | One or several of up to 50 `options` | Text, or a list of texts |
+| `file` | One to three files (`maxFiles`) | See [Files](#files) |
 | `consent` | Agreement to its `label` and `details` | `true` or `false` |
 | `checkbox` | Only in forms that had one before `consent` | `true` or `false` |
 
@@ -48,23 +49,25 @@ Every administrator of the site can use these routes, standard ones included:
 | `GET` / `PUT` / `DELETE` | `/api/forms/{id}` | Read, replace, or remove a form |
 | `GET` | `/api/forms/submissions` | List responses of one form (`formId`) or of all, by `days` or `from` and `to`, and by `search` |
 | `GET` / `DELETE` | `/api/forms/submissions/{id}` | Open or delete one response |
+| `GET` | `/api/forms/files/{id}` | Download a file of a response |
 | `POST` | `/api/forms/submissions/export` | Take out every response that fits, with a `reason` |
 
 Responses are numbered from 1 in every form, and a deleted number stays unused.
 A list shows the first two answers. Opening, exporting, and deleting responses
-is recorded in the activity log with the form, the number, and the person, but
+and downloading their files is recorded in the activity log with the form, the number, and the person, but
 never with the answers. An export also records its reason, its period, whether a
 search narrowed it, and the numbers of the responses, such as `3, 8-15`. The reason `other` needs a
 `reasonDetail`.
 
 ## Public integration
 
-Only the following two exact paths are public. A form ID is a 32-character,
+Only the following three exact paths are public. A form ID is a 32-character,
 lowercase hexadecimal opaque identifier, not a name or a filesystem path.
 
 ```text
 GET  /api/forms/public?id=<form-id>&locale=en
 POST /api/forms/submit
+POST /api/forms/submit-files
 ```
 
 The public definition contains only the fields needed to render the form:
@@ -91,6 +94,28 @@ form. It trims text values before saving. The per-form hourly cap is a hard
 global ceiling intended to keep a public endpoint bounded; a saturated form
 returns `429`. For visitor-specific abuse controls, put a rate-limiting proxy
 or CAPTCHA service in front of the public endpoint.
+
+### Files
+
+A response with files goes to `POST /api/forms/submit-files` as
+`multipart/form-data`. The first part is `response` with the JSON from above, and
+every other part is a file named after the ID of its field:
+
+```js
+const body = new FormData()
+body.append('response', JSON.stringify({ formId, values }))
+for (const file of input.files) body.append('attachment', file)
+await fetch('/api/forms/submit-files', { method: 'POST', body })
+```
+
+Files have the formats of the media library, which are told by their content. A
+file may have 10 MB, and the files of one response 20 MB together. A form takes
+up to 500 MB of files in an hour and then answers `429`. Files stay temporary
+until the whole response fits, so a refused one leaves nothing behind.
+
+Only signed-in administrators can download a file, at
+`GET /api/forms/files/{id}`. It has no public address, is not part of the media
+library, and is deleted with its response or form.
 
 ## Privacy and events
 
