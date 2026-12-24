@@ -126,6 +126,20 @@ export const demo: PluginDemo = (server) => {
     },
     records: [
       {
+        action: 'settingsChanged',
+        actor: 'admin',
+        hours: 150,
+        kind: 'change',
+        name: 'settings.changed',
+        payload: {
+          changes: [
+            { after: 1, before: 3, key: 'atOnce' },
+            { after: 5, before: 10, key: 'seconds' },
+          ],
+          plugin: 'popups',
+        },
+      },
+      {
         action: 'published',
         actor: 'editor',
         hours: 144,

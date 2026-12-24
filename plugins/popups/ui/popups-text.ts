@@ -11,8 +11,11 @@ const ko = {
   },
   display: {
     atOnce: '한 번에',
+    /** Where nothing stands next to it. */
+    atOnceLabel: '한 번에 보이는 개수',
     autoAdvance: '자동 넘김',
     count: (count: number) => `${count}개`,
+    countUnit: '개',
     failed: '표시 방식을 저장하지 못했습니다. 다시 시도하세요.',
     help: "모바일에서는 항상 1개씩 보입니다. '오늘 하루 안 보기'와 닫기는 팝업마다가 아니라 팝업 묶음에 한 번만 붙습니다.",
     helpOthers:
@@ -22,6 +25,7 @@ const ko = {
       `한 번에 ${count}개씩 보이고, ${seconds ? `${seconds}초마다 자동으로 넘어갑니다.` : '방문자가 직접 넘깁니다.'}`,
     saved: '표시 방식을 저장했습니다.',
     seconds: (seconds: number) => `${seconds}초`,
+    secondsUnit: '초',
     title: '표시 방식',
   },
   empty: '아직 등록한 팝업이 없습니다',
@@ -48,6 +52,7 @@ const ko = {
   linkPlaceholder: '예: /notice/parking 또는 https://…',
   locked: {
     alt: '제목과 대체 텍스트를 쓰면 체크할 수 있습니다. 체크한 번역만 사이트에 나갑니다.',
+    both: '제목과 대체 텍스트를 쓰고 이미지를 고르면 체크할 수 있습니다. 체크한 번역만 사이트에 나갑니다.',
     image:
       '제목을 쓰고 이미지를 고르면 체크할 수 있습니다. 체크한 번역만 사이트에 나갑니다.',
     text: '제목과 내용을 모두 쓰면 체크할 수 있습니다. 체크한 번역만 사이트에 나갑니다.',
@@ -64,22 +69,25 @@ const ko = {
 
 const en: typeof ko = {
   body: {
-    error: 'Enter a text.',
+    error: 'Enter the text.',
     label: 'Text',
-    placeholder: 'Enter a text',
+    placeholder: 'Enter the text',
   },
   display: {
     atOnce: 'At once',
-    autoAdvance: 'Next by itself',
+    atOnceLabel: 'Popups at once',
+    autoAdvance: 'Autoplay',
     count: String,
+    countUnit: '',
     failed: 'Could not save how popups show. Try again.',
     help: 'Phones always show one. "Do not show again today" and the button to close are there once for all popups, not on every one.',
     helpOthers: 'Phones always show one. Administrators can change this.',
-    interval: 'Seconds until the next one',
+    interval: 'Time until the next one',
     now: (count, seconds) =>
-      `The site shows ${count} at once, and ${seconds ? `the next every ${seconds} seconds.` : 'visitors go to the next themselves.'}`,
+      `Shows ${count} at a time${seconds ? ` and moves to the next every ${seconds} seconds.` : ', and visitors move to the next themselves.'}`,
     saved: 'Saved how popups show.',
     seconds: (seconds) => `${seconds} seconds`,
+    secondsUnit: ' s',
     title: 'How popups show',
   },
   empty: 'No popups yet',
@@ -95,7 +103,7 @@ const en: typeof ko = {
     losesImage: {
       description:
         'The file stays in the media library. To go back, choose "Image" again before you save.',
-      title: 'Saving deletes the image, its description, and the address',
+      title: 'Saving deletes the image, alternative text, and address',
     },
     losesText: {
       description: 'To go back, choose "Editor" again before you save.',
@@ -106,6 +114,7 @@ const en: typeof ko = {
   linkPlaceholder: 'Such as: /notice/parking or https://…',
   locked: {
     alt: 'Can be checked once the title and the alternative text are written. Only checked translations are on the site.',
+    both: 'Can be checked once there are a title, an image, and its alternative text. Only checked translations are on the site.',
     image:
       'Can be checked once there are a title and an image. Only checked translations are on the site.',
     text: 'Can be checked once the title and the text are written. Only checked translations are on the site.',
