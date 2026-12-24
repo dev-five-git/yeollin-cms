@@ -7,7 +7,8 @@ use std::future::Future;
 use std::pin::Pin;
 use yeollin_auth::{CurrentUser, SessionState};
 use yeollin_core::{
-    ContentCollectionRegistration, EventBus, SettingsRegistration, SubscriberRegistration,
+    ContentCollectionRegistration, EventBus, OwnContent, SettingsRegistration,
+    SubscriberRegistration,
 };
 
 /// A typed content registration paired with the concrete generated handlers.
@@ -169,6 +170,8 @@ pub struct PluginMetadata {
     pub settings: Option<SettingsRegistration>,
     /// Compile-time typed content collections owned by this plugin.
     pub content_collections: Vec<ContentCollectionRegistration>,
+    /// Content that the plugin has its own screens and API for.
+    pub own_content: Vec<OwnContent>,
     /// Observe-only event subscribers owned by this plugin.
     pub subscribers: Vec<SubscriberRegistration>,
     /// Exact API paths that are reachable without authentication.
@@ -218,6 +221,7 @@ impl PluginMetadata {
             on_init: None,
             settings: None,
             content_collections: vec![],
+            own_content: vec![],
             subscribers: vec![],
             public_api_routes: vec![],
             requires_runtime_storage: false,
@@ -253,6 +257,7 @@ pub struct PluginMetadataBuilder {
     on_init: Option<PluginInitFn>,
     settings: Option<SettingsRegistration>,
     content_collections: Vec<ContentCollectionRegistration>,
+    own_content: Vec<OwnContent>,
     subscribers: Vec<SubscriberRegistration>,
     public_api_routes: Vec<&'static str>,
     requires_runtime_storage: bool,
@@ -359,6 +364,12 @@ impl PluginMetadataBuilder {
     pub fn content_collection(mut self, collection: ContentCollection) -> Self {
         self.router = self.router.merge(collection.router);
         self.content_collections.push(collection.registration);
+        self
+    }
+
+    /// Register content without generating an API and screens for it.
+    pub fn own_content(mut self, content: OwnContent) -> Self {
+        self.own_content.push(content);
         self
     }
 
@@ -484,6 +495,7 @@ impl PluginMetadataBuilder {
             on_init: self.on_init,
             settings: self.settings,
             content_collections: self.content_collections,
+            own_content: self.own_content,
             subscribers: self.subscribers,
             public_api_routes: self.public_api_routes,
             requires_runtime_storage: self.requires_runtime_storage,

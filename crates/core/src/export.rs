@@ -43,6 +43,18 @@ pub struct ContentCollectionInfo {
     pub public_api_path: String,
 }
 
+/// Content that a plugin has its own screens and API for.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnContentInfo {
+    pub name: String,
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label_ko: Option<String>,
+    /// Address of the list.
+    pub page_path: String,
+}
+
 /// Build-time information used to expose a plugin's settings screen.
 #[derive(Debug, Clone, Serialize, Deserialize, Schema)]
 #[serde(rename_all = "camelCase")]
@@ -106,6 +118,9 @@ pub struct PluginInfo {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[schema(default = "[]")]
     pub collections: Vec<ContentCollectionInfo>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schema(default = "[]")]
+    pub own_content: Vec<OwnContentInfo>,
 }
 
 impl PluginInfo {

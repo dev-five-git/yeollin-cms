@@ -528,7 +528,9 @@ impl YeollinAppBuilder {
         let mut shapes = vec![];
         let mut request_body_limit = None;
         let mut collection_names = std::collections::HashSet::new();
-        let has_content = self.plugins.iter().any(|plugin| !plugin.content_collections.is_empty());
+        let has_content = self.plugins.iter().any(|plugin| {
+            !plugin.content_collections.is_empty() || !plugin.own_content.is_empty()
+        });
 
         if let Some((path, embedded)) = self.app_frontend {
             if std::path::Path::new(path).is_dir() {
@@ -569,24 +571,27 @@ impl YeollinAppBuilder {
                     .iter()
                     .map(|route| route.to_string()),
             );
+            let content_before = shapes.len();
+            shapes.extend(plugin.content_collections.iter().map(|collection| collection.shape()));
+            shapes.extend(plugin.own_content.iter().map(|own| own.shape()));
+            for shape in &shapes[content_before..] {
+                assert!(
+                    collection_names.insert(shape.name),
+                    "content collection `{}` is registered more than once",
+                    shape.name
+                );
+            }
+            if shapes.len() > content_before {
+                content_required_by.push(plugin.name.to_string());
+            }
             let collection_infos = plugin
                 .content_collections
                 .iter()
                 .map(|collection| {
-                    if !collection_names.insert(collection.name()) {
-                        panic!(
-                            "content collection `{}` is registered more than once",
-                            collection.name()
-                        );
-                    }
                     public_api_routes.push(collection.public_api_path().to_string());
-                    shapes.push(collection.shape());
                     collection.export_info()
                 })
-                .collect::<Vec<_>>();
-            if !collection_infos.is_empty() {
-                content_required_by.push(plugin.name.to_string());
-            }
+                .collect();
             if plugin.serves_images {
                 images = Images::Served;
             }
@@ -642,6 +647,7 @@ impl YeollinAppBuilder {
                 frontend_path: plugin.frontend_path.map(|s| s.to_string()),
                 settings: settings_info,
                 collections: collection_infos,
+                own_content: plugin.own_content.iter().map(|own| own.export_info()).collect(),
             });
 
             if let Some(settings) = plugin.settings {
@@ -1021,9 +1027,43 @@ fn humanize_identifier(value: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_redirect_candidate, TEMPLATE_PAGES};
+    use super::{is_redirect_candidate, YeollinAppBuilder, TEMPLATE_PAGES};
     use axum::http::Method;
-    use yeollin_core::{compile_route_manifest, RouteSource};
+    use serde::{Deserialize, Serialize};
+    use yeollin_core::{compile_route_manifest, ContentFields, OwnContent, RouteSource};
+    use yeollin_plugin::PluginMetadata;
+
+    #[derive(Clone, Default, Serialize, Deserialize)]
+    struct Post {
+        body: String,
+    }
+
+    impl ContentFields for Post {}
+
+    fn board(name: &'static str) -> PluginMetadata {
+        let posts = OwnContent::new::<Post>("posts", "Posts", "/boards").with_label_ko("글");
+        PluginMetadata::builder(name, "1.0.0").own_content(posts).build()
+    }
+
+    #[test]
+    fn nothing_is_generated_for_own_content() {
+        let app = YeollinAppBuilder::new().register_plugin(board("boards")).build();
+
+        let [plugin] = app.plugins() else { panic!("one plugin") };
+        let [posts] = &plugin.own_content[..] else { panic!("one kind of content") };
+        assert_eq!((posts.name.as_str(), posts.page_path.as_str()), ("posts", "/boards"));
+        assert_eq!(posts.label_ko.as_deref(), Some("글"));
+        assert!(plugin.collections.is_empty() && plugin.public_api_routes.is_empty());
+        assert!(app.menus().is_empty() && app.routes.is_empty());
+        assert_eq!(app.content_required_by, ["boards"]);
+    }
+
+    #[test]
+    #[should_panic(expected = "`posts` is registered more than once")]
+    fn two_plugins_cannot_have_content_of_one_name() {
+        let app = YeollinAppBuilder::new().register_plugin(board("boards"));
+        app.register_plugin(board("news")).build();
+    }
 
     #[test]
     fn template_pages_are_the_ones_the_template_has() {
