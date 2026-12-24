@@ -86,7 +86,7 @@ export function SiteSettings() {
       saving={saving}
       title={text.title}
     >
-      <MenuCard inMenu={inMenu} stays="site" />
+      <MenuCard inMenu={inMenu} />
       <Card>
         <InfoTable>
           <FormRow help={text.nameHelp} id={NAME} label={text.name}>

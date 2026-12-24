@@ -22,6 +22,7 @@ export function useInMenu(plugin: string) {
     error: data ? null : error,
     /** Nothing to hide if it is empty. */
     links,
+    plugin,
     refetch,
     save: async () => {
       if (!changed || shown === undefined) return

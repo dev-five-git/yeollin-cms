@@ -126,7 +126,7 @@ export function MediaSettings() {
       title={text.title}
     >
       {(edited || inMenu.changed) && <LeaveGuard />}
-      {draft && <MenuCard inMenu={inMenu} stays="media" />}
+      {draft && <MenuCard inMenu={inMenu} />}
       <Card>
         {error && !data ? (
           <ListMessage

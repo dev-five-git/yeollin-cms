@@ -10,7 +10,7 @@ const TEXT = {
   en: {
     accessSecurity: 'Access security',
     account: 'Administrator account',
-    addresses: { added: 'added', changed: 'note', removed: 'deleted' },
+    addresses: { added: 'added', changed: 'note changed', removed: 'deleted' },
     another: 'changed',
     altText: 'Alternative text',
     altTexts: { off: 'Recommended', on: 'Required' },
@@ -90,7 +90,7 @@ const TEXT = {
   ko: {
     accessSecurity: '접속 보안',
     account: '관리자 계정',
-    addresses: { added: '추가', changed: '메모', removed: '삭제' },
+    addresses: { added: '추가', changed: '메모 수정', removed: '삭제' },
     another: '바꿈',
     altText: '대체 텍스트',
     altTexts: { off: '권장', on: '필수' },

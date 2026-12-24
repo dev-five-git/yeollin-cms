@@ -126,7 +126,7 @@ export function demoRecords(): Row[] {
     row(18, 'change', 'auth.security.changed', 'settingsChanged', 'admin', {
       after: {
         allowedAddresses: [
-          { note: '본사', range: '203.0.113.0/24' },
+          { note: '서울 본사', range: '203.0.113.0/24' },
           { note: '지사', range: '198.51.100.17' },
         ],
         limitAddresses: true,
