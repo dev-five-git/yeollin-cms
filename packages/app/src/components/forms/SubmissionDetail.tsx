@@ -15,6 +15,7 @@ import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
 import { Skeleton } from '@/components/common/Skeleton'
 import { listText } from '@/components/list/list-text'
 import { ListMessage } from '@/components/list/ListMessage'
+import { timeAt } from '@/lib/days'
 import {
   deleteSubmission,
   downloadSubmissionFile,
@@ -27,7 +28,7 @@ import { useLocale } from '@/lib/locale'
 import { fileSize } from '@/lib/media'
 import { showToast } from '@/lib/toast'
 
-import { answerText, type InboxText, sentTime } from './inbox-text'
+import { answerText, type InboxText } from './inbox-text'
 
 /** A whole response. Figma: EN-05 (10:15399 and 124:193944). */
 export function SubmissionDetail({
@@ -117,8 +118,8 @@ export function SubmissionDetail({
           </Flex>
           <Text color="$caption" overflowWrap="anywhere" typography="caption">
             {withForm
-              ? text.ofForm(data.formName, sentTime(data.createdAt, timeZone))
-              : text.sentAt(sentTime(data.createdAt, timeZone))}
+              ? text.ofForm(data.formName, timeAt(data.createdAt, timeZone))
+              : text.sentAt(timeAt(data.createdAt, timeZone))}
           </Text>
           <Answers submission={data} text={text} />
         </>

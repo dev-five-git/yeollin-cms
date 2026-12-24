@@ -14,6 +14,8 @@ import {
 
 import { useLocale } from '@/lib/locale'
 
+import { ToastArea } from './ToastArea'
+
 const fadeIn = keyframes({ from: { opacity: 0 } })
 const fadeOut = keyframes({ to: { opacity: 0 } })
 const grow = keyframes({ from: { opacity: 0, transform: 'scale(0.96)' } })
@@ -139,6 +141,7 @@ export function Modal({
         </Flex>
         <CloseContext value={close}>{children}</CloseContext>
       </VStack>
+      <ToastArea inDialog />
     </Box>
   )
 }

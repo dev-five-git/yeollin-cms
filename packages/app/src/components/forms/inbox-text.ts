@@ -143,11 +143,3 @@ export function answerText(
   if (Array.isArray(value)) return value.join(', ')
   return value === null || value === undefined ? '' : String(value)
 }
-
-/** Date and time at the site, such as 2026-10-26 13:20. */
-export const sentTime = (value: string, timeZone: string) =>
-  new Intl.DateTimeFormat('sv-SE', {
-    dateStyle: 'short',
-    timeStyle: 'short',
-    timeZone,
-  }).format(new Date(value))

@@ -7,6 +7,8 @@ import { Fragment, type ReactNode } from 'react'
 import { useLocale } from '@/lib/locale'
 
 export interface SheetAction {
+  /** Takes something away for good. */
+  danger?: boolean
   disabled?: boolean
   icon: ReactNode
   label: string
@@ -55,7 +57,7 @@ export function ActionSheet({
             bg="transparent"
             border="none"
             borderRadius="8px"
-            color="$title"
+            color={action.danger ? '$error' : '$title'}
             cursor="pointer"
             // The sheet moves the focus to the first of these.
             data-option=""

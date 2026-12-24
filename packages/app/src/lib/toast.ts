@@ -1,6 +1,6 @@
 'use client'
 
-import { useSyncExternalStore } from 'react'
+import { useEffect, useId, useSyncExternalStore } from 'react'
 
 export interface ToastMessage {
   id: number
@@ -52,9 +52,27 @@ const subscribe = (listener: () => void) => {
   }
 }
 
-export const useToast = () =>
-  useSyncExternalStore(
+/** Where messages can show, with the page first and the newest dialog last. */
+const places: string[] = []
+
+/**
+ * The message to show in this place. An open dialog covers the page and
+ * everything on it, so messages show in the dialog instead.
+ */
+export function useToast(inDialog: boolean): ToastMessage | null {
+  const place = useId()
+  useEffect(() => {
+    if (inDialog) places.push(place)
+    else places.unshift(place)
+    publish(current)
+    return () => {
+      places.splice(places.indexOf(place), 1)
+      publish(current)
+    }
+  }, [inDialog, place])
+  return useSyncExternalStore(
     subscribe,
-    () => current,
+    () => (places.at(-1) === place ? current : null),
     () => null,
   )
+}

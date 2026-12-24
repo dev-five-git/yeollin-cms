@@ -1,0 +1,147 @@
+'use client'
+
+import { Text, VStack } from '@devup-ui/react'
+import { type FormEvent, useEffect, useState } from 'react'
+
+import { Button } from '@/components/common/Button'
+import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import { RadioGroup } from '@/components/common/RadioGroup'
+import { TextField } from '@/components/common/TextField'
+import {
+  AdministratorError,
+  createAdministrator,
+  type Role,
+  type TemporaryPassword,
+} from '@/lib/administrators'
+import { showToast } from '@/lib/toast'
+
+import type { AdministratorsText } from './administrators-text'
+
+interface Props {
+  onCreated: (created: TemporaryPassword) => void
+  text: AdministratorsText
+}
+
+/** Figma: 10:39982 and 238:60936. */
+export function CreateAccount({
+  onClose,
+  ...form
+}: Props & { onClose: () => void }) {
+  return (
+    <Modal onClose={onClose} title={form.text.create.title}>
+      <AccountForm {...form} />
+    </Modal>
+  )
+}
+
+function AccountForm({ onCreated, text }: Props) {
+  const words = text.create
+  const close = useCloseModal()
+  const [username, setUsername] = useState('')
+  const [name, setName] = useState('')
+  const [role, setRole] = useState<Role>('user')
+  const [errors, setErrors] = useState<{ name?: string; username?: string }>({})
+  const [pending, setPending] = useState(false)
+
+  // The dialog focuses its close button on its own.
+  useEffect(() => {
+    document.getElementById('account-username')?.focus()
+  }, [])
+
+  const refuse = (found: typeof errors) => {
+    setErrors(found)
+    const first = found.username ? 'account-username' : 'account-name'
+    document.getElementById(first)?.focus()
+  }
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault()
+    if (pending) return
+    const found = {
+      name: name.trim() ? undefined : words.errors.name,
+      username: username.trim() ? undefined : words.errors.username,
+    }
+    if (found.name || found.username) return refuse(found)
+
+    setErrors({})
+    setPending(true)
+    try {
+      onCreated(
+        await createAdministrator({
+          name: name.trim(),
+          role,
+          username: username.trim(),
+        }),
+      )
+    } catch (error) {
+      setPending(false)
+      if (
+        error instanceof AdministratorError &&
+        error.code === 'USERNAME_TAKEN'
+      ) {
+        refuse({ username: words.errors.taken })
+      } else {
+        showToast(words.failed, 'error')
+      }
+    }
+  }
+
+  return (
+    <VStack as="form" gap="24px" noValidate onSubmit={submit}>
+      <VStack gap="16px">
+        <TextField
+          autoCapitalize="none"
+          autoComplete="off"
+          error={errors.username}
+          id="account-username"
+          label={words.username}
+          maxLength={32}
+          onChange={({ currentTarget }) => {
+            setUsername(currentTarget.value)
+            setErrors({ ...errors, username: undefined })
+          }}
+          spellCheck={false}
+          value={username}
+        />
+        <TextField
+          autoComplete="off"
+          error={errors.name}
+          id="account-name"
+          label={words.name}
+          maxLength={50}
+          onChange={({ currentTarget }) => {
+            setName(currentTarget.value)
+            setErrors({ ...errors, name: undefined })
+          }}
+          value={name}
+        />
+        <VStack gap="10px">
+          <Text color="$title" typography="body600">
+            {text.columns.role}
+          </Text>
+          <RadioGroup
+            label={text.columns.role}
+            name="account-role"
+            onChange={setRole}
+            options={[
+              { label: text.roles.admin, value: 'admin' },
+              { label: text.roles.user, value: 'user' },
+            ]}
+            value={role}
+          />
+        </VStack>
+        <Text color="$caption" typography="caption" wordBreak="keep-all">
+          {words.note}
+        </Text>
+      </VStack>
+      <ModalActions>
+        <Button onClick={close} variant="secondary">
+          {text.cancel}
+        </Button>
+        <Button aria-busy={pending} disabled={pending} type="submit">
+          {words.submit}
+        </Button>
+      </ModalActions>
+    </VStack>
+  )
+}

@@ -23,7 +23,7 @@ import { ListMessage } from '@/components/list/ListMessage'
 import { ListPages } from '@/components/list/ListPages'
 import { ListTools } from '@/components/list/ListTools'
 import { dashboardQuery } from '@/lib/dashboard'
-import { daysBefore, todayAt } from '@/lib/days'
+import { daysBefore, timeAt, todayAt } from '@/lib/days'
 import { downloadExcel } from '@/lib/excel'
 import {
   type ExportReason,
@@ -40,7 +40,7 @@ import { siteQuery } from '@/lib/site'
 import { showToast } from '@/lib/toast'
 
 import { ExportDialog } from './ExportDialog'
-import { answerText, inboxText, sentTime } from './inbox-text'
+import { answerText, inboxText } from './inbox-text'
 import { SubmissionDetail } from './SubmissionDetail'
 
 const PRESETS = [1, 7, 30, 90] as const
@@ -207,7 +207,7 @@ function Responses() {
       [text.number, text.sent, ...file.columns.map(({ label }) => label)],
       file.submissions.map(({ answers, createdAt, number }) => [
         number,
-        sentTime(createdAt, timeZone),
+        timeAt(createdAt, timeZone),
         ...answers.map(({ kind, value }) =>
           typeof value === 'number' ? value : answerText(kind, value, text),
         ),
@@ -527,7 +527,7 @@ function Responses() {
                               typography="body"
                               whiteSpace="nowrap"
                             >
-                              {sentTime(row.createdAt, timeZone)}
+                              {timeAt(row.createdAt, timeZone)}
                             </Box>
                           </Box>
                         )
@@ -605,7 +605,7 @@ function Responses() {
                                     ]
                                   : []),
                                 ...others,
-                                sentTime(row.createdAt, timeZone),
+                                timeAt(row.createdAt, timeZone),
                               ].join(' · ')}
                             </Text>
                           </VStack>
