@@ -86,25 +86,6 @@ fn collect_words(value: &Value, words: &mut Vec<String>) {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use serde_json::json;
-
-    use super::collect_words;
-
-    #[test]
-    fn words_have_neither_tags_nor_names_of_fields() {
-        let mut words = vec![];
-        let fields = json!([
-            "요약\n  두 줄",
-            { "html": "<p>한<strong>글</strong></p><p>다음</p>" },
-            { "nested": [42, true, null, ""] },
-        ]);
-        collect_words(&fields, &mut words);
-        assert_eq!(words.join(" "), "요약 두 줄 한글 다음 42");
-    }
-}
-
 /// Every collection of the application.
 #[derive(Clone, Debug, Default)]
 pub struct ContentCollections {
@@ -135,5 +116,24 @@ impl ContentCollections {
             Images::Served => Ok(fields.clone()),
             Images::Missing => (shape.without_images)(fields),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::collect_words;
+
+    #[test]
+    fn words_have_neither_tags_nor_names_of_fields() {
+        let mut words = vec![];
+        let fields = json!([
+            "요약\n  두 줄",
+            { "html": "<p>한<strong>글</strong></p><p>다음</p>" },
+            { "nested": [42, true, null, ""] },
+        ]);
+        collect_words(&fields, &mut words);
+        assert_eq!(words.join(" "), "요약 두 줄 한글 다음 42");
     }
 }
