@@ -206,7 +206,8 @@ The plugin-declared request budget only prevents Axum's 2 MiB default from
 rejecting a legitimate upload before extraction. It is not validation. Keep a
 hard `#[form_data(limit = ...)]`, enforce any lower typed setting in the
 handler, and determine MIME from the bytes rather than trusting the multipart
-header. `media` accepts only JPEG, PNG, GIF, and WebP signatures.
+header. `media` accepts only JPEG, PNG, GIF, WebP, PDF, HWP, DOCX, XLSX, and PPTX
+files.
 
 `public_api_routes` contains suffixes, so `"/file"` above resolves to the exact
 path `/api/media/file`. The authentication model is path-based, not

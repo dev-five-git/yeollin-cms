@@ -4,7 +4,7 @@ use sea_orm::{ConnectionTrait, Database, DatabaseConnection, DbBackend, Statemen
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use yeollin_core::{
-    migrate_core, ContentError, ContentFields, ContentBase, FieldsToSave, ContentPatch, ContentRepository, EventBus,
+    media_uses, migrate_core, ContentError, ContentFields, ContentBase, FieldsToSave, ContentPatch, ContentRepository, EventBus,
     LanguageState, NewContent, TranslationInput,
 };
 use LanguageState::{Complete, Draft, Missing, Outdated};
@@ -235,6 +235,22 @@ async fn a_translator_who_has_not_seen_the_new_source_does_not_clear_the_mark() 
         .await
         .unwrap();
     assert_eq!(saved.state, Outdated);
+}
+
+#[tokio::test]
+async fn a_file_is_in_use_while_any_language_shows_it() {
+    let site = Site::new(page("본문", Some("media:a"), "본관")).await;
+    site.translate("en", page("media:b", None, "Main building"), true).await.unwrap();
+    let uses = async |reference: &str| -> Vec<String> {
+        let found = media_uses(&site.db, reference).await.unwrap();
+        found.into_iter().map(|entry| entry.title).collect()
+    };
+    assert_eq!(uses("media:a").await, ["소개"], "once, although both languages show it");
+    assert_eq!(uses("media:b").await, ["소개"], "only the translation shows it");
+
+    site.write(None, Some(page("본문", Some("media:c"), "정문"))).await.unwrap();
+    assert_eq!(uses("media:c").await, ["소개"]);
+    assert!(uses("media:a").await.is_empty(), "translations let go of it as well");
 }
 
 #[tokio::test]

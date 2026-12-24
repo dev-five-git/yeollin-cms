@@ -15,6 +15,8 @@ pub struct Model {
     pub uploaded_by: String,
     #[sea_orm(indexed, default_value = "NOW()")]
     pub created_at: DateTimeWithTimeZone,
+    #[sea_orm(default_value = "")]
+    pub alt_text: String,
 }
 
 // Index definitions (SeaORM uses Statement builders externally)

@@ -140,6 +140,7 @@ fn every_plugin_route_lives_under_its_declared_namespace() {
             "/api/media",
             "/api/media/file",
             "/api/media/{id}",
+            "/api/media/{id}/uses",
             "/api/redirects",
             "/api/redirects/{id}",
             "/api/search",

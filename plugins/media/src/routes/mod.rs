@@ -8,11 +8,12 @@ use axum::{
     http::{header, HeaderValue, Response, StatusCode},
     Extension, Json,
 };
+use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
 use sea_orm::{
-    ActiveModelTrait, DatabaseConnection, EntityTrait, Order, PaginatorTrait, QueryFilter, QueryOrder, Set,
+    ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection, EntityTrait,
+    IntoActiveModel, Order, PaginatorTrait, QueryFilter, QueryOrder, QuerySelect, Set,
 };
 use serde::{Deserialize, Serialize};
-use tokio::io::AsyncReadExt;
 use tokio_util::io::ReaderStream;
 use vespera::{
     multipart::{FieldData, TypedMultipart},
@@ -22,14 +23,21 @@ use yeollin_plugin::{
     Authorize, CurrentUser, Event, EventBus, PluginError, PluginResult, RuntimeStorage,
     SettingsStore, StorageError,
 };
-use yeollin_plugin::yeollin_core::contains;
+use yeollin_plugin::yeollin_core::{contains, media_uses, MediaUse};
 
-use crate::{models::asset, MediaSettings, HARD_UPLOAD_BYTES, PLUGIN_NAME};
+use crate::{
+    format::{Format, MediaKind, PDF},
+    models::asset,
+    MediaSettings, HARD_UPLOAD_BYTES, PLUGIN_NAME,
+};
 
 const DEFAULT_PAGE_SIZE: u64 = 24;
 const MAX_PAGE_SIZE: u64 = 100;
 const REFERENCE_PREFIX: &str = "media:";
 const ID_BYTES: usize = 16;
+const MAX_ALT_CHARACTERS: usize = 240;
+/// Pattern for the MIME types of images.
+const IMAGES: &str = "image/%";
 
 /// One uploaded media object.
 #[derive(Clone, Debug, Serialize, Schema)]
@@ -42,6 +50,9 @@ pub struct MediaResponse {
     pub size_bytes: i64,
     pub uploaded_by: String,
     pub created_at: String,
+    /// Describes an image to people who cannot see it. Content that shows the
+    /// image has a description of its own.
+    pub alt_text: String,
     pub url: String,
 }
 
@@ -56,6 +67,7 @@ impl From<asset::Model> for MediaResponse {
             size_bytes: model.size_bytes,
             uploaded_by: model.uploaded_by,
             created_at: model.created_at.to_rfc3339(),
+            alt_text: model.alt_text,
             url,
         }
     }
@@ -68,13 +80,17 @@ pub struct ListMediaQuery {
     pub page_size: Option<u64>,
     /// Part of the file name.
     pub search: Option<String>,
+    pub kind: Option<MediaKind>,
 }
 
 #[derive(Debug, Serialize, Schema)]
 #[serde(rename_all = "camelCase")]
 pub struct ListMediaResponse {
     pub media: Vec<MediaResponse>,
+    /// How many files match.
     pub total: u64,
+    /// Size of the files that match.
+    pub total_bytes: i64,
     pub page: u64,
     pub page_size: u64,
     /// Largest file an upload may have, which people see before choosing one.
@@ -95,6 +111,20 @@ pub struct MediaFileQuery {
     pub reference: String,
 }
 
+#[derive(Debug, Deserialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateMediaRequest {
+    /// At most 240 characters. Only for images.
+    pub alt_text: String,
+}
+
+#[derive(Debug, Serialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub struct MediaUsesResponse {
+    /// Entries that refer to the file in any of their languages.
+    pub uses: Vec<MediaUse>,
+}
+
 #[derive(Debug, Serialize, Schema)]
 #[serde(rename_all = "camelCase")]
 pub struct DeleteMediaResponse {
@@ -110,6 +140,18 @@ struct MediaUploaded {
 
 impl Event for MediaUploaded {
     const NAME: &'static str = "media.uploaded";
+    const AUDIT: bool = true;
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MediaUpdated {
+    actor: String,
+    media: MediaResponse,
+}
+
+impl Event for MediaUpdated {
+    const NAME: &'static str = "media.updated";
     const AUDIT: bool = true;
 }
 
@@ -145,6 +187,20 @@ pub async fn list_media(
     if !search.is_empty() {
         found = found.filter(contains(asset::Column::OriginalName, search));
     }
+    found = match query.kind {
+        Some(MediaKind::Image) => found.filter(asset::Column::MimeType.like(IMAGES)),
+        Some(MediaKind::Document) => found.filter(asset::Column::MimeType.not_like(IMAGES)),
+        None => found,
+    };
+    let total_bytes = found
+        .clone()
+        .select_only()
+        .column_as(asset::Column::SizeBytes.sum(), "bytes")
+        .into_tuple::<Option<i64>>()
+        .one(&db)
+        .await?
+        .flatten()
+        .unwrap_or(0);
     let paginator = found
         .order_by(asset::Column::CreatedAt, Order::Desc)
         .paginate(&db, page_size);
@@ -161,13 +217,14 @@ pub async fn list_media(
     Ok(Json(ListMediaResponse {
         media,
         total,
+        total_bytes,
         page,
         page_size,
         max_upload_megabytes: settings.max_upload_megabytes,
     }))
 }
 
-/// Upload one image into the runtime object store.
+/// Upload one image or document into the runtime object store.
 #[vespera::route(post, tags = ["media"])]
 pub async fn upload_media(
     Extension(events): Extension<EventBus>,
@@ -200,10 +257,13 @@ pub async fn upload_media(
         ));
     }
 
-    let mime_type = detect_file_mime(file_path).await?;
+    let format = detect_format(file_path).await?;
+    let mime_type = format.mime;
     if let Some(declared) = upload.file.metadata.content_type.as_deref() {
         let declared = declared.trim().to_ascii_lowercase();
-        if declared != "application/octet-stream" && declared != mime_type {
+        // Computers have several names for the types of documents.
+        let comparable = format.kind == MediaKind::Image || declared.starts_with("image/");
+        if comparable && declared != "application/octet-stream" && declared != mime_type {
             return Err(PluginError::unsupported_media_type(format!(
                 "Declared MIME type `{declared}` does not match `{mime_type}`"
             )));
@@ -227,6 +287,7 @@ pub async fn upload_media(
             size_bytes: Set(stored_size),
             uploaded_by: Set(current.sub),
             created_at: Set(now.into()),
+            alt_text: Set(String::new()),
         }
         .insert(transaction.connection())
         .await?;
@@ -277,6 +338,10 @@ pub async fn serve_media(
         tracing::error!(%error, mime_type = %model.mime_type, "Stored media MIME type is invalid");
         PluginError::internal()
     })?;
+    let disposition = HeaderValue::from_str(&disposition(&model)).map_err(|error| {
+        tracing::error!(%error, id = %model.id, "Stored media name cannot form a header");
+        PluginError::internal()
+    })?;
     let etag = HeaderValue::from_str(&format!("\"{}\"", model.id)).map_err(|error| {
         tracing::error!(%error, id = %model.id, "Stored media ID cannot form an ETag");
         PluginError::internal()
@@ -285,6 +350,7 @@ pub async fn serve_media(
     *response.status_mut() = StatusCode::OK;
     let headers = response.headers_mut();
     headers.insert(header::CONTENT_TYPE, content_type);
+    headers.insert(header::CONTENT_DISPOSITION, disposition);
     headers.insert(
         header::CONTENT_LENGTH,
         HeaderValue::from_str(&model.size_bytes.to_string()).map_err(|error| {
@@ -312,11 +378,58 @@ pub async fn get_media(
     axum::extract::Path(id): axum::extract::Path<String>,
 ) -> Result<Json<MediaResponse>, PluginError> {
     current.require_staff()?;
-    let model = asset::Entity::find_by_id(id)
-        .one(&db)
-        .await?
-        .ok_or_else(|| PluginError::not_found("Media not found"))?;
-    Ok(Json(model.into()))
+    Ok(Json(find(&db, &id).await?.into()))
+}
+
+/// List the content that refers to one file, which breaks if it is deleted.
+#[vespera::route(get, path = "/{id}/uses", tags = ["media"])]
+pub async fn list_media_uses(
+    Extension(db): Extension<DatabaseConnection>,
+    Extension(current): Extension<CurrentUser>,
+    axum::extract::Path(id): axum::extract::Path<String>,
+) -> Result<Json<MediaUsesResponse>, PluginError> {
+    current.require_staff()?;
+    let model = find(&db, &id).await?;
+    Ok(Json(MediaUsesResponse {
+        uses: media_uses(&db, &model.reference).await?,
+    }))
+}
+
+/// Change the alternative text of an image. Content that already shows the
+/// image keeps the text it has.
+#[vespera::route(patch, path = "/{id}", tags = ["media"])]
+pub async fn update_media(
+    Extension(events): Extension<EventBus>,
+    Extension(current): Extension<CurrentUser>,
+    axum::extract::Path(id): axum::extract::Path<String>,
+    Json(input): Json<UpdateMediaRequest>,
+) -> Result<Json<MediaResponse>, PluginError> {
+    current.require_staff()?;
+    let alt_text = input.alt_text.trim();
+    if alt_text.chars().count() > MAX_ALT_CHARACTERS {
+        return Err(PluginError::bad_request(format!(
+            "altText must be at most {MAX_ALT_CHARACTERS} characters"
+        )));
+    }
+
+    let mut transaction = events.begin().await?;
+    let model = find(transaction.connection(), &id).await?;
+    if !model.mime_type.starts_with("image/") {
+        return Err(PluginError::bad_request(
+            "Only images have an alternative text",
+        ));
+    }
+    let mut active = model.into_active_model();
+    active.alt_text = Set(alt_text.to_string());
+    let media = MediaResponse::from(active.update(transaction.connection()).await?);
+    transaction
+        .emit(&MediaUpdated {
+            actor: current.sub,
+            media: media.clone(),
+        })
+        .await?;
+    transaction.commit().await?;
+    Ok(Json(media))
 }
 
 /// Delete media metadata and then reclaim its runtime object.
@@ -363,6 +476,27 @@ pub async fn delete_media(
     }))
 }
 
+async fn find(db: &impl ConnectionTrait, id: &str) -> PluginResult<asset::Model> {
+    asset::Entity::find_by_id(id)
+        .one(db)
+        .await?
+        .ok_or_else(|| PluginError::not_found("Media not found"))
+}
+
+/// Browsers show images and PDF files themselves and save the others.
+fn disposition(model: &asset::Model) -> String {
+    let shown = model.mime_type.starts_with("image/") || model.mime_type == PDF.mime;
+    let name = match Format::of_mime(&model.mime_type) {
+        Some(format) => format.file_name(&model.original_name),
+        None => model.original_name.clone(),
+    };
+    format!(
+        "{}; filename*=UTF-8''{}",
+        if shown { "inline" } else { "attachment" },
+        utf8_percent_encode(&name, NON_ALPHANUMERIC)
+    )
+}
+
 async fn store_with_new_id(
     storage: &RuntimeStorage,
     source: &std::path::Path,
@@ -402,35 +536,16 @@ fn is_media_id(id: &str) -> bool {
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
-async fn detect_file_mime(path: &std::path::Path) -> PluginResult<&'static str> {
-    let mut file = tokio::fs::File::open(path).await.map_err(|error| {
-        tracing::error!(%error, "Could not open multipart temporary file");
+async fn detect_format(path: &std::path::Path) -> PluginResult<&'static Format> {
+    let bytes = tokio::fs::read(path).await.map_err(|error| {
+        tracing::error!(%error, "Could not read multipart temporary file");
         PluginError::internal()
     })?;
-    let mut signature = [0_u8; 16];
-    let read = file.read(&mut signature).await.map_err(|error| {
-        tracing::error!(%error, "Could not inspect multipart file signature");
-        PluginError::internal()
-    })?;
-    detect_image_mime(&signature[..read]).ok_or_else(|| {
+    Format::detect(&bytes).ok_or_else(|| {
         PluginError::unsupported_media_type(
-            "Only JPEG, PNG, GIF, and WebP image uploads are supported",
+            "Only JPEG, PNG, GIF, WebP, PDF, HWP, DOCX, XLSX, and PPTX files are supported",
         )
     })
-}
-
-fn detect_image_mime(bytes: &[u8]) -> Option<&'static str> {
-    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
-        Some("image/png")
-    } else if bytes.starts_with(&[0xff, 0xd8, 0xff]) {
-        Some("image/jpeg")
-    } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
-        Some("image/gif")
-    } else if bytes.len() >= 12 && bytes.starts_with(b"RIFF") && &bytes[8..12] == b"WEBP" {
-        Some("image/webp")
-    } else {
-        None
-    }
 }
 
 fn safe_original_name(name: Option<&str>) -> String {
@@ -469,19 +584,6 @@ mod tests {
         ] {
             assert_eq!(parse_reference(invalid), None, "accepted `{invalid}`");
         }
-    }
-
-    #[test]
-    fn detects_only_the_supported_image_signatures() {
-        assert_eq!(
-            detect_image_mime(b"\x89PNG\r\n\x1a\nrest"),
-            Some("image/png")
-        );
-        assert_eq!(detect_image_mime(b"\xff\xd8\xffrest"), Some("image/jpeg"));
-        assert_eq!(detect_image_mime(b"GIF89arest"), Some("image/gif"));
-        assert_eq!(detect_image_mime(b"RIFF1234WEBPrest"), Some("image/webp"));
-        assert_eq!(detect_image_mime(b"<svg onload=alert(1) />"), None);
-        assert_eq!(detect_image_mime(b"not an image"), None);
     }
 
     #[test]

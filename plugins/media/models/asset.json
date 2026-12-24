@@ -41,6 +41,12 @@
       "nullable": false,
       "default": "NOW()",
       "index": true
+    },
+    {
+      "name": "alt_text",
+      "type": "text",
+      "nullable": false,
+      "default": "''"
     }
   ],
   "constraints": [

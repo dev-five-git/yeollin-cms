@@ -767,9 +767,8 @@ where
             active.text_changed_at = Set(Some(now.into()));
         }
         if fields.media() != before.media() {
-            // What people wrote about the image no longer fits.
             attached
-                .clear_media_text::<T>(transaction.connection())
+                .replace_media(transaction.connection(), &fields)
                 .await?;
             if fields.media().is_some() {
                 active.media_revision = Set(next_revision);
@@ -1294,12 +1293,16 @@ impl Attached {
             .find(|translation| translation.locale == locale)
     }
 
-    async fn clear_media_text<T: ContentFields>(
+    /// Bring the new image to every language. What people wrote about the one
+    /// before no longer fits.
+    async fn replace_media<T: ContentFields>(
         &mut self,
         db: &impl ConnectionTrait,
+        source: &T,
     ) -> Result<(), ContentError> {
         for translation in &mut self.translations {
             let mut fields: T = serde_json::from_value(translation.fields.clone())?;
+            fields.share_media(source);
             fields.clear_media_text();
             let mut active = translation.clone().into_active_model();
             active.fields = Set(serde_json::to_value(&fields)?);

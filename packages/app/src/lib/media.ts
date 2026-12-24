@@ -15,11 +15,16 @@ interface MediaPage {
   total: number
 }
 
+/** Images only, for places that show the file. */
 export const mediaQuery = (search: string, page: number) =>
   queryOptions({
     placeholderData: keepPreviousData,
     queryFn: async (): Promise<MediaPage> => {
-      const query = new URLSearchParams({ page: String(page), pageSize: '12' })
+      const query = new URLSearchParams({
+        kind: 'image',
+        page: String(page),
+        pageSize: '12',
+      })
       if (search) query.set('search', search)
       const response = await fetch(`/api/media?${query}`)
       if (!response.ok) throw new Error(`media answered ${response.status}`)
