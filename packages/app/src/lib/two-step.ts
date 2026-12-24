@@ -2,6 +2,7 @@
 
 import { queryOptions, useQueryClient } from '@tanstack/react-query'
 
+import type { Lock } from './lock'
 import { currentUserQuery } from './session'
 
 export interface Enrollment {
@@ -9,9 +10,9 @@ export interface Enrollment {
   secret: string
 }
 
-export type PasswordRefusal = 'failed' | 'locked' | 'mismatch'
+export type Refusal = 'code' | 'failed' | 'mismatch' | Lock
 
-type Answer<T> = { data: T } | { refusal: PasswordRefusal | 'code' }
+type Answer<T> = { data: T } | { refusal: Refusal }
 
 async function post<T>(path: string, body: unknown): Promise<Answer<T>> {
   try {
@@ -22,7 +23,7 @@ async function post<T>(path: string, body: unknown): Promise<Answer<T>> {
     })
     const answer = await response.json()
     if (response.ok) return { data: answer }
-    if (response.status === 429) return { refusal: 'locked' }
+    if (response.status === 429) return { refusal: answer }
     if (answer.code === 'OTP_INVALID') return { refusal: 'code' }
     if (answer.code === 'INVALID_CREDENTIALS') return { refusal: 'mismatch' }
     return { refusal: 'failed' }
@@ -50,7 +51,7 @@ export const enrollmentQuery = queryOptions({
   gcTime: 0,
   queryFn: async () => {
     const answer = await startEnrollment()
-    if ('refusal' in answer) throw new Error(answer.refusal)
+    if ('refusal' in answer) throw new Error('no enrollment')
     return answer.data
   },
   queryKey: ['auth', 'otp', 'enrollment'],

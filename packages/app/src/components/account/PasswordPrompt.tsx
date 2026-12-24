@@ -6,8 +6,9 @@ import { type FormEvent, useEffect, useState } from 'react'
 import { Button } from '@/components/common/Button'
 import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
 import { PasswordField } from '@/components/common/PasswordField'
+import type { Refusal } from '@/lib/two-step'
 
-import type { TwoStepText } from './account-text'
+import { refusalText, type TwoStepText } from './account-text'
 
 /** Ask for the password once more before a sensitive change. */
 export function PasswordPrompt({
@@ -27,9 +28,7 @@ interface PasswordFormProps {
   danger: boolean
   description: string
   /** Returns why the change was refused, or nothing once it is done. */
-  onSubmit: (
-    password: string,
-  ) => Promise<'code' | 'failed' | 'locked' | 'mismatch' | undefined>
+  onSubmit: (password: string) => Promise<Refusal | undefined>
   text: TwoStepText
 }
 
@@ -64,7 +63,7 @@ function PasswordForm({
     const refusal = await onSubmit(password)
     if (!refusal) return close()
     setPending(false)
-    refuse(refusal === 'code' ? text.failed : text[refusal])
+    refuse(refusalText(refusal, text))
   }
 
   return (

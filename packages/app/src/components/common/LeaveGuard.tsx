@@ -65,7 +65,9 @@ export function LeaveGuard({ text }: { text?: LeaveText }) {
         window.location.href,
       )
     const address = window.location.href
-    stay()
+    // The entry is still there from edits that were saved. On top of another one,
+    // going back would arrive at it and not ask.
+    if (!window.history.state?.[GUARD]) stay()
     const onBack = (event: PopStateEvent) => {
       if (window.location.href !== address) return
       // Back from something that was opened on this page.

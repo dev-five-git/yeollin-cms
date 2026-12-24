@@ -2232,9 +2232,11 @@ async fn assembled_system_limits_the_admin_to_allowed_addresses() {
     ] {
         let (code, answer) = send(method, path, HOME, token, body).await;
         assert_eq!((code, &answer["code"]), (403, &"ADDRESS_NOT_ALLOWED".into()), "{path}");
+        assert_eq!(answer["address"], HOME, "{path}");
     }
     let (code, answer) = sign_in(HOME).await;
     assert_eq!((code, &answer["code"]), (403, &"ADDRESS_NOT_ALLOWED".into()));
+    assert_eq!(answer["address"], HOME);
     let page = client
         .get(server.url("/"))
         .header("x-forwarded-for", HOME)
@@ -2242,7 +2244,7 @@ async fn assembled_system_limits_the_admin_to_allowed_addresses() {
         .send()
         .await
         .unwrap();
-    assert_eq!(page.headers()["location"], "/signin?reason=address");
+    assert_eq!(page.headers()["location"], "/signin?reason=address&address=198.51.100.17");
     let site = send(Method::GET, "/api/site/public", HOME, "", Value::Null).await;
     assert_eq!(site.0, 200, "the site itself stays open to everyone");
 

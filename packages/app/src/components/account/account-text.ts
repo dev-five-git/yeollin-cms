@@ -1,4 +1,6 @@
 import type { Locale } from '@/lib/locale'
+import { duration, type Lock } from '@/lib/lock'
+import type { Refusal } from '@/lib/two-step'
 
 const ko = {
   info: {
@@ -21,7 +23,8 @@ const ko = {
       confirm: '새 비밀번호와 다릅니다.',
       current: '현재 비밀번호를 입력하세요.',
       failed: '비밀번호를 바꾸지 못했습니다. 잠시 뒤 다시 시도하세요.',
-      locked: '현재 비밀번호를 5번 틀렸습니다. 5분 뒤에 다시 시도하세요.',
+      locked: ({ lockMinutes, maxAttempts }: Lock) =>
+        `현재 비밀번호를 ${maxAttempts}번 틀렸습니다. ${duration(lockMinutes, 'ko')} 뒤에 다시 시도하세요.`,
       mismatch: '현재 비밀번호가 맞지 않습니다.',
       next: '12자 이상 입력하세요.',
       same: '지금과 다른 비밀번호를 입력하세요.',
@@ -53,7 +56,8 @@ const ko = {
     done: '2단계 인증을 등록했습니다.',
     failed: '저장하지 못했습니다. 잠시 뒤 다시 시도하세요.',
     loadFailed: 'QR 코드를 불러오지 못했습니다',
-    locked: '비밀번호를 5번 틀렸습니다. 5분 뒤에 다시 시도하세요.',
+    locked: ({ lockMinutes, maxAttempts }: Lock) =>
+      `비밀번호를 ${maxAttempts}번 틀렸습니다. ${duration(lockMinutes, 'ko')} 뒤에 다시 시도하세요.`,
     manage: '관리',
     manageHelp: (date: string) =>
       `${date}에 OTP 앱을 연결했습니다. 다시 연결하거나 해제하려면 [관리]를 누르세요.`,
@@ -118,7 +122,8 @@ const en: typeof ko = {
       confirm: 'This does not match the new password.',
       current: 'Enter your current password.',
       failed: 'Could not change the password. Try again in a moment.',
-      locked: 'Wrong current password 5 times. Try again in 5 minutes.',
+      locked: ({ lockMinutes, maxAttempts }) =>
+        `Wrong current password ${maxAttempts} times. Try again in ${duration(lockMinutes, 'en')}.`,
       mismatch: 'The current password is incorrect.',
       next: 'Enter at least 12 characters.',
       same: 'Choose a password that differs from the current one.',
@@ -150,7 +155,8 @@ const en: typeof ko = {
     done: 'Two-step verification is on.',
     failed: 'Could not save. Try again in a moment.',
     loadFailed: 'Could not load the QR code',
-    locked: 'Wrong password 5 times. Try again in 5 minutes.',
+    locked: ({ lockMinutes, maxAttempts }) =>
+      `Wrong password ${maxAttempts} times. Try again in ${duration(lockMinutes, 'en')}.`,
     manage: 'Manage',
     manageHelp: (date) =>
       `App connected on ${date}. Select Manage to replace or remove it.`,
@@ -198,5 +204,11 @@ const en: typeof ko = {
 }
 
 export type TwoStepText = typeof ko.twoStep
+
+/** Why a change was refused. A wrong code is told where the code is typed. */
+export const refusalText = (refusal: Refusal, text: TwoStepText) =>
+  typeof refusal === 'object'
+    ? text.locked(refusal)
+    : text[refusal === 'code' ? 'failed' : refusal]
 
 export const accountText = (locale: Locale) => (locale === 'en' ? en : ko)

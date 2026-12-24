@@ -22,7 +22,7 @@ import { useLocale } from '@/lib/locale'
 import { useBrand } from '@/lib/site'
 import { confirmEnrollment, type Enrollment, otpAddress } from '@/lib/two-step'
 
-import type { TwoStepText } from './account-text'
+import { refusalText, type TwoStepText } from './account-text'
 
 /** Connect an authenticator app and prove it works. */
 export function ConnectApp({
@@ -62,7 +62,7 @@ export function ConnectApp({
     if ('data' in answer) return onConnected(answer.data.recoveryCodes)
     setPending(false)
     if (answer.refusal === 'code') refuse(text.code.invalid)
-    else setNotice(text[answer.refusal])
+    else setNotice(refusalText(answer.refusal, text))
   }
 
   return (

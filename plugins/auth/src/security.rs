@@ -83,7 +83,8 @@ impl SecuritySettings {
         tracing::warn!(%address, "address is not allowed");
         Err(
             PluginError::forbidden("The admin cannot be used from this address")
-                .with_code("ADDRESS_NOT_ALLOWED"),
+                .with_code("ADDRESS_NOT_ALLOWED")
+                .with_address(address),
         )
     }
 

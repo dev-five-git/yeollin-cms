@@ -1,6 +1,7 @@
 //! Auth middleware for Axum
 
 use std::future::Future;
+use std::net::IpAddr;
 use std::pin::Pin;
 use std::sync::Arc;
 
@@ -26,8 +27,8 @@ pub enum SessionState {
     /// With the user as they are now.
     Live(CurrentUser),
     Ended,
-    /// The request comes from an address that may not use the admin.
-    AddressNotAllowed,
+    /// The request comes from this address, which may not use the admin.
+    AddressNotAllowed(IpAddr),
 }
 
 type SessionAnswer =
@@ -120,14 +121,14 @@ pub async fn auth_middleware(
             .filter(|claims| claims.is_access_token())
             .map(CurrentUser::from)
     });
-    let mut address_allowed = true;
+    let mut refused_address = None;
     if let (Some(check), Some(user)) = (&state.session_check, valid_user.clone()) {
         match check(request.extensions(), user).await {
             Ok(SessionState::Live(user)) => valid_user = Some(user),
             Ok(SessionState::Ended) => valid_user = None,
-            Ok(SessionState::AddressNotAllowed) => {
+            Ok(SessionState::AddressNotAllowed(address)) => {
                 valid_user = None;
-                address_allowed = false;
+                refused_address = Some(address);
             }
             // The session is probably fine, so do not send the person to sign in.
             Err(SessionUnavailable) if path.starts_with("/api/") => {
@@ -157,13 +158,13 @@ pub async fn auth_middleware(
     }
 
     // Protected route - require valid token
-    match valid_user {
-        Some(user) => {
+    match (valid_user, refused_address) {
+        (Some(user), _) => {
             request.extensions_mut().insert(user);
             next.run(request).await
         }
-        None if !address_allowed => address_response(&state.config, &path),
-        None => unauthorized_response(&state.config, &request),
+        (None, Some(address)) => address_response(&state.config, &path, address),
+        (None, None) => unauthorized_response(&state.config, &request),
     }
 }
 
@@ -247,19 +248,25 @@ fn unauthorized_response(config: &AuthConfig, request: &Request) -> Response {
     }
 }
 
-/// Tell people whose address may not use the admin why it does not open.
-fn address_response(config: &AuthConfig, path: &str) -> Response {
+/// Tell people whose address may not use the admin why it does not open, and
+/// which address to ask an administrator to allow.
+fn address_response(config: &AuthConfig, path: &str, address: IpAddr) -> Response {
     if path.starts_with("/api/") {
         (
             StatusCode::FORBIDDEN,
             axum::Json(serde_json::json!({
                 "error": "The admin cannot be used from this address",
-                "code": "ADDRESS_NOT_ALLOWED"
+                "code": "ADDRESS_NOT_ALLOWED",
+                "address": address
             })),
         )
             .into_response()
     } else {
-        Redirect::temporary(&format!("{}?reason=address", config.signin_redirect)).into_response()
+        let query = form_urlencoded::Serializer::new(String::new())
+            .append_pair("reason", "address")
+            .append_pair("address", &address.to_string())
+            .finish();
+        Redirect::temporary(&format!("{}?{query}", config.signin_redirect)).into_response()
     }
 }
 

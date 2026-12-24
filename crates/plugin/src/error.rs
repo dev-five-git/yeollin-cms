@@ -48,6 +48,10 @@ pub struct ErrorBody {
     /// How long a lock lasts, once the caller is locked out.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lock_minutes: Option<u32>,
+    /// Address that the server sees the caller at, with the code
+    /// `ADDRESS_NOT_ALLOWED`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub address: Option<String>,
     /// Slug that the content has now, with the code `MOVED`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub moved_to: Option<String>,
@@ -84,6 +88,7 @@ struct ErrorDetails {
     remaining_attempts: Option<u32>,
     max_attempts: Option<u32>,
     lock_minutes: Option<u32>,
+    address: Option<String>,
     moved_to: Option<String>,
     used_by: Option<String>,
     missing: Option<Vec<String>>,
@@ -199,6 +204,13 @@ impl PluginError {
         self
     }
 
+    /// Tell a caller which address was refused.
+    #[must_use]
+    pub fn with_address(mut self, address: std::net::IpAddr) -> Self {
+        self.details.address = Some(address.to_string());
+        self
+    }
+
     pub fn status(&self) -> StatusCode {
         self.status
     }
@@ -218,6 +230,7 @@ impl IntoResponse for PluginError {
                 remaining_attempts: self.details.remaining_attempts,
                 max_attempts: self.details.max_attempts,
                 lock_minutes: self.details.lock_minutes,
+                address: self.details.address,
                 moved_to: self.details.moved_to,
                 used_by: self.details.used_by,
                 missing: self.details.missing,

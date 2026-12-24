@@ -16,6 +16,7 @@ import { type Locale, useLocale } from '@/lib/locale'
 import {
   goToSignIn,
   leaveExpiredSession,
+  leaveRefusedAddress,
   renewSession,
   signOut,
 } from '@/lib/session'
@@ -116,12 +117,23 @@ export function SessionKeeper({ idleSeconds }: { idleSeconds: number }) {
     window.addEventListener('storage', check)
     window.addEventListener('pageshow', check)
 
-    // The server says so when a session has ended, whoever ended it.
+    // The server says so when a session has ended, whoever ended it, or when
+    // the admin may not be used from here anymore.
     const request = window.fetch
     window.fetch = async (...args) => {
       const response = await request(...args)
       if (response.status === 401 && response.headers.has('WWW-Authenticate'))
         leave()
+      if (response.status === 403 && !leaving) {
+        const answer = await response
+          .clone()
+          .json()
+          .catch(() => null)
+        if (answer?.code === 'ADDRESS_NOT_ALLOWED') {
+          leaving = true
+          leaveRefusedAddress(answer.address)
+        }
+      }
       return response
     }
 
