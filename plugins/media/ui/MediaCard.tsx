@@ -4,12 +4,13 @@ import { CheckIcon } from '@phosphor-icons/react/dist/ssr/Check'
 import { XIcon } from '@phosphor-icons/react/dist/ssr/X'
 import type { ReactNode } from 'react'
 
+import type { Upload } from '@/components/files/use-uploads'
 import { fileSize } from '@/lib/file-size'
+import { formatOfFile } from '@/lib/files'
 
-import { formatOf, formatOfFile, isImage, type MediaItem } from './api'
+import { formatOf, isImage, type MediaItem } from './api'
 import { FormatIcon } from './FormatIcon'
 import type { MediaText } from './media-text'
-import type { Upload } from './use-uploads'
 
 function Lines({
   children,

@@ -179,7 +179,9 @@ export const demo: PluginDemo = (server) => {
   return {
     answer: (request) => {
       const { body, method, path } = request
-      if (/^\/api\/boards\/posts(\/|$)/.test(path)) return posts.answer(request)
+      if (/^\/api\/boards\/(attachments|posts)(\/|$)/.test(path)) {
+        return posts.answer(request)
+      }
       const [, id, position] =
         path.match(/^\/api\/boards(?:\/([^/]+))?(\/position)?$/) ?? []
       if (!/^\/api\/boards(\/|$)/.test(path) || id === 'settings') return null

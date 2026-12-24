@@ -11,8 +11,14 @@ import { useLocale } from '@/lib/locale'
 import { siteQuery } from '@/lib/site'
 
 import { type Board, nameOf } from './api'
+import { Attachments } from './Attachments'
 import { deletionEffect } from './post-effects'
-import { parsePost, POSTS_API, type PostStatus } from './posts-api'
+import {
+  attachmentsOf,
+  parsePost,
+  POSTS_API,
+  type PostStatus,
+} from './posts-api'
 import { postsText, STATUS_TONES } from './posts-text'
 import { PublicationCard } from './PublicationCard'
 import { localTime } from './site-time'
@@ -81,7 +87,14 @@ export function PostEditor({
         text,
         timeZone,
       ),
-    describe: ({ categoryId, endsOn, pinned, publishAt }) => [
+    describe: ({ attachments, categoryId, endsOn, pinned, publishAt }) => [
+      {
+        label: text.attachments.title,
+        value:
+          attachmentsOf({ attachments })
+            .map(({ name }) => name)
+            .join(', ') || text.attachments.none,
+      },
       {
         label: text.category,
         value:
@@ -96,7 +109,14 @@ export function PostEditor({
       { label: text.lastDay, value: String(endsOn) || text.stays },
       { label: text.pinning, value: pinned ? text.pinned : text.notPinned },
     ],
-    initial: { categoryId: '', endsOn: '', pinned: false, publishAt: '' },
+    fields: (tools) => <Attachments {...tools} board={board} text={text} />,
+    initial: {
+      attachments: [],
+      categoryId: '',
+      endsOn: '',
+      pinned: false,
+      publishAt: '',
+    },
     notice: ({ own: known }) =>
       known?.state === 'ended' && (
         <Alert
@@ -112,13 +132,31 @@ export function PostEditor({
       const state = entry?.own?.state
       const waits = publishAt && state !== 'published' && state !== 'ended'
       return {
+        ATTACHMENTS_DISABLED: {
+          message: text.attachments.refused.disabled,
+          value: 'attachments',
+        },
         END_TOO_EARLY: {
           message: text.endTooEarly[waits ? 'planned' : 'atOnce'],
           value: 'endsOn',
         },
         PAST_TIME: { message: text.pastTime, value: 'publishAt' },
+        TOO_MANY_ATTACHMENTS: {
+          message: text.attachments.refused.many,
+          value: 'attachments',
+        },
+        UNKNOWN_ATTACHMENT: {
+          message: text.attachments.refused.lost,
+          value: 'attachments',
+        },
       }
     },
+    request: ({ attachments, ...values }) => ({
+      ...values,
+      ...(attachments !== undefined && {
+        attachments: attachmentsOf({ attachments }).map(({ id }) => id),
+      }),
+    }),
     shared: text.shared,
     statusOf: ({ own: known }) => {
       const shown = (known?.state ?? 'draft') as PostStatus
@@ -138,7 +176,7 @@ export function PostEditor({
         // It does not wait any longer once that is saved.
         ...(!values.publishAt && text.publishAtOnce),
       }),
-      ...(values.publishAt && { published: text.plannedToast }),
+      ...(Boolean(values.publishAt) && { published: text.plannedToast }),
       ...((entry?.own?.state ?? 'draft') === 'draft' && {
         save: text.saveDraft,
       }),

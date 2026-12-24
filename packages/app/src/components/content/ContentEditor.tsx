@@ -76,7 +76,7 @@ import { ImageCard } from './ImageCard'
 import { InfoRows } from './InfoRows'
 import { LanguageTabs } from './LanguageTabs'
 import { contentText } from './list-words'
-import type { OwnEditor } from './own-editor'
+import type { OwnEditor, OwnTools } from './own-editor'
 import { SideCard } from './SideCard'
 import { SlugDialog } from './SlugDialog'
 import { UnpublishDialog } from './UnpublishDialog'
@@ -168,6 +168,8 @@ export function ContentEditor({
     latest?: Difference[]
   } | null>(null)
   const [deletion, setDeletion] = useState<ContentDeletion | null>(null)
+  /** Whether a part of the plugin has something on its way. */
+  const [waiting, setWaiting] = useState(false)
   const ownCards = useRef<HTMLDivElement>(null)
   // A second press while the first request is on its way does nothing.
   const sending = useRef(false)
@@ -293,6 +295,8 @@ export function ContentEditor({
   }
   const clearError = (field: string) =>
     setErrors(({ [field]: _, ...others }) => others)
+
+  const requestOf = (chosen: OwnValues) => own?.request?.(chosen) ?? chosen
 
   /** Shows the reasons below their fields and goes to the first one. */
   const refuse = (language: string, found: Record<string, string>) => {
@@ -446,16 +450,18 @@ export function ContentEditor({
         current = parse(
           await mutate<unknown>(apiPath, 'POST', {
             ...draft,
-            ...(own ? { ...own.place, ...values } : { slug }),
+            ...(own ? { ...own.place, ...requestOf(values) } : { slug }),
           }),
         )
       } else {
         const known = current.own?.values
         const changes = {
           ...changesOf(draft, current, roles),
-          ...Object.fromEntries(
-            Object.entries(values).filter(
-              ([key, value]) => value !== known?.[key],
+          ...requestOf(
+            Object.fromEntries(
+              Object.entries(values).filter(
+                ([key, value]) => !same(value, known?.[key]),
+              ),
             ),
           ),
           ...(slugChanged && { rememberOldSlug: options.remember, slug }),
@@ -652,7 +658,7 @@ export function ContentEditor({
           Object.fromEntries(
             Object.entries(current).map(([name, value]) => [
               name,
-              value === before[name] ? after[name] : value,
+              same(value, before[name]) ? after[name] : value,
             ]),
           ),
         )
@@ -803,6 +809,20 @@ export function ContentEditor({
     </SideCard>
   )
 
+  const ownTools: OwnTools = {
+    change: (next) => {
+      const from = (current: OwnValues) =>
+        typeof next === 'function' ? next(current) : next
+      setValues((current) => ({ ...current, ...from(current) }))
+      Object.keys(from(values)).forEach(clearError)
+    },
+    editor: editorName,
+    entry,
+    errors,
+    values,
+    wait: setWaiting,
+  }
+
   const deleteAction = entry && {
     danger: true,
     disabled: busy,
@@ -812,7 +832,7 @@ export function ContentEditor({
   }
   const saveButton = (
     <Button
-      disabled={busy}
+      disabled={busy || waiting}
       onClick={() => void save()}
       variant={live ? 'primary' : 'secondary'}
     >
@@ -829,7 +849,10 @@ export function ContentEditor({
     </Button>
   )
   const publishButton = !live && own?.publishable !== false && (
-    <Button disabled={busy} onClick={() => void save({ publish: true })}>
+    <Button
+      disabled={busy || waiting}
+      onClick={() => void save({ publish: true })}
+    >
       {words.publish}
     </Button>
   )
@@ -886,7 +909,7 @@ export function ContentEditor({
       badge={entry && <Badge tone={status.tone}>{status.label}</Badge>}
       title={entry ? (saved ?? entry).title || listWords.untitled : words.new}
     >
-      {dirty && !busy && <LeaveGuard />}
+      {(dirty || waiting) && !busy && <LeaveGuard />}
       {languages.length > 1 && (
         <LanguageTabs
           label={words.languages}
@@ -1008,22 +1031,14 @@ export function ContentEditor({
               value={shown.fields[field]}
             />
           ))}
+          {own?.fields?.(ownTools)}
         </VStack>
 
         <VStack gap="24px">
           {translationCard}
           {own ? (
             <Box ref={ownCards} display="contents">
-              {own.cards({
-                change: (next) => {
-                  setValues((current) => ({ ...current, ...next }))
-                  Object.keys(next).forEach(clearError)
-                },
-                editor: editorName,
-                entry,
-                errors,
-                values,
-              })}
+              {own.cards(ownTools)}
             </Box>
           ) : (
             <SideCard title={words.info}>

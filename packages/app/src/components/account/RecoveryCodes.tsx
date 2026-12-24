@@ -8,17 +8,9 @@ import { Alert } from '@/components/common/Alert'
 import { Button } from '@/components/common/Button'
 import { Card } from '@/components/common/Card'
 import { copyText } from '@/lib/clipboard'
+import { saveFile } from '@/lib/save-file'
 
 import type { TwoStepText } from './account-text'
-
-function download(name: string, content: string) {
-  const url = URL.createObjectURL(new Blob([content], { type: 'text/plain' }))
-  const link = document.createElement('a')
-  link.href = url
-  link.download = name
-  link.click()
-  URL.revokeObjectURL(url)
-}
 
 export function RecoveryCodes({
   codes,
@@ -95,7 +87,12 @@ export function RecoveryCodes({
                 <DownloadSimpleIcon aria-hidden="true" size={20} />
               </Flex>
             }
-            onClick={() => download(text.recovery.file, `${list}\n`)}
+            onClick={() =>
+              saveFile(
+                new Blob([`${list}\n`], { type: 'text/plain' }),
+                text.recovery.file,
+              )
+            }
             variant="secondary"
           >
             {text.recovery.download}

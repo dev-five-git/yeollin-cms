@@ -21,11 +21,11 @@ import { ListMessage } from '@/components/list/ListMessage'
 import { MenuCard } from '@/components/settings/MenuCard'
 import { savedNotice } from '@/components/settings/saved-notice'
 import { useInMenu } from '@/components/settings/use-in-menu'
+import type { FileKind } from '@/lib/files'
 import { useLocale } from '@/lib/locale'
 import { showToast } from '@/lib/toast'
 
 import {
-  type MediaKind,
   mediaListKey,
   mediaRulesQuery,
   mediaSettingsQuery,
@@ -34,14 +34,14 @@ import {
 } from './api'
 import { settingsText } from './settings-text'
 
-const KINDS = ['image', 'document'] as const satisfies MediaKind[]
+const KINDS = ['image', 'document'] as const satisfies FileKind[]
 
-const inputId = (kind: MediaKind) => `${kind}-megabytes`
+const inputId = (kind: FileKind) => `${kind}-megabytes`
 
 /** What is on screen. The limits are text while someone types them. */
-type Draft = Record<MediaKind, string> & { alt: 'optional' | 'required' }
+type Draft = Record<FileKind, string> & { alt: 'optional' | 'required' }
 
-const fits = (kind: MediaKind, value: string) =>
+const fits = (kind: FileKind, value: string) =>
   /^\d+$/.test(value) &&
   Number(value) >= 1 &&
   Number(value) <= MOST_MEGABYTES[kind]
@@ -55,7 +55,7 @@ export function MediaSettings() {
   const inMenu = useInMenu('media')
   // Only what someone changed.
   const [changes, setChanges] = useState<Partial<Draft>>({})
-  const [refused, setRefused] = useState<MediaKind[]>([])
+  const [refused, setRefused] = useState<FileKind[]>([])
   const [saving, setSaving] = useState(false)
 
   const saved: Draft | undefined = data && {

@@ -6,19 +6,27 @@ import type { ContentEntry, OwnValues } from '@/lib/content'
 import type { EditorWords } from './editor-words'
 import type { ContentText } from './list-words'
 
+/** What the parts of a plugin work with. */
+export interface OwnTools {
+  /** Other values, or what makes them from the present ones. */
+  change: (next: OwnValues | ((current: OwnValues) => OwnValues)) => void
+  /** Reasons of the server by the name of the value. */
+  errors: Record<string, string>
+  /** Name of the person who saved it last. */
+  editor?: string
+  /** Nothing for a new one. */
+  entry: ContentEntry | null
+  values: OwnValues
+  /** Nobody can save or leave unasked while something is on its way. */
+  wait: (waiting: boolean) => void
+}
+
 /** What a plugin adds to the editor for content that only it has an API for. */
 export interface OwnEditor {
   /** In place of the card about the publication. */
-  cards: (tools: {
-    change: (values: OwnValues) => void
-    /** Reasons of the server by the name of the value. */
-    errors: Record<string, string>
-    /** Name of the person who saved it last. */
-    editor?: string
-    /** Nothing for a new one. */
-    entry: ContentEntry | null
-    values: OwnValues
-  }) => ReactNode
+  cards: (tools: OwnTools) => ReactNode
+  /** Below the texts, for what every language shares. */
+  fields?: (tools: OwnTools) => ReactNode
   /** What deleting it changes on the site. Empty if it is nothing. */
   deletionEffect: (entry: ContentEntry) => string
   /** Its values in words, to compare two versions. Always in the same order. */
@@ -33,6 +41,8 @@ export interface OwnEditor {
   notice?: (entry: ContentEntry) => ReactNode
   /** Whether people can publish it without asking anyone. */
   publishable: boolean
+  /** What the server takes for the values, if they are more than it needs. */
+  request?: (values: OwnValues) => Record<string, unknown>
   /** What the server means by a code, and which value it is about. */
   refusals: (
     entry: ContentEntry | null,

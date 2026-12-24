@@ -1,27 +1,37 @@
 'use client'
 
-import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 
-import { OVERVIEW_KEY } from '@/lib/overview'
-import { showToast } from '@/lib/toast'
-
 import {
+  type FileKind,
   formatOfFile,
   kindOfFormat,
-  MediaError,
-  type MediaKind,
-  mediaListKey,
   OLD_FORMATS,
-  uploadMedia,
-} from './api'
-import type { MediaText } from './media-text'
+} from '@/lib/files'
+import { showToast } from '@/lib/toast'
+import { UploadError, uploadFile } from '@/lib/upload'
 
 export interface Upload {
   file: File
   id: number
   /** In percent, or null while other files go first. */
   progress: number | null
+}
+
+export interface UploadWords {
+  failures: (count: number) => string
+  /** For both at once. Without it, refused files do not wait for the others. */
+  partly?: (done: number, left: number) => string
+  reasons: {
+    empty: string
+    failed: string
+    /** There is no room for it. */
+    full?: string
+    large: (megabytes: number) => string
+    old: (format: string) => string
+    type: string
+  }
+  uploaded?: (count: number) => string
 }
 
 interface Failure {
@@ -32,12 +42,22 @@ interface Failure {
 const NAMED = 5
 
 /** Uploads files one after another and says at the end how it went. */
-export function useUploads(
+export function useUploads<T>({
+  limits,
+  onSent,
+  path,
+  room = Infinity,
+  words,
+}: {
   /** In megabytes. */
-  limits: Record<MediaKind, number>,
-  text: MediaText,
-) {
-  const queryClient = useQueryClient()
+  limits: Record<FileKind, number>
+  /** Shows the file, which takes the place of its card without a gap. */
+  onSent: (answer: T) => Promise<void> | void
+  path: string
+  /** How many files it can still have, with those on their way. */
+  room?: number
+  words: UploadWords
+}) {
   const [uploads, setUploads] = useState<Upload[]>([])
   // The loop goes on while the page renders, and reads what is added meanwhile.
   const queue = useRef({
@@ -59,22 +79,22 @@ export function useUploads(
   }, [])
 
   const tooLarge = (file: File) =>
-    text.reasons.large(limits[kindOfFormat(formatOfFile(file)) ?? 'document'])
+    words.reasons.large(limits[kindOfFormat(formatOfFile(file)) ?? 'document'])
 
   /** Why the server would refuse a file, as far as this page can tell. */
   const refusalOf = (file: File) => {
     const format = formatOfFile(file)
     const kind = kindOfFormat(format)
-    if (OLD_FORMATS[format]) return text.reasons.old(OLD_FORMATS[format])
-    if (!kind) return text.reasons.type
+    if (OLD_FORMATS[format]) return words.reasons.old(OLD_FORMATS[format])
+    if (!kind) return words.reasons.type
     if (file.size > limits[kind] * 1024 * 1024) return tooLarge(file)
-    return file.size === 0 ? text.reasons.empty : null
+    return file.size === 0 ? words.reasons.empty : null
   }
 
   const reasonOf = (cause: unknown, file: File) => {
-    const status = cause instanceof MediaError ? cause.status : 0
+    const status = cause instanceof UploadError ? cause.status : 0
     if (status === 413) return tooLarge(file)
-    return status === 415 ? text.reasons.type : text.reasons.failed
+    return status === 415 ? words.reasons.type : words.reasons.failed
   }
 
   const drop = (id: number) =>
@@ -82,7 +102,7 @@ export function useUploads(
 
   const report = (done: number, failures: Failure[]) => {
     if (failures.length === 0) {
-      if (done) showToast(text.uploaded(done))
+      if (done && words.uploaded) showToast(words.uploaded(done))
       return
     }
     const lines = failures
@@ -90,9 +110,9 @@ export function useUploads(
       .map(({ name, reason }) => `${name}: ${reason}`)
     showToast(
       [
-        done
-          ? text.partly(done, failures.length)
-          : text.failures(failures.length),
+        done && words.partly
+          ? words.partly(done, failures.length)
+          : words.failures(failures.length),
         ...lines,
         ...(failures.length > NAMED ? ['…'] : []),
       ].join('\n'),
@@ -122,17 +142,12 @@ export function useUploads(
         )
       show(0)
       try {
-        await uploadMedia(file, {
+        const answer = await uploadFile<T>(path, file, {
           onProgress: show,
           signal: controller.signal,
         })
         state.done += 1
-        queryClient.removeQueries({
-          queryKey: OVERVIEW_KEY,
-          type: 'inactive',
-        })
-        // The file takes the place of its card without a gap.
-        await queryClient.invalidateQueries({ queryKey: mediaListKey })
+        await onSent(answer)
       } catch (cause) {
         if (!controller.signal.aborted)
           state.failures.push({
@@ -151,14 +166,21 @@ export function useUploads(
   const add = (files: File[]) => {
     const state = queue.current
     const accepted: Upload[] = []
+    const refused: Failure[] = []
     for (const file of files) {
-      const reason = refusalOf(file)
-      if (reason) state.failures.push({ name: file.name, reason })
+      const reason =
+        refusalOf(file) ??
+        (uploads.length + accepted.length < room
+          ? null
+          : (words.reasons.full ?? null))
+      if (reason) refused.push({ name: file.name, reason })
       else {
         state.lastId += 1
         accepted.push({ file, id: state.lastId, progress: null })
       }
     }
+    if (words.partly) state.failures.push(...refused)
+    else if (refused.length > 0) report(0, refused)
     state.waiting.push(...accepted)
     setUploads((list) => [...list, ...accepted])
     if (!state.running) void run()

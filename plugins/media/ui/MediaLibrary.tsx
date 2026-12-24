@@ -15,38 +15,40 @@ import { Button } from '@/components/common/Button'
 import { LeaveDialog } from '@/components/common/LeaveDialog'
 import { LeaveGuard } from '@/components/common/LeaveGuard'
 import { Skeleton } from '@/components/common/Skeleton'
+import { useFileDrop } from '@/components/files/use-file-drop'
+import { useUploads } from '@/components/files/use-uploads'
 import { PageBody } from '@/components/layout/PageBody'
 import { listText } from '@/components/list/list-text'
 import { ListMessage } from '@/components/list/ListMessage'
 import { ListPages } from '@/components/list/ListPages'
 import { ListTools } from '@/components/list/ListTools'
 import { fileSize } from '@/lib/file-size'
+import { ACCEPTED, type FileKind } from '@/lib/files'
 import { useLocale } from '@/lib/locale'
 import type { Menu } from '@/lib/menu'
 import { OVERVIEW_KEY } from '@/lib/overview'
 
 import {
-  ACCEPTED,
+  MEDIA_API,
   mediaInfoQuery,
-  type MediaKind,
+  type MediaItem,
   mediaListKey,
   mediaQuery,
 } from './api'
 import { mediaText } from './media-text'
 import { MediaCard, UploadCard } from './MediaCard'
 import { MediaDetail } from './MediaDetail'
-import { useUploads } from './use-uploads'
 import { collectionLabels } from './uses'
 
 /** Fills whole rows of two, three, four, and six cards. */
 const PAGE_SIZE = 24
 
-const KINDS = ['image', 'document'] as const satisfies MediaKind[]
+const KINDS = ['image', 'document'] as const satisfies FileKind[]
 
 interface Address {
   /** Id of the file whose details are open. */
   file: string
-  kind: MediaKind | ''
+  kind: FileKind | ''
   page: number
   search: string
 }
@@ -78,40 +80,6 @@ function useAddress() {
   }
 
   return { address, change }
-}
-
-/** Takes files that are dropped anywhere on the page. */
-function useFileDrop(onDrop: (files: File[]) => void) {
-  const [dragging, setDragging] = useState(false)
-  useEffect(() => {
-    const carries = (event: DragEvent) =>
-      event.dataTransfer?.types.includes('Files') &&
-      !document.querySelector('dialog[open]')
-    const over = (event: DragEvent) => {
-      if (!carries(event)) return
-      event.preventDefault()
-      setDragging(true)
-    }
-    const leave = (event: DragEvent) => {
-      // Null once the pointer is outside the window.
-      if (!event.relatedTarget) setDragging(false)
-    }
-    const drop = (event: DragEvent) => {
-      if (!carries(event)) return
-      event.preventDefault()
-      setDragging(false)
-      onDrop([...(event.dataTransfer?.files ?? [])])
-    }
-    window.addEventListener('dragover', over)
-    window.addEventListener('dragleave', leave)
-    window.addEventListener('drop', drop)
-    return () => {
-      window.removeEventListener('dragover', over)
-      window.removeEventListener('dragleave', leave)
-      window.removeEventListener('drop', drop)
-    }
-  }, [onDrop])
-  return dragging
 }
 
 /** Images and documents for content. Figma: CT-13 (10:13349). */
@@ -147,7 +115,15 @@ function Library({ menu }: { menu: Menu }) {
     document: data?.maxDocumentMegabytes ?? 20,
     image: data?.maxUploadMegabytes ?? 5,
   }
-  const { add, cancel, uploads } = useUploads(limits, text)
+  const { add, cancel, uploads } = useUploads<MediaItem>({
+    limits,
+    onSent: () => {
+      queryClient.removeQueries({ queryKey: OVERVIEW_KEY, type: 'inactive' })
+      return queryClient.invalidateQueries({ queryKey: mediaListKey })
+    },
+    path: MEDIA_API,
+    words: text,
+  })
   const dragging = useFileDrop(add)
 
   // Uploads and other conditions can move the open file to another page.

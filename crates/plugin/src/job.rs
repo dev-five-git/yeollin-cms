@@ -4,7 +4,7 @@ use std::{future::Future, pin::Pin, time::Duration};
 
 use sea_orm::DatabaseConnection;
 use tokio::{task::JoinHandle, time::MissedTickBehavior};
-use yeollin_core::{EventBus, Images};
+use yeollin_core::{EventBus, Images, RuntimeStorage};
 
 /// What a [`PluginJob`] works with.
 #[derive(Clone)]
@@ -13,6 +13,8 @@ pub struct JobContext {
     pub events: EventBus,
     /// Whether the application serves the images that content refers to.
     pub images: Images,
+    /// Of an application that has plugins with files.
+    pub storage: Option<RuntimeStorage>,
 }
 
 type JobFn = Box<

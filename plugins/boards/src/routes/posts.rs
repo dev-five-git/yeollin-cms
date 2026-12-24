@@ -23,13 +23,14 @@ use yeollin_plugin::{
         TranslationInput,
     },
     Authorize, ContentBase, ContentError, ContentPatch, ContentRecord, ContentStatus, CurrentUser,
-    EditConflict, EventBus, FieldsToSave, NewContent, PluginError, Trash,
+    EditConflict, EventBus, FieldsToSave, NewContent, PluginError, RuntimeStorage, Trash,
     DEFAULT_CONTENT_PAGE_SIZE,
 };
 
 use crate::{
+    attachments::{assign, discard, of_post, of_posts, remove_files, Attachment},
     board::{random_id, Board},
-    models::posts,
+    models::{attachments, posts},
     names::unreadable,
     options::{OptionChanges, Options},
     post::{entry_ids, find, options_edit, repository, Post, PostFields},
@@ -55,6 +56,8 @@ pub struct PostResponse {
     pub publish_at: Option<String>,
     /// Last day on which visitors can see it, such as `2026-11-09`. Nothing if it stays.
     pub ends_on: Option<String>,
+    /// Files that every language shares. They stay while the board does not take any.
+    pub attachments: Vec<Attachment>,
     pub title: String,
     pub status: PostStatus,
     pub author: String,
@@ -72,14 +75,19 @@ pub struct PostResponse {
     pub content_edit: ContentEdit,
     /// Last edit of the image.
     pub media_edit: ContentEdit,
-    /// Last edit of the category, the pin, or when it is on the site.
+    /// Last edit of the category, the pin, the files, or when it is on the site.
     pub options_edit: ContentEdit,
     /// State of the texts and the image that translations are made from.
     pub source_revision: i32,
 }
 
 impl PostResponse {
-    fn new(own: posts::Model, record: ContentRecord<PostFields>, clock: &Clock) -> Self {
+    fn new(
+        own: posts::Model,
+        files: Vec<attachments::Model>,
+        record: ContentRecord<PostFields>,
+        clock: &Clock,
+    ) -> Self {
         Self {
             status: clock.status_of(&own, &record),
             number: own.number,
@@ -89,6 +97,7 @@ impl PostResponse {
             pinned: own.pinned,
             publish_at: own.publish_at.map(|time| time.to_rfc3339()),
             ends_on: own.ends_on.map(|day| day.to_string()),
+            attachments: files.into_iter().map(Attachment::from).collect(),
             id: record.id,
             title: record.title,
             author: record.author,
@@ -150,6 +159,9 @@ pub struct CreatePostRequest {
     pub publish_at: Option<String>,
     /// Such as `2026-11-09`.
     pub ends_on: Option<String>,
+    /// IDs of uploads for the board, in the order in which people see them.
+    #[serde(default)]
+    pub attachments: Vec<String>,
 }
 
 /// Revisions that were on screen. A part left out is not checked.
@@ -176,6 +188,8 @@ pub struct UpdatePostRequest {
     pub publish_at: Option<String>,
     /// Last day on the site, empty if it stays.
     pub ends_on: Option<String>,
+    /// IDs of all files that it has from now on, in order. Those left out are deleted.
+    pub attachments: Option<Vec<String>>,
     /// Saving fails with `EDIT_CONFLICT` if a part that it changes has a newer revision.
     pub base: Option<PostBase>,
 }
@@ -311,6 +325,7 @@ pub async fn list_posts(
         .await?;
 
     let ids: Vec<_> = found.entries.iter().map(|entry| entry.id.clone()).collect();
+    let mut files = of_posts(&db, ids.clone()).await?;
     let mut own: HashMap<_, _> = posts::Entity::find()
         .filter(posts::Column::EntryId.is_in(ids))
         .all(&db)
@@ -323,7 +338,10 @@ pub async fn list_posts(
             .entries
             .into_iter()
             // Nothing if someone has just deleted it.
-            .filter_map(|record| Some(PostResponse::new(own.remove(&record.id)?, record, &clock)))
+            .filter_map(|record| {
+                let files = files.remove(&record.id).unwrap_or_default();
+                Some(PostResponse::new(own.remove(&record.id)?, files, record, &clock))
+            })
             .collect(),
         total: found.total,
         page: found.page,
@@ -378,7 +396,8 @@ pub async fn create_post(
     }
     .insert(db)
     .await?;
-    let mut post = Post { own, board };
+    let (files, _) = assign(db, &board.board, &record.id, vec![], &request.attachments).await?;
+    let mut post = Post { own, board, files };
     transaction
         .emit(&ContentCreated {
             actor: current.sub,
@@ -386,7 +405,7 @@ pub async fn create_post(
         })
         .await?;
     transaction.commit().await?;
-    Ok(Json(PostResponse::new(post.own, record, &clock)))
+    Ok(Json(PostResponse::new(post.own, post.files, record, &clock)))
 }
 
 /// Read a post.
@@ -400,7 +419,8 @@ pub async fn get_post(
     current.require_staff()?;
     let record = repository(db.clone(), images).get(&id).await?;
     let own = find(&db, &id).await?;
-    Ok(Json(PostResponse::new(own, record, &Clock::read(&db).await?)))
+    let files = of_post(&db, &id).await?;
+    Ok(Json(PostResponse::new(own, files, record, &Clock::read(&db).await?)))
 }
 
 /// Change a post in the default language, and what every language shares.
@@ -410,6 +430,7 @@ pub async fn update_post(
     Extension(events): Extension<EventBus>,
     Extension(images): Extension<Images>,
     Extension(current): Extension<CurrentUser>,
+    Extension(storage): Extension<RuntimeStorage>,
     Path(id): Path<String>,
     Json(request): Json<UpdatePostRequest>,
 ) -> Result<Json<PostResponse>, PluginError> {
@@ -438,7 +459,9 @@ pub async fn update_post(
         wanted.publish_at = options.publish_at;
     }
     let moved = wanted.publish_at != options.publish_at;
-    if wanted != options {
+    let has_now = post.files.iter().map(|file| &file.id);
+    let files = request.attachments.filter(|wanted| !has_now.eq(wanted));
+    if wanted != options || files.is_some() {
         if base.options.is_some_and(|seen| seen != post.own.options_edit) {
             unseen.push(EditConflict {
                 part: "options".to_string(),
@@ -473,6 +496,11 @@ pub async fn update_post(
     let Some(mut record) = record.filter(|_| unseen.is_empty()) else {
         return Err(PluginError::edit_conflict(unseen));
     };
+    let mut removed = vec![];
+    if let Some(files) = files {
+        let before = std::mem::take(&mut post.files);
+        (post.files, removed) = assign(db, &post.board.board, &id, before, &files).await?;
+    }
     if moved && status == PostStatus::Scheduled {
         // Without a time it does not wait any longer.
         let time = post.own.publish_at.map_or(clock.now, |time| time.to_utc());
@@ -483,7 +511,8 @@ pub async fn update_post(
     post.save(db).await?;
     transaction.emit(&ContentUpdated { actor: current.sub, content }).await?;
     transaction.commit().await?;
-    Ok(Json(PostResponse::new(post.own, record, &clock)))
+    remove_files(&storage, removed).await;
+    Ok(Json(PostResponse::new(post.own, post.files, record, &clock)))
 }
 
 /// Read a post in one of the other languages, empty until someone writes it.
@@ -555,7 +584,7 @@ pub async fn publish_post(
             .with_code("APPROVAL_REQUIRED"));
     }
     if before.status == ContentStatus::Published {
-        return Ok(Json(PostResponse::new(post.own, before, &clock)));
+        return Ok(Json(PostResponse::new(post.own, post.files, before, &clock)));
     }
     let options = Options::of(&post.own);
     options.check_start(&clock)?;
@@ -567,7 +596,7 @@ pub async fn publish_post(
     post.save(db).await?;
     transaction.emit(&ContentPublished { actor: current.sub, content }).await?;
     transaction.commit().await?;
-    Ok(Json(PostResponse::new(post.own, record, &clock)))
+    Ok(Json(PostResponse::new(post.own, post.files, record, &clock)))
 }
 
 /// Take a post down. One that is scheduled does not wait any longer.
@@ -595,7 +624,7 @@ pub async fn unpublish_post(
         transaction.emit(&ContentUnpublished { actor: current.sub, content }).await?;
         transaction.commit().await?;
     }
-    Ok(Json(PostResponse::new(post.own, record, &clock)))
+    Ok(Json(PostResponse::new(post.own, post.files, record, &clock)))
 }
 
 /// Delete a post. It can come back from the trash, with the same number.
@@ -606,6 +635,7 @@ pub async fn delete_post(
     Extension(images): Extension<Images>,
     Extension(trash): Extension<Trash>,
     Extension(current): Extension<CurrentUser>,
+    Extension(storage): Extension<RuntimeStorage>,
     Path(id): Path<String>,
 ) -> Result<Json<DeletePostResponse>, PluginError> {
     current.require_staff()?;
@@ -616,6 +646,7 @@ pub async fn delete_post(
     let own = serde_json::to_value(&post.own).map_err(unreadable)?;
     let record = repository.delete_in(db, trash, &current.sub, &id, own).await?;
     posts::Entity::delete_by_id(post.own.number).exec(db).await?;
+    let removed = discard(db, trash, &current.sub, std::mem::take(&mut post.files)).await?;
     transaction
         .emit(&ContentDeleted {
             actor: current.sub,
@@ -623,5 +654,6 @@ pub async fn delete_post(
         })
         .await?;
     transaction.commit().await?;
+    remove_files(&storage, removed).await;
     Ok(Json(DeletePostResponse { deleted_id: id }))
 }

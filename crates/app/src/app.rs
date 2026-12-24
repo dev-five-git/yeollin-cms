@@ -229,6 +229,7 @@ impl YeollinApp {
                 db: events.database().clone(),
                 events,
                 images: self.images,
+                storage: self.runtime_storage.clone(),
             };
             let jobs = self.jobs.into_iter();
             tasks.extend(jobs.map(|(plugin, job)| job.start(plugin, context.clone())));

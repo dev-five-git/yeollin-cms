@@ -1,6 +1,7 @@
 //! Boards, mounted at `/api/boards`. Everyone who works in the admin reads them,
 //! because the menu and the editor of posts need them. Administrators change them.
 
+pub mod attachments;
 pub mod posts;
 pub mod public;
 

@@ -11,6 +11,8 @@ import type { DemoDocument, DemoRequest } from '@/lib/plugin-parts'
 
 import type { Board } from './api'
 import {
+  type Attachment,
+  ATTACHMENTS_API,
   isPublished,
   NO_CATEGORY,
   POSTS_API,
@@ -22,6 +24,7 @@ const ME = 'admin'
 
 /** What the server keeps about a post besides its content. */
 interface Own {
+  attachments: Attachment[]
   boardId: string
   categoryId: string | null
   number: number
@@ -83,6 +86,21 @@ const OLDER = [
 const AUTHORS = [ME, 'editor', 'seojun']
 const FESTIVAL =
   '<p>11월 8일(토)과 9일(일) 이틀 동안 한빛문화재단 앞마당에서 시민 문화 축제가 열립니다. 공연·체험·전시를 누구나 무료로 즐길 수 있습니다.</p><h3>참가 신청</h3><p>체험 프로그램은 미리 신청해야 합니다. 신청은 11월 5일까지 받습니다.</p>'
+const FILES: Attachment[] = [
+  {
+    id: 'attachment-poster',
+    mimeType: 'application/pdf',
+    name: '축제 안내 포스터.pdf',
+    sizeBytes: 1_887_437,
+  },
+  {
+    id: 'attachment-plan',
+    mimeType:
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    name: '체험 프로그램 일정.xlsx',
+    sizeBytes: 32_768,
+  },
+]
 const START = new Date(DEMO_NOW).getTime()
 
 const at = (days: number) => new Date(START - days * DAY).toISOString()
@@ -149,6 +167,7 @@ function write(board: Board, first: number): DemoPost[] {
         written(index === 0 && known ? FESTIVAL : `<p>${title}입니다.</p>`),
         made,
       ),
+      attachments: index === 0 && known ? FILES : [],
       author,
       boardId: board.id,
       categoryId: take(
@@ -290,8 +309,30 @@ export function demoPosts(server: DemoServer, boards: () => Board[]) {
     return new Date(wanted - ahead).toISOString()
   }
 
+  const uploads = new Map<string, { content: Blob; file: Attachment }>()
+  const upload = (content: File) => {
+    const file = {
+      id: `attachment-${server.next()}`,
+      mimeType: content.type,
+      name: content.name,
+      sizeBytes: content.size,
+    }
+    uploads.set(file.id, { content, file })
+    return json(file)
+  }
+  const filesOf = (post: DemoPost, ids: string[]) =>
+    ids.flatMap(
+      (id) =>
+        post.attachments.find((file) => file.id === id) ??
+        uploads.get(id)?.file ??
+        [],
+    )
+
   /** What people choose besides the content. */
   const optionsOf = (post: DemoPost, body: Record<string, unknown>) => ({
+    attachments: Array.isArray(body.attachments)
+      ? filesOf(post, body.attachments.map(String))
+      : post.attachments,
     categoryId:
       body.categoryId === undefined
         ? post.categoryId
@@ -335,7 +376,12 @@ export function demoPosts(server: DemoServer, boards: () => Board[]) {
   }
 
   return {
-    answer: ({ body, method, path, url }: DemoRequest) => {
+    answer: ({ body, file, method, path, url }: DemoRequest) => {
+      if (path === ATTACHMENTS_API && file) return upload(file)
+      if (path.startsWith(`${ATTACHMENTS_API}/`)) {
+        const id = path.slice(ATTACHMENTS_API.length + 1)
+        return new Response(uploads.get(id)?.content ?? new Blob([id]))
+      }
       if (path === POSTS_API && method === 'GET') return list(url)
       const id = path.slice(POSTS_API.length + 1).split('/')[0]
       const known = posts.find((post) => post.id === id)
@@ -388,6 +434,7 @@ export function demoPosts(server: DemoServer, boards: () => Board[]) {
       if (posts.length > before) {
         numbers += 1
         Object.assign(post, {
+          attachments: [],
           boardId: String(body.boardId),
           categoryId: null,
           endsOn: null,

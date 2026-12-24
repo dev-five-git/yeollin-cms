@@ -21,8 +21,9 @@ use yeollin_plugin::{
 };
 
 use crate::{
+    attachments::of_post,
     board::Board,
-    models::posts,
+    models::{attachments, posts},
     visibility::{state, Clock, PostStatus, VISIBLE},
 };
 
@@ -90,6 +91,7 @@ pub(crate) fn repository(db: DatabaseConnection, images: Images) -> ContentRepos
 pub(crate) struct Post {
     pub own: posts::Model,
     pub board: Board,
+    pub files: Vec<attachments::Model>,
 }
 
 impl Post {
@@ -102,7 +104,8 @@ impl Post {
         let record = repository.get_in(db, id).await?;
         let own = find(db, id).await?;
         let board = Board::find(db, &own.board_id).await?;
-        Ok((Self { own, board }, record))
+        let files = of_post(db, id).await?;
+        Ok((Self { own, board, files }, record))
     }
 
     /// Whether visitors can see it with this status.

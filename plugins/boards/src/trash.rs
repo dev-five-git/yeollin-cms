@@ -13,6 +13,7 @@ use yeollin_plugin::{
 };
 
 use crate::{
+    attachments,
     audit::BoardRestored,
     board::{is_slug_free, last_position, suggest_slug, Board},
     models::{boards, categories, posts},
@@ -115,6 +116,7 @@ fn restore_post<'a>(
         restore_content(transaction, &collections, &actor, &item, None).await?;
         let db = transaction.connection();
         own.into_active_model().reset_all().insert(db).await?;
+        attachments::restore(db, &item.id).await?;
         Ok(Restored::Done)
     })
 }

@@ -1,6 +1,7 @@
 //! Boards that administrators make while the site runs, such as notices or press
 //! releases.
 
+mod attachments;
 mod audit;
 mod board;
 pub mod models;
@@ -13,6 +14,10 @@ mod visibility;
 
 use yeollin_plugin::PluginJob;
 
+pub(crate) const PLUGIN_NAME: &str = "boards";
+/// The largest file that a board can take, and what surrounds it.
+const REQUEST_BODY_BYTES: usize = 50 * 1024 * 1024 + 64 * 1024;
+
 yeollin_plugin::yeollin_plugin! {
     name: "boards",
     author: "DevFive",
@@ -20,10 +25,15 @@ yeollin_plugin::yeollin_plugin! {
     title_ko: "게시판",
     description: "Makes boards such as notices, and sets what their posts can have.",
     description_ko: "공지사항 같은 게시판을 만들고, 글에 쓸 기능을 정합니다.",
-    public_api_routes: ["/public", "/public/posts", "/public/post"],
+    public_api_routes: ["/public", "/public/posts", "/public/post", "/public/file"],
+    runtime_storage: true,
+    request_body_limit: REQUEST_BODY_BYTES,
     own_content: [post::content()],
     trash: [trash::boards(), trash::posts()],
-    jobs: [PluginJob::new("visibility", visibility::PAUSE, visibility::watch)],
+    jobs: [
+        PluginJob::new("visibility", visibility::PAUSE, visibility::watch),
+        PluginJob::new("unsaved attachments", attachments::PAUSE, attachments::forget_unsaved),
+    ],
 }
 
 pub use models::{boards, categories, old_slugs, posts};

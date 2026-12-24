@@ -1,3 +1,5 @@
+import { saveFile } from './save-file'
+
 /**
  * Save rows as an Excel file, unless someone stopped it in the meantime. Numbers
  * stay numbers, so they can be summed.
@@ -20,11 +22,5 @@ export async function downloadExcel(
   ).toBlob()
 
   signal?.throwIfAborted()
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = `${name}.xlsx`
-  link.click()
-  // The browser reads the file after the click returns.
-  setTimeout(() => URL.revokeObjectURL(url), 10_000)
+  saveFile(blob, `${name}.xlsx`)
 }
