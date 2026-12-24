@@ -126,7 +126,7 @@ export function PageBody({
           alignItems={['flex-start', 'center']}
           flex="1"
           flexDirection={['column', 'row']}
-          gap={['4px', '12px']}
+          gap={['6px', '12px']}
           minW="0"
         >
           <Text

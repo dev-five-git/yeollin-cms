@@ -1,7 +1,6 @@
 'use client'
 
 import { Center, Flex, Image, Text, VStack } from '@devup-ui/react'
-import { ArrowsClockwiseIcon } from '@phosphor-icons/react/dist/ssr/ArrowsClockwise'
 import { ImageIcon } from '@phosphor-icons/react/dist/ssr/Image'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
@@ -93,7 +92,9 @@ export function ImageCard({
           <Button
             icon={
               image ? (
-                <ArrowsClockwiseIcon aria-hidden="true" size={16} />
+                <Flex color="$caption">
+                  <ImageIcon aria-hidden="true" size={16} />
+                </Flex>
               ) : undefined
             }
             onClick={() => setPicking(true)}

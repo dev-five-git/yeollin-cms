@@ -1,4 +1,4 @@
-import { Button as ButtonBase } from '@devup-ui/react'
+import { Box, Button as ButtonBase } from '@devup-ui/react'
 import type { ComponentProps, ReactNode } from 'react'
 
 export interface ButtonProps extends Omit<ComponentProps<'button'>, 'color'> {
@@ -105,7 +105,7 @@ export function Button({
       display="inline-flex"
       // Full-width buttons in one row share it evenly.
       flexShrink={fullWidth ? 1 : 0}
-      gap="8px"
+      gap={{ md: '8px', sm: '6px' }[size]}
       h={{ md: ['48px', '40px'], sm: ['40px', '32px'] }[size]}
       justifyContent="center"
       px={
@@ -136,6 +136,8 @@ export function Button({
     >
       {icon}
       {children}
+      {/* Balances the icon: the gap before it moves the label to the middle. */}
+      {icon && <Box aria-hidden="true" as="span" />}
     </ButtonBase>
   )
 }

@@ -733,12 +733,17 @@ export function ContentEditor({
     <PageBody
       action={
         <>
-          <Flex display={['none', 'flex']} flexShrink={0} gap="8px">
+          <Flex display={['none', 'flex']} flexShrink={0} gap="16px">
             {entry && (
               <Button
                 disabled={busy}
+                icon={
+                  <Flex color="$caption">
+                    <TrashIcon aria-hidden="true" size={20} />
+                  </Flex>
+                }
                 onClick={() => setAsking('delete')}
-                variant="dangerSecondary"
+                variant="secondary"
               >
                 {listWords.delete}
               </Button>
@@ -823,7 +828,7 @@ export function ContentEditor({
           bg="$containerBackground"
           border="solid 1px $borderLight"
           borderRadius="12px"
-          gap="24px"
+          gap="20px"
           p={['16px', '24px']}
         >
           <TextField
@@ -902,10 +907,10 @@ export function ContentEditor({
           ))}
         </VStack>
 
-        <VStack gap={['16px', '24px']}>
+        <VStack gap="24px">
           {translationCard}
           <SideCard title={words.info}>
-            <VStack as="dl" gap="12px" m="0">
+            <VStack as="dl" gap="16px" m="0">
               {[
                 [
                   words.status,

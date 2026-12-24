@@ -41,7 +41,7 @@ export function LanguageTabs({
             display="flex"
             flexShrink={0}
             gap="10px"
-            h={['44px', '40px']}
+            h="44px"
             onClick={() => onChange(locale)}
             px="16px"
             py="0"
