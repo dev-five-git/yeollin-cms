@@ -61,7 +61,6 @@ export function contentText(locale: Locale, name: string) {
       refused: (count: number, language: string) =>
         `Could not publish ${count}. Check the ${language} ${NEEDED.en}.`,
       search: 'Search by title or slug',
-      selectRow: (title: string) => `Select ${title}`,
       states: {
         complete: 'complete',
         draft: 'in progress',
@@ -125,7 +124,6 @@ export function contentText(locale: Locale, name: string) {
     refused: (count: number, language: string) =>
       `${count}건을 게시하지 못했습니다. ${language} ${NEEDED.ko} 확인하세요.`,
     search: '제목·주소 이름으로 검색',
-    selectRow: (title: string) => `${title} 선택`,
     states: {
       complete: '완료',
       draft: '작성 중',
