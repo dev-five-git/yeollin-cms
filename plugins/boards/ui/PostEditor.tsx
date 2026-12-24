@@ -15,6 +15,7 @@ import { Attachments } from './Attachments'
 import { deletionEffect } from './post-effects'
 import {
   attachmentsOf,
+  isOnSite,
   parsePost,
   POSTS_API,
   type PostStatus,
@@ -29,6 +30,7 @@ const BLANK = { body: { html: '' }, heroAlt: '', heroImage: null }
 export function PostEditor({
   board,
   id,
+  isAdmin,
   language,
   listAddress,
   onClose,
@@ -37,6 +39,8 @@ export function PostEditor({
   board: Board
   /** Null for a new one. */
   id: string | null
+  /** Whether this person can change the settings of boards. */
+  isAdmin: boolean
   language: string | null
   listAddress: string
   onClose: () => void
@@ -117,14 +121,24 @@ export function PostEditor({
       pinned: false,
       publishAt: '',
     },
-    notice: ({ own: known }) =>
-      known?.state === 'ended' && (
-        <Alert
-          description={text.endedNote}
-          title={text.endedTitle(String(known.values.endsOn))}
-          tone="info"
-        />
-      ),
+    notice: ({ own: known }) => (
+      <>
+        {!board.public && isOnSite(known?.state) && (
+          <Alert
+            description={text.privateHelp[isAdmin ? 'admin' : 'user']}
+            title={text.privateNote}
+            tone="info"
+          />
+        )}
+        {known?.state === 'ended' && (
+          <Alert
+            description={text.endedNote}
+            title={text.endedTitle(String(known.values.endsOn))}
+            tone="info"
+          />
+        )}
+      </>
+    ),
     parse: parsePost,
     place: { boardId: board.id },
     publishable: !board.approvalEnabled,

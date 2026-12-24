@@ -253,10 +253,15 @@ export const demo: PluginDemo = (server) => {
     ],
     trashKinds: [
       {
+        losses: posts.losses,
         name: 'boards',
         restoredNote: {
           en: 'Restored the board {name}, which is private. You can make it public in its settings.',
           ko: '{name} 게시판을 비공개로 복원했습니다. 게시판 설정에서 공개로 바꿀 수 있습니다.',
+        },
+        severalNote: {
+          en: 'Boards came back private. You can make them public in their settings.',
+          ko: '게시판은 비공개로 돌아왔습니다. 게시판 설정에서 공개로 바꿀 수 있습니다.',
         },
         slugNote: {
           en: 'Another board uses the slug {slug}. With a new one, this board comes back private.',

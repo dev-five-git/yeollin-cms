@@ -320,8 +320,13 @@ export function demoPosts(server: DemoServer, boards: () => Board[]) {
     }
   }
 
+  /** Boards of the posts that were deleted by themselves, by their ID. */
+  const alone = new Map<string, string>()
+  /** How many posts went into the trash with a board. */
+  const inside = new Map<string, number>()
   const discard = (post: DemoPost) => {
     if (!server.keepsDeleted()) return
+    alone.set(post.id, post.boardId)
     server.deleted.unshift({
       deletedAt: new Date().toISOString(),
       deletedBy: ME,
@@ -531,7 +536,40 @@ export function demoPosts(server: DemoServer, boards: () => Board[]) {
       const own = posts.filter(({ boardId }) => boardId === board)
       const others = posts.filter(({ boardId }) => boardId !== board)
       posts.splice(0, posts.length, ...others)
+      inside.set(board, own.length)
       return () => void posts.push(...own)
+    },
+    /** What is gone with boards that are deleted for good. */
+    losses: (items: string[], all: string[]) => {
+      const count = items.reduce((sum, id) => sum + (inside.get(id) ?? 0), 0)
+      const left = server.deleted.filter(
+        ({ id }) => !all.includes(id) && items.includes(alone.get(id) ?? ''),
+      ).length
+      const called = (posts: number) => (posts === 1 ? 'post' : 'posts')
+      const notes = [
+        ...(count
+          ? [
+              {
+                en: `${count} ${called(count)} and the attachments are deleted for good as well.`,
+                ko: `글 ${count}건과 첨부 파일도 함께 영구 삭제됩니다.`,
+              },
+            ]
+          : []),
+        ...(left
+          ? [
+              {
+                en: `${left} ${called(left)} of this board, in the trash apart from it, cannot come back either.`,
+                ko: `휴지통에 따로 있는 이 게시판의 글 ${left}건도 복원할 수 없게 됩니다.`,
+              },
+            ]
+          : []),
+      ]
+      return notes.length > 0
+        ? {
+            en: notes.map(({ en }) => en).join(' '),
+            ko: notes.map(({ ko }) => ko).join(' '),
+          }
+        : null
     },
     /** Posts that had one of the categories have none from now on. */
     forget: (categories: string[]) => {

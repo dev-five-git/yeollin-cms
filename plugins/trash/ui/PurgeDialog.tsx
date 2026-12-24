@@ -27,13 +27,16 @@ function Actions({
   )
 }
 
-/** The last question before something is gone for good. Figma: 10:20203. */
+/** The last question before something is gone for good. Figma: 10:20203, 263:55940. */
 export function PurgeDialog({
+  losses,
   names,
   onClose,
   onConfirm,
   text,
 }: {
+  /** What else is gone with them. */
+  losses: string[]
   names: string[]
   onClose: () => void
   onConfirm: () => void
@@ -48,7 +51,13 @@ export function PurgeDialog({
     >
       <VStack gap="16px" id="purge">
         <NameList more={text.more} names={names} spaced />
-        <Text color="$text" typography="body">
+        <Text color="$text" typography="body" wordBreak="keep-all">
+          {losses.length > 0 && (
+            <>
+              {losses.join(' ')}
+              <br />
+            </>
+          )}
           {text.purgeNote}
         </Text>
       </VStack>

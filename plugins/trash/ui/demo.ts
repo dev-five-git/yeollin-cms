@@ -76,6 +76,15 @@ export const demo: PluginDemo = (server) => {
     answer: ({ body, method, path, url }) => {
       if (path === '/api/trash' && method === 'GET') return list(url)
       const ids = (body.ids ?? []) as string[]
+      if (path === '/api/trash/losses') {
+        const notes = server.trashKinds().flatMap(({ losses, name }) => {
+          const items = server.deleted
+            .filter(({ id, kind }) => kind === name && ids.includes(id))
+            .map(({ id }) => id)
+          return (items.length > 0 && losses?.(items, ids)) || []
+        })
+        return json({ notes })
+      }
       if (path === '/api/trash/purge') {
         const chosen = server.deleted.filter(({ id }) => ids.includes(id))
         chosen.forEach(({ id }) => drop(id))

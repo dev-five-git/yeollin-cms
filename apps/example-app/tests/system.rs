@@ -5415,6 +5415,18 @@ async fn assembled_system_deletes_and_restores_boards_with_their_posts() {
     // Once the board is gone for good, so are its posts, and one of them cannot return.
     done(Method::DELETE, &at(&posts[2]), Value::Null).await;
     done(Method::DELETE, &at_board, Value::Null).await;
+    // People hear of both before. Those that they delete themselves are no news.
+    let losses = async |ids: Value| {
+        let answer = done(Method::POST, "/api/trash/losses", serde_json::json!({ "ids": ids })).await;
+        answer["notes"].as_array().unwrap().iter().map(|note| note["ko"].clone()).collect::<Vec<_>>()
+    };
+    let inside = "글 2건과 첨부 파일도 함께 영구 삭제됩니다.";
+    assert_eq!(
+        losses(serde_json::json!([board])).await,
+        [format!("{inside} 휴지통에 따로 있는 이 게시판의 글 1건도 복원할 수 없게 됩니다.")]
+    );
+    assert_eq!(losses(serde_json::json!([board, posts[2]])).await, [inside]);
+    assert_eq!(losses(serde_json::json!([posts[2]])).await, Vec::<Value>::new());
     let purge = serde_json::json!({ "ids": [board] });
     assert_eq!(done(Method::POST, "/api/trash/purge", purge).await["purged"], 1);
     let trash = done(Method::GET, "/api/trash", Value::Null).await;

@@ -180,6 +180,7 @@ fn every_plugin_route_lives_under_its_declared_namespace() {
             "/api/site/logos/{background}",
             "/api/site/public",
             "/api/trash",
+            "/api/trash/losses",
             "/api/trash/purge",
             "/api/trash/restore",
             "/api/webhooks",

@@ -92,6 +92,10 @@ export const trashQuery = (conditions: TrashConditions) =>
 export const restoreItems = (ids: string[], slug?: string) =>
   request<Restored>('/restore', { ids, slug })
 
+/** What else would be gone with items that are deleted for good. */
+export const lossesOf = async (ids: string[]) =>
+  (await request<{ notes: Record<Locale, string>[] }>('/losses', { ids })).notes
+
 export const purgeItems = (ids: string[]) =>
   request<{ purged: number }>('/purge', { ids })
 
