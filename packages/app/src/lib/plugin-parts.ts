@@ -15,6 +15,8 @@ import type { Plugin } from './plugins'
 export interface ActivityRecord {
   /** Username. Null for the server, and for visits of nobody known. */
   actor: string | null
+  /** When it happened. */
+  createdAt?: string
   name: string
   payload: Record<string, unknown>
   /** What it was about, as it was called then. */
@@ -88,6 +90,16 @@ export interface ActivityTools {
   person: (username: unknown) => string
   /** Every plugin of the build. */
   plugins: Plugin[]
+  /** A moment in the time of the site, such as 2026-12-20 09:00. */
+  time: (moment: string) => string
+}
+
+/** Words for the entries of a collection. */
+export interface EntryWords {
+  /** What people call one of them. */
+  name: Record<Locale, string>
+  /** What only the plugin can tell about one, such as where it is. */
+  notes?: (entry: Record<string, unknown>) => string[]
 }
 
 /** `ui/activity.ts`: words for what the activity log keeps about a plugin. */
@@ -97,6 +109,8 @@ export interface PluginActivity {
     record: ActivityRecord,
     tools: ActivityTools,
   ) => Described | undefined
+  /** By collection, for the content of this plugin. Its events come from the core. */
+  entries?: Record<string, EntryWords>
   /** By key, for its settings and what else it tells with `configured`. */
   settings?: (locale: Locale) => Record<string, SettingWords>
   /** What the settings are of, where the title of the plugin would not fit. */

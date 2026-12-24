@@ -33,6 +33,7 @@ export function ActivityDetail({
     locale,
     people,
     plugins: usePlugins(),
+    timeZone,
   })
   const action = record.action ? text.actions[record.action] : text.other
   const note =

@@ -3,7 +3,7 @@ import type { PluginDemo } from '@/lib/plugin-parts'
 
 import type { Board, BoardChanges, Category, Names } from './api'
 import { draftOf } from './board-draft'
-import { demoPosts } from './posts-demo'
+import { demoPosts, plannedAt } from './posts-demo'
 
 const category = (id: string, ko: string, en: string, posts: number) => ({
   id,
@@ -219,6 +219,22 @@ export const demo: PluginDemo = (server) => {
     changeDefaultLanguage: posts.changeDefaultLanguage,
     documents: posts.documents,
     records: [
+      {
+        action: 'published',
+        actor: 'editor',
+        hours: 3,
+        kind: 'change',
+        name: 'content.published',
+        payload: {
+          content: {
+            collection: 'posts',
+            own: { address: { board: 'notice', number: 127 } },
+            publishedAt: plannedAt(),
+            title: '연말 휴관 안내',
+          },
+        },
+        subject: '연말 휴관 안내',
+      },
       {
         action: 'edited',
         actor: DEMO_USER,

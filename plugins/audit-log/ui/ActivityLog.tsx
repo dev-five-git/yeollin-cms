@@ -113,6 +113,7 @@ function Records() {
           locale,
           people: file.people,
           plugins,
+          timeZone,
         })
         return [
           momentAt(record.createdAt, timeZone),
