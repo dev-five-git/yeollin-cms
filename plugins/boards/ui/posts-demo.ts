@@ -10,7 +10,13 @@ import {
 import type { DemoDocument, DemoRequest } from '@/lib/plugin-parts'
 
 import type { Board } from './api'
-import { NO_CATEGORY, POSTS_API, type PostStatus } from './posts-api'
+import {
+  isPublished,
+  NO_CATEGORY,
+  POSTS_API,
+  type PostStatus,
+} from './posts-api'
+import { localTime } from './site-time'
 
 const ME = 'admin'
 
@@ -19,8 +25,12 @@ interface Own {
   boardId: string
   categoryId: string | null
   number: number
+  /** Last day, such as 2026-11-09. */
+  endsOn: string | null
   optionsEdit: DemoEntry['contentEdit']
   pinned: boolean
+  /** When to publish it, instead of at once. */
+  publishAt: string | null
 }
 
 type DemoPost = DemoEntry & Own
@@ -39,7 +49,7 @@ const NEWEST: [string, string, number, PostStatus, string, boolean?][] = [
     '연말 휴관 안내',
     'Closed at the end of the year',
     0,
-    'published',
+    'scheduled',
     'draft',
     true,
   ],
@@ -51,12 +61,12 @@ const NEWEST: [string, string, number, PostStatus, string, boolean?][] = [
     'published',
     'complete',
   ],
-  ['홈페이지 개편 안내', '', 0, 'draft', 'missing'],
+  ['홈페이지 개편 안내', '', 0, 'unpublished', 'missing'],
   [
     '여름 특별전 종료 안내',
     'Summer exhibition is over',
     0,
-    'unpublished',
+    'ended',
     'outdated',
   ],
 ]
@@ -105,7 +115,13 @@ function write(board: Board, first: number): DemoPost[] {
         'complete',
       ]
     const made = at(index * 3 + 1)
-    const published = status === 'draft' ? null : at(index * 3)
+    // A planned one is still to come, whenever someone opens the demo.
+    const published =
+      status === 'draft'
+        ? null
+        : status === 'scheduled'
+          ? `${new Date(Date.now() + 5 * DAY).toISOString().slice(0, 10)}T00:00:00.000Z`
+          : at(index * 3)
     const author = AUTHORS[index % AUTHORS.length]
     const outdated = english === 'outdated'
     const complete = english === 'complete' || outdated
@@ -139,9 +155,11 @@ function write(board: Board, first: number): DemoPost[] {
       firstPublishedBy: published && author,
       number: first + count - index,
       optionsEdit: { editedAt: null, editedBy: null, revision: 0 },
+      endsOn: status === 'ended' ? '2026-08-31' : null,
       pinned,
-      publishedAt: status === 'published' ? published : null,
-      status: status === 'published' ? 'published' : 'draft',
+      publishAt: status === 'scheduled' ? published : null,
+      publishedAt: isPublished(status) ? published : null,
+      status: isPublished(status) ? 'published' : 'draft',
       ...(outdated && { textChangedAt: published, textRevision: 2 }),
       translations,
       updatedAt: published ?? made,
@@ -150,8 +168,12 @@ function write(board: Board, first: number): DemoPost[] {
   })
 }
 
-const statusOf = ({ firstPublishedAt, status }: DemoEntry): PostStatus =>
-  status === 'draft' && firstPublishedAt ? 'unpublished' : status
+function statusOf(post: DemoPost, today: string): PostStatus {
+  const { endsOn, firstPublishedAt, publishedAt, status } = post
+  if (status === 'draft') return firstPublishedAt ? 'unpublished' : 'draft'
+  if (publishedAt && publishedAt > new Date().toISOString()) return 'scheduled'
+  return endsOn && endsOn < today ? 'ended' : 'published'
+}
 
 const timeOf = ({
   createdAt,
@@ -172,15 +194,22 @@ export function demoPosts(server: DemoServer, boards: () => Board[]) {
       ...new Set([defaultLocale ?? 'ko', ...others.map(({ code }) => code)]),
     ]
   }
+  const timeZone = () =>
+    ((server.settings.site ?? {}) as { timeZone?: string }).timeZone ??
+    'Asia/Seoul'
+  const today = () =>
+    localTime(new Date().toISOString(), timeZone()).split(' ')[0]
   const shown = (post: DemoPost) => ({
     ...answerOf(post, languages()),
-    status: statusOf(post),
+    status: statusOf(post, today()),
   })
 
   /** A board with how many posts it has now. */
   const counted = (board: Board): Board => {
     const own = posts.filter(({ boardId }) => boardId === board.id)
-    const live = own.filter(({ status }) => status === 'published').length
+    const live = own.filter(
+      (post) => statusOf(post, today()) === 'published',
+    ).length
     return {
       ...board,
       categories: board.categories.map((category) => ({
@@ -205,7 +234,7 @@ export function demoPosts(server: DemoServer, boards: () => Board[]) {
           post.title.toLowerCase().includes(search) &&
           (!get('category') ||
             (post.categoryId ?? NO_CATEGORY) === get('category')) &&
-          (!get('status') || statusOf(post) === get('status')),
+          (!get('status') || statusOf(post, today()) === get('status')),
       )
       .map(shown)
       .filter(
@@ -248,20 +277,57 @@ export function demoPosts(server: DemoServer, boards: () => Board[]) {
     })
   }
 
-  /** The category and the pin, which the content knows nothing of. */
-  const choose = (post: DemoPost, body: Record<string, unknown>) => {
-    const categoryId =
+  /** The moment when clocks at the site show a time. */
+  const moment = (value: string) => {
+    if (!value) return null
+    const wanted = Date.parse(value.length > 16 ? value : `${value}Z`)
+    if (value.length > 16) return new Date(wanted).toISOString()
+    const seen = localTime(new Date(wanted).toISOString(), timeZone())
+    const ahead = Date.parse(`${seen.replace(' ', 'T')}Z`) - wanted
+    return new Date(wanted - ahead).toISOString()
+  }
+
+  /** What people choose besides the content. */
+  const optionsOf = (post: DemoPost, body: Record<string, unknown>) => ({
+    categoryId:
       body.categoryId === undefined
         ? post.categoryId
-        : String(body.categoryId) || null
-    const pinned =
-      body.pinned === undefined ? post.pinned : body.pinned === true
-    if (categoryId === post.categoryId && pinned === post.pinned) return
-    Object.assign(post, { categoryId, pinned })
+        : String(body.categoryId) || null,
+    endsOn:
+      body.endsOn === undefined ? post.endsOn : String(body.endsOn) || null,
+    pinned: body.pinned === undefined ? post.pinned : body.pinned === true,
+    publishAt:
+      body.publishAt === undefined
+        ? post.publishAt
+        : moment(String(body.publishAt)),
+  })
+  type Options = ReturnType<typeof optionsOf>
+
+  /** Why the server would refuse them, if it does. */
+  const refusalOf = ({ endsOn, publishAt }: Options) => {
+    const now = new Date().toISOString()
+    if (publishAt && publishAt <= now) return 'PAST_TIME'
+    const start = publishAt
+      ? localTime(publishAt, timeZone()).split(' ')[0]
+      : today()
+    return endsOn && endsOn < start ? 'END_TOO_EARLY' : undefined
+  }
+  const refuse = (code: string) => json({ code, error: code }, 400)
+
+  const choose = (post: DemoPost, options: Options) => {
+    const waits = statusOf(post, today()) === 'scheduled'
+    const moved = options.publishAt !== post.publishAt
+    const names = Object.keys(options) as (keyof Options)[]
+    if (names.every((name) => options[name] === post[name])) return
+    Object.assign(post, options)
     post.optionsEdit = {
       editedAt: new Date().toISOString(),
       editedBy: ME,
       revision: post.optionsEdit.revision + 1,
+    }
+    if (waits && moved) {
+      post.publishedAt = options.publishAt ?? new Date().toISOString()
+      post.firstPublishedAt = post.publishedAt
     }
   }
 
@@ -283,6 +349,17 @@ export function demoPosts(server: DemoServer, boards: () => Board[]) {
               410,
             )
           : json({ code: 'NOT_FOUND', error: 'No post' }, 404)
+      }
+      const options = known && optionsOf(known, body)
+      if (known && options) {
+        const status = statusOf(known, today())
+        const changed =
+          options.publishAt !== known.publishAt ||
+          options.endsOn !== known.endsOn
+        const publishes = path.endsWith('/publish')
+        const code = (publishes || changed) && refusalOf(options)
+        const over = status === 'published' || status === 'ended'
+        if (code && !(over && code === 'PAST_TIME')) return refuse(code)
       }
       const before = posts.length
       const answer = answerContent(
@@ -310,13 +387,30 @@ export function demoPosts(server: DemoServer, boards: () => Board[]) {
         Object.assign(post, {
           boardId: String(body.boardId),
           categoryId: null,
+          endsOn: null,
           number: numbers,
           optionsEdit: { editedAt: null, editedBy: null, revision: 0 },
           pinned: false,
+          publishAt: null,
           slug: '',
         } satisfies Partial<DemoPost>)
+        choose(post, optionsOf(post, body))
       }
-      if (method === 'PUT' || posts.length > before) choose(post, body)
+      if (options && method === 'PUT') choose(post, options)
+      if (path.endsWith('/publish') && post.publishAt) {
+        Object.assign(post, {
+          firstPublishedAt: post.publishAt,
+          publishedAt: post.publishAt,
+        })
+      }
+      if (path.endsWith('/unpublish')) {
+        const planned =
+          post.publishAt && post.firstPublishedAt === post.publishAt
+        Object.assign(post, {
+          firstPublishedAt: planned ? null : post.firstPublishedAt,
+          publishAt: null,
+        })
+      }
       return json(shown(post), answer.status)
     },
     changeDefaultLanguage: (from: string, to: string) =>

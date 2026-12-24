@@ -7,21 +7,24 @@ use std::collections::HashMap;
 
 use sea_orm::{
     sea_query::{Expr, SelectStatement, SimpleExpr},
-    ColumnTrait, ConnectionTrait, DatabaseConnection, DatabaseTransaction, EntityTrait,
-    QueryFilter, QuerySelect, QueryTrait, Statement,
+    ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection, DatabaseTransaction,
+    EntityTrait, IntoActiveModel, QueryFilter, QuerySelect, QueryTrait, Statement,
 };
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{json, Map, Value};
 use vespera::Schema;
 use yeollin_plugin::{
     yeollin_core::{
         is_media_reference, ContentEdit, ContentSnapshot, Images, OwnContentState, RichText,
     },
-    ContentFields, ContentRecord, ContentRepository, ContentStatus, OwnContent, PluginError,
-    PluginResult,
+    ContentFields, ContentRecord, ContentRepository, OwnContent, PluginError, PluginResult,
 };
 
-use crate::{board::Board, models::posts};
+use crate::{
+    board::Board,
+    models::posts,
+    visibility::{state, Clock, PostStatus, VISIBLE},
+};
 
 const COLLECTION: &str = "posts";
 const MAX_ALT_LETTERS: usize = 240;
@@ -58,7 +61,7 @@ impl ContentFields for PostFields {
         missing.then_some("heroAlt").into_iter().collect()
     }
 
-    fn text(&self) -> Result<serde_json::Value, serde_json::Error> {
+    fn text(&self) -> Result<Value, serde_json::Error> {
         Ok(json!([self.body]))
     }
 
@@ -76,7 +79,7 @@ impl ContentFields for PostFields {
 }
 
 pub(crate) fn content() -> OwnContent {
-    OwnContent::new::<PostFields>(COLLECTION, "Posts", "/boards").with_label_ko("게시판 글")
+    OwnContent::new::<PostFields>(COLLECTION, "Posts", "/boards", state).with_label_ko("게시판 글")
 }
 
 pub(crate) fn repository(db: DatabaseConnection, images: Images) -> ContentRepository<PostFields> {
@@ -103,25 +106,32 @@ impl Post {
     }
 
     /// Whether visitors can see it with this status.
-    pub fn seen(&self, status: ContentStatus) -> bool {
-        self.board.board.public && status == ContentStatus::Published
+    pub fn is_seen(&self, status: PostStatus) -> bool {
+        self.board.board.public && status == PostStatus::Published
     }
 
-    /// The content for events, with what webhooks tell of it.
-    pub fn told(&self, content: ContentSnapshot, seen_before: bool, seen: bool) -> ContentSnapshot {
-        let address = [
-            ("board".to_string(), json!(self.board.board.slug)),
-            ("number".to_string(), json!(self.own.number)),
-        ];
+    /// The content for events, with what webhooks tell of it. Save the post afterwards.
+    pub fn tell(&mut self, content: ContentSnapshot, seen: bool) -> ContentSnapshot {
         ContentSnapshot {
             own: Some(OwnContentState {
-                seen_before,
+                seen_before: std::mem::replace(&mut self.own.seen, seen),
                 seen,
-                address: address.into_iter().collect(),
+                address: address(&self.board.board.slug, self.own.number),
             }),
             ..content
         }
     }
+
+    pub async fn save(&self, db: &impl ConnectionTrait) -> PluginResult<()> {
+        self.own.clone().into_active_model().reset_all().update(db).await?;
+        Ok(())
+    }
+}
+
+/// What the public API finds a post by.
+pub(crate) fn address(board: &str, number: i32) -> Map<String, Value> {
+    let parts = [("board", json!(board)), ("number", json!(number))];
+    parts.into_iter().map(|(name, value)| (name.to_string(), value)).collect()
 }
 
 /// Last edit of what every language shares, apart from the image.
@@ -141,16 +151,13 @@ pub(crate) async fn find(db: &impl ConnectionTrait, id: &str) -> PluginResult<po
         .ok_or_else(|| PluginError::not_found("Post not found"))
 }
 
-/// Selects the IDs of the entries of a board, or only some of them.
-pub(crate) fn entry_ids(board: &str, only: Option<SimpleExpr>) -> SelectStatement {
-    let mut found = posts::Entity::find()
+/// Selects the IDs of the entries of a board that all conditions apply to.
+pub(crate) fn entry_ids(board: &str, only: Vec<SimpleExpr>) -> SelectStatement {
+    let of_board = posts::Entity::find()
         .select_only()
         .column(posts::Column::EntryId)
         .filter(posts::Column::BoardId.eq(board));
-    if let Some(only) = only {
-        found = found.filter(only);
-    }
-    found.into_query()
+    only.into_iter().fold(of_board, QueryFilter::filter).into_query()
 }
 
 /// Posts that had one of the categories have none from now on.
@@ -172,29 +179,34 @@ pub(crate) async fn forget_categories(
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Counts {
     pub all: u64,
-    pub published: u64,
+    /// Those that visitors can see.
+    pub seen: u64,
     /// By the ID of the category.
     pub categories: HashMap<String, u64>,
 }
 
 impl Counts {
     /// By the ID of the board. Those without a post are missing.
-    pub async fn load(db: &impl ConnectionTrait) -> PluginResult<HashMap<String, Self>> {
-        let sql = "SELECT post.board_id, post.category_id, entry.status, COUNT(*) AS posts
+    pub async fn load(
+        db: &impl ConnectionTrait,
+        clock: &Clock,
+    ) -> PluginResult<HashMap<String, Self>> {
+        let sql = format!(
+            "SELECT post.board_id, post.category_id, COUNT(*) AS posts,
+                 SUM(COALESCE({VISIBLE}, FALSE)) AS seen
              FROM boards_posts post
+             JOIN boards_boards board ON board.id = post.board_id
              JOIN content_entries entry ON entry.id = post.entry_id
-             GROUP BY post.board_id, post.category_id, entry.status";
+             GROUP BY post.board_id, post.category_id"
+        );
+        let counted = Statement::from_sql_and_values(db.get_database_backend(), sql, clock.values());
         let mut boards: HashMap<String, Self> = HashMap::new();
-        let rows = db
-            .query_all_raw(Statement::from_string(db.get_database_backend(), sql))
-            .await?;
-        for row in rows {
+        for row in db.query_all_raw(counted).await? {
+            let number = |name: &str| row.try_get::<i64>("", name).map(i64::unsigned_abs);
             let counts = boards.entry(row.try_get("", "board_id")?).or_default();
-            let posts = row.try_get::<i64>("", "posts")?.unsigned_abs();
+            let posts = number("posts")?;
             counts.all += posts;
-            if row.try_get::<String>("", "status")? == ContentStatus::Published.as_str() {
-                counts.published += posts;
-            }
+            counts.seen += number("seen")?;
             if let Some(category) = row.try_get::<Option<String>>("", "category_id")? {
                 *counts.categories.entry(category).or_default() += posts;
             }

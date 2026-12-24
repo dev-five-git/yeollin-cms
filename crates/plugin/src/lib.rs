@@ -27,6 +27,7 @@ mod export_reason;
 /// Formats of uploaded files.
 pub mod format;
 mod frontend;
+mod job;
 mod metadata;
 mod settings_change;
 mod trash;
@@ -38,6 +39,7 @@ pub use client_ip::*;
 pub use error::*;
 pub use export_reason::*;
 pub use frontend::*;
+pub use job::*;
 pub use metadata::*;
 pub use settings_change::*;
 pub use trash::*;

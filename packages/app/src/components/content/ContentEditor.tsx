@@ -133,7 +133,7 @@ export function ContentEditor({
   const locale = useLocale()
   const mutate = useMutate()
   const name = locale === 'ko' ? (labelKo ?? label) : label
-  const listWords = contentText(locale, name)
+  const listWords = own?.shared ?? contentText(locale, name)
   const { text: editText } = useEditText(own?.thing)
   const parse = own?.parse ?? parseEntry
   const roles = rolesOf(defaultValue)
@@ -168,10 +168,11 @@ export function ContentEditor({
     latest?: Difference[]
   } | null>(null)
   const [deletion, setDeletion] = useState<ContentDeletion | null>(null)
+  const ownCards = useRef<HTMLDivElement>(null)
   // A second press while the first request is on its way does nothing.
   const sending = useRef(false)
 
-  const words = { ...editorWords(locale, name), ...own?.words(entry) }
+  const words = { ...editorWords(locale, name), ...own?.words(entry, values) }
   const owner = codes?.[0] ?? site?.defaultLocale ?? 'ko'
   const languages = codes ?? [owner]
   const tab = openTab ?? owner
@@ -306,8 +307,14 @@ export function ContentEditor({
         const place = document.getElementById(
           first === roles.alt ? 'content-alt' : `content-${first}`,
         )
+        const visible = (selector: string) =>
+          [...(place?.querySelectorAll<HTMLElement>(selector) ?? [])].find(
+            (found) => found.checkVisibility(),
+          )
         const control =
-          place?.querySelector<HTMLElement>('.ProseMirror') ?? place
+          visible('[aria-invalid="true"]') ??
+          visible('.ProseMirror, input:not([type="hidden"])') ??
+          place
         control?.focus({ preventScroll: true })
         control?.scrollIntoView({ block: 'center' })
       }),
@@ -352,6 +359,15 @@ export function ContentEditor({
         return false
       }
     }
+    // Shows a day that nobody can choose, while the last good one is still the value.
+    const wrong =
+      ownCards.current?.querySelector<HTMLInputElement>('input:invalid')
+    if (wrong) {
+      showToast(words.check(1), 'error')
+      wrong.scrollIntoView({ block: 'center' })
+      wrong.focus({ preventScroll: true })
+      return false
+    }
     return true
   }
 
@@ -380,6 +396,11 @@ export function ContentEditor({
         deletedBy: await accountName(String(body.deletedBy)),
         restorable: body.restorable === true,
       })
+      return true
+    }
+    const refusal = own?.refusals(entry, values)[String(body.code)]
+    if (refusal) {
+      refuse(owner, { [refusal.value]: refusal.message })
       return true
     }
     if (body.code === 'DUPLICATE_SLUG') {
@@ -624,6 +645,18 @@ export function ContentEditor({
       )
       // What is being written stays on the screen.
       if (saved) setEntry(saved)
+      // The rest is as the server has it now, such as no planned time any more.
+      const [before, after] = [entry.own?.values, saved?.own?.values]
+      if (before && after) {
+        setValues((current) =>
+          Object.fromEntries(
+            Object.entries(current).map(([name, value]) => [
+              name,
+              value === before[name] ? after[name] : value,
+            ]),
+          ),
+        )
+      }
       showToast(words.unpublished)
     } catch (cause) {
       if (!(await explain(cause, owner))) {
@@ -866,6 +899,7 @@ export function ContentEditor({
           value={tab}
         />
       )}
+      {entry && own?.notice?.(entry)}
       {saved && changedAt && (
         <Alert
           description={
@@ -979,13 +1013,18 @@ export function ContentEditor({
         <VStack gap="24px">
           {translationCard}
           {own ? (
-            own.cards({
-              change: (next) =>
-                setValues((current) => ({ ...current, ...next })),
-              editor: editorName,
-              entry,
-              values,
-            })
+            <Box ref={ownCards} display="contents">
+              {own.cards({
+                change: (next) => {
+                  setValues((current) => ({ ...current, ...next }))
+                  Object.keys(next).forEach(clearError)
+                },
+                editor: editorName,
+                entry,
+                errors,
+                values,
+              })}
+            </Box>
           ) : (
             <SideCard title={words.info}>
               <InfoRows
@@ -1101,6 +1140,7 @@ export function ContentEditor({
       {asking === 'delete' && entry && (
         <ConfirmEntries
           action="delete"
+          effect={own?.deletionEffect(entry)}
           entries={[entry]}
           onClose={() => setAsking(null)}
           onConfirm={() => void remove()}

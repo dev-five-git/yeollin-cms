@@ -690,6 +690,7 @@ struct PluginDef {
     request_body_limit: Option<Expr>,
     redirect_resolver: Option<Expr>,
     commands: Vec<Expr>,
+    jobs: Vec<Expr>,
     session_lookup: Option<Expr>,
     widgets: Vec<Expr>,
     trash: Vec<Expr>,
@@ -723,6 +724,7 @@ impl Parse for PluginDef {
         let mut request_body_limit = None;
         let mut redirect_resolver = None;
         let mut commands = vec![];
+        let mut jobs = vec![];
         let mut session_lookup = None;
         let mut widgets = vec![];
         let mut trash = vec![];
@@ -863,6 +865,13 @@ impl Parse for PluginDef {
                     let val: LitBool = input.parse()?;
                     shows_activity = val.value();
                 }
+                "jobs" => {
+                    let content;
+                    bracketed!(content in input);
+                    jobs = Punctuated::<Expr, Token![,]>::parse_terminated(&content)?
+                        .into_iter()
+                        .collect();
+                }
                 "commands" => {
                     let content;
                     bracketed!(content in input);
@@ -908,6 +917,7 @@ impl Parse for PluginDef {
             request_body_limit,
             redirect_resolver,
             commands,
+            jobs,
             session_lookup,
             widgets,
             trash,
@@ -1316,6 +1326,9 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
     let command_setters = def.commands.iter().map(|command| {
         quote! { .command(#command) }
     });
+    let job_setters = def.jobs.iter().map(|job| {
+        quote! { .job(#job) }
+    });
     let api_prefix_lit = LitStr::new(&api_prefix, name_lit.span());
     let collection_setters = def.collections.iter().map(|collection| {
         quote! {
@@ -1376,6 +1389,7 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
                 #request_body_limit_setter
                 #redirect_resolver_setter
                 #(#command_setters)*
+                #(#job_setters)*
                 #session_lookup_setter
                 #(#widget_setters)*
                 #(#trash_setters)*

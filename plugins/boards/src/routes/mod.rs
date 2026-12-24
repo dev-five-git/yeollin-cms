@@ -13,7 +13,7 @@ use sea_orm::{ActiveModelTrait, DatabaseConnection, IntoActiveModel, Set};
 use serde::{Deserialize, Serialize};
 use vespera::Schema;
 use yeollin_plugin::{
-    yeollin_core::{normalize_slug, ContentLanguages},
+    yeollin_core::{normalize_slug, ContentLanguages, Images},
     Authorize, CurrentUser, EventBus, PluginError, PluginResult, SettingChange, Trash,
 };
 
@@ -22,8 +22,9 @@ use crate::{
     board::{last_position, random_id, Board},
     models::{boards, categories},
     names::{self, unreadable},
-    post::{forget_categories, Counts},
+    post::{forget_categories, repository, Counts},
     trash::discarded,
+    visibility::{tell_changes, Clock},
 };
 
 /// Megabytes. The most is what the media library takes at most.
@@ -139,7 +140,8 @@ pub async fn list_boards(
     Extension(current): Extension<CurrentUser>,
 ) -> Result<Json<ListBoardsResponse>, PluginError> {
     current.require_staff()?;
-    Ok(Json(ListBoardsResponse::new(Board::all(&db).await?, &Counts::load(&db).await?)?))
+    let counts = Counts::load(&db, &Clock::read(&db).await?).await?;
+    Ok(Json(ListBoardsResponse::new(Board::all(&db).await?, &counts)?))
 }
 
 /// Make a board, for the end of the menu.
@@ -181,13 +183,15 @@ pub async fn get_board(
 ) -> Result<Json<BoardResponse>, PluginError> {
     current.require_staff()?;
     let board = Board::find(&db, &id).await?;
-    Ok(Json(BoardResponse::new(board, &Counts::load(&db).await?)?))
+    let counts = Counts::load(&db, &Clock::read(&db).await?).await?;
+    Ok(Json(BoardResponse::new(board, &counts)?))
 }
 
 /// Change a board.
 #[vespera::route(patch, path = "/{id}", tags = ["boards"])]
 pub async fn change_board(
     Extension(events): Extension<EventBus>,
+    Extension(images): Extension<Images>,
     Extension(current): Extension<CurrentUser>,
     Path(id): Path<String>,
     Json(request): Json<SaveBoardRequest>,
@@ -200,9 +204,10 @@ pub async fn change_board(
     let before = configured(&board)?;
     forget_categories(db, &id, request.remove_categories.clone()).await?;
     change(db, &mut board, request, &languages).await?;
-    let counts = Counts::load(db).await?;
+    let clock = Clock::read(db).await?;
     let changes = SettingChange::all(&before, &configured(&board)?);
     if changes.is_empty() {
+        let counts = Counts::load(db, &clock).await?;
         return Ok(Json(BoardResponse::new(board, &counts)?));
     }
     board.board.updated_at = chrono::Utc::now().into();
@@ -215,6 +220,10 @@ pub async fn change_board(
             changes,
         })
         .await?;
+    // All of its posts, if visitors can see the board now, or no longer.
+    let repository = repository(events.database().clone(), images);
+    tell_changes(&mut transaction, &repository, &clock).await?;
+    let counts = Counts::load(transaction.connection(), &clock).await?;
     transaction.commit().await?;
     Ok(Json(BoardResponse::new(board, &counts)?))
 }
@@ -263,7 +272,8 @@ pub async fn move_board(
             })
             .await?;
     }
-    let counts = Counts::load(transaction.connection()).await?;
+    let db = transaction.connection();
+    let counts = Counts::load(db, &Clock::read(db).await?).await?;
     transaction.commit().await?;
     Ok(Json(ListBoardsResponse::new(boards, &counts)?))
 }
@@ -280,7 +290,7 @@ pub async fn delete_board(
     let mut transaction = events.begin().await?;
     let db = transaction.connection();
     let board = Board::find(db, &id).await?;
-    if Counts::load(db).await?.contains_key(&id) {
+    if Counts::load(db, &Clock::read(db).await?).await?.contains_key(&id) {
         return Err(PluginError::conflict("The board has posts").with_code("HAS_POSTS"));
     }
     let name = called(&board, &ContentLanguages::load(db).await?)?;
@@ -446,7 +456,7 @@ impl BoardResponse {
         let counts = counts.get(&board.id).cloned().unwrap_or_default();
         Ok(Self {
             posts: counts.all,
-            published_posts: if board.public { counts.published } else { 0 },
+            published_posts: counts.seen,
             id: board.id,
             slug: board.slug,
             old_slugs: old_slugs

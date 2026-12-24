@@ -204,9 +204,13 @@ pub async fn change_languages(
             let published = entry.status == ContentStatus::Published.as_str();
             let differs = shown != shown_languages(&translations, before, after, after);
             // Whoever keeps a copy of the default language needs all of them if it moved.
-            // Only the plugin knows who can see its own content.
-            if !shape.own && (moves || (published && differs)) {
+            if moves || (published && differs) {
+                let own = match shape.own {
+                    Some(state) => state(transaction.connection(), &entry.id).await?,
+                    None => None,
+                };
                 let mut content = ContentSnapshot::try_from(entry)?;
+                content.own = own;
                 content.fields = collections.shown(shape, &content.fields)?;
                 transaction.emit(&ContentLanguagesChanged { content }).await?;
             }

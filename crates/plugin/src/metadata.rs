@@ -1,6 +1,6 @@
 //! Plugin metadata definitions
 
-use crate::{ClientIp, FrontendAssets, TrashKind, Widget};
+use crate::{ClientIp, FrontendAssets, PluginJob, TrashKind, Widget};
 use axum::Router;
 use sea_orm::DatabaseConnection;
 use std::future::Future;
@@ -184,6 +184,8 @@ pub struct PluginMetadata {
     pub redirect_resolver: Option<RedirectResolver>,
     /// Tasks an operator can run on the server.
     pub commands: Vec<PluginCommand>,
+    /// Work that goes on while the server runs.
+    pub jobs: Vec<PluginJob>,
     /// Session lookup of the plugin that issues access tokens.
     pub session_lookup: Option<SessionLookup>,
     /// What the plugin offers to show on the dashboard.
@@ -228,6 +230,7 @@ impl PluginMetadata {
             request_body_limit: None,
             redirect_resolver: None,
             commands: vec![],
+            jobs: vec![],
             session_lookup: None,
             widgets: vec![],
             trash_kinds: vec![],
@@ -264,6 +267,7 @@ pub struct PluginMetadataBuilder {
     request_body_limit: Option<usize>,
     redirect_resolver: Option<RedirectResolver>,
     commands: Vec<PluginCommand>,
+    jobs: Vec<PluginJob>,
     session_lookup: Option<SessionLookup>,
     widgets: Vec<Widget>,
     trash_kinds: Vec<TrashKind>,
@@ -419,6 +423,12 @@ impl PluginMetadataBuilder {
         self
     }
 
+    /// Add work that goes on while the server runs.
+    pub fn job(mut self, job: PluginJob) -> Self {
+        self.jobs.push(job);
+        self
+    }
+
     /// Check every access token against the session it was issued for.
     ///
     /// Only the plugin that issues the tokens can answer, so an application
@@ -502,6 +512,7 @@ impl PluginMetadataBuilder {
             request_body_limit: self.request_body_limit,
             redirect_resolver: self.redirect_resolver,
             commands: self.commands,
+            jobs: self.jobs,
             session_lookup: self.session_lookup,
             widgets: self.widgets,
             trash_kinds: self.trash_kinds,

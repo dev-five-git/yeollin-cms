@@ -1,0 +1,43 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/migration.schema.json",
+  "actions": [
+    {
+      "column": {
+        "comment": "Last day on the site",
+        "name": "ends_on",
+        "nullable": true,
+        "type": "date"
+      },
+      "fill_with": null,
+      "table": "posts",
+      "type": "add_column"
+    },
+    {
+      "column": {
+        "comment": "When to publish it, instead of at once",
+        "name": "publish_at",
+        "nullable": true,
+        "type": "timestamptz"
+      },
+      "fill_with": null,
+      "table": "posts",
+      "type": "add_column"
+    },
+    {
+      "column": {
+        "comment": "Whether others were told that visitors can see it",
+        "default": false,
+        "name": "seen",
+        "nullable": false,
+        "type": "boolean"
+      },
+      "fill_with": null,
+      "table": "posts",
+      "type": "add_column"
+    }
+  ],
+  "comment": "schedule posts",
+  "created_at": "2026-12-24T16:47:39Z",
+  "id": "6510fb2b-8fe9-4af7-b60e-e06352200406",
+  "version": 3
+}

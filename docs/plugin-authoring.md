@@ -119,6 +119,7 @@ collected automatically.
 | `personal_data` | no | bool literal | The plugin handles personal data of visitors. An application with it cannot be assembled without a plugin that shows who used the data. |
 | `shows_activity` | no | bool literal | This plugin shows who did what with personal data. For the `audit-log` plugin, or one that takes its place. |
 | `trash` | no | expression list | Kinds of things that the plugin deletes into the trash. See [The trash](#the-trash). |
+| `jobs` | no | expression list | Work that goes on while the server runs. See [Jobs](#jobs). |
 | `commands` | no | expression list | Register tasks an operator runs on the server. See [Server commands](#server-commands). |
 | `public_api_routes` | no | string-literal list | Exact, fixed suffixes below this plugin's API namespace that do not require authentication. |
 | `runtime_storage` | no | bool literal | Require the host to configure a writable `RuntimeStorage` extension. |
@@ -560,9 +561,12 @@ gets an API and screens from its plugin. Declare it with `own_content` instead o
 
 ```rust
 own_content: [
-    OwnContent::new::<PostFields>("posts", "Posts", "/boards").with_label_ko("게시판 글"),
+    OwnContent::new::<PostFields>("posts", "Posts", "/boards", state).with_label_ko("게시판 글"),
 ],
 ```
+
+`state` answers with what visitors see of an entry, for webhooks after someone has changed
+the languages of the site.
 
 The entries are kept with `ContentRepository::<PostFields>::new(db, "posts")`, so the
 progress of the languages, changing the default one, and the search include them.
@@ -574,7 +578,8 @@ To save what belongs to an entry together with it, use `create_in`, `update_in`,
 `transition_in`, `save_translation_in`, and `delete_in` with the connection of a
 transaction. They emit nothing, so the plugin emits the `content.*` events before it
 commits, with `own` in the snapshot of the entry. It says whether visitors could see the
-entry before and can now, and what the public API finds it by. Webhooks go by that.
+entry before and can now, and what the public API finds it by. Webhooks go by that. When
+that changes by itself, such as at a planned time, emit `ContentSeenChanged` from a job.
 
 A list of the plugin adds conditions to `ContentQuery`: `only` takes `entry_in` with a
 query for the IDs of the entries, and `first` is for those on top. What `delete_in` gets
@@ -860,6 +865,32 @@ the process exits without serving, with a non-zero status when it returns an err
 Write results to stdout; logs go to stderr. The site may be running at the same
 time, so change related rows in one transaction, and use `context.events` when the
 audit log should record the change.
+
+## Jobs
+
+Some things have to happen without anyone asking for them, such as telling webhooks when
+the time of a planned post has come. A job runs when the server starts, and then again
+after every pause:
+
+```rust
+use std::time::Duration;
+use yeollin_plugin::{JobContext, PluginJob};
+
+async fn tidy(context: JobContext) -> anyhow::Result<()> {
+    remove_what_nobody_needs(&context.db).await
+}
+
+yeollin_plugin::yeollin_plugin! {
+    name: "reports",
+    jobs: [PluginJob::new("tidy", Duration::from_secs(60), tidy)],
+}
+```
+
+A job must cope with having missed any number of its turns, because the server may have
+been off. Compare what is stored with what should be, rather than counting on the exact
+time. Look first and begin a transaction only if there is something to do. A failure goes
+to the log, and the job tries again after the pause. Do not decide in a job what visitors
+get to see: compute that from the time when they ask.
 
 ## Dashboard widgets
 

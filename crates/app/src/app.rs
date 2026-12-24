@@ -25,7 +25,7 @@ use yeollin_core::{
     SubscriberRegistration, EXPORT_ENV_VAR, EXPORT_SCHEMA_VERSION,
 };
 use yeollin_plugin::{
-    AdminPages, ClientIp, CommandContext, PluginCommand, PluginMetadata, RedirectResolver, Trash, TrashKind,
+    AdminPages, ClientIp, CommandContext, JobContext, PluginCommand, PluginJob, PluginMetadata, RedirectResolver, Trash, TrashKind,
     TrashKinds, TrustedProxies, WidgetRegistry, WidgetText,
 };
 
@@ -98,6 +98,9 @@ pub struct YeollinApp {
     redirects_required_by: Vec<String>,
     /// Tasks an operator can run instead of serving, by plugin name.
     commands: Vec<(&'static str, PluginCommand)>,
+    /// Work that goes on while the server runs, by plugin name.
+    jobs: Vec<(&'static str, PluginJob)>,
+    images: Images,
 }
 
 impl YeollinApp {
@@ -218,12 +221,21 @@ impl YeollinApp {
             );
         }
 
-        let drainer = event_bus.as_ref().map(EventBus::start_drainer);
-        let expiry =
-            event_bus.map(|events| start_trash_expiry(events, self.runtime_storage.clone()));
+        let mut tasks = vec![];
+        if let Some(events) = event_bus {
+            tasks.push(events.start_drainer());
+            tasks.push(start_trash_expiry(events.clone(), self.runtime_storage.clone()));
+            let context = JobContext {
+                db: events.database().clone(),
+                events,
+                images: self.images,
+            };
+            let jobs = self.jobs.into_iter();
+            tasks.extend(jobs.map(|(plugin, job)| job.start(plugin, context.clone())));
+        }
         let server = Server::new(self.router, self.state, proxies);
         let result = server.run().await;
-        for task in [drainer, expiry].into_iter().flatten() {
+        for task in tasks {
             task.abort();
         }
         result
@@ -521,6 +533,7 @@ impl YeollinAppBuilder {
         let mut redirects_required_by = vec![];
         let mut redirect_resolvers = vec![];
         let mut commands = vec![];
+        let mut jobs = vec![];
         let mut session_lookup = None;
         let mut widgets = vec![];
         let mut trash_kinds = vec![];
@@ -683,6 +696,7 @@ impl YeollinAppBuilder {
             }));
             trash_kinds.extend(plugin.trash_kinds);
 
+            jobs.extend(plugin.jobs.into_iter().map(|job| (plugin.name, job)));
             commands.extend(
                 plugin
                     .commands
@@ -920,6 +934,8 @@ impl YeollinAppBuilder {
             content_required_by,
             redirects_required_by,
             commands,
+            jobs,
+            images,
         }
     }
 }
@@ -1041,7 +1057,10 @@ mod tests {
     impl ContentFields for Post {}
 
     fn board(name: &'static str) -> PluginMetadata {
-        let posts = OwnContent::new::<Post>("posts", "Posts", "/boards").with_label_ko("글");
+        let posts = OwnContent::new::<Post>("posts", "Posts", "/boards", |_, _| {
+            Box::pin(async { Ok(None) })
+        })
+        .with_label_ko("글");
         PluginMetadata::builder(name, "1.0.0").own_content(posts).build()
     }
 

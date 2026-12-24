@@ -2,6 +2,7 @@
 
 use std::{collections::HashMap, marker::PhantomData, str::FromStr};
 
+use chrono::{DateTime, Utc};
 use sea_orm::{
     prelude::DateTimeWithTimeZone,
     sea_query::{Expr, Func, LikeExpr, SimpleExpr},
@@ -35,6 +36,7 @@ pub const CONTENT_RESTORED_EVENT: &str = "content.restored";
 pub const CONTENT_OLD_SLUGS_CHANGED_EVENT: &str = "content.old_slugs_changed";
 pub const CONTENT_TRANSLATION_SAVED_EVENT: &str = "content.translation_saved";
 pub const CONTENT_LANGUAGES_CHANGED_EVENT: &str = "content.languages_changed";
+pub const CONTENT_SEEN_CHANGED_EVENT: &str = "content.seen_changed";
 
 /// Fields supplied by a collection author.
 ///
@@ -1025,9 +1027,36 @@ where
         status: ContentStatus,
     ) -> Result<(ContentRecord<T>, bool), ContentError> {
         let model = find_entry(db, self.collection, id).await?;
-        let attached = Attached::load(db, id).await?;
+        let unchanged = ContentStatus::from_str(&model.status)? == status;
+        self.change_status(db, actor, model, status, chrono::Utc::now(), unchanged).await
+    }
+
+    /// Publish as of `time`, which may be still to come. An entry that is published
+    /// gets the other time. Whoever serves it to the public has to look at it.
+    pub async fn publish_from(
+        &self,
+        db: &DatabaseTransaction,
+        actor: &str,
+        id: &str,
+        time: DateTime<Utc>,
+    ) -> Result<(ContentRecord<T>, bool), ContentError> {
+        let model = find_entry(db, self.collection, id).await?;
+        let unchanged = model.published_at.is_some_and(|published| published == time);
+        self.change_status(db, actor, model, ContentStatus::Published, time, unchanged).await
+    }
+
+    async fn change_status(
+        &self,
+        db: &DatabaseTransaction,
+        actor: &str,
+        model: content_entries::Model,
+        status: ContentStatus,
+        time: DateTime<Utc>,
+        unchanged: bool,
+    ) -> Result<(ContentRecord<T>, bool), ContentError> {
+        let attached = Attached::load(db, &model.id).await?;
         let languages = ContentLanguages::load(db).await?;
-        if ContentStatus::from_str(&model.status)? == status {
+        if unchanged {
             return Ok((decode_record(model, attached, &languages)?, false));
         }
         if status == ContentStatus::Published {
@@ -1035,22 +1064,26 @@ where
             self.ensure_complete(db, &model.title, &fields).await?;
         }
 
-        let now = chrono::Utc::now();
-        let first_published_at = first_published_at(&model);
+        let now = Utc::now();
+        // One that was only planned does not count.
+        let first_published_at = first_published_at(&model).filter(|first| *first <= now);
         let mut active = model.into_active_model();
         active.updated_by = Set(Some(actor.to_string()));
         if first_published_at.is_some() {
             // Entries from before this was kept only know the current period.
             active.first_published_at = Set(first_published_at);
-        } else {
-            active.first_published_at = Set(Some(now.into()));
+        } else if status == ContentStatus::Published {
+            active.first_published_at = Set(Some(time.into()));
             active.first_published_by = Set(Some(actor.to_string()));
+        } else {
+            active.first_published_at = Set(None);
+            active.first_published_by = Set(None);
         }
         active.status = Set(status.as_str().to_string());
         active.updated_at = Set(now.into());
         active.published_at = Set(match status {
             ContentStatus::Draft => None,
-            ContentStatus::Published => Some(now.into()),
+            ContentStatus::Published => Some(time.into()),
         });
         let stored = active.update(db).await?;
         Ok((decode_record(stored, attached, &languages)?, true))
@@ -1855,6 +1888,17 @@ pub struct ContentLanguagesChanged {
 
 impl Event for ContentLanguagesChanged {
     const NAME: &'static str = CONTENT_LANGUAGES_CHANGED_EVENT;
+}
+
+/// Visitors can see an entry of [`OwnContent`](crate::OwnContent) since now, or no
+/// longer, although nobody has changed it. The snapshot has `own`.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ContentSeenChanged {
+    pub content: ContentSnapshot,
+}
+
+impl Event for ContentSeenChanged {
+    const NAME: &'static str = CONTENT_SEEN_CHANGED_EVENT;
 }
 
 /// Someone saved an entry in one of the other languages.

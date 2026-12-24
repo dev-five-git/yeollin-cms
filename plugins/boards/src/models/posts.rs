@@ -17,6 +17,13 @@ pub struct Model {
     pub category_id: Option<String>,
     #[sea_orm(default_value = false)]
     pub pinned: bool,
+    /// When to publish it, instead of at once
+    pub publish_at: Option<DateTimeWithTimeZone>,
+    /// Last day on the site
+    pub ends_on: Option<Date>,
+    /// Whether others were told that visitors can see it
+    #[sea_orm(default_value = false)]
+    pub seen: bool,
     /// Goes up when someone changes the category or the pin
     #[sea_orm(default_value = 0)]
     pub options_edit: i32,

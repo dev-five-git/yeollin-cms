@@ -9,6 +9,7 @@ use serde_json::{from_value, json, to_value, Value};
 use yeollin_plugin::{
     yeollin_core::{
         ContentSnapshot, CONTENT_DELETED_EVENT, CONTENT_LANGUAGES_CHANGED_EVENT, CONTENT_PUBLISHED_EVENT,
+        CONTENT_SEEN_CHANGED_EVENT,
         CONTENT_TRANSLATION_SAVED_EVENT, CONTENT_UNPUBLISHED_EVENT, CONTENT_UPDATED_EVENT,
     },
     ContentStatus, EventEnvelope,
@@ -31,10 +32,11 @@ pub(crate) const EVENT_NAMES: [&str; 7] = [
 ];
 
 /// The events inside the CMS that lead to one of them.
-pub(crate) const SOURCES: [&str; 10] = [
+pub(crate) const SOURCES: [&str; 11] = [
     CONTENT_DELETED_EVENT,
     CONTENT_LANGUAGES_CHANGED_EVENT,
     CONTENT_PUBLISHED_EVENT,
+    CONTENT_SEEN_CHANGED_EVENT,
     CONTENT_TRANSLATION_SAVED_EVENT,
     CONTENT_UNPUBLISHED_EVENT,
     CONTENT_UPDATED_EVENT,
@@ -65,6 +67,7 @@ impl Message {
             name @ (CONTENT_PUBLISHED_EVENT
             | CONTENT_UPDATED_EVENT
             | CONTENT_LANGUAGES_CHANGED_EVENT
+            | CONTENT_SEEN_CHANGED_EVENT
             | CONTENT_UNPUBLISHED_EVENT
             | CONTENT_DELETED_EVENT) => told_of(name, from_value::<OfContent>(payload)?.content),
             CONTENT_TRANSLATION_SAVED_EVENT => {
@@ -280,6 +283,8 @@ mod tests {
     #[case::post_of_a_private_board("content.published", post("published", false, false), None)]
     #[case::post_updated("content.updated", post("published", true, true), Some(("content.updated", public_post())))]
     #[case::post_taken_down("content.unpublished", post("draft", true, false), Some(("content.unpublished", json!({ "content": post_address() }))))]
+    #[case::planned_time_has_come("content.seen_changed", post("published", false, true), Some(("content.published", public_post())))]
+    #[case::last_day_is_over("content.seen_changed", post("published", true, false), Some(("content.unpublished", json!({ "content": post_address() }))))]
     #[case::post_deleted("content.deleted", post("published", true, false), Some(("content.deleted", json!({ "content": post_address() }))))]
     #[case::translated("content.translation_saved", translation(Some(entry("published"))), Some(("content.updated", json!({ "content": public(), "locale": "en" }))))]
     #[case::translation_in_progress("content.translation_saved", translation(None), None)]

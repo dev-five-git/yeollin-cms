@@ -45,7 +45,9 @@ import { showToast } from '@/lib/toast'
 
 import { type Board, boardsQuery, nameOf } from './api'
 import { BOARDS_PATH } from './Boards'
+import { deletionEffect, unpublishEffect } from './post-effects'
 import {
+  isPublished,
   loadPosts,
   NO_CATEGORY,
   type Post,
@@ -58,7 +60,13 @@ import { postsText, STATUS_TONES } from './posts-text'
 /** The most the server gives at once. */
 const EXPORT_SIZE = 100
 
-const STATUSES = ['draft', 'published', 'unpublished'] as const
+const STATUSES = [
+  'draft',
+  'scheduled',
+  'published',
+  'ended',
+  'unpublished',
+] as const
 
 /** Everything in a board. Figma: CT-03 (10:28342). */
 export function PostList({
@@ -117,9 +125,14 @@ export function PostList({
     new Intl.DateTimeFormat('sv-SE', { dateStyle: 'short', timeZone }).format(
       new Date(value),
     )
-  const dayOf = ({ firstPublishedAt, publishedAt }: Post) => {
+  const dayOf = ({ endsOn, firstPublishedAt, publishedAt, status }: Post) => {
     const time = publishedAt ?? firstPublishedAt
-    return time ? day(time) : undefined
+    if (!time) return undefined
+    const first = day(time)
+    if (status === 'scheduled') return text.plannedFor(first)
+    if (status !== 'ended' || !endsOn) return first
+    const sameYear = endsOn.slice(0, 5) === first.slice(0, 5)
+    return `${first} ~ ${sameYear ? endsOn.slice(5) : endsOn}`
   }
 
   const addressOf = (id: string) => {
@@ -147,22 +160,41 @@ export function PostList({
     apply({ category: '', incomplete: '', search: '', status: '' })
 
   const publish = async () => {
-    const targets = chosen.filter(({ status }) => status !== 'published')
-    const failures = await each(targets, (id) =>
-      mutate(`${POSTS_API}/${id}/publish`, 'POST'),
+    const targets = chosen.filter(({ status }) => !isPublished(status))
+    let planned = 0
+    const failures = await each(targets, async (id) => {
+      const post = await mutate<Post>(`${POSTS_API}/${id}/publish`, 'POST')
+      if (post.status === 'scheduled') planned += 1
+    })
+    const published = targets.length - failures.length - planned
+    const codes = failures.map(({ cause }) =>
+      cause instanceof ContentRequestError ? cause.body.code : undefined,
     )
-    const done = targets.length - failures.length
-    const left = failures.length
+    const count = (code: string) =>
+      codes.filter((other) => other === code).length
+    const incomplete = count('INCOMPLETE')
+    const late = count('PAST_TIME')
+    const over = count('END_TOO_EARLY')
+    const others = failures.length - incomplete - late - over
     const language = languageName(languages[0] ?? owner, locale)
-    const incomplete = failures.every(
-      ({ cause }) =>
-        cause instanceof ContentRequestError &&
-        cause.body.code === 'INCOMPLETE',
+    const sentences = [
+      published && planned
+        ? text.publishing.both(published, planned)
+        : planned
+          ? text.publishing.planned(planned)
+          : published && shared.published(published),
+      incomplete &&
+        (published + planned
+          ? shared.check(incomplete, language)
+          : shared.refused(incomplete, language)),
+      late && text.publishing.late(late),
+      over && text.publishing.over(over),
+      others && shared.failed.publish(others),
+    ]
+    showToast(
+      sentences.filter(Boolean).join(' '),
+      failures.length > 0 ? 'error' : undefined,
     )
-    if (left === 0) showToast(shared.published(done))
-    else if (!incomplete) showToast(shared.failed.publish(left), 'error')
-    else if (done) showToast(shared.partly(done, left, language), 'error')
-    else showToast(shared.refused(left, language), 'error')
   }
 
   const confirm = async () => {
@@ -171,7 +203,7 @@ export function PostList({
     const removing = action === 'delete'
     const targets = removing
       ? asking.posts
-      : asking.posts.filter(({ status }) => status === 'published')
+      : asking.posts.filter(({ status }) => isPublished(status))
     setAsking(null)
     const failures = await each(targets, (id) =>
       removing
@@ -303,7 +335,8 @@ export function PostList({
       key: 'published',
       sort: 'publishedAt',
       title: text.publishedAt,
-      width: '180px',
+      // For "2026-12-29, scheduled".
+      width: locale === 'en' ? '208px' : '180px',
     },
   ]
   const downloadAction = {
@@ -505,7 +538,7 @@ export function PostList({
             {!board.approvalEnabled && (
               <Button
                 disabled={
-                  busy || chosen.every(({ status }) => status === 'published')
+                  busy || chosen.every(({ status }) => isPublished(status))
                 }
                 onClick={() => void publish()}
                 variant="secondary"
@@ -515,7 +548,7 @@ export function PostList({
             )}
             <Button
               disabled={
-                busy || chosen.every(({ status }) => status !== 'published')
+                busy || !chosen.some(({ status }) => isPublished(status))
               }
               onClick={() => setAsking({ action: 'unpublish', posts: chosen })}
               variant="secondary"
@@ -540,15 +573,25 @@ export function PostList({
       {asking && (
         <ConfirmEntries
           action={asking.action}
-          entries={asking.posts}
+          effect={
+            asking.action === 'delete'
+              ? deletionEffect(asking.posts, board, text, timeZone)
+              : unpublishEffect(
+                  asking.posts.filter(({ status }) => isPublished(status)),
+                  board,
+                  text,
+                )
+          }
+          entries={asking.posts.map(({ status, title: called }) => ({
+            status: isPublished(status) ? 'published' : 'draft',
+            title: called,
+          }))}
           onClose={() => setAsking(null)}
           onConfirm={() => void confirm()}
           text={{
             ...shared,
-            unpublishNote: text.unpublishNote,
             unpublishTitle: text.unpublishTitle(
-              asking.posts.filter(({ status }) => status === 'published')
-                .length,
+              asking.posts.filter(({ status }) => isPublished(status)).length,
             ),
           }}
         />

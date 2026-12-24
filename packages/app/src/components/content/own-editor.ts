@@ -4,18 +4,23 @@ import type { BadgeProps } from '@/components/common/Badge'
 import type { ContentEntry, OwnValues } from '@/lib/content'
 
 import type { EditorWords } from './editor-words'
+import type { ContentText } from './list-words'
 
 /** What a plugin adds to the editor for content that only it has an API for. */
 export interface OwnEditor {
   /** In place of the card about the publication. */
   cards: (tools: {
     change: (values: OwnValues) => void
+    /** Reasons of the server by the name of the value. */
+    errors: Record<string, string>
     /** Name of the person who saved it last. */
     editor?: string
     /** Nothing for a new one. */
     entry: ContentEntry | null
     values: OwnValues
   }) => ReactNode
+  /** What deleting it changes on the site. Empty if it is nothing. */
+  deletionEffect: (entry: ContentEntry) => string
   /** Its values in words, to compare two versions. Always in the same order. */
   describe: (values: OwnValues) => { label: string; value: string }[]
   /** Values of a new entry. */
@@ -24,14 +29,23 @@ export interface OwnEditor {
   parse: (value: unknown) => ContentEntry | null
   /** What a new entry needs besides its values, such as where it belongs. */
   place: Record<string, unknown>
+  /** What people should know before they go on, above everything else. */
+  notice?: (entry: ContentEntry) => ReactNode
   /** Whether people can publish it without asking anyone. */
   publishable: boolean
+  /** What the server means by a code, and which value it is about. */
+  refusals: (
+    entry: ContentEntry | null,
+    values: OwnValues,
+  ) => Record<string, { message: string; value: string }>
   statusOf: (entry: ContentEntry) => {
     label: string
     tone: BadgeProps['tone']
   }
+  /** Words of the dialogs that are the same in the list. */
+  shared: ContentText
   /** What one entry is called in a sentence. */
   thing: string
   /** Where it says something else than for pages. */
-  words: (entry: ContentEntry | null) => Partial<EditorWords>
+  words: (entry: ContentEntry | null, values: OwnValues) => Partial<EditorWords>
 }

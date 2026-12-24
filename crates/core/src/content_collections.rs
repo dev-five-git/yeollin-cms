@@ -3,14 +3,24 @@
 //! The database keeps the fields of an entry as JSON, and only the type that a plugin
 //! declares knows which of them have to be filled in or which every language shares.
 
-use std::sync::Arc;
+use std::{future::Future, pin::Pin, sync::Arc};
 
+use sea_orm::DatabaseTransaction;
 use serde_json::Value;
 
 use crate::{
     content::{assert_valid_collection_name, is_blank, source_state},
-    ContentError, ContentFields, Images, LanguageState, OwnContentInfo, RichText,
+    ContentError, ContentFields, Images, LanguageState, OwnContentInfo, OwnContentState, RichText,
 };
+
+/// Finds out what visitors see of an entry of [`OwnContent`], by its ID.
+pub type StateOf =
+    for<'a> fn(
+        &'a DatabaseTransaction,
+        &'a str,
+    ) -> Pin<
+        Box<dyn Future<Output = Result<Option<OwnContentState>, ContentError>> + Send + 'a>,
+    >;
 
 /// The parts of [`ContentFields`] that work on stored entries.
 #[derive(Clone, Copy, Debug)]
@@ -18,8 +28,8 @@ pub struct ContentShape {
     pub name: &'static str,
     pub label: &'static str,
     pub label_ko: Option<&'static str>,
-    /// Whether it is [`OwnContent`].
-    pub(crate) own: bool,
+    /// Whether it is [`OwnContent`], and who knows its state.
+    pub(crate) own: Option<StateOf>,
     state: fn(&str, &Value) -> Result<LanguageState, ContentError>,
     is_blank: fn(&str, &Value) -> Result<bool, ContentError>,
     shared: fn(&Value, Option<&Value>) -> Result<Value, ContentError>,
@@ -36,7 +46,7 @@ impl ContentShape {
             name,
             label,
             label_ko: None,
-            own: false,
+            own: None,
             state: |title, fields| source_state(title, &read::<T>(fields)?),
             is_blank: |title, fields| Ok(is_blank(title, &read::<T>(fields)?)?),
             shared: |source, fields| {
@@ -87,17 +97,19 @@ pub struct OwnContent {
 
 impl OwnContent {
     /// `page_path` is the screen with the list. It opens an entry with `?edit=<id>`, in
-    /// another language with `&lang=<code>`.
+    /// another language with `&lang=<code>`. `state` is asked when the languages of the
+    /// site change what an entry says, so that webhooks can tell.
     pub fn new<T: ContentFields + Default>(
         name: &'static str,
         label: &'static str,
         page_path: &'static str,
+        state: StateOf,
     ) -> Self {
         assert_valid_collection_name(name);
         assert!(page_path.starts_with('/'), "`{page_path}` is not the path of a page");
         Self {
             shape: ContentShape {
-                own: true,
+                own: Some(state),
                 ..ContentShape::new::<T>(name, label)
             },
             page_path,

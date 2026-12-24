@@ -1,21 +1,21 @@
 'use client'
 
-import { Checkbox } from '@devup-ui/components'
-import { Flex, Text, VStack } from '@devup-ui/react'
 import { useQuery } from '@tanstack/react-query'
 
-import { Badge } from '@/components/common/Badge'
+import { Alert } from '@/components/common/Alert'
 import { SelectField } from '@/components/common/SelectField'
 import { ContentEditor } from '@/components/content/ContentEditor'
-import { InfoRows } from '@/components/content/InfoRows'
 import type { OwnEditor } from '@/components/content/own-editor'
 import { SideCard } from '@/components/content/SideCard'
 import { useLocale } from '@/lib/locale'
 import { siteQuery } from '@/lib/site'
 
 import { type Board, nameOf } from './api'
-import { parsePost, POSTS_API } from './posts-api'
+import { deletionEffect } from './post-effects'
+import { parsePost, POSTS_API, type PostStatus } from './posts-api'
 import { postsText, STATUS_TONES } from './posts-text'
+import { PublicationCard } from './PublicationCard'
+import { localTime } from './site-time'
 
 const BLANK = { body: { html: '' }, heroAlt: '', heroImage: null }
 
@@ -40,12 +40,7 @@ export function PostEditor({
   const text = postsText(locale)
   const site = useQuery(siteQuery).data
   const owner = site?.defaultLocale ?? 'ko'
-  const time = (value: string) =>
-    new Intl.DateTimeFormat('sv-SE', {
-      dateStyle: 'short',
-      timeStyle: 'short',
-      timeZone: site?.timeZone ?? 'Asia/Seoul',
-    }).format(new Date(value))
+  const timeZone = site?.timeZone ?? 'Asia/Seoul'
 
   const categories = [
     { label: text.noCategory, value: '' },
@@ -56,87 +51,97 @@ export function PostEditor({
   ]
 
   const own: OwnEditor = {
-    cards: ({ change, editor, entry, values }) => {
-      const live = entry?.status === 'published'
-      return (
-        <>
-          {(live || board.pinningEnabled) && (
-            <SideCard title={text.publication}>
-              {live && (
-                <InfoRows
-                  rows={[
-                    [
-                      text.shared.columns.status,
-                      <Flex key="status">
-                        <Badge tone="success">{text.statuses.published}</Badge>
-                      </Flex>,
-                    ],
-                    [
-                      text.publishedAt,
-                      entry.publishedAt ? time(entry.publishedAt) : '-',
-                    ],
-                    [
-                      text.savedAt,
-                      [time(entry.updatedAt), editor]
-                        .filter(Boolean)
-                        .join(' · '),
-                    ],
-                  ]}
-                />
-              )}
-              {board.pinningEnabled && (
-                <VStack gap="8px">
-                  <Text color="$title" typography="body600">
-                    {text.pinning}
-                  </Text>
-                  <Flex>
-                    <Checkbox
-                      checked={values.pinned === true}
-                      onChange={(pinned) => change({ pinned })}
-                    >
-                      {text.pinToTop}
-                    </Checkbox>
-                  </Flex>
-                </VStack>
-              )}
-            </SideCard>
-          )}
-          {board.categoriesEnabled && (
-            <SideCard title={text.category}>
-              <SelectField
-                hideLabel
-                id="post-category"
-                label={text.category}
-                onChange={(categoryId) => change({ categoryId })}
-                options={categories}
-                value={String(values.categoryId)}
-              />
-            </SideCard>
-          )}
-        </>
-      )
-    },
-    describe: ({ categoryId, pinned }) => [
+    cards: (tools) => (
+      <>
+        <PublicationCard
+          {...tools}
+          board={board}
+          locale={locale}
+          text={text}
+          timeZone={timeZone}
+        />
+        {board.categoriesEnabled && (
+          <SideCard title={text.category}>
+            <SelectField
+              hideLabel
+              id="post-category"
+              label={text.category}
+              onChange={(categoryId) => tools.change({ categoryId })}
+              options={categories}
+              value={String(tools.values.categoryId)}
+            />
+          </SideCard>
+        )}
+      </>
+    ),
+    deletionEffect: ({ own: known, publishedAt }) =>
+      deletionEffect(
+        [{ publishedAt, status: (known?.state ?? 'draft') as PostStatus }],
+        board,
+        text,
+        timeZone,
+      ),
+    describe: ({ categoryId, endsOn, pinned, publishAt }) => [
       {
         label: text.category,
         value:
           categories.find(({ value }) => value === categoryId)?.label ?? '',
       },
+      {
+        label: text.method,
+        value: publishAt
+          ? text.plannedFor(localTime(String(publishAt), timeZone))
+          : text.atOnce,
+      },
+      { label: text.lastDay, value: String(endsOn) || text.stays },
       { label: text.pinning, value: pinned ? text.pinned : text.notPinned },
     ],
-    initial: { categoryId: '', pinned: false },
+    initial: { categoryId: '', endsOn: '', pinned: false, publishAt: '' },
+    notice: ({ own: known }) =>
+      known?.state === 'ended' && (
+        <Alert
+          description={text.endedNote}
+          title={text.endedTitle(String(known.values.endsOn))}
+          tone="info"
+        />
+      ),
     parse: parsePost,
     place: { boardId: board.id },
     publishable: !board.approvalEnabled,
-    statusOf: ({ firstPublishedAt, status }) => {
-      const shown =
-        status === 'draft' && firstPublishedAt ? 'unpublished' : status
+    refusals: (entry, { publishAt }) => {
+      const state = entry?.own?.state
+      const waits = publishAt && state !== 'published' && state !== 'ended'
+      return {
+        END_TOO_EARLY: {
+          message: text.endTooEarly[waits ? 'planned' : 'atOnce'],
+          value: 'endsOn',
+        },
+        PAST_TIME: { message: text.pastTime, value: 'publishAt' },
+      }
+    },
+    shared: text.shared,
+    statusOf: ({ own: known }) => {
+      const shown = (known?.state ?? 'draft') as PostStatus
       return { label: text.statuses[shown], tone: STATUS_TONES[shown] }
     },
     thing: text.thing,
-    words: (entry) => ({
+    words: (entry, values) => ({
       ...text.editor,
-      ...(!entry?.firstPublishedAt && { save: text.saveDraft }),
+      ...((entry?.own?.state === 'ended' || !board.public) && {
+        unpublishNote: text.effects.hidden,
+      }),
+      ...(entry?.own?.state === 'scheduled' && {
+        ...text.cancelPlan,
+        unpublishNote: text.plannedNote(
+          localTime(entry.publishedAt ?? '', timeZone),
+        ),
+        // It does not wait any longer once that is saved.
+        ...(!values.publishAt && text.publishAtOnce),
+      }),
+      ...(values.publishAt && { published: text.plannedToast }),
+      ...((entry?.own?.state ?? 'draft') === 'draft' && {
+        save: text.saveDraft,
+      }),
     }),
   }
 

@@ -14,7 +14,12 @@ import {
 
 export const POSTS_API = '/api/boards/posts'
 
-export type PostStatus = 'draft' | 'published' | 'unpublished'
+export type PostStatus =
+  'draft' | 'ended' | 'published' | 'scheduled' | 'unpublished'
+
+/** Those that need a finished text, as visitors get to see it at some time. */
+export const isPublished = (status: unknown) =>
+  status === 'published' || status === 'scheduled' || status === 'ended'
 
 export interface Post {
   author: string
@@ -22,6 +27,8 @@ export interface Post {
   /** Null if it has none. */
   categoryId: string | null
   createdAt: string
+  /** Last day on the site, such as 2026-11-09. */
+  endsOn: string | null
   /** Stays when the post is taken down. */
   firstPublishedAt: string | null
   id: string
@@ -48,16 +55,19 @@ export function parsePost(value: unknown): ContentEntry | null {
     ...value,
     collection: 'posts',
     slug: '',
-    status: value.status === 'published' ? 'published' : 'draft',
+    status: isPublished(value.status) ? 'published' : 'draft',
   })
   return (
     entry && {
       ...entry,
       own: {
         edit: parseEdit(value.optionsEdit),
+        state: String(value.status),
         values: {
           categoryId: String(value.categoryId ?? ''),
+          endsOn: String(value.endsOn ?? ''),
           pinned: value.pinned === true,
+          publishAt: String(value.publishAt ?? ''),
         },
       },
     }
