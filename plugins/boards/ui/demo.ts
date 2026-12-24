@@ -223,6 +223,33 @@ export const demo: PluginDemo = (server) => {
     documents: posts.documents,
     records: [
       {
+        action: 'reviewRequested',
+        actor: 'seojun',
+        hours: 1,
+        kind: 'change',
+        name: 'boards.review_requested',
+        payload: {
+          board: 'notice',
+          number: 125,
+          title: '2026 하반기 채용 공고',
+        },
+        subject: '2026 하반기 채용 공고',
+      },
+      {
+        action: 'rejected',
+        actor: 'editor',
+        hours: 2,
+        kind: 'change',
+        name: 'boards.review_rejected',
+        payload: {
+          board: 'press',
+          number: 172,
+          reason: '게시판 양식에 맞게 제목과 첨부 파일을 고쳐 주세요.',
+          title: '보도자료: 겨울 특별전',
+        },
+        subject: '보도자료: 겨울 특별전',
+      },
+      {
         action: 'published',
         actor: 'editor',
         hours: 3,

@@ -1,3 +1,4 @@
+import { languageNotes, plannedNotes } from '@/lib/content-activity'
 import type { Locale } from '@/lib/locale'
 import type {
   PluginActivity,
@@ -6,6 +7,7 @@ import type {
 } from '@/lib/plugin-parts'
 
 import { boardsText } from './boards-text'
+import { reviewText } from './review-text'
 
 const BOARD = { en: 'Board', ko: '게시판' }
 
@@ -29,9 +31,29 @@ const placeOf = ({ own }: Record<string, unknown>) => {
   return address?.board ? [`/${string(address.board)}`] : []
 }
 
+const POST = { en: 'Post', ko: '게시판 글' }
+
 export const activity: PluginActivity = {
-  describe: ({ name, payload }, { configured, locale, on }) => {
+  actions: [
+    'reviewRequested',
+    'reviewCancelled',
+    'approved',
+    'rejected',
+    'editsDropped',
+  ],
+  describe: ({ createdAt, name, payload }, tools) => {
+    const { configured, locale, on } = tools
     const board = string(payload.name)
+    // Of a post, by the slug of its board.
+    if (payload.number) {
+      const { board: slug, locale: language, publishedAt, reason } = payload
+      return on(POST[locale], string(payload.title), [
+        `/${string(slug)}`,
+        ...plannedNotes(string(publishedAt), createdAt, tools),
+        ...languageNotes(string(language), locale),
+        ...(reason ? [reviewText(locale).notices.reason(string(reason))] : []),
+      ])
+    }
     switch (name) {
       case 'boards.changed':
         return configured(
@@ -49,7 +71,7 @@ export const activity: PluginActivity = {
     }
   },
   entries: {
-    posts: { name: { en: 'Post', ko: '게시판 글' }, notes: placeOf },
+    posts: { name: POST, notes: placeOf },
   },
   settings: (locale) => {
     const text = boardsText(locale)

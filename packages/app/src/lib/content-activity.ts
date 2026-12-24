@@ -1,4 +1,5 @@
 import { nativeName } from './content-edit'
+import type { Locale } from './locale'
 import type {
   ActivityRecord,
   ActivityTools,
@@ -28,6 +29,20 @@ const string = (value: unknown) => (typeof value === 'string' ? value : '')
 /** Whether the event is one that the content of every plugin has. */
 export const isOfContent = (event: string) => event.startsWith('content.')
 
+/** When something appears, if that was still to come. */
+export const plannedNotes = (
+  publishedAt: string,
+  createdAt: string | undefined,
+  { locale, time }: Pick<ActivityTools, 'locale' | 'time'>,
+) =>
+  createdAt && publishedAt && Date.parse(publishedAt) > Date.parse(createdAt)
+    ? [TEXT[locale].planned(time(publishedAt))]
+    : []
+
+/** Which translation it was, if any. */
+export const languageNotes = (code: string, locale: Locale) =>
+  code ? [TEXT[locale].translation(nativeName(code))] : []
+
 /** An event of content in words, whichever plugin it belongs to. */
 export function describeContent(
   { createdAt, payload }: ActivityRecord,
@@ -44,19 +59,14 @@ export function describeContent(
       ? [`${label} ${slugs.join(', ')}`]
       : []
   const collection = string(entry.collection)
-  const publishedAt = string(entry.publishedAt)
-  const isPlanned =
-    createdAt && publishedAt && Date.parse(publishedAt) > Date.parse(createdAt)
   return on(
     words[collection]?.name[locale] ??
       collectionTitle(plugins, collection, locale),
     string(entry.title),
     [
       ...(words[collection]?.notes?.(entry) ?? []),
-      ...(isPlanned ? [text.planned(time(publishedAt))] : []),
-      ...(string(payload.locale)
-        ? [text.translation(nativeName(string(payload.locale)))]
-        : []),
+      ...plannedNotes(string(entry.publishedAt), createdAt, { locale, time }),
+      ...languageNotes(string(payload.locale), locale),
       ...changed(text.added, entry.added),
       ...changed(text.removed, entry.removed),
     ],

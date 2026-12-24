@@ -104,6 +104,8 @@ export interface EntryWords {
 
 /** `ui/activity.ts`: words for what the activity log keeps about a plugin. */
 export interface PluginActivity {
+  /** What people only do with this plugin, by the name in the filter of the log. */
+  actions?: readonly string[]
   /** An event of this plugin, or nothing if its name says it all. */
   describe?: (
     record: ActivityRecord,

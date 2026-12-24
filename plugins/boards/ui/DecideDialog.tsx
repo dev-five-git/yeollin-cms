@@ -106,7 +106,7 @@ export function ApproveDialog({
         <Names {...names} />
         {facts.length > 0 && (
           <Alert
-            description={facts.join(' ')}
+            description={facts.join('\n')}
             title={text.before}
             tone="warning"
           />

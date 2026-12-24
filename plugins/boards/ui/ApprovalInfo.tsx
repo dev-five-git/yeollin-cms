@@ -1,6 +1,6 @@
 'use client'
 
-import { Flex, Text, VStack } from '@devup-ui/react'
+import { Box, Flex, Text, VStack } from '@devup-ui/react'
 import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 
@@ -75,7 +75,6 @@ function Handled({
 
 /** About a request, and what to do with it. Figma: 260:80135, 260:81487, 260:81524. */
 export function ApprovalInfo({
-  again,
   boardName,
   buttons,
   mine,
@@ -85,10 +84,9 @@ export function ApprovalInfo({
   shared,
   text,
   timeZone,
+  warnings,
   words,
 }: {
-  /** It was cancelled and requested again while the person was looking at it. */
-  again: boolean
   boardName: string
   /** On small screens they are at the bottom instead. */
   buttons: ReactNode
@@ -99,6 +97,8 @@ export function ApprovalInfo({
   shared: ContentText
   text: ApprovalsText
   timeZone: string
+  /** On small screens they are with the buttons at the bottom. */
+  warnings: ReactNode
   /** For the time of a planned post. */
   words: { plannedFor: (time: string) => string }
 }) {
@@ -108,7 +108,6 @@ export function ApprovalInfo({
     review.review
   const { rows } = text
   const rejected = state === 'rejected'
-  const over = isOver(review, timeZone)
 
   return (
     <VStack
@@ -188,31 +187,8 @@ export function ApprovalInfo({
           </Text>
         </>
       )}
-      {!rejected && !outcome && (
-        <>
-          {again && (
-            <Alert
-              description={text.again.note}
-              title={text.again.title}
-              tone="warning"
-            />
-          )}
-          {over ? (
-            <Alert
-              description={text.over.note}
-              title={text.over.title}
-              tone="warning"
-            />
-          ) : (
-            isLate(review) && (
-              <Alert
-                description={text.late.note}
-                title={text.late.title}
-                tone="warning"
-              />
-            )
-          )}
-        </>
+      {!rejected && !outcome && warnings && (
+        <Box display={['none', 'block']}>{warnings}</Box>
       )}
       {!rejected && (
         <Flex
@@ -231,6 +207,27 @@ export function ApprovalInfo({
       )}
     </VStack>
   )
+}
+
+/** What to know about a request before an approval. Nothing if there is nothing. */
+export function warningsOf(
+  review: Review,
+  /** It was cancelled and requested again while the person was looking at it. */
+  again: boolean,
+  text: ApprovalsText,
+  timeZone: string,
+) {
+  const facts = [
+    again && text.again,
+    isOver(review, timeZone) ? text.over : isLate(review) && text.late,
+  ].filter((fact) => fact !== false)
+  return facts.length > 0 ? (
+    <VStack gap="8px">
+      {facts.map(({ note, title }) => (
+        <Alert key={title} description={note} title={title} tone="warning" />
+      ))}
+    </VStack>
+  ) : undefined
 }
 
 /** The two buttons, wherever they are. */

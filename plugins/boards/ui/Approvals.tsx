@@ -25,7 +25,7 @@ import { siteQuery } from '@/lib/site'
 import { dismissError, showToast } from '@/lib/toast'
 
 import { boardsQuery, nameOf } from './api'
-import { ApprovalInfo, DecideButtons } from './ApprovalInfo'
+import { ApprovalInfo, DecideButtons, warningsOf } from './ApprovalInfo'
 import { ApprovalList } from './ApprovalList'
 import { ApprovalPost } from './ApprovalPost'
 import { approvalsText } from './approvals-text'
@@ -76,7 +76,12 @@ function Screen() {
   const opened = params.get('post')
   const query = useQuery(reviewsQuery(state, board?.id))
   const { data, error, isPlaceholderData, refetch } = query
-  const reviews = data?.reviews ?? []
+  /** Requests that this person has just decided about, until the list knows. */
+  const [decided, setDecided] = useState<string[]>([])
+  const reviews = (data?.reviews ?? []).filter(
+    ({ review }) =>
+      review.state === 'rejected' || !decided.includes(review.requestedAt),
+  )
 
   const [selected, setSelected] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
@@ -84,7 +89,8 @@ function Screen() {
     null,
   )
   /** What the person looks at, and when it was requested then. */
-  const [viewed, setViewed] = useState<{
+  const [last, setLast] = useState<{
+    list: string
     review: Review
     since: string
   } | null>(null)
@@ -92,10 +98,14 @@ function Screen() {
   const pushed = useRef(false)
   useEffect(() => dismissError, [])
 
+  // Another tab starts with its own first one.
+  const list = [state, board?.id].join()
+  const viewed = last?.list === list ? last : null
   const id = opened ?? viewed?.review.id ?? reviews[0]?.id
   const found = reviews.find((review) => review.id === id)
   if (found && !isPlaceholderData && viewed?.review !== found) {
-    setViewed({
+    setLast({
+      list,
       review: found,
       since:
         viewed?.review.id === found.id
@@ -153,7 +163,7 @@ function Screen() {
   /** Another list starts with its first one. */
   const change = (changes: Record<string, string | null>) => {
     setSelected([])
-    setViewed(null)
+    setLast(null)
     pushed.current = false
     go({ post: null, ...changes })
   }
@@ -189,6 +199,11 @@ function Screen() {
     try {
       const answer = await decideReviews(how, targets, reason)
       const done = answer.decided.length
+      setDecided(
+        targets
+          .filter((target) => answer.decided.includes(target.id))
+          .map(({ review }) => review.requestedAt),
+      )
       for (const target of targets) {
         if (answer.decided.includes(target.id)) continue
         const missing = answer.unfinished.includes(target.id)
@@ -212,7 +227,7 @@ function Screen() {
       if (failed.length < targets.length) {
         // Goes on with the next one.
         if (shown && answer.decided.includes(shown.id)) {
-          setViewed(null)
+          setLast(null)
           if (opened) go({ post: null })
           pushed.current = false
         }
@@ -314,6 +329,7 @@ function Screen() {
       text={text}
     />
   )
+  const warnings = shown && warningsOf(shown, again, text, timeZone)
   const detailOf = (review: Review) => {
     const { decidedAt, decidedBy, requestedAt, requestedBy } = review.review
     return [
@@ -456,9 +472,9 @@ function Screen() {
               selected={chosen.map((one) => one.id)}
               text={text}
             />
-            {data && data.total > reviews.length && (
+            {data && data.total > data.reviews.length && (
               <Text color="$caption" typography="caption" wordBreak="keep-all">
-                {text.many(reviews.length)}
+                {text.many(data.reviews.length)}
               </Text>
             )}
           </VStack>
@@ -482,7 +498,6 @@ function Screen() {
               </Box>
               <Box display={[opened ? 'block' : 'none', 'block']} minW="0">
                 <ApprovalInfo
-                  again={again}
                   boardName={boardName(shown)}
                   buttons={buttons}
                   mine={mine(shown)}
@@ -492,6 +507,7 @@ function Screen() {
                   shared={words.shared}
                   text={text}
                   timeZone={timeZone}
+                  warnings={warnings}
                   words={words}
                 />
               </Box>
@@ -501,7 +517,7 @@ function Screen() {
       )}
 
       {opened && shown && state === 'requested' && (
-        <BottomBar>{buttons}</BottomBar>
+        <BottomBar note={gone ? undefined : warnings}>{buttons}</BottomBar>
       )}
       {chosen.length > 0 && (
         // A small screen that shows one of them has the buttons for that one.

@@ -17,6 +17,11 @@ import { browserOf, describe, whoDid } from './describe'
 
 const TONES: Record<AuditAction, BadgeProps['tone']> = {
   accountCreated: 'success',
+  approved: 'success',
+  editsDropped: 'warning',
+  rejected: 'error',
+  reviewCancelled: 'neutral',
+  reviewRequested: 'warning',
   addressRefused: 'error',
   created: 'success',
   deleted: 'error',

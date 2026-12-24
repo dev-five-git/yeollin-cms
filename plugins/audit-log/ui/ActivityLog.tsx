@@ -30,7 +30,7 @@ import { ActivityDetail } from './ActivityDetail'
 import { ActivityTabs } from './ActivityTabs'
 import { ActivityTools } from './ActivityTools'
 import {
-  AUDIT_ACTIONS,
+  actionsOf,
   auditListKey,
   auditQuery,
   type AuditRecord,
@@ -161,7 +161,7 @@ function Records() {
           label: kind === 'access' ? text.allResults : text.allActions,
           value: '',
         },
-        ...AUDIT_ACTIONS[kind].map((value) => ({
+        ...actionsOf(kind).map((value) => ({
           label: text.actions[value],
           value,
         })),
