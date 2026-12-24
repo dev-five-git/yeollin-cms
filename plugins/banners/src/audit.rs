@@ -35,12 +35,3 @@ audited!(PositionCreated = "banners.position_created" { slug: String });
 audited!(PositionChanged = "banners.position_changed" { changes: Vec<SettingChange> });
 audited!(PositionDeleted = "banners.position_deleted" { slug: String });
 audited!(BannerMoved = "banners.moved" { position: String, changes: Vec<SettingChange> });
-
-/// A place in a list, which people count from one.
-pub(crate) fn moved(from: usize, to: usize) -> Vec<SettingChange> {
-    vec![SettingChange {
-        key: "place".to_string(),
-        before: (from + 1).into(),
-        after: (to + 1).into(),
-    }]
-}
