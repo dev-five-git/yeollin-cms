@@ -30,8 +30,8 @@ const TEXT = {
     noteOnPages:
       'The old addresses of pages on the site are part of editing a page.',
     notOn: 'Could not turn it on.',
-    off: 'Not used',
-    on: 'Used',
+    off: 'Off',
+    on: 'On',
     refusals: {
       DESTINATION_INVALID:
         'Enter an address that starts with /, or an https address.',

@@ -6,6 +6,7 @@ import {
   createContext,
   type ReactNode,
   useContext,
+  useEffect,
   useId,
   useLayoutEffect,
   useRef,
@@ -25,6 +26,11 @@ const CloseContext = createContext(() => {})
 
 /** Closes the surrounding modal the way its X button does. */
 export const useCloseModal = () => useContext(CloseContext)
+
+/** Starts in the first field. On its own a dialog focuses the button that closes it. */
+export function useFirstFocus(id: string) {
+  useEffect(() => document.getElementById(id)?.focus(), [id])
+}
 
 /**
  * Dialog that is open while it is mounted. Esc, X, and `useCloseModal` close it;

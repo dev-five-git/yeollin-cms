@@ -6,7 +6,12 @@ import { type KeyboardEvent, useRef, useState } from 'react'
 
 import { Button } from '@/components/common/Button'
 import { ControlBox, describedBy, Field } from '@/components/common/Field'
-import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import {
+  Modal,
+  ModalActions,
+  useCloseModal,
+  useFirstFocus,
+} from '@/components/common/Modal'
 import { nativeName } from '@/lib/content-edit'
 import { useLocale } from '@/lib/locale'
 
@@ -45,6 +50,7 @@ interface AddLanguageProps {
 function LanguageForm({ onAdd, taken, text }: AddLanguageProps) {
   const locale = useLocale()
   const close = useCloseModal()
+  useFirstFocus(ID)
   const [chosen, setChosen] = useState<string>()
   // What someone types, until a language is chosen.
   const [words, setWords] = useState('')

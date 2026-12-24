@@ -4,11 +4,16 @@ import { Checkbox } from '@devup-ui/components'
 import { Box, Flex, Text, VStack } from '@devup-ui/react'
 import { ArrowCounterClockwiseIcon } from '@phosphor-icons/react/dist/ssr/ArrowCounterClockwise'
 import { useQuery } from '@tanstack/react-query'
-import { type FormEvent, useEffect, useState } from 'react'
+import { type FormEvent, useState } from 'react'
 
 import { Button } from '@/components/common/Button'
 import { Field, FieldError } from '@/components/common/Field'
-import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import {
+  Modal,
+  ModalActions,
+  useCloseModal,
+  useFirstFocus,
+} from '@/components/common/Modal'
 import { Skeleton } from '@/components/common/Skeleton'
 import { TextField, TextInput } from '@/components/common/TextField'
 import { useLocale } from '@/lib/locale'
@@ -95,10 +100,7 @@ function WebhookForm({
   const [pending, setPending] = useState(false)
   const waiting = webhook !== undefined && !before
 
-  // The dialog focuses its close button on its own.
-  useEffect(() => {
-    document.getElementById(FIELDS.NAME_INVALID)?.focus()
-  }, [])
+  useFirstFocus(FIELDS.NAME_INVALID)
 
   const change = (changes: Partial<WebhookDraft>, ...solved: Problem[]) => {
     setTyped({ ...typed, ...changes })

@@ -76,7 +76,7 @@ export function ActionSheet({
           >
             <Flex
               aria-hidden="true"
-              color={large ? '$caption' : undefined}
+              color={large && !action.danger ? '$caption' : undefined}
               flexShrink={0}
             >
               {action.icon}

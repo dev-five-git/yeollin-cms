@@ -125,6 +125,7 @@ export function Administrators() {
         as="span"
         color={expired ? '$error' : '$caption'}
         typography="caption"
+        wordBreak="keep-all"
       >
         {expired
           ? text.temporary.expired
@@ -145,10 +146,12 @@ export function Administrators() {
       {said(otpEnabled ? text.twoStep.on : text.twoStep.off)}
     </Badge>
   )
+  const english = locale === 'en'
   const roleSelect = (account: Administrator) => {
     const own = isMe(account)
     const select = (
-      <Box w="140px">
+      // The names of the roles are longer in English.
+      <Box w={english ? '204px' : '140px'}>
         <SelectField
           disabled={own}
           hideLabel
@@ -237,7 +240,10 @@ export function Administrators() {
   // The second width is for screens with room for the design's.
   const heads = [
     { title: text.columns.person, widths: ['auto', 'auto'] },
-    { title: text.columns.role, widths: ['172px', '180px'] },
+    {
+      title: text.columns.role,
+      widths: english ? ['236px', '236px'] : ['172px', '180px'],
+    },
     { title: text.columns.twoStep, widths: ['120px', '140px'] },
     { title: text.columns.lastSignIn, widths: ['168px', '180px'] },
   ]
@@ -288,7 +294,7 @@ export function Administrators() {
                 aria-label={text.title}
                 as="table"
                 borderCollapse="collapse"
-                minW="820px"
+                minW={english ? '900px' : '820px'}
                 selectors={{ '& tbody tr:last-child td': { borderBottom: 0 } }}
                 tableLayout="fixed"
                 w="100%"

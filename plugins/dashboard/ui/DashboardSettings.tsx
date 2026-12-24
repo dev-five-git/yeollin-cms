@@ -1,12 +1,13 @@
 'use client'
 
-import { Center, Flex, Text, VStack } from '@devup-ui/react'
+import { Box, Center, Flex, Text, VStack } from '@devup-ui/react'
 import { PlusIcon } from '@phosphor-icons/react/dist/ssr/Plus'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 
 import { Alert } from '@/components/common/Alert'
 import { Badge } from '@/components/common/Badge'
+import { BottomBar } from '@/components/common/BottomBar'
 import { Button } from '@/components/common/Button'
 import { Card } from '@/components/common/Card'
 import { LeaveGuard } from '@/components/common/LeaveGuard'
@@ -84,17 +85,19 @@ export function DashboardSettings() {
     if (current) setDraft({ ...current, ...next })
   }
 
+  const saveButton = (
+    <Button
+      aria-busy={saving}
+      disabled={!current || saving}
+      onClick={() => void save()}
+    >
+      {setup.save}
+    </Button>
+  )
+
   return (
     <PageBody
-      action={
-        <Button
-          aria-busy={saving}
-          disabled={!current || saving}
-          onClick={() => void save()}
-        >
-          {setup.save}
-        </Button>
-      }
+      action={<Box display={['none', 'block']}>{saveButton}</Box>}
       back={{ href: '/', label: text.back }}
       narrow
       title={text.settings}
@@ -189,6 +192,7 @@ export function DashboardSettings() {
           </Card>
         </VStack>
       )}
+      <BottomBar>{saveButton}</BottomBar>
       {form && current && (
         <ShortcutForm
           initial={form.row}

@@ -1,10 +1,15 @@
 'use client'
 
 import { Text, VStack } from '@devup-ui/react'
-import { type FormEvent, useEffect, useState } from 'react'
+import { type FormEvent, useState } from 'react'
 
 import { Button } from '@/components/common/Button'
-import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import {
+  Modal,
+  ModalActions,
+  useCloseModal,
+  useFirstFocus,
+} from '@/components/common/Modal'
 import { RadioGroup } from '@/components/common/RadioGroup'
 import { TextField } from '@/components/common/TextField'
 import { showToast } from '@/lib/toast'
@@ -53,10 +58,7 @@ function AccountForm({ onCreated, text }: Props) {
   const [errors, setErrors] = useState<{ name?: string; username?: string }>({})
   const [pending, setPending] = useState(false)
 
-  // The dialog focuses its close button on its own.
-  useEffect(() => {
-    document.getElementById('account-username')?.focus()
-  }, [])
+  useFirstFocus('account-username')
 
   const refuse = (found: typeof errors) => {
     setErrors(found)

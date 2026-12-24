@@ -40,11 +40,7 @@ export function Switch({
         value={checked}
       />
       {children && (
-        <Text
-          aria-hidden="true"
-          color={disabled ? '$gray400' : '$text'}
-          typography="body"
-        >
+        <Text aria-hidden="true" color="$text" typography="body">
           {children}
         </Text>
       )}

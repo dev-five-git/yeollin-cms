@@ -150,6 +150,7 @@ export function FormList({
   )
   const menu = (form: Form, place: 'card' | 'row') => {
     const removal = {
+      danger: true,
       icon: <TrashIcon size={20} />,
       label: text.delete,
       onSelect: () => setDeleting(form),
@@ -220,7 +221,7 @@ export function FormList({
     {
       align: 'right' as const,
       title: text.columns.responses,
-      widths: ['80px', '100px'],
+      widths: locale === 'en' ? ['112px', '112px'] : ['80px', '100px'],
     },
     { title: text.columns.state, widths: ['104px', '120px'] },
     { title: text.columns.id, widths: ['172px', '220px'] },

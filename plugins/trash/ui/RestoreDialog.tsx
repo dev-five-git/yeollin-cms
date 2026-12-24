@@ -4,7 +4,12 @@ import { Text, VStack } from '@devup-ui/react'
 import { type FormEvent, useState } from 'react'
 
 import { Button } from '@/components/common/Button'
-import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import {
+  Modal,
+  ModalActions,
+  useCloseModal,
+  useFirstFocus,
+} from '@/components/common/Modal'
 import { TextField } from '@/components/common/TextField'
 import { isSlug } from '@/lib/content-draft'
 
@@ -23,6 +28,7 @@ function Fields({
   text: TrashText
 }) {
   const close = useCloseModal()
+  useFirstFocus(SLUG)
   const [slug, setSlug] = useState(taken.suggestion)
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)

@@ -64,6 +64,7 @@ export function WebhookRows({
             onSelect: () => onEdit(webhook),
           },
           {
+            danger: true,
             icon: <TrashIcon size={20} />,
             label: text.delete,
             onSelect: () => onDelete(webhook),

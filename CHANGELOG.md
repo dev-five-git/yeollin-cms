@@ -168,6 +168,10 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Fixed
 
+- In dark mode a radio that is not chosen no longer looks like one that is.
+- The menu of tablets keeps the current page in view when the width of the screen changes.
+- An empty slug of a new page asks for one instead of naming the letters that are allowed.
+- Dialogs for shortcuts, languages, and restored slugs start in their first field. Menus behind ⋮ fade in and out, and deleting is red in all of them. The settings of the dashboard keep their button at the bottom of small screens. Dates in the trash and in the list of administrators no longer break in the middle, and English names of columns and roles are no longer cut off.
 - Nothing moves anymore when the font arrives after the text. Until then the fonts of macOS, iOS, Windows, and Android show with the widths and heights of Pretendard. The font also comes in parts, about 330 KB for a page instead of 2 MB.
 - Comparing two versions of a text shows a list with one line for each item instead of three.
 - Deliveries that wait for another attempt end when their webhook is turned off or no longer asks for the event. They stayed pending for good. Those from earlier versions end when the server starts.

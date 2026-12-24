@@ -2,10 +2,15 @@
 
 import { Checkbox } from '@devup-ui/components'
 import { Flex, Text, VStack } from '@devup-ui/react'
-import { type FormEvent, useEffect, useState } from 'react'
+import { type FormEvent, useState } from 'react'
 
 import { Button } from '@/components/common/Button'
-import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import {
+  Modal,
+  ModalActions,
+  useCloseModal,
+  useFirstFocus,
+} from '@/components/common/Modal'
 import { TextField } from '@/components/common/TextField'
 import { showToast } from '@/lib/toast'
 
@@ -51,10 +56,7 @@ function RedirectForm({ onGone, onSaved, redirect, text }: Props) {
   const [errors, setErrors] = useState<{ from?: string; to?: string }>({})
   const [pending, setPending] = useState(false)
 
-  // The dialog focuses its close button on its own.
-  useEffect(() => {
-    document.getElementById('redirect-from')?.focus()
-  }, [])
+  useFirstFocus('redirect-from')
 
   const refuse = (found: typeof errors) => {
     setErrors(found)

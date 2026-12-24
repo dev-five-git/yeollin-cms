@@ -18,7 +18,7 @@ export function RadioButton(
       }}
       _hover={{ borderColor: '$primary' }}
       appearance="none"
-      bg="#FFF"
+      bg="$containerBackground"
       border="solid 1px $caption"
       borderRadius="50%"
       boxSize="20px"
