@@ -25,6 +25,10 @@ export function DayField({
   width?: string
 }) {
   const { back: _, calendar: _calendar, ...labels } = periodText(locale)
+  const outOfRange = (first: string) =>
+    locale === 'ko'
+      ? `${first}부터 고를 수 있습니다.`
+      : `Pick a day from ${first} on.`
   return (
     <DatePicker
       aria-label={label}
@@ -35,7 +39,7 @@ export function DayField({
         primaryBackground: 'var(--primaryBg)',
         primaryFocus: 'var(--primary)',
       }}
-      labels={{ ...labels, calendar: label, outOfRange: undefined }}
+      labels={{ ...labels, calendar: label, outOfRange }}
       locale={locale}
       min={min}
       onChange={(day) => {
