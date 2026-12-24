@@ -43,6 +43,11 @@ pub struct SecuritySettings {
     pub lock_minutes: u32,
     /// Minutes without use before people are signed out: 10, 20, 30, or 60.
     pub idle_minutes: u32,
+    /// Whether everyone needs two-step verification. People without it set it up
+    /// the next time they sign in.
+    // Settings that were saved before this existed do not have it.
+    #[serde(default)]
+    pub require_otp: bool,
 }
 
 impl Default for SecuritySettings {
@@ -53,6 +58,7 @@ impl Default for SecuritySettings {
             max_failures: 5,
             lock_minutes: 5,
             idle_minutes: 30,
+            require_otp: false,
         }
     }
 }
@@ -235,6 +241,16 @@ mod tests {
     #[case::twice(allowing(&["203.0.113.7", "203.0.113.7/32"]), false)]
     fn what_can_be_saved(#[case] settings: SecuritySettings, #[case] valid: bool) {
         assert_eq!(settings.checked().is_ok(), valid);
+    }
+
+    #[test]
+    fn settings_from_before_an_upgrade_can_be_read() {
+        let mut stored = serde_json::to_value(with(7, 10, 20)).unwrap();
+        stored.as_object_mut().unwrap().remove("requireOtp").unwrap();
+        assert_eq!(
+            serde_json::from_value::<SecuritySettings>(stored).unwrap(),
+            with(7, 10, 20)
+        );
     }
 
     #[test]

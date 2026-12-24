@@ -20,9 +20,11 @@ import { duration, type Lock } from '@/lib/lock'
 import { returnPath } from '@/lib/return-path'
 import { type Credentials, signIn, type SignInResult } from '@/lib/session'
 import { setupQuery } from '@/lib/setup'
+import type { Enrollment } from '@/lib/two-step'
 
 import { AuthCard } from './AuthCard'
 import { NewPasswordForm } from './NewPasswordForm'
+import { RequiredTwoStep } from './RequiredTwoStep'
 import { TwoStepForm } from './TwoStepForm'
 
 const TEXT = {
@@ -108,6 +110,13 @@ type Outcome =
   | { lock: Lock; status: 'locked' }
   | { status: 'failed' | 'invalid' | 'temporaryExpired' }
 
+type Step = { credentials: Credentials } & (
+  | { enrollment: Enrollment; name: 'setup' }
+  /** Locked if earlier codes already used up the limit. */
+  | { lock?: Lock; name: 'code' }
+  | { name: 'password' }
+)
+
 /** Why this page opened, if it was not to sign in for the first time. */
 interface Arrival {
   expired: boolean
@@ -169,12 +178,7 @@ export function SignInForm() {
   const [result, setResult] = useState<Outcome | null>(null)
   const [pending, setPending] = useState(false)
   /** What is still missing after the password was right. */
-  const [step, setStep] = useState<{
-    credentials: Credentials
-    /** Earlier codes already used up the limit. */
-    lock?: Lock
-    name: 'code' | 'password'
-  } | null>(null)
+  const [step, setStep] = useState<Step | null>(null)
   const unlockTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
 
   useEffect(() => () => clearTimeout(unlockTimer.current), [])
@@ -234,11 +238,16 @@ export function SignInForm() {
       setStep({ credentials, name: 'code' })
     else if (answer.status === 'codeLocked')
       setStep({ credentials, lock: answer.lock, name: 'code' })
-    else if (answer.status === 'failed' && step) return false
-    else {
-      setStep(null)
-      refuse(answer)
-    }
+    else if (answer.status === 'setupRequired') {
+      const { newPassword, password, username } = credentials
+      setStep({
+        // The new password is saved by now and signs in from here on.
+        credentials: { password: newPassword ?? password, username },
+        enrollment: answer.enrollment,
+        name: 'setup',
+      })
+    } else if (answer.status === 'failed' && step) return false
+    else refuseStep(answer)
     return true
   }
 
@@ -260,6 +269,25 @@ export function SignInForm() {
     }
   }
 
+  const refuseStep = (answer: SignInResult) => {
+    setStep(null)
+    refuse(answer)
+  }
+
+  if (step?.name === 'setup') {
+    return (
+      <AuthCard centered dense locale={locale} width="600px">
+        <RequiredTwoStep
+          credentials={step.credentials}
+          enrollment={step.enrollment}
+          locale={locale}
+          onLeave={() => setStep(null)}
+          onRefused={refuseStep}
+          onSignedIn={enter}
+        />
+      </AuthCard>
+    )
+  }
   if (step?.name === 'password') {
     return (
       <AuthCard centered dense locale={locale}>
@@ -282,10 +310,7 @@ export function SignInForm() {
           locale={locale}
           lock={step.lock}
           onBack={() => setStep(null)}
-          onRefused={(answer) => {
-            setStep(null)
-            refuse(answer)
-          }}
+          onRefused={refuseStep}
           onSignedIn={enter}
         />
       </AuthCard>

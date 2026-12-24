@@ -1,12 +1,14 @@
 //! Rules for signing in, mounted at `/api/auth/security`.
 
+use std::net::IpAddr;
+
 use axum::{Extension, Json};
-use sea_orm::DatabaseConnection;
+use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, PaginatorTrait, QueryFilter};
 use serde::{Deserialize, Serialize};
 use vespera::Schema;
 use yeollin_plugin::{Authorize, ClientIp, CurrentUser, EventBus, PluginError};
 
-use crate::{audit, security::SecuritySettings};
+use crate::{audit, models::user, security::SecuritySettings};
 
 #[derive(Serialize, Schema)]
 #[serde(rename_all = "camelCase")]
@@ -14,6 +16,24 @@ pub struct SecurityResponse {
     pub settings: SecuritySettings,
     /// Address that the server sees the caller at.
     pub your_address: String,
+    /// How many accounts have not set up two-step verification.
+    pub accounts_without_otp: u64,
+}
+
+async fn answer(
+    db: &DatabaseConnection,
+    settings: SecuritySettings,
+    address: IpAddr,
+) -> Result<Json<SecurityResponse>, PluginError> {
+    let accounts_without_otp = user::Entity::find()
+        .filter(user::Column::OtpNonce.is_null())
+        .count(db)
+        .await?;
+    Ok(Json(SecurityResponse {
+        settings,
+        your_address: address.to_string(),
+        accounts_without_otp,
+    }))
 }
 
 #[derive(Deserialize, Schema)]
@@ -33,10 +53,8 @@ pub async fn read_security(
     Extension(ClientIp(address)): Extension<ClientIp>,
 ) -> Result<Json<SecurityResponse>, PluginError> {
     current.require_role("admin")?;
-    Ok(Json(SecurityResponse {
-        settings: SecuritySettings::load(&db).await?,
-        your_address: address.to_string(),
-    }))
+    let settings = SecuritySettings::load(&db).await?;
+    answer(&db, settings, address).await
 }
 
 /// Replace the rules. They apply from the next request on, also to people who are
@@ -46,6 +64,7 @@ pub async fn read_security(
 /// `lockMeOut` says that this is meant.
 #[vespera::route(put, path = "/", tags = ["auth"])]
 pub async fn update_security(
+    Extension(db): Extension<DatabaseConnection>,
     Extension(events): Extension<EventBus>,
     Extension(current): Extension<CurrentUser>,
     Extension(ClientIp(address)): Extension<ClientIp>,
@@ -73,8 +92,5 @@ pub async fn update_security(
             .await?;
     }
     transaction.commit().await?;
-    Ok(Json(SecurityResponse {
-        settings,
-        your_address: address.to_string(),
-    }))
+    answer(&db, settings, address).await
 }

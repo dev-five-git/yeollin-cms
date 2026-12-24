@@ -15,6 +15,7 @@ import { InfoTable } from '@/components/common/InfoTable'
 import { LeaveGuard } from '@/components/common/LeaveGuard'
 import { SelectField } from '@/components/common/SelectField'
 import { Skeleton } from '@/components/common/Skeleton'
+import { Switch } from '@/components/common/Switch'
 import { TextInput } from '@/components/common/TextField'
 import { PageBody } from '@/components/layout/PageBody'
 import { ListMessage } from '@/components/list/ListMessage'
@@ -289,13 +290,31 @@ export function AccessSecurity() {
                   />
                 </Box>
               </FormRow>
+              <FormRow
+                group="switch"
+                help={
+                  data.accountsWithoutOtp > 0
+                    ? text.otp.waiting(data.accountsWithoutOtp)
+                    : text.otp.nobodyLeft
+                }
+                id="require-otp"
+                label={text.otp.label}
+              >
+                <Switch
+                  checked={draft.requireOtp}
+                  label={text.otp.label}
+                  onChange={(requireOtp) => change({ requireOtp })}
+                >
+                  {text.otp.everyone}
+                </Switch>
+              </FormRow>
             </InfoTable>
           </Card>
         </>
       ) : (
         <VStack gap={['16px', '24px']}>
           <Skeleton height="223px" width="100%" />
-          <Skeleton height="284px" width="100%" />
+          <Skeleton height="361px" width="100%" />
         </VStack>
       )}
       <BottomBar>{saveButton}</BottomBar>

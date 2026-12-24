@@ -42,6 +42,9 @@ pub struct LoginRequest {
     pub otp_code: Option<String>,
     /// Recovery code to use instead of the app.
     pub recovery_code: Option<String>,
+    /// From an `OTP_SETUP_REQUIRED` answer. Together with `otpCode` it connects
+    /// the app that signs in from now on.
+    pub enrollment: Option<String>,
     /// Password to use from now on, for accounts that hold a temporary one.
     pub new_password: Option<String>,
 }
@@ -59,6 +62,9 @@ pub struct TokenResponse {
     pub refresh_token: String,
     pub token_type: String,
     pub expires_in: i64,
+    /// Shown once, if signing in also connected an authenticator app.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recovery_codes: Option<Vec<String>>,
 }
 
 #[derive(Serialize, Schema)]
@@ -72,6 +78,8 @@ pub struct UserResponse {
     pub locale: Option<String>,
     /// When two-step verification was turned on, if it is.
     pub otp_enabled_at: Option<String>,
+    /// Whether everyone needs two-step verification, so it cannot be turned off.
+    pub otp_required: bool,
     /// How long the page may sit unused before it signs the person out.
     pub idle_timeout_seconds: u64,
 }
@@ -188,6 +196,7 @@ async fn issue_tokens(
         refresh_token,
         token_type: "Bearer".to_string(),
         expires_in: config.access_token_expiry.as_secs() as i64,
+        recovery_codes: None,
     }))
 }
 
@@ -195,7 +204,9 @@ async fn issue_tokens(
 ///
 /// An account with two-step verification answers `OTP_REQUIRED` until the same
 /// request also carries a code. One with a temporary password answers
-/// `PASSWORD_CHANGE_REQUIRED` until it carries a new password.
+/// `PASSWORD_CHANGE_REQUIRED` until it carries a new password. If everyone needs
+/// two-step verification, one without it answers `OTP_SETUP_REQUIRED` until the
+/// request connects an app.
 #[vespera::route(post, path = "/login", tags = ["auth"])]
 pub async fn login(
     Extension(db): Extension<DatabaseConnection>,
@@ -252,7 +263,17 @@ pub async fn login(
     if let Some(new_password) = new_password {
         apply_new_password(&db, account.clone(), new_password).await?;
     }
-    issue_tokens(&db, &config, &account, None).await
+    let recovery_codes = if settings.require_otp && account.otp_nonce.is_none() {
+        let (enrollment, code) = (body.enrollment.as_deref(), body.otp_code.as_deref());
+        Some(otp::connect_first_app(&db, &config, &account, enrollment, code).await?)
+    } else {
+        None
+    };
+    let Json(tokens) = issue_tokens(&db, &config, &account, None).await?;
+    Ok(Json(TokenResponse {
+        recovery_codes,
+        ..tokens
+    }))
 }
 
 fn locked(limit: throttle::Limit) -> PluginError {
@@ -412,6 +433,7 @@ fn profile(account: user::Model, settings: &SecuritySettings) -> UserResponse {
         name: account.name,
         locale: account.locale,
         otp_enabled_at: account.otp_enabled_at.map(|at| at.to_rfc3339()),
+        otp_required: settings.require_otp,
         idle_timeout_seconds: settings.idle_timeout().as_secs(),
     }
 }

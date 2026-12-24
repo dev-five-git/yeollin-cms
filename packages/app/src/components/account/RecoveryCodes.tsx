@@ -22,17 +22,19 @@ function download(name: string, content: string) {
 
 export function RecoveryCodes({
   codes,
+  framed = true,
   onDone,
   text,
 }: {
   codes: string[]
+  /** Has a card of its own. Otherwise it is part of a narrower one. */
+  framed?: boolean
   onDone: () => void
   text: TwoStepText
 }) {
   const list = codes.join('\n')
-
-  return (
-    <Card title={text.recovery.title}>
+  const content = (
+    <>
       <Alert
         description={text.recovery.description}
         title={text.recovery.once}
@@ -59,7 +61,7 @@ export function RecoveryCodes({
             px="12px"
             py="6px"
             typography="body600"
-            w={['calc(50% - 6px)', '180px']}
+            w={['calc(50% - 6px)', framed ? '180px' : 'calc(50% - 6px)']}
           >
             {code}
           </Text>
@@ -69,8 +71,10 @@ export function RecoveryCodes({
         <Flex
           flex="1"
           gap="12px"
-          minW={['100%', '0']}
-          selectors={{ '& > button': { flex: ['1', '0 0 auto'] } }}
+          minW={[framed ? '100%' : 'max-content', '0']}
+          selectors={{
+            '& > button': { flex: [framed ? '1' : '0 0 auto', '0 0 auto'] },
+          }}
         >
           <Button
             icon={
@@ -99,12 +103,22 @@ export function RecoveryCodes({
         </Flex>
         <Flex
           flexShrink={0}
+          ml="auto"
           selectors={{ '& > button': { flex: '1' } }}
-          w={['100%', 'auto']}
+          w={[framed ? '100%' : 'auto', 'auto']}
         >
           <Button onClick={onDone}>{text.recovery.finish}</Button>
         </Flex>
       </Flex>
-    </Card>
+    </>
+  )
+  if (framed) return <Card title={text.recovery.title}>{content}</Card>
+  return (
+    <>
+      <Text as="h2" color="$title" m="0" typography="h3">
+        {text.recovery.title}
+      </Text>
+      {content}
+    </>
   )
 }

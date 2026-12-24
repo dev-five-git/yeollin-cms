@@ -163,6 +163,20 @@ The same settings hold after how many wrong passwords or codes signing in is loc
 (3 to 10, 5 at first), for how long (5, 10, 30, or 60 minutes since the last
 attempt), and how long people may be away before they are signed out.
 
+### Requiring two-step verification
+
+*Access security* can require two-step verification of everyone (`requireOtp`). People
+who have not set it up do so the next time they sign in; whoever is signed in already
+is not interrupted. Until then `POST /api/auth/login` answers `401 OTP_SETUP_REQUIRED`
+with an `enrollment` and the `secret` for an authenticator app, and there is no session
+that could be used for anything else. Sending both the `enrollment` and the first
+`otpCode` with the credentials connects the app, signs in, and answers
+`recovery_codes` once.
+
+While it is required, nobody can turn off their own (`409 OTP_MANDATORY`). An
+administrator can still reset it for someone who lost their phone, who then sets it up
+again. `auth recover-admin` works as before.
+
 ### Sessions
 
 Every request looks up the session behind its access token, so a valid signature is

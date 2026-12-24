@@ -239,6 +239,7 @@ function createDemoState(): DemoState {
       limitAddresses: true,
       lockMinutes: 5,
       maxFailures: 5,
+      requireOtp: false,
     },
     settings: {
       '/api/example-plugin/settings': {
@@ -330,7 +331,12 @@ function handleSecurity(path: string, method: string, init?: RequestInit) {
     }
     state.security = settings
   }
-  return json({ settings: state.security, yourAddress: DEMO_ADDRESS })
+  return json({
+    // One more than the account that the demo is signed in to.
+    accountsWithoutOtp: state.otpEnabledAt ? 1 : 2,
+    settings: state.security,
+    yourAddress: DEMO_ADDRESS,
+  })
 }
 
 function handleUsers(path: string, method: string, init?: RequestInit) {
@@ -353,6 +359,7 @@ function handleUsers(path: string, method: string, init?: RequestInit) {
       locale: null,
       name: '김하늘',
       otpEnabledAt: state.otpEnabledAt,
+      otpRequired: state.security.requireOtp,
       role: 'admin',
       username: 'admin',
     })
