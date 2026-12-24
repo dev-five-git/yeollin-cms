@@ -5960,6 +5960,165 @@ async fn assembled_system_shows_banners() {
 }
 
 #[tokio::test]
+async fn assembled_system_shows_popups() {
+    use chrono::{Duration, Utc};
+    use reqwest::Method;
+    use serde_json::json;
+
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let (admin, _) = sign_in(&client, &server, ADMIN).await;
+    add_user(&client, &server, &admin, "member").await;
+    let (member, _) = sign_in(&client, &server, "member").await;
+    let send = async |method: Method, path: &str, token: &str, body: Value| {
+        let request = client.request(method, server.url(path)).bearer_auth(token).json(&body);
+        let response = request.send().await.unwrap();
+        (response.status().as_u16(), response.json::<Value>().await.unwrap_or_default())
+    };
+    let done = async |method: Method, path: &str, body: Value| {
+        let (code, answer) = send(method, path, &member, body).await;
+        assert_eq!(code, 200, "{path}: {answer}");
+        answer
+    };
+    let refused = async |method: Method, path: &str, body: Value| {
+        let (code, answer) = send(method, path, &member, body).await;
+        (code, answer["code"].as_str().unwrap_or_default().to_string())
+    };
+    // Without an account.
+    let ask = async |query: &str| {
+        let path = format!("/api/popups/public{query}");
+        let response = client.get(server.url(&path)).send().await.unwrap();
+        assert_eq!(response.status(), 200, "{query}");
+        response.json::<Value>().await.unwrap()
+    };
+    let titles = |answer: &Value| {
+        let popups = answer["popups"].as_array().unwrap().iter();
+        popups.map(|popup| popup["title"].as_str().unwrap().to_string()).collect::<Vec<_>>()
+    };
+    let english = json!({ "languages": [{ "code": "en", "public": true }] });
+    assert_eq!(send(Method::PATCH, "/api/site/settings", &admin, english).await.0, 200);
+
+    // Administrators choose once how the site shows all of them.
+    let settings = "/api/popups/settings";
+    let display = json!({ "atOnce": 3, "autoAdvance": false, "seconds": 7 });
+    assert_eq!(ask("").await["display"], json!({ "atOnce": 1, "autoAdvance": true, "seconds": 5 }));
+    assert_eq!(send(Method::PATCH, settings, &member, display.clone()).await.0, 403);
+    assert_eq!(send(Method::PATCH, settings, &admin, json!({ "atOnce": 2 })).await.0, 400);
+    assert_eq!(send(Method::PATCH, settings, &admin, display.clone()).await.0, 200);
+    assert_eq!(ask("").await["display"], display);
+
+    // The site is in Seoul.
+    let day = |days: i64| (Utc::now() + Duration::hours(9) + Duration::days(days)).date_naive().to_string();
+    let popups = "/api/popups";
+    let image = "media:0123456789abcdef0123456789abcdef";
+    let text = |words: &str| json!({ "kind": "text", "body": { "html": format!("<p>{words}</p>") } });
+    let popup = |title: &str, more: Value| {
+        let mut popup = json!({ "title": title, "fields": text(title) });
+        popup.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        popup
+    };
+    for (more, expected) in [
+        (json!({ "title": "" }), "INCOMPLETE"),
+        (json!({ "fields": { "kind": "text" } }), "INCOMPLETE"),
+        (json!({ "fields": { "kind": "image", "body": { "html": "<p>휴관</p>" } } }), "INCOMPLETE"),
+        (json!({ "fields": { "kind": "image", "image": image } }), "INCOMPLETE"),
+        (json!({ "fields": { "kind": "image", "image": image, "alt": "휴관", "link": "news" } }), "BAD_REQUEST"),
+        (json!({ "endsOn": day(-1) }), "END_TOO_EARLY"),
+    ] {
+        let (code, reason) = refused(Method::POST, popups, popup("휴관", more.clone())).await;
+        assert_eq!((code, reason.as_str()), (400, expected), "{more}");
+    }
+
+    // New ones come first. Nobody gets what the other kind had.
+    let parking = json!({
+        "kind": "image", "body": { "html": "<p>옛 글</p>" }, "image": image,
+        "alt": "주차 안내", "link": "/parking", "newWindow": true,
+    });
+    let closed = done(Method::POST, popups, popup("휴관", json!({ "endsOn": day(3) }))).await;
+    let planned = done(Method::POST, popups, popup("점검", json!({ "startsOn": day(1) }))).await;
+    assert_eq!((&closed["showing"], &planned["showing"]), (&"shown".into(), &"planned".into()));
+    let parking = done(Method::POST, popups, popup("주차", json!({ "fields": parking }))).await;
+    let shown = ask("").await;
+    assert_eq!(titles(&shown), ["주차", "휴관"]);
+    assert_eq!(
+        shown["popups"][0],
+        json!({
+            "id": parking["id"], "title": "주차", "kind": "image", "body": { "html": "" },
+            "image": image, "alt": "주차 안내", "link": "/parking", "newWindow": true,
+            "locale": "ko", "translated": true,
+        })
+    );
+    let at = |popup: &Value| format!("{popups}/{}", popup["id"].as_str().unwrap());
+    let listed = async |query: &str| titles(&done(Method::GET, &format!("{popups}{query}"), Value::Null).await);
+    assert_eq!(listed("").await, ["주차", "점검", "휴관"]);
+    assert_eq!(listed("?showing=planned").await, ["점검"]);
+    let at_closed = at(&closed);
+    let up = json!({ "up": true });
+    for moved in [true, true, false] {
+        let answer = done(Method::POST, &format!("{at_closed}/move"), up.clone()).await;
+        assert_eq!(answer["moved"], moved);
+    }
+    assert_eq!(titles(&ask("").await), ["휴관", "주차"]);
+
+    // A language may show an image where another has a text.
+    let translated = format!("{at_closed}/translations/en");
+    let blank = done(Method::GET, &translated, Value::Null).await;
+    assert_eq!((&blank["title"], &blank["fields"]["body"]["html"]), (&"".into(), &"".into()));
+    let mut translation = json!({
+        "title": "Closed", "complete": false,
+        "fields": { "kind": "image", "image": image, "alt": "Closed on Monday" },
+    });
+    done(Method::PUT, &translated, translation.clone()).await;
+    assert_eq!(titles(&ask("?locale=en").await), ["휴관", "주차"]);
+    translation["complete"] = true.into();
+    done(Method::PUT, &translated, translation).await;
+    let shown = ask("?locale=en").await;
+    assert_eq!(titles(&shown), ["Closed", "주차"]);
+    assert_eq!((&shown["popups"][0]["kind"], &shown["popups"][1]["translated"]), (&"image".into(), &false.into()));
+    let state = async || done(Method::GET, &at_closed, Value::Null).await["languages"][1]["state"].clone();
+    done(Method::PUT, &at_closed, json!({ "endsOn": day(5) })).await;
+    assert_eq!(state().await, "complete", "the days say nothing");
+    let picture = json!({ "kind": "image", "image": image, "alt": "휴관" });
+    done(Method::PUT, &at_closed, json!({ "fields": picture })).await;
+    assert_eq!(state().await, "outdated", "it is an image now");
+    let empty = json!({ "missingTranslation": "empty" });
+    assert_eq!(send(Method::PATCH, "/api/site/settings", &admin, empty).await.0, 200);
+    assert_eq!(titles(&ask("?locale=en").await), ["Closed"]);
+
+    // Whoever stops one does not touch its days, and days do not bring it back.
+    let stop = |popup: &Value| format!("{}/stop", at(popup));
+    assert_eq!(refused(Method::POST, &stop(&planned), Value::Null).await, (409, "NOT_SHOWN".into()));
+    let stopped = done(Method::POST, &stop(&closed), Value::Null).await;
+    assert_eq!((&stopped["showing"], &stopped["endsOn"]), (&"ended".into(), &day(5).into()));
+    assert_eq!(titles(&ask("").await), ["주차"]);
+    let over = json!({ "startsOn": day(-5), "endsOn": day(-1), "base": { "options": 1 } });
+    done(Method::PUT, &at_closed, over).await;
+    let stale = json!({ "endsOn": "", "base": { "options": 1 } });
+    assert_eq!(refused(Method::PUT, &at_closed, stale).await, (409, "EDIT_CONFLICT".into()));
+    let show = format!("{at_closed}/show");
+    assert_eq!(refused(Method::POST, &show, Value::Null).await, (409, "PERIOD_OVER".into()));
+    assert_eq!(done(Method::PUT, &at_closed, json!({ "endsOn": "" })).await["showing"], "ended");
+    assert_eq!(done(Method::POST, &show, Value::Null).await["showing"], "shown");
+    assert_eq!(titles(&ask("").await), ["휴관", "주차"]);
+
+    // One from the trash waits for someone to show it again.
+    done(Method::DELETE, &at_closed, Value::Null).await;
+    assert_eq!(titles(&ask("").await), ["주차"]);
+    let back = json!({ "ids": [closed["id"]] });
+    let (code, answer) = send(Method::POST, "/api/trash/restore", &admin, back).await;
+    assert_eq!((code, &answer["restored"]), (200, &json!([closed["id"]])));
+    let restored = done(Method::GET, &at_closed, Value::Null).await;
+    assert_eq!((&restored["showing"], &restored["stopped"]["restored"]), (&"ended".into(), &true.into()));
+    assert_eq!((&restored["stopped"]["by"], &restored["fields"]["alt"]), (&ADMIN.into(), &"휴관".into()));
+    assert_eq!(listed("").await, ["주차", "점검", "휴관"], "below all others");
+    assert_eq!(titles(&ask("").await), ["주차"]);
+    done(Method::POST, &show, Value::Null).await;
+    assert_eq!(titles(&ask("").await), ["주차", "휴관"]);
+    let (_, found) = send(Method::GET, "/api/search?q=주차", &member, Value::Null).await;
+    assert_eq!(found["total"], 1, "{found}");
+}
+
+#[tokio::test]
 async fn assembled_system_tells_webhooks_where_banners_went() {
     use reqwest::Method;
     use serde_json::json;
@@ -6087,7 +6246,7 @@ async fn assembled_system_keeps_deleted_things_in_the_trash() {
     let newest = &listed["items"][0];
     assert_eq!((&newest["name"], &newest["deletedBy"]), (&"logo.png".into(), &"haneul".into()));
     let kinds: Vec<_> = listed["kinds"].as_array().unwrap().iter().map(|kind| &kind["name"]).collect();
-    assert_eq!(kinds, ["content.pages", "boards", "content.posts", "content.banners", "media"]);
+    assert_eq!(kinds, ["content.pages", "boards", "content.posts", "content.banners", "content.popups", "media"]);
     for (query, name) in [("kind=content.pages", "소개"), ("search=LOGO", "logo.png"), ("order=asc", "소개")] {
         let (_, found) = send(Method::GET, &format!("{trash}?{query}"), &admin, Value::Null).await;
         assert_eq!(found["items"][0]["name"], name, "{query}");

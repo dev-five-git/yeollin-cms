@@ -26,6 +26,17 @@ pub enum Showing {
     Ended,
 }
 
+/// Why something does not show, whatever its days are.
+#[derive(Clone, Debug, Serialize, Schema)]
+pub struct Stopped {
+    pub at: String,
+    /// Username.
+    pub by: String,
+    /// Whether that was bringing it back from the trash, also if someone had stopped it
+    /// before.
+    pub restored: bool,
+}
+
 impl Period {
     /// The period with what someone sent: days such as `2026-11-09`, or an empty text to
     /// remove one. What is left out stays. Without a first day it starts today.
