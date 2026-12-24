@@ -58,6 +58,7 @@ function Names({
           color="$text"
           overflowWrap="anywhere"
           typography="body"
+          wordBreak="keep-all"
         >
           {['· ' + nameOf(review), markOf(review)].filter(Boolean).join(' · ')}
         </Text>

@@ -9,6 +9,7 @@ import { Button } from '@/components/common/Button'
 import { LanguageMarks } from '@/components/content/LanguageMarks'
 import type { ContentText } from '@/components/content/list-words'
 import { accountNameQuery } from '@/lib/content-edit'
+import { useLocale } from '@/lib/locale'
 
 import type { ApprovalsText } from './approvals-text'
 import { isLate, isOver, shortTime } from './review-facts'
@@ -16,6 +17,7 @@ import { type Outcome, type Review, reviewedQuery } from './reviews-api'
 import { localTime } from './site-time'
 
 function Row({ children, term }: { children: ReactNode; term: string }) {
+  const english = useLocale() === 'en'
   return (
     <Flex
       gap="16px"
@@ -27,7 +29,8 @@ function Row({ children, term }: { children: ReactNode; term: string }) {
         color="$caption"
         flexShrink={0}
         typography="body"
-        w="64px"
+        // The English names are longer than those of the design.
+        w={english ? '80px' : '64px'}
         wordBreak="keep-all"
       >
         {term}
