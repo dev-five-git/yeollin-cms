@@ -4781,6 +4781,175 @@ async fn assembled_system_makes_boards() {
 }
 
 #[tokio::test]
+async fn assembled_system_writes_posts() {
+    use reqwest::Method;
+
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let (admin, _) = sign_in(&client, &server, ADMIN).await;
+    add_user(&client, &server, &admin, "haneul").await;
+    let (member, _) = sign_in(&client, &server, "haneul").await;
+    let send = async |method: Method, path: &str, token: &str, body: Value| {
+        let request = client.request(method, server.url(path)).bearer_auth(token);
+        let response = request.json(&body).send().await.unwrap();
+        (response.status().as_u16(), response.json::<Value>().await.unwrap_or_default())
+    };
+    let done = async |method: Method, path: &str, token: &str, body: Value| {
+        let (code, answer) = send(method, path, token, body).await;
+        assert_eq!(code, 200, "{path}: {answer}");
+        answer
+    };
+    let english = serde_json::json!({ "languages": [{ "code": "en", "public": true }] });
+    done(Method::PATCH, "/api/site/settings", &admin, english).await;
+    let board = serde_json::json!({
+        "slug": "notice", "names": { "ko": "공지사항" }, "categoriesEnabled": true,
+        "addCategories": [{ "names": { "ko": "공지" } }, { "names": { "ko": "행사" } }],
+    });
+    let board = done(Method::POST, "/api/boards", &admin, board).await;
+    let news = board["categories"][0]["id"].as_str().unwrap();
+    let board = board["id"].as_str().unwrap();
+    let at_board = format!("/api/boards/{board}");
+
+    let posts = "/api/boards/posts";
+    let at = |post: &Value| format!("{posts}/{}", post["id"].as_str().unwrap());
+    let write = async |title: &str, category: Option<&str>, pinned: bool| {
+        let post = serde_json::json!({
+            "boardId": board, "title": title, "categoryId": category, "pinned": pinned,
+            "fields": { "body": "본문", "heroImage": null },
+        });
+        done(Method::POST, posts, &member, post).await
+    };
+    let first = write("휴관 안내", Some(news), true).await;
+    let second = write("축제 안내", Some(news), false).await;
+    let third = write("채용 공고", None, false).await;
+    let numbers = [&first, &second, &third].map(|post| post["number"].as_i64().unwrap());
+    assert_eq!(numbers, [1, 2, 3]);
+    assert_eq!((&first["status"], &first["author"]), (&"draft".into(), &"haneul".into()));
+    let unknown = serde_json::json!({
+        "boardId": board, "title": "", "categoryId": "gone", "fields": { "body": "", "heroImage": null },
+    });
+    let (code, answer) = send(Method::POST, posts, &member, unknown).await;
+    assert_eq!((code, &answer["code"]), (400, &"UNKNOWN_CATEGORY".into()));
+
+    // Everyone who works in the admin publishes. Pinned posts are on top of the newest.
+    for post in [&second, &first] {
+        done(Method::POST, &format!("{}/publish", at(post)), &member, Value::Null).await;
+    }
+    let titles = async |query: &str| -> Vec<String> {
+        let found = done(Method::GET, &format!("{posts}?board={board}{query}"), &member, Value::Null).await;
+        let entries = found["entries"].as_array().unwrap();
+        assert_eq!(found["total"], entries.len());
+        entries.iter().map(|post| post["title"].as_str().unwrap().to_string()).collect()
+    };
+    done(Method::PUT, &at(&second), &member, serde_json::json!({ "pinned": true })).await;
+    done(Method::PUT, &at(&first), &member, serde_json::json!({ "pinned": false })).await;
+    for (query, expected) in [
+        ("", vec!["축제 안내", "휴관 안내", "채용 공고"]),
+        ("&search=안내", vec!["휴관 안내", "축제 안내"]),
+        ("&sort=title&order=asc", vec!["채용 공고", "축제 안내", "휴관 안내"]),
+        ("&category=none", vec!["채용 공고"]),
+        ("&status=draft", vec!["채용 공고"]),
+        ("&status=published", vec!["휴관 안내", "축제 안내"]),
+        ("&status=unpublished", vec![]),
+        ("&incomplete=en&search=채용", vec!["채용 공고"]),
+    ] {
+        assert_eq!(titles(query).await, expected, "{query}");
+    }
+    let counted = done(Method::GET, &at_board, &member, Value::Null).await;
+    assert_eq!((&counted["posts"], &counted["publishedPosts"]), (&3.into(), &2.into()));
+    assert_eq!(counted["categories"][0]["posts"], 2);
+
+    // Two people change the same thing, and each part on its own.
+    let stale = serde_json::json!({
+        "title": "새 제목", "categoryId": "",
+        "base": { "content": first["contentEdit"]["revision"], "options": 0 },
+    });
+    let (code, answer) = send(Method::PUT, &at(&first), &admin, stale).await;
+    assert_eq!((code, &answer["code"]), (409, &"EDIT_CONFLICT".into()));
+    let conflicts = answer["conflicts"].as_array().unwrap();
+    assert_eq!(conflicts.len(), 1, "{answer}");
+    assert_eq!((&conflicts[0]["part"], &conflicts[0]["edit"]["editedBy"]), (&"options".into(), &"haneul".into()));
+    let unchanged = done(Method::GET, &at(&first), &member, Value::Null).await;
+    assert_eq!(unchanged["title"], "휴관 안내", "nothing of it is saved");
+
+    // The languages of the site and the search know posts.
+    let translation = serde_json::json!({
+        "title": "Closed", "complete": true, "fields": { "body": "Text", "heroImage": null },
+    });
+    let english = format!("{}/translations/en", at(&first));
+    assert_eq!(done(Method::PUT, &english, &member, translation).await["state"], "complete");
+    assert_eq!(titles("&incomplete=en").await, ["축제 안내", "채용 공고"]);
+    let found = done(Method::GET, "/api/search?q=closed", &member, Value::Null).await;
+    assert_eq!(found["results"][0]["collection"], "posts");
+    let progress = "/api/site/languages/progress";
+    let progress = done(Method::GET, progress, &admin, Value::Null).await;
+    let english = progress["languages"].as_array().unwrap().iter().find(|one| one["code"] == "en");
+    let kinds = english.unwrap()["collections"].as_array().unwrap();
+    let counted = kinds.iter().find(|kind| kind["labelKo"] == "게시판 글").unwrap();
+    assert_eq!((&counted["complete"], &counted["total"]), (&1.into(), &3.into()));
+
+    // A post comes back with its number, which nobody else has got in the meantime.
+    done(Method::DELETE, &at(&second), &member, Value::Null).await;
+    let (code, gone) = send(Method::GET, &at(&second), &member, Value::Null).await;
+    assert_eq!((code, &gone["restorable"]), (410, &true.into()));
+    done(Method::DELETE, &at(&third), &member, Value::Null).await;
+    assert_eq!(write("다음 글", None, false).await["number"], 4);
+    let wanted = serde_json::json!({ "ids": [second["id"]] });
+    done(Method::POST, "/api/trash/restore", &admin, wanted).await;
+    let restored = done(Method::GET, &at(&second), &member, Value::Null).await;
+    assert_eq!(
+        (&restored["number"], &restored["status"], &restored["categoryId"], &restored["pinned"]),
+        (&2.into(), &"unpublished".into(), &news.into(), &true.into())
+    );
+
+    // Its settings change what happens to the posts.
+    let changes = serde_json::json!({ "removeCategories": [news], "public": false });
+    let changed = done(Method::PATCH, &at_board, &admin, changes).await;
+    assert_eq!((&changed["posts"], &changed["publishedPosts"]), (&3.into(), &0.into()));
+    let without = done(Method::GET, &at(&second), &member, Value::Null).await;
+    assert_eq!(without["categoryId"], Value::Null);
+    done(Method::POST, &format!("{}/publish", at(&second)), &member, Value::Null).await;
+    done(Method::PATCH, &at_board, &admin, serde_json::json!({ "approvalEnabled": true })).await;
+    done(Method::POST, &format!("{}/unpublish", at(&second)), &member, Value::Null).await;
+    let (code, refused) = send(Method::POST, &format!("{}/publish", at(&second)), &admin, Value::Null).await;
+    assert_eq!((code, &refused["code"]), (409, &"APPROVAL_REQUIRED".into()));
+    let (code, refused) = send(Method::DELETE, &at_board, &admin, Value::Null).await;
+    assert_eq!((code, &refused["code"]), (409, &"HAS_POSTS".into()));
+
+    // Webhooks learn what visitors notice, with the number instead of the slug.
+    let db = Database::connect(server.writable_database_url()).await.unwrap();
+    let kept = db
+        .query_all_raw(Statement::from_string(
+            DbBackend::Sqlite,
+            "SELECT name, payload FROM events
+             WHERE name IN ('content.published', 'content.unpublished', 'content.deleted') ORDER BY id",
+        ))
+        .await
+        .unwrap();
+    let kept: Vec<_> = kept
+        .iter()
+        .map(|row| {
+            let name: String = row.try_get("", "name").unwrap();
+            let own = row.try_get::<Value>("", "payload").unwrap()["content"]["own"].clone();
+            assert_eq!(own["address"]["board"], "notice");
+            let number = own["address"]["number"].as_i64().unwrap();
+            (name, number, own["seenBefore"] == true, own["seen"] == true)
+        })
+        .collect();
+    assert_eq!(
+        kept.iter().map(|(name, number, before, now)| (name.as_str(), *number, *before, *now)).collect::<Vec<_>>(),
+        [
+            ("content.published", 2, false, true),
+            ("content.published", 1, false, true),
+            ("content.deleted", 2, true, false),
+            ("content.deleted", 3, false, false),
+            ("content.published", 2, false, false),
+            ("content.unpublished", 2, false, false),
+        ]
+    );
+}
+
+#[tokio::test]
 async fn assembled_system_keeps_deleted_things_in_the_trash() {
     use reqwest::{multipart, Method};
 
@@ -4849,7 +5018,7 @@ async fn assembled_system_keeps_deleted_things_in_the_trash() {
     let newest = &listed["items"][0];
     assert_eq!((&newest["name"], &newest["deletedBy"]), (&"logo.png".into(), &"haneul".into()));
     let kinds: Vec<_> = listed["kinds"].as_array().unwrap().iter().map(|kind| &kind["name"]).collect();
-    assert_eq!(kinds, ["content.pages", "boards", "media"]);
+    assert_eq!(kinds, ["content.pages", "boards", "content.posts", "media"]);
     for (query, name) in [("kind=content.pages", "소개"), ("search=LOGO", "logo.png"), ("order=asc", "소개")] {
         let (_, found) = send(Method::GET, &format!("{trash}?{query}"), &admin, Value::Null).await;
         assert_eq!(found["items"][0]["name"], name, "{query}");

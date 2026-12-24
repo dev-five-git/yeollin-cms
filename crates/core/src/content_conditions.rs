@@ -1,0 +1,29 @@
+//! Conditions for plugins that list their [`OwnContent`](crate::OwnContent) by what they
+//! keep about it, to use in [`ContentQuery`](crate::ContentQuery).
+
+use sea_orm::{
+    sea_query::{SelectStatement, SimpleExpr},
+    ColumnTrait, Condition,
+};
+
+use crate::{contains, models::content_entries::Column};
+
+/// Entries whose ID is one of those that `ids` selects.
+pub fn entry_in(ids: SelectStatement) -> SimpleExpr {
+    Column::Id.in_subquery(ids)
+}
+
+/// Entries with the text in the title, for content whose slug nobody sees.
+pub fn entry_title_contains(text: &str) -> SimpleExpr {
+    contains(Column::Title, text)
+}
+
+/// Entries that visitors could see at some time, or those that nobody ever could.
+pub fn entry_was_published(was: bool) -> SimpleExpr {
+    let times = [Column::FirstPublishedAt, Column::PublishedAt];
+    match was {
+        true => times.into_iter().fold(Condition::any(), |any, time| any.add(time.is_not_null())),
+        false => times.into_iter().fold(Condition::all(), |all, time| all.add(time.is_null())),
+    }
+    .into()
+}

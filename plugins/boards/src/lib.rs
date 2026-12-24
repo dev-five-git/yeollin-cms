@@ -5,6 +5,7 @@ mod audit;
 mod board;
 pub mod models;
 mod names;
+mod post;
 pub mod routes;
 mod trash;
 
@@ -15,7 +16,9 @@ yeollin_plugin::yeollin_plugin! {
     title_ko: "게시판",
     description: "Makes boards such as notices, and sets what their posts can have.",
     description_ko: "공지사항 같은 게시판을 만들고, 글에 쓸 기능을 정합니다.",
-    trash: [trash::kind()],
+    own_content: [post::content()],
+    trash: [trash::boards(), trash::posts()],
 }
 
-pub use models::{boards, categories, old_slugs};
+pub use models::{boards, categories, old_slugs, posts};
+pub use post::PostFields;

@@ -10,11 +10,11 @@ use sea_orm::{
     QueryOrder, Set,
 };
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Map, Value};
 use vespera::Schema;
 
 use crate::{
-    rich_text::{is_media, RichText},
+    rich_text::{is_media_reference, RichText},
     content_trash::{discard_entry, count_content_in_trash},
     models::{
         content_deletions, content_entries, content_old_slugs, content_translations, settings,
@@ -266,6 +266,8 @@ pub enum ContentSort {
     Title,
     #[default]
     UpdatedAt,
+    /// When it was published. Those that never were are in between by their creation.
+    PublishedAt,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Schema)]
@@ -288,6 +290,11 @@ pub struct ContentQuery {
     pub incomplete: Option<String>,
     pub sort: ContentSort,
     pub order: SortOrder,
+    /// What a plugin knows about its own content, such as
+    /// [`entry_in`](crate::entry_in).
+    pub only: Vec<SimpleExpr>,
+    /// Entries that come before all others.
+    pub first: Option<SimpleExpr>,
 }
 
 /// Paginated typed collection result.
@@ -518,8 +525,9 @@ where
         })
     }
 
-    /// The entry for events, which webhooks pass on to other sites.
-    fn snapshot(&self, record: &ContentRecord<T>) -> Result<ContentSnapshot, ContentError> {
+    /// The entry for events, which webhooks pass on to other sites. A plugin adds
+    /// [`ContentSnapshot::own`] to its own content.
+    pub fn snapshot(&self, record: &ContentRecord<T>) -> Result<ContentSnapshot, ContentError> {
         let mut snapshot = ContentSnapshot::from_record(record)?;
         if self.images == Images::Missing {
             snapshot.fields = serde_json::to_value(self.shown(record.fields.clone())?)?;
@@ -557,9 +565,24 @@ where
                     .add(contains(content_entries::Column::Slug, search)),
             );
         }
+        for condition in query.only {
+            found = found.filter(condition);
+        }
+        if let Some(first) = query.first {
+            found = found.order_by(first, Order::Desc);
+        }
         let found = match query.sort {
             ContentSort::Title => found.order_by(content_entries::Column::Title, order),
             ContentSort::UpdatedAt => found.order_by(content_entries::Column::UpdatedAt, order),
+            ContentSort::PublishedAt => {
+                let times = [
+                    content_entries::Column::PublishedAt,
+                    content_entries::Column::FirstPublishedAt,
+                    content_entries::Column::CreatedAt,
+                ];
+                let time = Func::coalesce(times.map(Expr::col));
+                found.order_by(Expr::expr(time), order)
+            }
         }
         // Keeps entries with equal values from moving between pages.
         .order_by(content_entries::Column::Id, Order::Asc);
@@ -1033,6 +1056,17 @@ where
         Ok((decode_record(stored, attached, &languages)?, true))
     }
 
+    /// The entry as a transaction sees it.
+    pub async fn get_in(
+        &self,
+        db: &DatabaseTransaction,
+        id: &str,
+    ) -> Result<ContentRecord<T>, ContentError> {
+        let model = find_entry(db, self.collection, id).await?;
+        let languages = ContentLanguages::load(db).await?;
+        decode_record(model, Attached::load(db, id).await?, &languages)
+    }
+
     /// Delete an entry. If the trash keeps it, it can come back for a while.
     pub async fn delete(
         &self,
@@ -1042,19 +1076,9 @@ where
         id: &str,
     ) -> Result<String, ContentError> {
         let mut transaction = events.begin().await?;
-        let db = transaction.connection();
-        let model = find_entry(db, self.collection, id).await?;
-        let languages = ContentLanguages::load(db).await?;
-        let record: ContentRecord<T> =
-            decode_record(model.clone(), Attached::default(), &languages)?;
-        discard_entry(db, trash, actor, model).await?;
-        content_deletions::ActiveModel {
-            entry_id: Set(id.to_string()),
-            deleted_by: Set(actor.to_string()),
-            deleted_at: Set(chrono::Utc::now().into()),
-        }
-        .insert(db)
-        .await?;
+        let record = self
+            .delete_in(transaction.connection(), trash, actor, id, Value::Null)
+            .await?;
         transaction
             .emit(&ContentDeleted {
                 actor: actor.to_string(),
@@ -1062,7 +1086,33 @@ where
             })
             .await?;
         transaction.commit().await?;
-        Ok(id.to_string())
+        Ok(record.id)
+    }
+
+    /// [`Self::delete`] as part of something larger, which has to tell others of it.
+    ///
+    /// The trash keeps `own` with the entry, which is what the plugin needs besides it
+    /// to bring it back. [`own_part_in_trash`](crate::own_part_in_trash) reads it.
+    pub async fn delete_in(
+        &self,
+        db: &DatabaseTransaction,
+        trash: Trash,
+        actor: &str,
+        id: &str,
+        own: Value,
+    ) -> Result<ContentRecord<T>, ContentError> {
+        let model = find_entry(db, self.collection, id).await?;
+        let languages = ContentLanguages::load(db).await?;
+        let record = decode_record(model.clone(), Attached::default(), &languages)?;
+        discard_entry(db, trash, actor, model, own).await?;
+        content_deletions::ActiveModel {
+            entry_id: Set(id.to_string()),
+            deleted_by: Set(actor.to_string()),
+            deleted_at: Set(chrono::Utc::now().into()),
+        }
+        .insert(db)
+        .await?;
+        Ok(record)
     }
 }
 
@@ -1309,7 +1359,7 @@ async fn needs_media_text(db: &impl ConnectionTrait) -> Result<bool, ContentErro
 /// Take out what refers to an image, in formatted text and in fields of its own.
 fn drop_images(value: &mut Value) {
     match value {
-        Value::String(text) if is_media(text) => *value = Value::Null,
+        Value::String(text) if is_media_reference(text) => *value = Value::Null,
         Value::Object(fields) => {
             for (name, field) in fields {
                 match field {
@@ -1707,6 +1757,21 @@ pub struct ContentSnapshot {
     pub created_at: String,
     pub updated_at: String,
     pub published_at: Option<String>,
+    /// For content that a plugin has its own API for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub own: Option<OwnContentState>,
+}
+
+/// What only the plugin knows about an entry of its own content.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnContentState {
+    /// Whether visitors could see it until now.
+    pub seen_before: bool,
+    /// Whether they can from now on.
+    pub seen: bool,
+    /// What the public API finds it by, instead of its slug.
+    pub address: Map<String, Value>,
 }
 
 impl ContentSnapshot {
@@ -1725,6 +1790,7 @@ impl ContentSnapshot {
             created_at: record.created_at.clone(),
             updated_at: record.updated_at.clone(),
             published_at: record.published_at.clone(),
+            own: None,
         })
     }
 }
@@ -1744,6 +1810,7 @@ impl TryFrom<content_entries::Model> for ContentSnapshot {
             created_at: model.created_at.to_rfc3339(),
             updated_at: model.updated_at.to_rfc3339(),
             published_at: model.published_at.map(|value| value.to_rfc3339()),
+            own: None,
         })
     }
 }

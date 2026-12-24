@@ -5,6 +5,7 @@ use sea_orm::{
     ModelTrait, PaginatorTrait, QueryFilter, Select,
 };
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::{
     content::{ensure_slug_available, first_published_at},
@@ -33,6 +34,15 @@ struct EntryInTrash {
     entry: content_entries::Model,
     old_slugs: Vec<content_old_slugs::Model>,
     translations: Vec<content_translations::Model>,
+    /// What a plugin keeps about its own content.
+    #[serde(default, skip_serializing_if = "Value::is_null")]
+    own: Value,
+}
+
+/// What [`ContentRepository::delete_in`](crate::ContentRepository::delete_in) got as
+/// `own`. Null if it was nothing.
+pub fn own_part_in_trash(item: &Discarded) -> Value {
+    item.data["own"].clone()
 }
 
 /// Move an entry into the trash. Others may use its slugs from now on.
@@ -41,6 +51,7 @@ pub(crate) async fn discard_entry(
     trash: Trash,
     actor: &str,
     entry: content_entries::Model,
+    own: Value,
 ) -> Result<(), ContentError> {
     let old_slugs = content_old_slugs::Entity::find()
         .filter(content_old_slugs::Column::EntryId.eq(&entry.id))
@@ -70,6 +81,7 @@ pub(crate) async fn discard_entry(
             entry,
             old_slugs,
             translations,
+            own,
         })?,
     };
     trash.discard(db, actor, item).await?;
@@ -93,6 +105,7 @@ pub async fn restore_content(
         mut entry,
         old_slugs,
         mut translations,
+        ..
     } = serde_json::from_value(item.data.clone())?;
     let db = transaction.connection();
     if let Some(slug) = slug {

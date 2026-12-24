@@ -437,6 +437,7 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
                         incomplete: query.incomplete,
                         sort: query.sort.unwrap_or_default(),
                         order: query.order.unwrap_or_default(),
+                        ..Default::default()
                     })
                     .await?;
                 Ok(yeollin_plugin::vespera::axum::Json(result.into()))

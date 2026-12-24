@@ -4,7 +4,10 @@ mod widgets;
 
 use serde::{Deserialize, Serialize};
 use vespera::Schema;
-use yeollin_plugin::{yeollin_core::RichText, ContentFields};
+use yeollin_plugin::{
+    yeollin_core::{is_media_reference, RichText},
+    ContentFields,
+};
 
 /// Fields specific to the reference pages collection.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, Schema)]
@@ -27,17 +30,8 @@ impl ContentFields for PageFields {
         if self.hero_alt.chars().count() > 240 {
             return Err("heroAlt must be at most 240 characters".to_string());
         }
-        if let Some(reference) = self.hero_image.as_deref() {
-            let id = reference
-                .strip_prefix("media:")
-                .ok_or_else(|| "heroImage must be a media reference".to_string())?;
-            if id.len() != 32
-                || !id
-                    .bytes()
-                    .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-            {
-                return Err("heroImage must be a canonical media reference".to_string());
-            }
+        if self.hero_image.as_deref().is_some_and(|image| !is_media_reference(image)) {
+            return Err("heroImage must be a canonical media reference".to_string());
         }
         Ok(())
     }

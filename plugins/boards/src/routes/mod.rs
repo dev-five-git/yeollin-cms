@@ -1,7 +1,12 @@
 //! Boards, mounted at `/api/boards`. Everyone who works in the admin reads them,
 //! because the menu and the editor of posts need them. Administrators change them.
 
-use std::{collections::BTreeMap, ops::RangeInclusive};
+pub mod posts;
+
+use std::{
+    collections::{BTreeMap, HashMap},
+    ops::RangeInclusive,
+};
 
 use axum::{extract::Path, Extension, Json};
 use sea_orm::{ActiveModelTrait, DatabaseConnection, IntoActiveModel, Set};
@@ -17,6 +22,7 @@ use crate::{
     board::{last_position, random_id, Board},
     models::{boards, categories},
     names::{self, unreadable},
+    post::{forget_categories, Counts},
     trash::discarded,
 };
 
@@ -43,6 +49,9 @@ pub struct BoardResponse {
     pub pinning_enabled: bool,
     pub periods_enabled: bool,
     pub approval_enabled: bool,
+    pub posts: u64,
+    /// Those that visitors can see.
+    pub published_posts: u64,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -59,6 +68,8 @@ pub struct CategoryResponse {
     pub id: String,
     /// By language.
     pub names: BTreeMap<String, String>,
+    /// How many posts have it.
+    pub posts: u64,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Schema)]
@@ -128,10 +139,7 @@ pub async fn list_boards(
     Extension(current): Extension<CurrentUser>,
 ) -> Result<Json<ListBoardsResponse>, PluginError> {
     current.require_staff()?;
-    let boards = Board::all(&db).await?;
-    Ok(Json(ListBoardsResponse {
-        boards: boards.into_iter().map(BoardResponse::new).collect::<PluginResult<_>>()?,
-    }))
+    Ok(Json(ListBoardsResponse::new(Board::all(&db).await?, &Counts::load(&db).await?)?))
 }
 
 /// Make a board, for the end of the menu.
@@ -161,7 +169,7 @@ pub async fn create_board(
         })
         .await?;
     transaction.commit().await?;
-    Ok(Json(BoardResponse::new(board)?))
+    Ok(Json(BoardResponse::new(board, &HashMap::new())?))
 }
 
 /// Read a board.
@@ -172,7 +180,8 @@ pub async fn get_board(
     Path(id): Path<String>,
 ) -> Result<Json<BoardResponse>, PluginError> {
     current.require_staff()?;
-    Ok(Json(BoardResponse::new(Board::find(&db, &id).await?)?))
+    let board = Board::find(&db, &id).await?;
+    Ok(Json(BoardResponse::new(board, &Counts::load(&db).await?)?))
 }
 
 /// Change a board.
@@ -189,10 +198,12 @@ pub async fn change_board(
     let languages = ContentLanguages::load(db).await?;
     let mut board = Board::find(db, &id).await?;
     let before = configured(&board)?;
+    forget_categories(db, &id, request.remove_categories.clone()).await?;
     change(db, &mut board, request, &languages).await?;
+    let counts = Counts::load(db).await?;
     let changes = SettingChange::all(&before, &configured(&board)?);
     if changes.is_empty() {
-        return Ok(Json(BoardResponse::new(board)?));
+        return Ok(Json(BoardResponse::new(board, &counts)?));
     }
     board.board.updated_at = chrono::Utc::now().into();
     board.update(db).await?;
@@ -205,7 +216,7 @@ pub async fn change_board(
         })
         .await?;
     transaction.commit().await?;
-    Ok(Json(BoardResponse::new(board)?))
+    Ok(Json(BoardResponse::new(board, &counts)?))
 }
 
 /// Move a board to another place in the menu.
@@ -252,10 +263,9 @@ pub async fn move_board(
             })
             .await?;
     }
+    let counts = Counts::load(transaction.connection()).await?;
     transaction.commit().await?;
-    Ok(Json(ListBoardsResponse {
-        boards: boards.into_iter().map(BoardResponse::new).collect::<PluginResult<_>>()?,
-    }))
+    Ok(Json(ListBoardsResponse::new(boards, &counts)?))
 }
 
 /// Delete a board. It can come back from the trash.
@@ -270,6 +280,9 @@ pub async fn delete_board(
     let mut transaction = events.begin().await?;
     let db = transaction.connection();
     let board = Board::find(db, &id).await?;
+    if Counts::load(db).await?.contains_key(&id) {
+        return Err(PluginError::conflict("The board has posts").with_code("HAS_POSTS"));
+    }
     let name = called(&board, &ContentLanguages::load(db).await?)?;
     board.delete(db).await?;
     trash.discard(db, &current.sub, discarded(&board, &name)?).await?;
@@ -413,14 +426,27 @@ fn called(board: &Board, languages: &ContentLanguages) -> PluginResult<String> {
     Ok(names::shown(&names::read(&board.board.names)?, languages).to_string())
 }
 
+impl ListBoardsResponse {
+    fn new(boards: Vec<Board>, counts: &HashMap<String, Counts>) -> PluginResult<Self> {
+        let boards = boards.into_iter().map(|board| BoardResponse::new(board, counts));
+        Ok(Self {
+            boards: boards.collect::<PluginResult<_>>()?,
+        })
+    }
+}
+
 impl BoardResponse {
-    fn new(board: Board) -> PluginResult<Self> {
+    /// `counts` are those of every board.
+    fn new(board: Board, counts: &HashMap<String, Counts>) -> PluginResult<Self> {
         let Board {
             board,
             categories,
             old_slugs,
         } = board;
+        let counts = counts.get(&board.id).cloned().unwrap_or_default();
         Ok(Self {
+            posts: counts.all,
+            published_posts: if board.public { counts.published } else { 0 },
             id: board.id,
             slug: board.slug,
             old_slugs: old_slugs
@@ -439,6 +465,7 @@ impl BoardResponse {
                 .map(|category| {
                     Ok(CategoryResponse {
                         names: names::read(&category.names)?,
+                        posts: counts.categories.get(&category.id).copied().unwrap_or(0),
                         id: category.id,
                     })
                 })
