@@ -1,5 +1,6 @@
 //! Public forms with a privacy-conscious administrator submission inbox.
 
+mod fields;
 pub mod models;
 pub mod routes;
 mod widgets;

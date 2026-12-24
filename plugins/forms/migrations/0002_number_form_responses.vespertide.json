@@ -1,0 +1,55 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/migration.schema.json",
+  "actions": [
+    {
+      "column": {
+        "comment": "Number of the newest response, even if it is deleted",
+        "default": 0,
+        "name": "last_number",
+        "nullable": false,
+        "type": "integer"
+      },
+      "fill_with": null,
+      "table": "definitions",
+      "type": "add_column"
+    },
+    {
+      "column": {
+        "comment": "By language. Empty in forms from before there were several",
+        "default": "'{}'",
+        "name": "success_messages",
+        "nullable": false,
+        "type": "json"
+      },
+      "fill_with": null,
+      "table": "definitions",
+      "type": "add_column"
+    },
+    {
+      "column": {
+        "comment": "Counts the responses of the form from 1",
+        "default": 0,
+        "name": "number",
+        "nullable": false,
+        "type": "integer"
+      },
+      "fill_with": null,
+      "table": "submissions",
+      "type": "add_column"
+    },
+    {
+      "description": "Number the responses of every form in the order they came",
+      "sql": "UPDATE forms_submissions SET number = counted.position FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY form_id ORDER BY created_at, id) AS position FROM forms_submissions) AS counted WHERE counted.id = forms_submissions.id",
+      "type": "data_migration"
+    },
+    {
+      "description": "Continue after the newest response",
+      "sql": "UPDATE forms_definitions SET last_number = (SELECT COUNT(*) FROM forms_submissions WHERE forms_submissions.form_id = forms_definitions.id)",
+      "type": "data_migration"
+    }
+  ],
+  "comment": "number form responses",
+  "created_at": "2026-12-24T02:28:55Z",
+  "id": "52416387-9ec7-43f7-8942-8b8141fc1396",
+  "version": 2
+}

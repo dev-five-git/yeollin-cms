@@ -25,6 +25,11 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Added
 
+- Responses of forms have a number that counts from 1 in every form. Existing ones are numbered in the order they came, and the number of a deleted response stays unused.
+- `GET /api/forms/submissions` lists the responses of one form or of all, by period and by text in the answers. A row has the first two answers; `GET /api/forms/submissions/{id}` answers the whole response and `DELETE` removes it for good. `POST /api/forms/submissions/export` answers every response that fits the conditions, once it has recorded why they are taken out. The activity log keeps who opened, exported, or deleted responses, without the answers and the search text.
+- Forms ask for phone numbers, numbers, dates, several options (`multiselect`), and consent. A consent field has the full text that people agree to, and the response keeps it as it was shown. **Checkbox fields can no longer be added**; forms that have one keep it.
+- The success message of a form can be written in every language of the site. `GET /api/forms/public` and `POST /api/forms/submit` take the `locale`.
+- Lists of forms tell how many responses each one has (`submissionCount`). A form name that is taken answers with the code `FORM_NAME_IN_USE`.
 - The media settings have a screen of their own, `/media/settings`: the largest image, the largest document, and whether images need an alternative text. A number that the server would refuse is told below its field, and leaving asks before changes are lost. Settings pages of plugins now show *Plugins* as the current menu.
 - The media settings can make the alternative text of images optional with `altTextRequired`. It is required by default, as accessibility rules ask for it. If it is optional, the editor warns about an empty one, and saving, publishing, and completing a translation go on. `GET /api/media/rules` tells the settings to standard administrators.
 - Putting an image into content of the default language starts with the alternative text that the media library has for it. Other languages start without one, as it is in the default language.

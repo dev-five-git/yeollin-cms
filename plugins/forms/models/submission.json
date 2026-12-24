@@ -5,6 +5,7 @@
   "columns": [
     { "name": "id", "type": "text", "nullable": false, "primary_key": true },
     { "name": "form_id", "type": "text", "nullable": false, "index": true },
+    { "name": "number", "type": "integer", "nullable": false, "default": 0, "comment": "Counts the responses of the form from 1" },
     { "name": "form_name", "type": "text", "nullable": false },
     { "name": "form_fields", "type": "json", "nullable": false },
     { "name": "values", "type": "json", "nullable": false },

@@ -14,9 +14,26 @@ yeollin plugin doctor
 
 Administrators create forms in the **Forms** screen. A form has a display name,
 description, success message, enabled switch, hourly submission limit, and 1–20
-fields. Supported field types are short text, email, long text, checkbox, and
-select. Field IDs are stable lowercase kebab-case names; changing an ID creates
+fields. Field IDs are stable lowercase kebab-case names; changing an ID creates
 a different value in future submissions.
+
+| Kind | Asks for | Answer |
+|---|---|---|
+| `text`, `textarea` | Short or long text | Text of up to 500 or 5,000 characters |
+| `email`, `phone` | An address or a number | Text |
+| `number` | A number | JSON number |
+| `date` | A day | Text such as `2026-12-24` |
+| `select`, `multiselect` | One or several of up to 50 `options` | Text, or a list of texts |
+| `consent` | Agreement to its `label` and `details` | `true` or `false` |
+| `checkbox` | Only in forms that had one before `consent` | `true` or `false` |
+
+Write into `details` why the data is collected, which data, how long it is
+kept, and what follows from refusing. The response keeps the text as it was
+shown, and `false` if someone did not agree to an optional one. A response
+without a required consent is refused.
+
+The success message is written in the default language of the site
+(`successMessage`) and in the others (`successMessageTranslations`, by code).
 
 The submission inbox stores the exact field definition that accepted every
 submission. Editing a form therefore never changes the labels or interpretation
@@ -29,7 +46,16 @@ Every administrator of the site can use these routes, standard ones included:
 |---|---|---|
 | `GET` / `POST` | `/api/forms` | List or create forms |
 | `GET` / `PUT` / `DELETE` | `/api/forms/{id}` | Read, replace, or remove a form |
-| `GET` | `/api/forms/{id}/submissions` | Read its paginated submission inbox |
+| `GET` | `/api/forms/submissions` | List responses of one form (`formId`) or of all, by `days` or `from` and `to`, and by `search` |
+| `GET` / `DELETE` | `/api/forms/submissions/{id}` | Open or delete one response |
+| `POST` | `/api/forms/submissions/export` | Take out every response that fits, with a `reason` |
+
+Responses are numbered from 1 in every form, and a deleted number stays unused.
+A list shows the first two answers. Opening, exporting, and deleting responses
+is recorded in the activity log with the form, the number, and the person, but
+never with the answers. An export also records its reason, its period, whether a
+search narrowed it, and how many responses it had. The reason `other` needs a
+`reasonDetail`.
 
 ## Public integration
 
@@ -37,7 +63,7 @@ Only the following two exact paths are public. A form ID is a 32-character,
 lowercase hexadecimal opaque identifier, not a name or a filesystem path.
 
 ```text
-GET  /api/forms/public?id=<form-id>
+GET  /api/forms/public?id=<form-id>&locale=en
 POST /api/forms/submit
 ```
 
@@ -51,9 +77,13 @@ the creator or the submission quota. A client submits JSON in this shape:
   "values": {
     "email": "visitor@example.com",
     "terms": true
-  }
+  },
+  "locale": "en"
 }
 ```
+
+`locale` may be left out. It chooses the language of `successMessage`, which
+falls back to the default one.
 
 The server rejects unknown field IDs, wrong JSON types, blank required values,
 invalid email values, overlong text, and select values not declared by the

@@ -8,15 +8,12 @@ use serde::{Deserialize, Serialize};
 use site::SiteSettings;
 use vespera::Schema;
 use yeollin_plugin::{
+    days::{days_until, today, zone_named},
     Authorize, ChartData, CurrentUser, DatabaseConnection, NumberData, PluginError, SettingsStore,
     WidgetRegistry, WidgetSource, WidgetText,
 };
 
-use crate::{
-    arrange,
-    days::{days_until, today},
-    Content, DashboardSettings, Shortcut, PLUGIN_NAME,
-};
+use crate::{arrange, Content, DashboardSettings, Shortcut, PLUGIN_NAME};
 
 /// What the dashboard shows and what the detail page starts with.
 const DEFAULT_DAYS: u64 = 30;
@@ -170,8 +167,7 @@ pub async fn get_widget_data(
         PluginError::internal()
     };
     let site = SettingsStore::read_persisted::<SiteSettings>(&db, site::PLUGIN_NAME).await?;
-    // Validated when the site was saved.
-    let zone = site.time_zone.parse().unwrap_or(chrono_tz::UTC);
+    let zone = zone_named(&site.time_zone);
     let today = today(chrono::Utc::now(), zone);
     let title = installed.widget.title().clone();
 

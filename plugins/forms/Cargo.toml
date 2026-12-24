@@ -10,13 +10,18 @@ path = "src/lib.rs"
 
 [dependencies]
 yeollin-plugin = { workspace = true }
+site = { path = "../site" }
 vespera = { workspace = true }
 vespertide = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 axum = { workspace = true }
 chrono = { workspace = true }
+chrono-tz = { workspace = true }
 rand = { workspace = true }
 sea-orm = { workspace = true }
 anyhow = { workspace = true }
 tracing = { workspace = true }
+
+[dev-dependencies]
+rstest = { workspace = true }

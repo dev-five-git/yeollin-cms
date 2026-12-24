@@ -2,14 +2,20 @@
 
 use chrono::{DateTime, Days, NaiveDate, NaiveTime, TimeZone, Utc};
 use chrono_tz::Tz;
-use yeollin_plugin::DayRange;
 
-pub(crate) fn today(now: DateTime<Utc>, zone: Tz) -> NaiveDate {
+use crate::DayRange;
+
+/// The time zone that the site is set to. Names are checked when it is saved.
+pub fn zone_named(name: &str) -> Tz {
+    name.parse().unwrap_or(Tz::UTC)
+}
+
+pub fn today(now: DateTime<Utc>, zone: Tz) -> NaiveDate {
     now.with_timezone(&zone).date_naive()
 }
 
 /// The `count` days up to and including `last`.
-pub(crate) fn days_until(last: NaiveDate, zone: Tz, count: u64) -> DayRange {
+pub fn days_until(last: NaiveDate, zone: Tz, count: u64) -> DayRange {
     DayRange::new(
         (0..count)
             .rev()
@@ -21,7 +27,7 @@ pub(crate) fn days_until(last: NaiveDate, zone: Tz, count: u64) -> DayRange {
 }
 
 /// Midnight, or the first moment after it where clocks skip midnight.
-fn start_of(date: NaiveDate, zone: Tz) -> DateTime<Utc> {
+pub fn start_of(date: NaiveDate, zone: Tz) -> DateTime<Utc> {
     let midnight = date.and_time(NaiveTime::MIN);
     (0..24)
         .find_map(|quarter| {
