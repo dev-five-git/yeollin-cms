@@ -15,7 +15,8 @@ interface AuditPage {
   total: number
   page: number
   pageSize: number
-  retentionDays: number
+  accessYears: number
+  changeYears: number
 }
 
 class AuditRequestError extends Error {
@@ -57,8 +58,8 @@ function parseAuditPage(value: unknown): AuditPage {
     total: typeof value.total === 'number' ? value.total : 0,
     page: typeof value.page === 'number' ? value.page : 1,
     pageSize: typeof value.pageSize === 'number' ? value.pageSize : 20,
-    retentionDays:
-      typeof value.retentionDays === 'number' ? value.retentionDays : 90,
+    accessYears: typeof value.accessYears === 'number' ? value.accessYears : 1,
+    changeYears: typeof value.changeYears === 'number' ? value.changeYears : 3,
   }
 }
 
@@ -96,7 +97,8 @@ export default function AuditLogPage() {
     total: 0,
     page: 1,
     pageSize: 20,
-    retentionDays: 90,
+    accessYears: 1,
+    changeYears: 3,
   })
   const [page, setPage] = useState(1)
   const [draftFilter, setDraftFilter] = useState('')
@@ -235,7 +237,8 @@ export default function AuditLogPage() {
                 Retention policy
               </Text>
               <Text color="$title" typography="h3">
-                {auditPage.retentionDays} days
+                {auditPage.accessYears} years for sign-ins and personal data,{' '}
+                {auditPage.changeYears} for changes
               </Text>
             </VStack>
           </Box>

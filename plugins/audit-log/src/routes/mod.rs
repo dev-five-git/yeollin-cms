@@ -6,7 +6,7 @@ use serde_json::Value;
 use vespera::Schema;
 use yeollin_plugin::{Authorize, CurrentUser, EventBus, PluginError, SettingsStore};
 
-use crate::{retention_cutoff, AuditLogSettings};
+use crate::AuditLogSettings;
 
 const DEFAULT_PAGE_SIZE: u64 = 20;
 const MAX_PAGE_SIZE: u64 = 100;
@@ -35,7 +35,10 @@ pub struct ListAuditEventsResponse {
     pub total: u64,
     pub page: u64,
     pub page_size: u64,
-    pub retention_days: u32,
+    /// Years that sign-ins and the use of personal data stay on record.
+    pub access_years: u32,
+    /// Years that changes stay on record.
+    pub change_years: u32,
 }
 
 /// List audit-marked events newest first.
@@ -59,9 +62,9 @@ pub async fn list_audit_events(
         .filter(|name| !name.is_empty());
     let settings = settings.get::<AuditLogSettings>("audit-log").await?;
 
-    events
-        .purge_audited_before(retention_cutoff(&settings))
-        .await?;
+    for (kind, cutoff) in settings.cutoffs() {
+        events.purge_audited_before(kind, cutoff).await?;
+    }
     let (event_rows, total) = events
         .audited_events((page - 1) * page_size, page_size, event_name)
         .await?;
@@ -80,6 +83,7 @@ pub async fn list_audit_events(
         total,
         page,
         page_size,
-        retention_days: settings.retention_days,
+        access_years: settings.access_years,
+        change_years: settings.change_years,
     }))
 }

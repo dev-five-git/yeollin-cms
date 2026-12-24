@@ -434,6 +434,7 @@ dependencies = [
  "anyhow",
  "axum",
  "chrono",
+ "rstest",
  "serde",
  "serde_json",
  "tracing",

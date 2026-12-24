@@ -568,7 +568,9 @@ drainer also polls, so a committed row is recovered after a process exits
 between commit and wake.
 
 `Event::AUDIT` defaults to `false`. Set it to `true` only when the payload is
-useful as administrator-facing history. The `audit-log` plugin reads those rows
+useful as administrator-facing history. `Event::AUDIT_KIND` is `Change` unless
+you set it: use `Personal` when someone reads, takes out, or deletes personal
+data, and `Access` for sign-ins. The kinds are kept for different times. The `audit-log` plugin reads those rows
 directly from the outbox, newest first; it does not copy them into plugin-owned
 storage. Audit payloads therefore need the same deliberate data-minimisation as
 logs: do not emit passwords, tokens, secret values, or unnecessary personal

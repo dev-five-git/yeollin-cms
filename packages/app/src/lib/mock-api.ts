@@ -740,7 +740,8 @@ function handleAudit(path: string, method: string, url: URL) {
     events: page.items,
     page: page.page,
     pageSize: page.pageSize,
-    retentionDays: 90,
+    accessYears: 1,
+    changeYears: 3,
     total: filtered.length,
   })
 }

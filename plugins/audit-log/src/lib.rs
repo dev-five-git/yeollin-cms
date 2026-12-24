@@ -4,23 +4,49 @@ mod routes;
 
 use serde::{de, Deserialize, Deserializer, Serialize};
 use vespera::Schema;
-use yeollin_plugin::{DatabaseConnection, EventEnvelope, SettingsStore, SubscriberRegistration};
+use yeollin_plugin::{
+    yeollin_core::purge_audited_events_before, AuditKind, DatabaseConnection, EventEnvelope,
+    SettingsStore, SubscriberRegistration,
+};
 
 const PLUGIN_NAME: &str = "audit-log";
-const DEFAULT_RETENTION_DAYS: u32 = 90;
-const MAX_RETENTION_DAYS: u32 = 3_650;
+/// The least that is allowed is also the default.
+const LEAST_ACCESS_YEARS: u32 = 1;
+const LEAST_CHANGE_YEARS: u32 = 3;
+const MOST_YEARS: u32 = 10;
 
-/// Retention policy applied to audit-marked event rows.
-#[derive(Clone, Debug, Serialize, Schema)]
+/// How long records are kept. Older ones are deleted for good.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Schema)]
 #[serde(rename_all = "camelCase")]
 pub struct AuditLogSettings {
-    pub retention_days: u32,
+    /// Years for sign-ins and for what is done with personal data, from 1 to 10
+    pub access_years: u32,
+    /// Years for changes of content, settings, and accounts, from 3 to 10
+    pub change_years: u32,
+}
+
+impl AuditLogSettings {
+    /// The moments before which records of each kind have expired.
+    pub(crate) fn cutoffs(&self) -> [(AuditKind, chrono::DateTime<chrono::FixedOffset>); 3] {
+        let ago = |years: u32| {
+            chrono::Utc::now()
+                .checked_sub_months(chrono::Months::new(12 * years))
+                .unwrap_or_default()
+                .into()
+        };
+        [
+            (AuditKind::Access, ago(self.access_years)),
+            (AuditKind::Personal, ago(self.access_years)),
+            (AuditKind::Change, ago(self.change_years)),
+        ]
+    }
 }
 
 impl Default for AuditLogSettings {
     fn default() -> Self {
         Self {
-            retention_days: DEFAULT_RETENTION_DAYS,
+            access_years: LEAST_ACCESS_YEARS,
+            change_years: LEAST_CHANGE_YEARS,
         }
     }
 }
@@ -28,7 +54,10 @@ impl Default for AuditLogSettings {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RawAuditLogSettings {
-    retention_days: u32,
+    access_years: Option<u32>,
+    change_years: Option<u32>,
+    /// From before records were kept for years. One number was for all of them.
+    retention_days: Option<u32>,
 }
 
 impl<'de> Deserialize<'de> for AuditLogSettings {
@@ -37,28 +66,35 @@ impl<'de> Deserialize<'de> for AuditLogSettings {
         D: Deserializer<'de>,
     {
         let raw = RawAuditLogSettings::deserialize(deserializer)?;
-        if !(1..=MAX_RETENTION_DAYS).contains(&raw.retention_days) {
-            return Err(de::Error::custom(format!(
-                "retentionDays must be between 1 and {MAX_RETENTION_DAYS}"
-            )));
-        }
+        let years = |name: &'static str, given: Option<u32>, least: u32| {
+            // Rounded up, so an upgrade never deletes what a site wanted to keep.
+            let before = raw
+                .retention_days
+                .map(|days| days.div_ceil(365).clamp(least, MOST_YEARS));
+            let years = given
+                .or(before)
+                .ok_or_else(|| de::Error::missing_field(name))?;
+            if (least..=MOST_YEARS).contains(&years) {
+                Ok(years)
+            } else {
+                Err(de::Error::custom(format!(
+                    "{name} must be between {least} and {MOST_YEARS}"
+                )))
+            }
+        };
         Ok(Self {
-            retention_days: raw.retention_days,
+            access_years: years("accessYears", raw.access_years, LEAST_ACCESS_YEARS)?,
+            change_years: years("changeYears", raw.change_years, LEAST_CHANGE_YEARS)?,
         })
     }
 }
 
-pub(crate) fn retention_cutoff(
-    settings: &AuditLogSettings,
-) -> chrono::DateTime<chrono::FixedOffset> {
-    (chrono::Utc::now() - chrono::Duration::days(i64::from(settings.retention_days))).into()
-}
-
 async fn enforce_retention(db: &DatabaseConnection) -> anyhow::Result<()> {
     let settings = SettingsStore::read_persisted::<AuditLogSettings>(db, PLUGIN_NAME).await?;
-    let deleted =
-        yeollin_plugin::yeollin_core::purge_audited_events_before(db, retention_cutoff(&settings))
-            .await?;
+    let mut deleted = 0;
+    for (kind, cutoff) in settings.cutoffs() {
+        deleted += purge_audited_events_before(db, kind, cutoff).await?;
+    }
     if deleted > 0 {
         tracing::info!(deleted, "Pruned expired audit events");
     }
@@ -88,17 +124,38 @@ yeollin_plugin::yeollin_plugin! {
 
 #[cfg(test)]
 mod tests {
+    use rstest::rstest;
+    use serde_json::{json, Value};
+
     use super::*;
 
-    #[test]
-    fn retention_days_are_bounded() {
-        for invalid in [0, MAX_RETENTION_DAYS + 1] {
-            let value = serde_json::json!({ "retentionDays": invalid });
-            assert!(serde_json::from_value::<AuditLogSettings>(value).is_err());
-        }
+    #[rstest]
+    #[case::least(json!({ "accessYears": 1, "changeYears": 3 }), Some((1, 3)))]
+    #[case::longer(json!({ "accessYears": 3, "changeYears": 5 }), Some((3, 5)))]
+    #[case::no_access_years(json!({ "accessYears": 0, "changeYears": 3 }), None)]
+    #[case::few_change_years(json!({ "accessYears": 1, "changeYears": 2 }), None)]
+    #[case::too_many(json!({ "accessYears": 11, "changeYears": 3 }), None)]
+    #[case::incomplete(json!({ "accessYears": 1 }), None)]
+    #[case::the_old_default(json!({ "retentionDays": 90 }), Some((1, 3)))]
+    #[case::an_old_year_and_a_day(json!({ "retentionDays": 366 }), Some((2, 3)))]
+    #[case::the_old_most(json!({ "retentionDays": 3650 }), Some((10, 10)))]
+    fn records_are_kept_for_years(#[case] value: Value, #[case] expected: Option<(u32, u32)>) {
+        let settings = serde_json::from_value::<AuditLogSettings>(value).ok();
+        assert_eq!(
+            settings.map(|settings| (settings.access_years, settings.change_years)),
+            expected
+        );
+    }
 
-        let minimum: AuditLogSettings =
-            serde_json::from_value(serde_json::json!({ "retentionDays": 1 })).unwrap();
-        assert_eq!(minimum.retention_days, 1);
+    #[test]
+    fn records_expire_by_their_kind() {
+        let [access, personal, change] = AuditLogSettings::default().cutoffs();
+        let years = |cutoff: chrono::DateTime<chrono::FixedOffset>| {
+            chrono::Utc::now().years_since(cutoff.to_utc()).unwrap()
+        };
+        assert_eq!(
+            [years(access.1), years(personal.1), years(change.1)],
+            [1, 1, 3]
+        );
     }
 }

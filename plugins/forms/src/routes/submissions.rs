@@ -21,7 +21,7 @@ use site::SiteSettings;
 use vespera::Schema;
 use yeollin_plugin::{
     days::{start_of, today, zone_named},
-    Authorize, CurrentUser, Event, EventBus, PluginError, PluginResult, RuntimeStorage,
+    AuditKind, Authorize, CurrentUser, Event, EventBus, PluginError, PluginResult, RuntimeStorage,
     SettingsStore,
 };
 
@@ -189,6 +189,7 @@ struct SubmissionViewed {
 impl Event for SubmissionViewed {
     const NAME: &'static str = "forms.submission-viewed";
     const AUDIT: bool = true;
+    const AUDIT_KIND: AuditKind = AuditKind::Personal;
 }
 
 #[derive(Serialize)]
@@ -204,6 +205,7 @@ struct SubmissionDeleted {
 impl Event for SubmissionDeleted {
     const NAME: &'static str = "forms.submission-deleted";
     const AUDIT: bool = true;
+    const AUDIT_KIND: AuditKind = AuditKind::Personal;
 }
 
 #[derive(Serialize)]
@@ -227,6 +229,7 @@ struct SubmissionsExported {
 impl Event for SubmissionsExported {
     const NAME: &'static str = "forms.submissions-exported";
     const AUDIT: bool = true;
+    const AUDIT_KIND: AuditKind = AuditKind::Personal;
 }
 
 /// Which responses are asked for.

@@ -7,6 +7,10 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ## [Unreleased]
 
+### Upgrading
+
+- **Activity records are kept for years instead of 90 days**: 1 year for sign-ins and the use of personal data, and 3 years for changes of content, settings, and accounts. Both can be longer but not shorter. Sites with `retentionDays` get the new times with the upgrade, rounded up, so nothing is deleted earlier than before. `PUT /api/audit-log/settings` takes `accessYears` and `changeYears`, and `GET /api/audit-log` answers them instead of `retentionDays`. Plugins mark events about personal data with `Event::AUDIT_KIND`.
+
 ### Security
 
 - **The public content API no longer tells who wrote an entry.** `/published` answered anyone with `author`, which is the sign-in name of an administrator. The answer now has only `title`, `slug`, `fields`, `publishedAt`, `updatedAt`, `locale`, and `translated`. **Breaking** for sites that read `id`, `collection`, `status`, `author`, `createdAt`, or `oldSlugs` from it.

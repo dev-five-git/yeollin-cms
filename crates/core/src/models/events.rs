@@ -12,6 +12,9 @@ pub struct Model {
     pub payload: Json,
     #[sea_orm(indexed, default_value = false)]
     pub audit: bool,
+    /// access, personal, or change. They are kept for different times.
+    #[sea_orm(default_value = "change")]
+    pub audit_kind: String,
     #[sea_orm(indexed, default_value = "NOW()")]
     pub created_at: DateTimeWithTimeZone,
     #[sea_orm(indexed)]
