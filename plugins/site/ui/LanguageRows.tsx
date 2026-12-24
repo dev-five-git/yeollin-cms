@@ -2,6 +2,7 @@
 
 import { Box, Flex, Text, VStack } from '@devup-ui/react'
 import { TrashIcon } from '@phosphor-icons/react/dist/ssr/Trash'
+import { Fragment } from 'react'
 
 import { Badge } from '@/components/common/Badge'
 import { IconButton } from '@/components/common/IconButton'
@@ -20,8 +21,8 @@ const cell = {
 } as const
 
 interface LanguageRowsProps {
-  /** What is finished in a language, such as 페이지 18 / 24. */
-  completeOf: (code: string) => string
+  /** What is finished in a language, such as 페이지 18 / 24, by kind of content. */
+  completeOf: (code: string) => string[]
   draft: LanguageDraft
   onDefault: (code: string) => void
   onPublic: (language: SiteLanguage, shown: boolean) => void
@@ -31,7 +32,7 @@ interface LanguageRowsProps {
 
 /** The languages as a table, or as cards on mobile. Figma: SI-03 (10:18307). */
 export function LanguageRows(props: LanguageRowsProps) {
-  const { completeOf, draft, text } = props
+  const { draft, text } = props
   // The second width is for screens with room for the design's.
   const heads = [
     { title: text.columns.name, widths: ['auto', 'auto'] },
@@ -67,7 +68,7 @@ export function LanguageRows(props: LanguageRowsProps) {
                   scope="col"
                   styleVars={{ narrow: widths[0], wide: widths[1] }}
                   typography="body700"
-                  w={['var(--narrow)', null, 'var(--wide)']}
+                  w={['var(--narrow)', null, null, 'var(--wide)']}
                 >
                   {title}
                 </Box>
@@ -108,7 +109,7 @@ export function LanguageRows(props: LanguageRowsProps) {
                 </Box>
                 <Box {...cell} as="td">
                   <Text color="$text" typography="body">
-                    {completeOf(language.code)}
+                    <Complete {...props} language={language} />
                   </Text>
                 </Box>
                 <Box {...cell} as="td">
@@ -150,7 +151,7 @@ export function LanguageRows(props: LanguageRowsProps) {
                 {language.code}
               </Text>
               <Text color="$caption" typography="caption">
-                {completeOf(language.code)}
+                <Complete {...props} language={language} />
               </Text>
               <Flex
                 alignItems="center"
@@ -182,6 +183,18 @@ export function LanguageRows(props: LanguageRowsProps) {
 }
 
 type OfOne = LanguageRowsProps & { language: SiteLanguage }
+
+/** Breaks between the kinds of content, not between a name and its numbers. */
+function Complete({ completeOf, language }: OfOne) {
+  const kinds = completeOf(language.code)
+  return kinds.map((kind, index) => (
+    <Fragment key={kind}>
+      <Box as="span" display="inline-block">
+        {index < kinds.length - 1 ? `${kind},` : kind}
+      </Box>{' '}
+    </Fragment>
+  ))
+}
 
 function DefaultRadio({
   draft,

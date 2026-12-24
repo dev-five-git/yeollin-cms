@@ -88,11 +88,10 @@ export function Languages() {
       any?.collections.map((collection) => ({ ...collection, complete: 0 }))
     const used = collections?.filter(({ total }) => total > 0) ?? []
     // Kinds that nobody has written anything of say nothing, unless all are like that.
-    return (used.length > 0 ? used : (collections ?? []).slice(0, 1))
-      .map(({ complete, label, labelKo, total }) =>
+    return (used.length > 0 ? used : (collections ?? []).slice(0, 1)).map(
+      ({ complete, label, labelKo, total }) =>
         text.collection((locale === 'ko' && labelKo) || label, complete, total),
-      )
-      .join(', ')
+    )
   }
 
   /** What keeps a language from becoming the default one, if anything does. */
