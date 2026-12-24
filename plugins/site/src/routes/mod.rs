@@ -15,9 +15,11 @@ use vespera::{
 use yeollin_plugin::{
     format::safe_file_name,
     sea_orm::DatabaseConnection,
-    yeollin_core::{ContentLanguage, ContentLanguages},
+    yeollin_core::{
+        language_progress, ContentCollections, ContentLanguage, ContentLanguages, LanguageProgress,
+    },
     Authorize, CurrentUser, EventBus, PluginError, RuntimeStorage, SettingChange, SettingsChanged,
-    SettingsStore, StorageError,
+    SettingsStore, StorageError, Trash,
 };
 
 use crate::{
@@ -56,6 +58,7 @@ pub struct PublicSite {
     /// What the admin calls itself. Empty to call it after the site.
     pub admin_name: String,
     pub default_locale: String,
+    /// The others that visitors can choose.
     pub languages: Vec<ContentLanguage>,
     pub time_zone: String,
     /// For light backgrounds. One logo stands in for both if there is no other.
@@ -71,7 +74,8 @@ pub async fn public_site(
     Extension(settings): Extension<SettingsStore>,
 ) -> Result<Json<PublicSite>, PluginError> {
     let mut site = settings.get::<SiteSettings>(PLUGIN_NAME).await?;
-    site.languages.retain(|language| language.public);
+    let default = site.default_locale.clone();
+    site.languages.retain(|language| language.public && language.code != default);
     let logos = Logos::load(&db).await?;
     Ok(Json(PublicSite {
         name: site.name,
@@ -122,6 +126,19 @@ impl From<Logos> for LogosResponse {
         });
         Self { light, dark }
     }
+}
+
+/// How much of the content there is in each language, also in those that were taken
+/// off the site
+#[vespera::route(get, path = "/languages/progress", tags = ["site"])]
+pub async fn progress_of_languages(
+    Extension(db): Extension<DatabaseConnection>,
+    Extension(collections): Extension<ContentCollections>,
+    Extension(trash): Extension<Trash>,
+    Extension(current): Extension<CurrentUser>,
+) -> Result<Json<Vec<LanguageProgress>>, PluginError> {
+    current.require_role("admin")?;
+    Ok(Json(language_progress(&db, &collections, trash).await?))
 }
 
 /// The logos with their file names, for administrators

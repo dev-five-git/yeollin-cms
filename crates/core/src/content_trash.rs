@@ -2,14 +2,15 @@
 
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, ConnectionTrait, DbErr, EntityTrait, IntoActiveModel,
-    ModelTrait, PaginatorTrait, QueryFilter,
+    ModelTrait, PaginatorTrait, QueryFilter, Select,
 };
 use serde::{Deserialize, Serialize};
 
 use crate::{
     content::{ensure_slug_available, first_published_at},
+    language_change::relocate,
     models::{content_deletions, content_entries, content_old_slugs, content_translations, trash},
-    normalize_slug, ContentError, ContentLanguages, ContentRestored, ContentStatus, Discarded,
+    normalize_slug, ContentCollections, ContentError, ContentLanguages, ContentRestored, ContentStatus, Discarded,
     EventTransaction, Trash,
 };
 
@@ -82,21 +83,28 @@ pub(crate) async fn discard_entry(
 /// entry itself is taken.
 pub async fn restore_content(
     transaction: &mut EventTransaction,
+    collections: &ContentCollections,
     actor: &str,
     item: &Discarded,
     slug: Option<&str>,
 ) -> Result<(), ContentError> {
     let EntryInTrash {
+        locale,
         mut entry,
         old_slugs,
-        translations,
-        ..
+        mut translations,
     } = serde_json::from_value(item.data.clone())?;
     let db = transaction.connection();
     if let Some(slug) = slug {
         entry.slug = normalize_slug(slug)?;
     }
     ensure_slug_available(db, &entry.collection, &entry.slug, None).await?;
+    // The site may have another default language by now.
+    let default = ContentLanguages::load(db).await?.default;
+    if locale != default {
+        let shape = collections.get(&entry.collection).ok_or(ContentError::NotFound)?;
+        relocate(shape, &mut entry, &mut translations, &locale, &default)?;
+    }
 
     entry.first_published_at = first_published_at(&entry);
     entry.status = ContentStatus::Draft.as_str().to_string();
@@ -147,8 +155,27 @@ pub async fn suggest_slug(
     unreachable!("there are more numbers than entries")
 }
 
+fn in_trash() -> Select<trash::Entity> {
+    trash::Entity::find().filter(trash::Column::Kind.starts_with(KIND_PREFIX))
+}
+
 /// Whether entries wait in the trash, whatever their collection.
 pub(crate) async fn has_content_in_trash(db: &impl ConnectionTrait) -> Result<bool, DbErr> {
-    let entries = trash::Entity::find().filter(trash::Column::Kind.starts_with(KIND_PREFIX));
-    Ok(entries.count(db).await? > 0)
+    Ok(in_trash().count(db).await? > 0)
+}
+
+/// Every entry in the trash with its translations, and the language that was the
+/// default one then.
+pub(crate) async fn entries_in_trash(
+    db: &impl ConnectionTrait,
+) -> Result<Vec<(String, content_entries::Model, Vec<content_translations::Model>)>, ContentError> {
+    in_trash()
+        .all(db)
+        .await?
+        .into_iter()
+        .map(|item| {
+            let EntryInTrash { locale, entry, translations, .. } = serde_json::from_value(item.data)?;
+            Ok((locale, entry, translations))
+        })
+        .collect()
 }

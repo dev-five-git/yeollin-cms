@@ -1,0 +1,97 @@
+//! What code outside of a collection can know about its entries.
+//!
+//! The database keeps the fields of an entry as JSON, and only the type that a plugin
+//! declares knows which of them have to be filled in or which every language shares.
+
+use std::sync::Arc;
+
+use serde_json::Value;
+
+use crate::{
+    content::{is_blank, source_state},
+    ContentError, ContentFields, Images, LanguageState,
+};
+
+/// The parts of [`ContentFields`] that work on stored entries.
+#[derive(Clone, Copy, Debug)]
+pub struct ContentShape {
+    pub name: &'static str,
+    pub label: &'static str,
+    pub label_ko: Option<&'static str>,
+    state: fn(&str, &Value) -> Result<LanguageState, ContentError>,
+    is_blank: fn(&str, &Value) -> Result<bool, ContentError>,
+    shared: fn(&Value, Option<&Value>) -> Result<Value, ContentError>,
+    without_images: fn(&Value) -> Result<Value, ContentError>,
+}
+
+impl ContentShape {
+    pub(crate) fn new<T: ContentFields + Default>(name: &'static str, label: &'static str) -> Self {
+        fn read<T: ContentFields>(fields: &Value) -> Result<T, ContentError> {
+            Ok(serde_json::from_value(fields.clone())?)
+        }
+        Self {
+            name,
+            label,
+            label_ko: None,
+            state: |title, fields| source_state(title, &read::<T>(fields)?),
+            is_blank: |title, fields| Ok(is_blank(title, &read::<T>(fields)?)?),
+            shared: |source, fields| {
+                let mut fields = fields.map(read::<T>).transpose()?.unwrap_or_default();
+                fields.share_media(&read(source)?);
+                Ok(serde_json::to_value(fields)?)
+            },
+            without_images: |fields| Ok(serde_json::to_value(read::<T>(fields)?.without_images()?)?),
+        }
+    }
+
+    /// How far a text is that no other language is the source of.
+    pub(crate) fn state(&self, title: &str, fields: &Value) -> Result<LanguageState, ContentError> {
+        (self.state)(title, fields)
+    }
+
+    pub(crate) fn is_blank(&self, title: &str, fields: &Value) -> Result<bool, ContentError> {
+        (self.is_blank)(title, fields)
+    }
+
+    /// `fields`, or empty ones, with what every language shares from `source`.
+    pub(crate) fn shared(
+        &self,
+        source: &Value,
+        fields: Option<&Value>,
+    ) -> Result<Value, ContentError> {
+        (self.shared)(source, fields)
+    }
+}
+
+/// Every collection of the application.
+#[derive(Clone, Debug, Default)]
+pub struct ContentCollections {
+    shapes: Arc<Vec<ContentShape>>,
+    images: Images,
+}
+
+impl ContentCollections {
+    pub fn new(shapes: impl IntoIterator<Item = ContentShape>, images: Images) -> Self {
+        Self {
+            shapes: Arc::new(shapes.into_iter().collect()),
+            images,
+        }
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &ContentShape> {
+        self.shapes.iter()
+    }
+
+    /// Nothing for entries whose plugin is not part of the application.
+    pub fn get(&self, name: &str) -> Option<&ContentShape> {
+        self.iter().find(|shape| shape.name == name)
+    }
+
+    /// The fields as visitors get them.
+    pub(crate) fn shown(&self, shape: &ContentShape, fields: &Value) -> Result<Value, ContentError> {
+        match self.images {
+            Images::Served => Ok(fields.clone()),
+            Images::Missing => (shape.without_images)(fields),
+        }
+    }
+}

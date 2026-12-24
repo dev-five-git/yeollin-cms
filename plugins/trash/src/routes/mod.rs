@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use vespera::Schema;
 use yeollin_plugin::{
     yeollin_core::{
-        list_trash, purge_trash, restore_content, suggest_slug, take_from_trash, ContentError,
+        list_trash, purge_trash, restore_content, suggest_slug, take_from_trash, ContentCollections, ContentError,
         TrashFilter, TRASH_DAYS,
     },
     Authorize, CurrentUser, EventBus, PluginError, RuntimeStorage, TrashKinds, WidgetText,
@@ -164,6 +164,7 @@ pub async fn list_deleted(
 pub async fn restore_deleted(
     Extension(events): Extension<EventBus>,
     Extension(kinds): Extension<TrashKinds>,
+    Extension(collections): Extension<ContentCollections>,
     Extension(current): Extension<CurrentUser>,
     Json(request): Json<RestoreRequest>,
 ) -> Result<Json<RestoreResponse>, PluginError> {
@@ -186,7 +187,7 @@ pub async fn restore_deleted(
             restore(&mut transaction, item, current.sub.clone()).await?;
         } else {
             let slug = request.slug.as_deref();
-            match restore_content(&mut transaction, &current.sub, &item, slug).await {
+            match restore_content(&mut transaction, &collections, &current.sub, &item, slug).await {
                 Ok(()) => {}
                 Err(ContentError::DuplicateSlug(slug) | ContentError::OldSlug { slug, .. }) => {
                     let suggestion = suggest_slug(&transaction, &item).await?;

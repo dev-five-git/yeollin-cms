@@ -28,6 +28,7 @@ mod export_reason;
 pub mod format;
 mod frontend;
 mod metadata;
+mod settings_change;
 mod trash;
 mod widget;
 
@@ -38,6 +39,7 @@ pub use error::*;
 pub use export_reason::*;
 pub use frontend::*;
 pub use metadata::*;
+pub use settings_change::*;
 pub use trash::*;
 pub use widget::*;
 

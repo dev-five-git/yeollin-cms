@@ -9,9 +9,8 @@ mod routes;
 use serde::{de, Deserialize, Deserializer, Serialize};
 use vespera::Schema;
 use yeollin_plugin::{
-    sea_orm::DatabaseTransaction,
-    yeollin_core::{has_content, ContentLanguage, ContentLanguages},
-    PluginError,
+    yeollin_core::{change_languages, ContentLanguage, ContentLanguages, MissingTranslation},
+    PluginError, SettingsChange,
 };
 
 pub const PLUGIN_NAME: &str = "site";
@@ -29,8 +28,11 @@ pub struct SiteSettings {
     pub admin_name: String,
     /// Language the public API answers in when the caller names none.
     pub default_locale: String,
-    /// Languages that content is translated into.
+    /// Languages that content is translated into. The default one can be among them,
+    /// for its place in the list, and is always public.
     pub languages: Vec<ContentLanguage>,
+    /// What visitors get in a language that an entry is not finished in.
+    pub missing_translation: MissingTranslation,
     /// IANA name, such as `Asia/Seoul`.
     pub time_zone: String,
 }
@@ -42,6 +44,7 @@ impl Default for SiteSettings {
             admin_name: String::new(),
             default_locale: "ko".to_string(),
             languages: vec![],
+            missing_translation: MissingTranslation::default(),
             time_zone: "Asia/Seoul".to_string(),
         }
     }
@@ -56,7 +59,19 @@ struct RawSiteSettings {
     default_locale: String,
     #[serde(default)]
     languages: Vec<ContentLanguage>,
+    #[serde(default)]
+    missing_translation: MissingTranslation,
     time_zone: String,
+}
+
+impl SiteSettings {
+    fn content_languages(&self) -> ContentLanguages {
+        ContentLanguages {
+            default: self.default_locale.clone(),
+            others: self.languages.clone(),
+            missing_translation: self.missing_translation,
+        }
+    }
 }
 
 impl<'de> Deserialize<'de> for SiteSettings {
@@ -64,7 +79,7 @@ impl<'de> Deserialize<'de> for SiteSettings {
     where
         D: Deserializer<'de>,
     {
-        let raw = RawSiteSettings::deserialize(deserializer)?;
+        let mut raw = RawSiteSettings::deserialize(deserializer)?;
         let name = raw.name.trim();
         if name.chars().count() > MAX_NAME_CHARS {
             return Err(de::Error::custom(format!(
@@ -89,14 +104,15 @@ impl<'de> Deserialize<'de> for SiteSettings {
                     language.code
                 )));
             }
-            if raw.languages[..index].iter().any(|other| other.code == language.code)
-                || language.code == raw.default_locale
-            {
+            if raw.languages[..index].iter().any(|other| other.code == language.code) {
                 return Err(de::Error::custom(format!(
                     "`{}` is listed twice",
                     language.code
                 )));
             }
+        }
+        for language in &mut raw.languages {
+            language.public |= language.code == raw.default_locale;
         }
         if raw.time_zone.parse::<chrono_tz::Tz>().is_err() {
             return Err(de::Error::custom(
@@ -108,38 +124,46 @@ impl<'de> Deserialize<'de> for SiteSettings {
             admin_name: admin_name.to_string(),
             default_locale: raw.default_locale,
             languages: raw.languages,
+            missing_translation: raw.missing_translation,
             time_zone: raw.time_zone,
         })
     }
 }
 
-/// Keep the default language while there is content.
-///
-/// Entries do not say which language they are in, because it is the default one.
-/// Another default would turn every Korean text into an English one.
-async fn check(db: &DatabaseTransaction, site: &SiteSettings) -> Result<(), PluginError> {
-    let current = ContentLanguages::load(db).await?;
-    if site.default_locale != current.default && has_content(db).await? {
-        return Err(PluginError::conflict(format!(
-            "The default language stays `{}`, because existing content is written in it",
-            current.default
-        ))
-        .with_code("DEFAULT_LANGUAGE_IN_USE"));
+/// Bring the content in line with the languages, or refuse a default language that
+/// some of it is not finished in.
+async fn check(change: SettingsChange<'_, SiteSettings>) -> Result<(), PluginError> {
+    let SettingsChange { transaction, before, after, collections, trash } = change;
+    if after.default_locale != before.default_locale
+        && !after.languages.iter().any(|language| language.code == before.default_locale)
+    {
+        // What was public stays so.
+        after.languages.push(ContentLanguage {
+            code: before.default_locale.clone(),
+            public: true,
+        });
     }
+    let (before, after) = (before.content_languages(), after.content_languages());
+    change_languages(transaction, collections, trash, &before, &after).await?;
     Ok(())
 }
 
-/// `ko`, or `en-US` with a region.
+/// `ko`, `zh-Hans` with a script, or `en-US` with a region.
 fn is_locale(code: &str) -> bool {
-    let (language, region) = match code.split_once('-') {
-        Some((language, region)) => (language, Some(region)),
-        None => (code, None),
-    };
-    (2..=3).contains(&language.len())
-        && language.bytes().all(|byte| byte.is_ascii_lowercase())
-        && region.is_none_or(|region| {
-            region.len() == 2 && region.bytes().all(|byte| byte.is_ascii_uppercase())
-        })
+    let mut parts = code.split('-').peekable();
+    let language = parts.next().is_some_and(|language| {
+        (2..=3).contains(&language.len()) && language.bytes().all(|byte| byte.is_ascii_lowercase())
+    });
+    parts.next_if(|script| {
+        let (first, rest) = script.split_at(script.len().min(1));
+        script.len() == 4
+            && first.bytes().all(|byte| byte.is_ascii_uppercase())
+            && rest.bytes().all(|byte| byte.is_ascii_lowercase())
+    });
+    parts.next_if(|region| {
+        region.len() == 2 && region.bytes().all(|byte| byte.is_ascii_uppercase())
+    });
+    language && parts.next().is_none()
 }
 
 yeollin_plugin::yeollin_plugin! {
@@ -187,10 +211,10 @@ mod tests {
 
     #[test]
     fn locales_and_zones_must_exist() {
-        for locale in ["ko", "en-US", "fil"] {
+        for locale in ["ko", "en-US", "fil", "zh-Hans", "zh-Hant-TW"] {
             assert!(parse("", locale, "UTC").is_ok(), "{locale}");
         }
-        for locale in ["", "KO", "korean", "en-us", "en-"] {
+        for locale in ["", "KO", "korean", "en-us", "en-", "zh-hans", "zh-TW-Hant", "한"] {
             assert!(parse("", locale, "UTC").is_err(), "{locale}");
         }
         for zone in ["", "Seoul", "UTC+9", "Asia/Nowhere"] {
@@ -210,7 +234,9 @@ mod tests {
             }))
         };
         assert_eq!(parse(&["en", "ja"]).unwrap().languages.len(), 2);
-        for wrong in [&["en", "en"][..], &["ko"], &["english"]] {
+        let with_default = parse(&["en", "ko"]).unwrap().languages;
+        assert_eq!(with_default.iter().map(|language| language.public).collect::<Vec<_>>(), [false, true]);
+        for wrong in [&["en", "en"][..], &["english"]] {
             assert!(parse(wrong).is_err(), "{wrong:?}");
         }
     }

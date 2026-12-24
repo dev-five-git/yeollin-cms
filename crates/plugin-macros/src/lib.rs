@@ -1164,7 +1164,24 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
     });
 
     let settings_check = def.settings_check.as_ref().map(|check| {
-        quote! { #check(transaction.connection(), &value).await?; }
+        quote! {
+            #check(yeollin_plugin::SettingsChange {
+                transaction: &mut transaction,
+                before: &before,
+                after: &mut value,
+                collections: &collections,
+                trash,
+            })
+            .await?;
+        }
+    });
+    let check_extensions = def.settings_check.as_ref().map(|_| {
+        quote! {
+            yeollin_plugin::vespera::axum::Extension(collections):
+                yeollin_plugin::vespera::axum::Extension<yeollin_plugin::yeollin_core::ContentCollections>,
+            yeollin_plugin::vespera::axum::Extension(trash):
+                yeollin_plugin::vespera::axum::Extension<yeollin_plugin::Trash>,
+        }
     });
     let settings_lists = def.settings_lists.iter().map(|(list, name)| quote! { (#list, #name) });
     let titles: Vec<_> = [&def.title, &def.title_ko].into_iter().flatten().collect();
@@ -1189,6 +1206,7 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
                     yeollin_plugin::vespera::axum::Extension<yeollin_plugin::EventBus>,
                 yeollin_plugin::vespera::axum::Extension(current):
                     yeollin_plugin::vespera::axum::Extension<yeollin_plugin::CurrentUser>,
+                #check_extensions
                 yeollin_plugin::vespera::axum::Json(changes):
                     yeollin_plugin::vespera::axum::Json<yeollin_plugin::serde_json::Value>,
             ) -> Result<yeollin_plugin::vespera::axum::Json<#settings_type>, yeollin_plugin::PluginError> {
@@ -1199,7 +1217,8 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
                     #name_lit,
                 )
                 .await?;
-                let value = yeollin_plugin::change_settings::<#settings_type>(
+                #[allow(unused_mut)]
+                let mut value = yeollin_plugin::change_settings::<#settings_type>(
                     &before,
                     changes,
                     &[#(#settings_lists),*],

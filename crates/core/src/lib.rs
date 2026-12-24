@@ -3,11 +3,13 @@
 //! Shared types and structures used across the CMS.
 
 mod content;
+mod content_collections;
 mod content_languages;
 mod content_trash;
 mod error;
 mod events;
 mod export;
+mod language_change;
 mod media_uses;
 mod menu;
 mod migrations;
@@ -20,11 +22,13 @@ mod storage;
 mod trash;
 
 pub use content::*;
+pub use content_collections::*;
 pub use content_languages::*;
 pub use content_trash::*;
 pub use error::*;
 pub use events::*;
 pub use export::*;
+pub use language_change::*;
 pub use media_uses::*;
 pub use menu::*;
 pub use migrations::*;

@@ -106,7 +106,7 @@ collected automatically.
 | `frontend` | no | bool literal | `true` by default. Set `false` for an API-only plugin with neither `app/` nor `ui/`. |
 | `api_base` | no | string literal | Override the API namespace derived from `name`; never include `api`. |
 | `settings` | no | Rust type path | Register a typed settings contract and its generated API and page. |
-| `settings_check` | no | function | Refuse settings that do not fit the data. Runs in the transaction that saves them. |
+| `settings_check` | no | function | Gets a `SettingsChange` to refuse settings that do not fit the data, or to change the data so that it does. Runs in the transaction that saves them. |
 | `settings_lists` | no | `{ list: "property" }` | Settings that are lists, each with the property that names its items, so that two people can change different ones. |
 | `collections` | no | expression list | Register compile-time typed content collections and their generated CRUD surfaces. |
 | `subscribers` | no | expression list | Register observe-only Inline or Deferred event subscribers. |
