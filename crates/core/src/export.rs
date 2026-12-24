@@ -102,6 +102,9 @@ pub struct PluginInfo {
     /// Whether it adds anything to the menu.
     #[serde(default)]
     pub in_menu: bool,
+    /// Whether it brings `app/settings/page.tsx` without having typed settings.
+    #[serde(default)]
+    pub own_settings_page: bool,
     /// Paths that answer without signing in.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[schema(default = "[]")]
@@ -126,7 +129,7 @@ impl PluginInfo {
     pub fn settings_page(&self) -> Option<String> {
         match &self.settings {
             Some(settings) => Some(settings.page_path.clone()),
-            None => (self.in_menu && !self.always_in_menu)
+            None => (self.own_settings_page || self.in_menu && !self.always_in_menu)
                 .then(|| format!("/{}/settings", self.name)),
         }
     }

@@ -626,6 +626,12 @@ impl YeollinAppBuilder {
                 shows_activity: plugin.shows_activity,
                 // Known once the menu is built below.
                 in_menu: false,
+                own_settings_page: plugin.settings.is_none()
+                    && plugin
+                        .frontend
+                        .routes()
+                        .iter()
+                        .any(|route| route.path == format!("/{}/settings", plugin.name)),
                 public_api_routes: plugin
                     .public_api_routes
                     .iter()

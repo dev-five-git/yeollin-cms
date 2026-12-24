@@ -295,7 +295,8 @@ async fn render(Extension(settings): Extension<SettingsStore>) -> anyhow::Result
 Prebuild serializes Vespera's schema and `Default` into `plugins.json` and
 generates `/<plugin>/settings`. To own the presentation, add
 `app/settings/page.tsx`; that exact file replaces the generated page while the
-typed API and persistence stay unchanged. Do not place the override under a
+typed API and persistence stay unchanged. A plugin that keeps its settings in tables
+of its own brings the page in the same way, without `settings`. Do not place it under a
 route group, and add a `route.meta.json` with `"menu": false`, or the page gets an
 entry of its own in the menu.
 
