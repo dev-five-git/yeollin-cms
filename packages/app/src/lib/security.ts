@@ -1,5 +1,7 @@
 import { queryOptions } from '@tanstack/react-query'
 
+import type { SettingChanges } from './settings'
+
 /** An address, or a range of them, that administrators may sign in from. */
 export interface AllowedAddress {
   /** Whose it is. */
@@ -49,12 +51,13 @@ export const securityQuery = queryOptions({
  * Takes only what is different, from `changedSettings`.
  *
  * Answers `lockedOut` and saves nothing if this browser could not use the admin
- * anymore, unless `lockMeOut` says that this is meant.
+ * anymore, unless `lockMeOut` says that this is meant, and `empty` if nobody could.
+ * The server looks at the list with what others changed in the meantime.
  */
 export async function saveSecurity(
-  settings: Record<string, unknown>,
+  settings: SettingChanges,
   lockMeOut: boolean,
-): Promise<AccessSecurity | 'lockedOut'> {
+): Promise<'empty' | 'lockedOut' | AccessSecurity> {
   const response = await fetch(PATH, {
     body: JSON.stringify({ lockMeOut, settings }),
     headers: { 'Content-Type': 'application/json' },
@@ -63,5 +66,6 @@ export async function saveSecurity(
   const answer = await response.json()
   if (response.ok) return answer
   if (answer.code === 'OWN_ADDRESS_NOT_ALLOWED') return 'lockedOut'
+  if (answer.code === 'NO_ALLOWED_ADDRESS') return 'empty'
   throw new Error(`security answered ${response.status}`)
 }

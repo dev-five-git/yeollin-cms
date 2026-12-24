@@ -3,7 +3,7 @@
 import { Box, Text, VStack } from '@devup-ui/react'
 import { useEffect, useState } from 'react'
 
-import { changedSettings } from '@/lib/settings'
+import { saveSettings } from '@/lib/settings'
 
 interface ExampleSettings {
   homepageMessage: string
@@ -47,21 +47,20 @@ export default function ExampleSettingsPage() {
     setStatus('')
 
     try {
-      const response = await fetch('/api/example-plugin/settings', {
-        // What someone else changed in the meantime stays.
-        body: JSON.stringify(changedSettings(opened, settings)),
-        headers: { 'Content-Type': 'application/json' },
-        method: 'PATCH',
-      })
-      if (!response.ok) throw new Error('Could not save settings')
-      const saved = await response.json()
-      setOpened(saved)
-      setSettings(saved)
-      setStatus('Settings saved')
-    } catch (error) {
-      setStatus(
-        error instanceof Error ? error.message : 'Could not save settings',
+      const saved = await saveSettings(
+        '/api/example-plugin/settings',
+        opened,
+        settings,
       )
+      setOpened(saved.settings)
+      setSettings(saved.settings)
+      setStatus(
+        saved.others
+          ? 'Settings saved. Changes by another administrator were loaded as well.'
+          : 'Settings saved',
+      )
+    } catch {
+      setStatus('Could not save settings')
     } finally {
       setSaving(false)
     }

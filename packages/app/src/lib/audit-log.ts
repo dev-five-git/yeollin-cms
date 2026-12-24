@@ -1,7 +1,7 @@
 import { keepPreviousData, queryOptions } from '@tanstack/react-query'
 
 import type { ExportReason } from './forms'
-import { changedSettings } from './settings'
+import { keptWhileEditing, saveSettings } from './settings'
 
 export const RECORD_KINDS = ['access', 'personal', 'change'] as const
 /** Visits, the use of personal data, and changes. */
@@ -136,16 +136,13 @@ export const exportRecords = (
   })
 
 export const retentionQuery = queryOptions({
+  ...keptWhileEditing,
   queryFn: () => request<Retention>('/settings'),
   queryKey: [...auditKey, 'settings'],
 })
 
-/** Keeps what someone else changed since the settings were `opened`. */
 export const saveRetention = (opened: Retention, now: Retention) =>
-  request<Retention>('/settings', {
-    body: changedSettings(opened, now),
-    method: 'PATCH',
-  })
+  saveSettings('/api/audit-log/settings', opened, now)
 
 /** How many records these times would delete at once. */
 export const countExpiring = async ({ accessYears, changeYears }: Retention) =>

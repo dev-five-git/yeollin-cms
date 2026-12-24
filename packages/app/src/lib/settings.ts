@@ -1,5 +1,5 @@
 /** Settings that are lists, each with the property that names its items. */
-export const SETTING_LISTS: Record<string, string> = {
+const SETTING_LISTS: Record<string, string> = {
   allowedAddresses: 'range',
   languages: 'code',
   shortcuts: 'id',
@@ -9,13 +9,34 @@ export const SETTING_LISTS: Record<string, string> = {
 type Item = Record<string, unknown>
 
 /** What someone did to a list, so that items others changed stay. */
-export interface ListChanges {
+interface ListChanges {
   order?: string[]
   remove?: string[]
   set?: Item[]
 }
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+/** Settings that are different, for a `PATCH`. */
+export type SettingChanges = Record<string, unknown>
+
+/** Values must not change while someone edits them. Saving brings the latest. */
+export const keptWhileEditing = {
+  refetchOnReconnect: false,
+  refetchOnWindowFocus: false,
+}
+
+/** The server may name the properties of an item in another order. */
+const ordered = (_: string, value: unknown) =>
+  value && typeof value === 'object' && !Array.isArray(value)
+    ? Object.fromEntries(
+        Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)),
+      )
+    : value
+
+const same = (a: unknown, b: unknown) =>
+  JSON.stringify(a, ordered) === JSON.stringify(b, ordered)
+
+const byName = (items: unknown, id: string) =>
+  new Map(((items ?? []) as Item[]).map((item) => [String(item[id]), item]))
 
 /**
  * The settings that differ from those the page was opened with, for a `PATCH`.
@@ -24,36 +45,101 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 export function changedSettings<T extends object>(
   opened: T,
   now: Partial<T>,
-): Record<string, unknown> {
+): SettingChanges {
   const before = opened as Item
   return Object.fromEntries(
-    Object.entries(now).flatMap(([name, value]) => {
-      if (same(before[name], value)) return []
-      const id = SETTING_LISTS[name]
-      if (!id) return [[name, value]]
-      const changes = changedItems(before[name] as Item[], value as Item[], id)
-      return Object.keys(changes).length > 0 ? [[name, changes]] : []
-    }),
+    Object.entries(now)
+      .filter(([name, value]) => !same(before[name], value))
+      .map(([name, value]) => {
+        const id = SETTING_LISTS[name]
+        return [name, id ? changedItems(before[name], value, id) : value]
+      }),
   )
 }
 
-function changedItems(before: Item[], now: Item[], id: string): ListChanges {
-  const name = (item: Item) => String(item[id])
-  const old = new Map(before.map((item) => [name(item), item]))
-  const names = now.map(name)
-  const set = now.filter((item) => {
-    const other = old.get(name(item))
-    return !other || Object.keys(item).some((key) => item[key] !== other[key])
-  })
-  const remove = [...old.keys()].filter((other) => !names.includes(other))
+function changedItems(before: unknown, now: unknown, id: string): ListChanges {
+  const old = byName(before, id)
+  const items = byName(now, id)
+  const names = [...items.keys()]
+  const set = names
+    .filter((name) => !same(old.get(name), items.get(name)))
+    .map((name) => items.get(name) as Item)
+  const remove = [...old.keys()].filter((name) => !items.has(name))
   // Where the items end up unless the server is told otherwise.
   const unmoved = [
-    ...[...old.keys()].filter((other) => names.includes(other)),
-    ...names.filter((other) => !old.has(other)),
+    ...[...old.keys()].filter((name) => items.has(name)),
+    ...names.filter((name) => !old.has(name)),
   ]
   return {
     ...(set.length > 0 && { set }),
     ...(remove.length > 0 && { remove }),
     ...(!same(names, unmoved) && { order: names }),
   }
+}
+
+/** What the server makes of the `stored` settings and a `PATCH` of them. */
+export function withChanges<T extends object>(
+  stored: T,
+  changes: SettingChanges,
+): T {
+  const settings = { ...stored } as Item
+  for (const [name, change] of Object.entries(changes)) {
+    const id = SETTING_LISTS[name]
+    if (!id || Array.isArray(change)) {
+      settings[name] = change
+      continue
+    }
+    const { order = [], remove = [], set = [] } = change as ListChanges
+    const items = byName(settings[name], id)
+    for (const gone of remove) items.delete(gone)
+    for (const item of set) items.set(String(item[id]), item)
+    const place = (item: string) =>
+      order.includes(item) ? order.indexOf(item) : order.length
+    settings[name] = [...items]
+      .sort(([a], [b]) => place(a) - place(b))
+      .map(([, item]) => item)
+  }
+  return settings as T
+}
+
+/** Whether anything is different apart from what `changes` names. */
+export function othersChanged<T extends object>(
+  opened: T,
+  saved: T,
+  changes: SettingChanges,
+): boolean {
+  return Object.keys(opened).some((name) => {
+    const before = (opened as Item)[name]
+    const after = (saved as Item)[name]
+    if (!(name in changes)) return !same(before, after)
+    const id = SETTING_LISTS[name]
+    if (!id) return false
+    const { order, remove = [], set = [] } = changes[name] as ListChanges
+    const mine = new Set([...remove, ...set.map((item) => String(item[id]))])
+    const rest = (items: unknown) => {
+      const others = [...byName(items, id)].filter(([item]) => !mine.has(item))
+      return order ? Object.fromEntries(others) : others
+    }
+    return !same(rest(before), rest(after))
+  })
+}
+
+/**
+ * Save what differs from the settings as they were `opened`. `others` tells that
+ * someone else changed something else since, which the answer has as well.
+ */
+export async function saveSettings<T extends object>(
+  path: string,
+  opened: T,
+  now: Partial<T>,
+): Promise<{ others: boolean; settings: T }> {
+  const changes = changedSettings(opened, now)
+  const response = await fetch(path, {
+    body: JSON.stringify(changes),
+    headers: { 'Content-Type': 'application/json' },
+    method: 'PATCH',
+  })
+  if (!response.ok) throw new Error(`${path} answered ${response.status}`)
+  const settings: T = await response.json()
+  return { others: othersChanged(opened, settings, changes), settings }
 }

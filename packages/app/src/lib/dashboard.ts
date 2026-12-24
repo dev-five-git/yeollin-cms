@@ -3,7 +3,7 @@
 import { queryOptions } from '@tanstack/react-query'
 
 import type { Locale } from './locale'
-import { changedSettings } from './settings'
+import { changedSettings, othersChanged } from './settings'
 
 export type WidgetText = Record<Locale, string>
 
@@ -103,21 +103,42 @@ export const arrangementQuery = queryOptions({
   queryKey: ['dashboard', 'arrangement'],
 })
 
-const placesOf = ({ shortcuts, widgets }: Arrangement) => ({
+/** What the server keeps of an arrangement. */
+interface Places {
+  shortcuts: Shortcut[]
+  widgets: { id: string; shown: boolean }[]
+}
+
+const placesOf = (
+  shortcuts: Shortcut[],
+  widgets: ArrangedWidget[],
+): Places => ({
   shortcuts,
   widgets: widgets.map(({ id, shown }) => ({ id, shown })),
 })
 
-/** Keeps what someone else changed since the arrangement was `opened`. */
-export const saveArrangement = (opened: Arrangement, now: Arrangement) => {
-  const widgets = opened.widgets.filter(({ placed }) => placed)
-  return request('/settings', {
-    body: JSON.stringify(
-      changedSettings(placesOf({ ...opened, widgets }), placesOf(now)),
-    ),
+/** Answers whether someone else changed something since it was `opened`. */
+export async function saveArrangement(
+  opened: Arrangement,
+  now: Arrangement,
+): Promise<boolean> {
+  const before = placesOf(
+    opened.shortcuts,
+    opened.widgets.filter(({ placed }) => placed),
+  )
+  const changes = changedSettings(before, placesOf(now.shortcuts, now.widgets))
+  const { shortcuts, widgets } = await request<Places>('/settings', {
+    body: JSON.stringify(changes),
     headers: { 'Content-Type': 'application/json' },
     method: 'PATCH',
   })
+  // The server also keeps the places of widgets whose plugin is gone.
+  const installed = new Set(now.widgets.map(({ id }) => id))
+  const saved = {
+    shortcuts,
+    widgets: widgets.filter(({ id }) => installed.has(id)),
+  }
+  return othersChanged(before, saved, changes)
 }
 
 const widgetQuery = (id: string, search = '') =>

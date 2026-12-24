@@ -19,6 +19,7 @@ import { TextInput } from '@/components/common/TextField'
 import { PageBody } from '@/components/layout/PageBody'
 import { ListMessage } from '@/components/list/ListMessage'
 import { MenuCard } from '@/components/settings/MenuCard'
+import { savedNotice } from '@/components/settings/saved-notice'
 import { useInMenu } from '@/components/settings/use-in-menu'
 import { useLocale } from '@/lib/locale'
 import {
@@ -47,7 +48,8 @@ const fits = (kind: MediaKind, value: string) =>
 
 /** How large files may be, and whether images need a text. Figma: SY-02 (10:40302). */
 export function MediaSettings() {
-  const text = settingsText(useLocale())
+  const locale = useLocale()
+  const text = settingsText(locale)
   const client = useQueryClient()
   const { data, error, refetch } = useQuery(mediaSettingsQuery)
   const inMenu = useInMenu('media')
@@ -80,24 +82,18 @@ export function MediaSettings() {
     }
     setSaving(true)
     try {
-      await inMenu.save()
-      if (!edited) {
-        setChanges({})
-        showToast(text.saved)
-        setSaving(false)
-        return
-      }
-      const answer = await saveMediaSettings(data, {
+      const moved = await inMenu.save()
+      const { others, settings } = await saveMediaSettings(data, {
         altTextRequired: draft.alt === 'required',
         maxDocumentMegabytes: Number(draft.document),
         maxUploadMegabytes: Number(draft.image),
       })
-      client.setQueryData(mediaSettingsQuery.queryKey, answer)
+      client.setQueryData(mediaSettingsQuery.queryKey, settings)
       setChanges({})
       // The library tells the limits, and the editor asks for the text.
       void client.invalidateQueries({ queryKey: mediaListKey })
       void client.invalidateQueries({ queryKey: mediaRulesQuery.queryKey })
-      showToast(text.saved)
+      showToast(savedNotice(locale, moved || others))
     } catch {
       showToast(text.saveFailed, 'error')
     }

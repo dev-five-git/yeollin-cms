@@ -12,6 +12,7 @@ import { Card } from '@/components/common/Card'
 import { LeaveGuard } from '@/components/common/LeaveGuard'
 import { Skeleton } from '@/components/common/Skeleton'
 import { PageBody } from '@/components/layout/PageBody'
+import { savedNotice } from '@/components/settings/saved-notice'
 import {
   type ArrangedWidget,
   type Arrangement,
@@ -68,11 +69,11 @@ export function DashboardSettings() {
     if (!current || saving) return
     setSaving(true)
     try {
-      await saveArrangement(current.opened, current)
+      const others = await saveArrangement(current.opened, current)
       // Every query of the dashboard starts with this key.
       await client.invalidateQueries({ queryKey: dashboardQuery.queryKey })
       setDraft(null)
-      showToast(setup.saved)
+      showToast(savedNotice(locale, others))
     } catch {
       showToast(setup.failed, 'error')
     }

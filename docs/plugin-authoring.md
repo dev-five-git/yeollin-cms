@@ -250,8 +250,10 @@ new installation.
 A `PATCH` names only the settings that are different, such as
 `{ "compactMode": true }`. The others stay as they are stored by then, so that two
 administrators who have the page open do not undo each other's changes. A name that
-`MemoSettings` does not have is refused. On a page of your own, let
-`changedSettings(opened, now)` from `@/lib/settings` find what is different.
+`MemoSettings` does not have is refused. On a page of your own,
+`saveSettings(path, opened, now)` from `@/lib/settings` sends what is different and
+answers the latest `settings`, with `others` if someone else changed something since.
+Tell people so with `savedNotice`.
 
 A list is replaced as a whole, unless `settings_lists` tells what names its items:
 

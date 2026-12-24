@@ -19,6 +19,7 @@ import { Switch } from '@/components/common/Switch'
 import { TextInput } from '@/components/common/TextField'
 import { PageBody } from '@/components/layout/PageBody'
 import { ListMessage } from '@/components/list/ListMessage'
+import { savedNotice } from '@/components/settings/saved-notice'
 import { rangeKey } from '@/lib/address-range'
 import { useLocale } from '@/lib/locale'
 import { duration } from '@/lib/lock'
@@ -33,7 +34,12 @@ import {
   type SecuritySettings,
 } from '@/lib/security'
 import { currentUserQuery } from '@/lib/session'
-import { changedSettings } from '@/lib/settings'
+import {
+  changedSettings,
+  othersChanged,
+  type SettingChanges,
+  withChanges,
+} from '@/lib/settings'
 import { showToast } from '@/lib/toast'
 
 import { accessText } from './access-text'
@@ -54,7 +60,14 @@ interface Edit {
   changes: Partial<Draft>
   /** The settings that the changes were made to, whatever others save since. */
   opened: SecuritySettings
+  /** What others changed was loaded already, because the server refused to save. */
+  others?: boolean
 }
+
+const draftOf = (settings: SecuritySettings): Draft => ({
+  ...settings,
+  maxFailures: String(settings.maxFailures),
+})
 
 const fits = (failures: string) =>
   /^\d+$/.test(failures) &&
@@ -74,13 +87,10 @@ export function AccessSecurity() {
   const [failuresRefused, setFailuresRefused] = useState(false)
   const [saving, setSaving] = useState(false)
   /** What would lock this browser out, until someone decides. */
-  const [risky, setRisky] = useState<Record<string, unknown> | null>(null)
+  const [risky, setRisky] = useState<SettingChanges | null>(null)
 
   const opened = edit?.opened ?? data?.settings
-  const saved: Draft | undefined = opened && {
-    ...opened,
-    maxFailures: String(opened.maxFailures),
-  }
+  const saved = opened && draftOf(opened)
   const draft = saved && { ...saved, ...edit?.changes }
   const changed =
     draft &&
@@ -88,7 +98,9 @@ export function AccessSecurity() {
       JSON.stringify(draft) !== JSON.stringify(saved))
 
   const change = (next: Partial<Draft>) => {
-    if (opened) setEdit({ changes: { ...edit?.changes, ...next }, opened })
+    if (opened) {
+      setEdit({ ...edit, changes: { ...edit?.changes, ...next }, opened })
+    }
   }
 
   /** The list with what is typed, or what is wrong with it. */
@@ -117,21 +129,36 @@ export function AccessSecurity() {
     document.getElementById(NEW_ADDRESS)?.focus()
   }
 
-  const send = async (
-    settings: Record<string, unknown>,
-    lockMeOut: boolean,
-  ) => {
+  /** Show the list that the server refused if it is not the one on screen. */
+  const catchUp = async (settings: SettingChanges) => {
+    const latest = (await refetch()).data?.settings
+    if (!latest || !opened || !othersChanged(opened, latest, {})) return
+    const changes = draftOf(withChanges(latest, settings))
+    setEdit({ changes, opened: latest, others: true })
+    setEntry(NOTHING)
+  }
+
+  const send = async (settings: SettingChanges, lockMeOut: boolean) => {
+    if (!opened) return
     setSaving(true)
     try {
       const answer = await saveSecurity(settings, lockMeOut)
       if (answer === 'lockedOut') {
+        await catchUp(settings)
         setRisky(settings)
+      } else if (answer === 'empty') {
+        await catchUp(settings)
+        setMistake(answer)
+        showToast(text.check(1), 'error')
+        document.getElementById(NEW_ADDRESS)?.focus()
       } else {
         client.setQueryData(securityQuery.queryKey, answer)
         // What someone changed in the meantime is not saved yet.
         setEdit((now) => (now === edit ? null : now))
         setEntry((now) => (now === entry ? NOTHING : now))
-        showToast(text.saved)
+        const others =
+          edit?.others || othersChanged(opened, answer.settings, settings)
+        showToast(savedNotice(locale, others))
         // It tells how long the page may sit unused. Someone who locked
         // themselves out is told so now, rather than at the next click.
         void client.invalidateQueries({ queryKey: currentUserQuery.queryKey })
@@ -145,12 +172,14 @@ export function AccessSecurity() {
   const save = () => {
     if (!draft || !opened || saving) return
     // An address that is typed but not added yet is meant to be saved as well.
+    const maxFailures = draft.maxFailures.trim()
+    const empty = draft.limitAddresses && draft.allowedAddresses.length === 0
     const addresses = entry.range.trim()
       ? withEntry(draft.allowedAddresses)
-      : draft.limitAddresses && draft.allowedAddresses.length === 0
+      : // Someone else may have added to the list, so the server tells if not.
+        empty && !fits(maxFailures)
         ? 'empty'
         : draft.allowedAddresses
-    const maxFailures = draft.maxFailures.trim()
     const wrong = [
       typeof addresses === 'string' && NEW_ADDRESS,
       !fits(maxFailures) && FAILURES_ID,

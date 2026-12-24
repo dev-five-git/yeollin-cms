@@ -17,6 +17,7 @@ import { showToast } from '@/lib/toast'
 
 import { MenuCard } from './MenuCard'
 import { pluginText } from './plugin-text'
+import { savedNotice } from './saved-notice'
 import { SettingsBody } from './SettingsBody'
 import { MOST_NAME_LETTERS, siteText } from './site-text'
 import { useInMenu } from './use-in-menu'
@@ -54,18 +55,16 @@ export function SiteSettings() {
     }
     setSaving(true)
     try {
-      await inMenu.save()
-      if (edited) {
-        const answer = await saveSiteSettings(data, {
-          name: draft.name.trim(),
-          timeZone: draft.timeZone,
-        })
-        client.setQueryData(siteSettingsQuery.queryKey, answer)
-        // The header has the name, and every date its time zone.
-        void client.invalidateQueries({ queryKey: siteQuery.queryKey })
-      }
+      const moved = await inMenu.save()
+      const { others, settings } = await saveSiteSettings(data, {
+        name: draft.name.trim(),
+        timeZone: draft.timeZone,
+      })
+      client.setQueryData(siteSettingsQuery.queryKey, settings)
+      // The header has the name, and every date its time zone.
+      void client.invalidateQueries({ queryKey: siteQuery.queryKey })
       setChanges({})
-      showToast(words.saved)
+      showToast(savedNotice(locale, moved || others))
     } catch {
       showToast(words.saveFailed, 'error')
     }

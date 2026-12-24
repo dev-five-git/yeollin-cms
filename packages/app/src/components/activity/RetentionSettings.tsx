@@ -17,6 +17,7 @@ import { SelectField } from '@/components/common/SelectField'
 import { Skeleton } from '@/components/common/Skeleton'
 import { PageBody } from '@/components/layout/PageBody'
 import { ListMessage } from '@/components/list/ListMessage'
+import { savedNotice } from '@/components/settings/saved-notice'
 import {
   auditListKey,
   countExpiring,
@@ -37,7 +38,8 @@ const KINDS = ['accessYears', 'changeYears'] as const
 
 /** For how many years records are kept. Figma: 238:63300. */
 export function RetentionSettings() {
-  const text = retentionText(useLocale())
+  const locale = useLocale()
+  const text = retentionText(locale)
   const client = useQueryClient()
   const { data, error, refetch } = useQuery(retentionQuery)
   // Only what someone changed.
@@ -55,11 +57,11 @@ export function RetentionSettings() {
     setRecords(0)
     setSaving(true)
     try {
-      const answer = await saveRetention(data, draft)
-      client.setQueryData(retentionQuery.queryKey, answer)
+      const { others, settings } = await saveRetention(data, draft)
+      client.setQueryData(retentionQuery.queryKey, settings)
       setChanges({})
       void client.invalidateQueries({ queryKey: auditListKey })
-      showToast(text.saved)
+      showToast(savedNotice(locale, others))
     } catch {
       showToast(text.saveFailed, 'error')
     }
