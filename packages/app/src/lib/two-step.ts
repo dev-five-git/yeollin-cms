@@ -12,7 +12,7 @@ export interface Enrollment {
 
 export type Refusal = 'code' | 'failed' | 'mismatch' | Lock
 
-type Answer<T> = { data: T } | { refusal: Refusal }
+export type Answer<T> = { data: T } | { refusal: Refusal }
 
 async function post<T>(path: string, body: unknown): Promise<Answer<T>> {
   try {

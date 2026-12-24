@@ -10,14 +10,14 @@ export const rowHelp = (id: string) => `${id}-help`
  */
 export function FormRow({
   children,
-  group = false,
+  group,
   help,
   id,
   label,
 }: {
   children: ReactNode
-  /** Several controls, such as radios, that carry the name themselves. */
-  group?: boolean
+  /** Controls that carry the name themselves. */
+  group?: 'radios' | 'switch'
   help?: string
   id: string
   label: string
@@ -53,12 +53,12 @@ export function FormRow({
       <VStack
         borderBottom="solid 1px $borderLight"
         flex="1"
-        gap={group ? '8px' : '6px'}
+        gap={group === 'radios' ? '8px' : '6px'}
         justifyContent="center"
         minH="52px"
         minW="0"
         px="16px"
-        py={help ? '12px' : ['14px', '7px']}
+        py={group === 'switch' ? '14px' : help ? '12px' : ['14px', '7px']}
       >
         {help && (
           <Text

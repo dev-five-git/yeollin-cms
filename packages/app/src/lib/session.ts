@@ -11,6 +11,7 @@ import { type Ending, markEnded, markRenewed, markUsed } from './activity'
 import { type Locale, setLocale } from './locale'
 import type { Lock } from './lock'
 import { resetMockApi } from './mock-api'
+import type { Enrollment } from './two-step'
 
 export const DEMO_MODE = import.meta.env.VITE_YEOLLIN_DEMO === 'true'
 
@@ -21,6 +22,8 @@ export interface CurrentUser {
   name?: string | null
   /** When two-step verification was turned on, if it is. */
   otpEnabledAt?: string | null
+  /** Everyone needs two-step verification, so it cannot be turned off. */
+  otpRequired?: boolean
   role: string
   username: string
 }
@@ -102,13 +105,19 @@ export interface Credentials {
   username: string
 }
 
-export type SecondStep = { otpCode: string } | { recoveryCode: string }
+export type SecondStep =
+  | { enrollment: string; otpCode: string }
+  | { otpCode: string }
+  | { recoveryCode: string }
 
 export type SignInResult =
   | { address: string; status: 'addressRefused' }
   | { lock: Lock; status: 'codeLocked' | 'locked' }
   | { remaining: number; status: 'codeInvalid' }
-  | { status: 'codeRequired' | 'passwordRequired' | 'signedIn' }
+  | { enrollment: Enrollment; status: 'setupRequired' }
+  /** With recovery codes if this also connected an app. */
+  | { recoveryCodes?: string[]; status: 'signedIn' }
+  | { status: 'codeRequired' | 'passwordRequired' }
   | { status: 'failed' | 'invalid' | 'temporaryExpired' }
 
 export async function signIn(
@@ -122,17 +131,19 @@ export async function signIn(
       method: 'POST',
     })
     if (response.ok) {
-      storeTokens((await response.json()) as Tokens)
+      const tokens = (await response.json()) as Tokens
+      storeTokens(tokens)
       markUsed()
-      return { status: 'signedIn' }
+      return { recoveryCodes: tokens.recovery_codes, status: 'signedIn' }
     }
     if (![401, 403, 429].includes(response.status)) return { status: 'failed' }
 
-    const answer = (await response.json()) as Lock & {
-      address?: string
-      code?: string
-      remainingAttempts?: number
-    }
+    const answer = (await response.json()) as Enrollment &
+      Lock & {
+        address?: string
+        code?: string
+        remainingAttempts?: number
+      }
     if (response.status === 429) {
       return {
         lock: answer,
@@ -145,6 +156,8 @@ export async function signIn(
         : { status: 'failed' }
     }
     if (answer.code === 'OTP_REQUIRED') return { status: 'codeRequired' }
+    if (answer.code === 'OTP_SETUP_REQUIRED')
+      return { enrollment: answer, status: 'setupRequired' }
     if (answer.code === 'PASSWORD_CHANGE_REQUIRED')
       return { status: 'passwordRequired' }
     if (answer.code === 'TEMPORARY_PASSWORD_EXPIRED')
@@ -162,6 +175,7 @@ const REFRESH_TOKEN_MAX_AGE = 60 * 60 * 24 * 7
 export interface Tokens {
   access_token: string
   expires_in: number
+  recovery_codes?: string[]
   refresh_token: string
 }
 

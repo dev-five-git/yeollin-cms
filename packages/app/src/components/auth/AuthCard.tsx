@@ -12,7 +12,7 @@ export function AuthCard({
   children,
   dense = false,
   locale,
-  wide = false,
+  width = '440px',
 }: {
   /** Center vertically. Otherwise the top edge stays put as content grows. */
   centered?: boolean
@@ -20,7 +20,8 @@ export function AuthCard({
   /** Keep the desktop spacing on mobile. */
   dense?: boolean
   locale: Locale
-  wide?: boolean
+  /** On the desktop. */
+  width?: string
 }) {
   const brand = useBrand(locale)
   return (
@@ -40,7 +41,7 @@ export function AuthCard({
         border={['none', 'solid 1px $borderLight']}
         borderRadius={['0', '16px']}
         gap={[dense ? '24px' : '28px', '24px']}
-        maxW={['none', wide ? '520px' : '440px']}
+        maxW={['none', width]}
         p={['0', '40px']}
         w="100%"
       >

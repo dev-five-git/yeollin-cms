@@ -52,6 +52,13 @@ pub struct ErrorBody {
     /// `ADDRESS_NOT_ALLOWED`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub address: Option<String>,
+    /// What to send back with the first code from the app, with the code
+    /// `OTP_SETUP_REQUIRED`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub enrollment: Option<String>,
+    /// Base32 secret to put in the app, with the code `OTP_SETUP_REQUIRED`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub secret: Option<String>,
     /// Slug that the content has now, with the code `MOVED`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub moved_to: Option<String>,
@@ -89,6 +96,8 @@ struct ErrorDetails {
     max_attempts: Option<u32>,
     lock_minutes: Option<u32>,
     address: Option<String>,
+    enrollment: Option<String>,
+    secret: Option<String>,
     moved_to: Option<String>,
     used_by: Option<String>,
     missing: Option<Vec<String>>,
@@ -204,6 +213,14 @@ impl PluginError {
         self
     }
 
+    /// Give a caller who has to connect an authenticator app what they need for it.
+    #[must_use]
+    pub fn with_enrollment(mut self, enrollment: String, secret: String) -> Self {
+        self.details.enrollment = Some(enrollment);
+        self.details.secret = Some(secret);
+        self
+    }
+
     /// Tell a caller which address was refused.
     #[must_use]
     pub fn with_address(mut self, address: std::net::IpAddr) -> Self {
@@ -231,6 +248,8 @@ impl IntoResponse for PluginError {
                 max_attempts: self.details.max_attempts,
                 lock_minutes: self.details.lock_minutes,
                 address: self.details.address,
+                enrollment: self.details.enrollment,
+                secret: self.details.secret,
                 moved_to: self.details.moved_to,
                 used_by: self.details.used_by,
                 missing: self.details.missing,

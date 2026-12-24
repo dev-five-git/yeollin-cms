@@ -183,6 +183,15 @@ async fn confirm_replacement(
     confirm_password(db, account, password).await
 }
 
+fn new_enrollment(config: &AuthConfig, account: &user::Model) -> StartOtpResponse {
+    let enrollment = otp::new_nonce();
+    let secret = otp::secret(&config.jwt_secret, account.id, &enrollment);
+    StartOtpResponse {
+        secret: otp::encode_secret(&secret),
+        enrollment,
+    }
+}
+
 /// Create a secret for an authenticator app. Nothing changes until it is confirmed.
 #[vespera::route(post, path = "/start", tags = ["auth"])]
 pub async fn start_otp(
@@ -193,13 +202,31 @@ pub async fn start_otp(
 ) -> Result<Json<StartOtpResponse>, PluginError> {
     let account = current_account(&db, &current).await?;
     confirm_replacement(&db, &account, body.current_password.as_deref()).await?;
+    Ok(Json(new_enrollment(&config, &account)))
+}
 
-    let enrollment = otp::new_nonce();
-    let secret = otp::secret(&config.jwt_secret, account.id, &enrollment);
-    Ok(Json(StartOtpResponse {
-        secret: otp::encode_secret(&secret),
-        enrollment,
-    }))
+/// Connect the first app of someone who may not sign in without one.
+///
+/// Until it is confirmed there is no session, so the server refuses everything
+/// else on its own.
+pub(super) async fn connect_first_app(
+    db: &DatabaseConnection,
+    config: &AuthConfig,
+    account: &user::Model,
+    enrollment: Option<&str>,
+    code: Option<&str>,
+) -> Result<Vec<String>, PluginError> {
+    let (Some(enrollment), Some(code)) = (enrollment, code) else {
+        let StartOtpResponse { enrollment, secret } = new_enrollment(config, account);
+        return Err(PluginError::unauthorized("Set up two-step verification")
+            .with_code("OTP_SETUP_REQUIRED")
+            .with_enrollment(enrollment, secret));
+    };
+    connect(db, config, account.clone(), enrollment, code)
+        .await?
+        .ok_or_else(|| {
+            PluginError::unauthorized("The code is wrong or has expired").with_code("OTP_INVALID")
+        })
 }
 
 /// Turn two-step verification on with the first code from the app
@@ -213,11 +240,28 @@ pub async fn enable_otp(
     let account = current_account(&db, &current).await?;
     confirm_replacement(&db, &account, body.current_password.as_deref()).await?;
 
+    let recovery_codes = connect(&db, &config, account, &body.enrollment, &body.code)
+        .await?
+        .ok_or_else(|| {
+            PluginError::bad_request("The code is wrong or has expired").with_code("OTP_INVALID")
+        })?;
+    Ok(Json(EnableOtpResponse { recovery_codes }))
+}
+
+/// Connect the app that shows this code. Returns new recovery codes, or `None` if
+/// the code is wrong.
+async fn connect(
+    db: &DatabaseConnection,
+    config: &AuthConfig,
+    account: user::Model,
+    enrollment: &str,
+    code: &str,
+) -> Result<Option<Vec<String>>, PluginError> {
     let now = chrono::Utc::now();
-    let secret = otp::secret(&config.jwt_secret, account.id, &body.enrollment);
-    let step = otp::matching_step(&secret, &body.code, now.timestamp()).ok_or_else(|| {
-        PluginError::bad_request("The code is wrong or has expired").with_code("OTP_INVALID")
-    })?;
+    let secret = otp::secret(&config.jwt_secret, account.id, enrollment);
+    let Some(step) = otp::matching_step(&secret, code, now.timestamp()) else {
+        return Ok(None);
+    };
 
     let codes = otp::new_recovery_codes();
     let shown = codes
@@ -233,9 +277,10 @@ pub async fn enable_otp(
     .await?;
 
     let user_id = account.id;
+    let username = account.username.clone();
     let transaction = db.begin().await?;
     let mut changed: user::ActiveModel = account.into();
-    changed.otp_nonce = Set(Some(body.enrollment));
+    changed.otp_nonce = Set(Some(enrollment.to_string()));
     changed.otp_enabled_at = Set(Some(now.into()));
     // The code that confirmed the app must not sign anyone in as well.
     changed.otp_last_step = Set(Some(step));
@@ -253,13 +298,11 @@ pub async fn enable_otp(
     .await?;
     transaction.commit().await?;
 
-    tracing::info!(username = %current.sub, "two-step verification turned on");
-    Ok(Json(EnableOtpResponse {
-        recovery_codes: shown,
-    }))
+    tracing::info!(%username, "two-step verification turned on");
+    Ok(Some(shown))
 }
 
-/// Turn two-step verification off
+/// Turn two-step verification off, unless everyone needs it
 #[vespera::route(post, path = "/disable", tags = ["auth"])]
 pub async fn disable_otp(
     Extension(db): Extension<DatabaseConnection>,
@@ -267,6 +310,11 @@ pub async fn disable_otp(
     Extension(current): Extension<CurrentUser>,
     Json(body): Json<DisableOtpRequest>,
 ) -> Result<Json<UserResponse>, PluginError> {
+    let settings = SecuritySettings::load(&db).await?;
+    if settings.require_otp {
+        return Err(PluginError::conflict("Everyone needs two-step verification")
+            .with_code("OTP_MANDATORY"));
+    }
     let account = current_account(&db, &current).await?;
     confirm_password(&db, &account, &body.current_password).await?;
 
@@ -278,7 +326,6 @@ pub async fn disable_otp(
         })
         .await?;
     transaction.commit().await?;
-    let settings = SecuritySettings::load(&db).await?;
     Ok(Json(profile(account, &settings)))
 }
 

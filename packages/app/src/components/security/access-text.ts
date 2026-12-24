@@ -45,6 +45,13 @@ const TEXT = {
         `If you save without ${address}, this computer is blocked at once. Only an administrator at an allowed address or a command on the server can undo it.`,
       title: 'Your IP address is not in the list',
     },
+    otp: {
+      everyone: 'Required for everyone',
+      label: 'Two-step verification',
+      nobodyLeft: 'Everyone has set it up.',
+      waiting: (people: number) =>
+        `If this is on, people who have not set it up yet (${people}) do so the next time they sign in.`,
+    },
     retry: 'Try again',
     save: 'Save',
     saveFailed: 'Could not save. Try again.',
@@ -92,6 +99,13 @@ const TEXT = {
       text: (address: string) =>
         `${address}${/[013678]$/.test(address) ? '이' : '가'} 빠진 채로 저장하면 이 컴퓨터는 바로 막힙니다. 허용된 IP에서 접속한 관리자나 서버 명령으로만 풀 수 있습니다.`,
       title: '지금 접속한 IP가 허용 목록에 없습니다',
+    },
+    otp: {
+      everyone: '모든 관리자에게 필수',
+      label: '2단계 인증 필수',
+      nobodyLeft: '모든 관리자가 등록했습니다.',
+      waiting: (people: number) =>
+        `켜면 아직 등록하지 않은 관리자(${people}명)는 다음 로그인 때 등록해야 합니다.`,
     },
     retry: '다시 시도',
     save: '저장',

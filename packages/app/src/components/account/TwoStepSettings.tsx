@@ -15,6 +15,7 @@ import { useLocale } from '@/lib/locale'
 import { useCurrentUser } from '@/lib/session'
 import { showToast } from '@/lib/toast'
 import {
+  confirmEnrollment,
   type Enrollment,
   enrollmentQuery,
   isoDate,
@@ -66,17 +67,25 @@ export function TwoStepSettings() {
     }
     if (enrollment) {
       return (
-        <ConnectApp
-          enrollment={enrollment}
-          onConnected={(recoveryCodes) => {
-            setCodes(recoveryCodes)
-            setReplacement(null)
-            void refreshUser()
-          }}
-          password={replacement?.password}
-          text={text}
-          username={user.username}
-        />
+        <Card>
+          <ConnectApp
+            onConfirm={(code) =>
+              confirmEnrollment(
+                enrollment.enrollment,
+                code,
+                replacement?.password,
+              )
+            }
+            onConnected={(recoveryCodes) => {
+              setCodes(recoveryCodes)
+              setReplacement(null)
+              void refreshUser()
+            }}
+            secret={enrollment.secret}
+            text={text}
+            username={user.username}
+          />
+        </Card>
       )
     }
     if (!enabledAt) {
@@ -108,10 +117,25 @@ export function TwoStepSettings() {
           >
             {text.replace.open}
           </Button>
-          <Button onClick={() => setPrompt('remove')} variant="secondary">
+          <Button
+            aria-describedby={user.otpRequired ? 'otp-required' : undefined}
+            disabled={user.otpRequired}
+            onClick={() => setPrompt('remove')}
+            variant="secondary"
+          >
             {text.remove.confirm}
           </Button>
         </Flex>
+        {user.otpRequired && (
+          <Text
+            color="$caption"
+            id="otp-required"
+            typography="caption"
+            wordBreak="keep-all"
+          >
+            {text.required.kept}
+          </Text>
+        )}
       </Card>
     )
   }

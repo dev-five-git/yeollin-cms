@@ -20,22 +20,22 @@ import { TextInput } from '@/components/common/TextField'
 import { copyText } from '@/lib/clipboard'
 import { useLocale } from '@/lib/locale'
 import { useBrand } from '@/lib/site'
-import { confirmEnrollment, type Enrollment, otpAddress } from '@/lib/two-step'
+import { type Answer, type Enrollment, otpAddress } from '@/lib/two-step'
 
 import { refusalText, type TwoStepText } from './account-text'
 
 /** Connect an authenticator app and prove it works. */
 export function ConnectApp({
-  enrollment: { enrollment, secret },
+  onConfirm,
   onConnected,
-  password,
+  secret,
   text,
   username,
 }: {
-  enrollment: Enrollment
+  /** Sends the first code from the app. */
+  onConfirm: (code: string) => Promise<Answer<{ recoveryCodes: string[] }>>
   onConnected: (recoveryCodes: string[]) => void
-  /** Needed when this replaces a connected app. */
-  password?: string
+  secret: Enrollment['secret']
   text: TwoStepText
   username: string
 }) {
@@ -58,7 +58,7 @@ export function ConnectApp({
     if (code.length < 6) return refuse(text.code.empty)
 
     setPending(true)
-    const answer = await confirmEnrollment(enrollment, code, password)
+    const answer = await onConfirm(code)
     if ('data' in answer) return onConnected(answer.data.recoveryCodes)
     setPending(false)
     if (answer.refusal === 'code') refuse(text.code.invalid)
@@ -66,13 +66,7 @@ export function ConnectApp({
   }
 
   return (
-    <VStack
-      bg="$containerBackground"
-      border="solid 1px $borderLight"
-      borderRadius="12px"
-      gap="24px"
-      p={['16px', '24px']}
-    >
+    <VStack gap="24px">
       <Flex flexDirection={['column', 'row']} gap="24px">
         <Center
           // Scanners need dark modules on a light ground, in dark mode too.

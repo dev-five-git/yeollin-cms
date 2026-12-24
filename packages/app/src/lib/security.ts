@@ -16,9 +16,13 @@ export interface SecuritySettings {
   lockMinutes: number
   /** Wrong passwords or codes before signing in is locked. */
   maxFailures: number
+  /** Everyone needs two-step verification from their next sign-in on. */
+  requireOtp: boolean
 }
 
 interface AccessSecurity {
+  /** How many people have not set up two-step verification. */
+  accountsWithoutOtp: number
   settings: SecuritySettings
   /** Address that the server sees this browser at. */
   yourAddress: string

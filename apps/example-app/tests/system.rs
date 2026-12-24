@@ -3509,6 +3509,93 @@ async fn assembled_system_recovers_a_locked_out_administrator_from_the_server() 
     assert!(!recorded.contains(&temporary), "{recorded}");
 }
 
+/// People without two-step verification get no session until they set it up.
+#[tokio::test]
+async fn assembled_system_requires_two_step_verification_at_the_next_sign_in() {
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let token = admin_token(&client, &server).await;
+    let security = |require_otp: bool| {
+        client
+            .put(server.url("/api/auth/security"))
+            .bearer_auth(&token)
+            .json(&serde_json::json!({ "settings": {
+                "limitAddresses": false, "allowedAddresses": [],
+                "maxFailures": 5, "lockMinutes": 5, "idleMinutes": 30,
+                "requireOtp": require_otp,
+            }}))
+            .send()
+    };
+    let sign_in = async |password: &str, more: Value| {
+        let mut body = serde_json::json!({ "username": ADMIN, "password": password });
+        body.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        let request = client.post(server.url("/api/auth/login")).json(&body);
+        let response = request.send().await.unwrap();
+        (response.status().as_u16(), response.json::<Value>().await.unwrap())
+    };
+    let secret_of = |answer: &Value| {
+        let secret = answer["secret"].as_str().unwrap().as_bytes();
+        data_encoding::BASE32_NOPAD.decode(secret).unwrap()
+    };
+
+    let saved: Value = security(true).await.unwrap().json().await.unwrap();
+    assert_eq!(saved["settings"]["requireOtp"], true);
+    assert_eq!(saved["accountsWithoutOtp"], 1);
+    let me = client.get(server.url("/api/auth/me")).bearer_auth(&token).send().await.unwrap();
+    assert_eq!(me.status(), 200, "whoever is signed in stays so");
+    assert_eq!(me.json::<Value>().await.unwrap()["otpRequired"], true);
+
+    // Not before a temporary password is replaced, which is kept either way.
+    let recovered = run_command(&server, &["auth", "recover-admin"]).await;
+    let printed = String::from_utf8(recovered.stdout).unwrap();
+    let temporary = printed
+        .lines()
+        .find_map(|line| line.strip_prefix("Temporary password:"))
+        .unwrap()
+        .trim();
+    let (status, body) = sign_in(temporary, serde_json::json!({})).await;
+    assert_eq!((status, &body["code"]), (401, &"PASSWORD_CHANGE_REQUIRED".into()));
+    let chosen = "a-brand-new-password";
+    let (status, body) = sign_in(temporary, serde_json::json!({ "newPassword": chosen })).await;
+    assert_eq!((status, &body["code"]), (401, &"OTP_SETUP_REQUIRED".into()));
+
+    let (status, asked) = sign_in(chosen, serde_json::json!({})).await;
+    assert_eq!((status, &asked["code"]), (401, &"OTP_SETUP_REQUIRED".into()));
+    assert!(asked["access_token"].is_null());
+    let secret = secret_of(&asked);
+    let wrong = serde_json::json!({ "enrollment": asked["enrollment"], "otpCode": "not-a-code" });
+    let (status, body) = sign_in(chosen, wrong).await;
+    assert_eq!((status, &body["code"]), (401, &"OTP_INVALID".into()));
+    let right = serde_json::json!({
+        "enrollment": asked["enrollment"],
+        "otpCode": otp_code(&secret, -1),
+    });
+    let (status, entered) = sign_in(chosen, right).await;
+    assert_eq!(status, 200, "{entered}");
+    assert_eq!(entered["recovery_codes"].as_array().unwrap().len(), 10);
+    let token = entered["access_token"].as_str().unwrap();
+
+    let (status, body) = sign_in(chosen, serde_json::json!({})).await;
+    assert_eq!((status, &body["code"]), (401, &"OTP_REQUIRED".into()));
+    let code = serde_json::json!({ "otpCode": otp_code(&secret, 0) });
+    let (status, body) = sign_in(chosen, code).await;
+    assert_eq!(status, 200);
+    assert!(body["recovery_codes"].is_null(), "they are shown only once");
+
+    let kept = client
+        .post(server.url("/api/auth/otp/disable"))
+        .bearer_auth(token)
+        .json(&serde_json::json!({ "currentPassword": chosen }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(kept.status(), 409);
+    assert_eq!(kept.json::<Value>().await.unwrap()["code"], "OTP_MANDATORY");
+    let now = client.get(server.url("/api/auth/security")).bearer_auth(token).send().await;
+    let now: Value = now.unwrap().json().await.unwrap();
+    assert_eq!(now["accountsWithoutOtp"], 0);
+}
+
 #[tokio::test]
 async fn assembled_system_refuses_an_expired_temporary_password() {
     let server = start().await;

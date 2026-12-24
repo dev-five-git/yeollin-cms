@@ -179,7 +179,12 @@ export function MediaSettings() {
                 </FormRow>
               )
             })}
-            <FormRow group help={text.altHelp} id="alt-text" label={text.alt}>
+            <FormRow
+              group="radios"
+              help={text.altHelp}
+              id="alt-text"
+              label={text.alt}
+            >
               <RadioGroup
                 describedBy={rowHelp('alt-text')}
                 label={text.alt}

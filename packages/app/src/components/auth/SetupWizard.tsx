@@ -156,7 +156,7 @@ export function SetupWizard() {
   const summary = count > 1 ? text.errors.summary(count) : ''
 
   return (
-    <AuthCard centered dense locale={locale} wide>
+    <AuthCard centered dense locale={locale} width="520px">
       <StepIndicator current={step} label={text.progress} steps={text.steps} />
       {step === 3 ? (
         <Done
