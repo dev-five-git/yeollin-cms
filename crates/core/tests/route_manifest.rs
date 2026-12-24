@@ -50,6 +50,23 @@ fn fixture() -> (TempDir, Vec<RouteSource>) {
     (tmp, sources)
 }
 
+/// Only right below the `app/` of a plugin, so an address can still end in `home`.
+#[test]
+fn a_plugin_can_bring_the_first_page() {
+    let tmp = TempDir::new().unwrap();
+    page(tmp.path(), "home");
+    page(tmp.path(), "(memo)/home");
+    let paths = |source| {
+        let routes = compile_route_manifest(&[source]).unwrap().routes;
+        routes.into_iter().map(|route| route.path).collect::<Vec<_>>()
+    };
+    assert_eq!(paths(RouteSource::plugin("memo", tmp.path())), ["/", "/memo/home"]);
+
+    let own = TempDir::new().unwrap();
+    page(own.path(), "home");
+    assert_eq!(paths(RouteSource::app(own.path())), ["/home"]);
+}
+
 #[test]
 fn route_manifest_fixture_is_deterministic() {
     let (_tmp, sources) = fixture();

@@ -3,9 +3,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useState } from 'react'
 
-import { installMockApi } from '@/lib/mock-api'
+import { installDemo } from '@/lib/demo-server'
 
-if (import.meta.env.VITE_YEOLLIN_DEMO === 'true') installMockApi()
+if (import.meta.env.VITE_YEOLLIN_DEMO === 'true') installDemo()
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(

@@ -2,7 +2,7 @@ import { readFile } from 'fs/promises'
 import path from 'path'
 
 import { buildMenu, type Menu } from './menu'
-import type { Plugin } from './plugins'
+import type { ListedPlugin, Plugin } from './plugins'
 
 /** What prebuild wrote from the plugins this build includes. */
 const generated = async (name: string) =>
@@ -11,8 +11,21 @@ const generated = async (name: string) =>
 export const readMenu = async (): Promise<Menu> =>
   buildMenu(await generated('menus.json'))
 
-/** Whether one of the plugins brings back what people delete. */
-export async function keepsDeleted(): Promise<boolean> {
-  const plugins: Plugin[] = await generated('plugins.json').catch(() => [])
-  return plugins.some(({ restores_trash }) => restores_trash)
-}
+export const readPlugins = (): Promise<ListedPlugin[]> =>
+  generated('plugins.json').catch(() => [])
+
+/** The part of it that goes into every page. */
+export const readBuild = async (): Promise<Plugin[]> =>
+  (await readPlugins()).map(
+    ({ collections = [], name, restores_trash, title, title_ko }) => ({
+      collections: collections.map(({ label, labelKo, name }) => ({
+        label,
+        labelKo,
+        name,
+      })),
+      name,
+      restores_trash,
+      title,
+      title_ko,
+    }),
+  )

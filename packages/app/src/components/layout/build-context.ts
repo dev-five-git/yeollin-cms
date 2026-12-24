@@ -2,9 +2,15 @@
 
 import { createContext, useContext } from 'react'
 
-const KeepsDeleted = createContext(false)
+import type { Plugin } from '@/lib/plugins'
 
-export const KeepsDeletedProvider = KeepsDeleted.Provider
+const Build = createContext<Plugin[]>([])
 
-/** Whether a plugin of this build brings back what people delete. */
-export const useKeepsDeleted = () => useContext(KeepsDeleted)
+export const BuildProvider = Build.Provider
+
+/** The plugins that this build is made of. */
+export const usePlugins = () => useContext(Build)
+
+/** Whether one of them brings back what people delete. */
+export const useKeepsDeleted = () =>
+  usePlugins().some(({ restores_trash }) => restores_trash)

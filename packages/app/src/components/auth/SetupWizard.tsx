@@ -389,7 +389,7 @@ function Done({
           {text.done.twoStep}
         </Button>
         <Button fullWidth onClick={() => onLeave('/')} variant="secondary">
-          {text.done.dashboard}
+          {text.done.later}
         </Button>
       </VStack>
     </>

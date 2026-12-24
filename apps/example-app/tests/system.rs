@@ -4430,7 +4430,7 @@ async fn assembled_system_arranges_the_dashboard() {
     };
 
     // Numbers show at once. Charts and shortcuts wait for an administrator.
-    let numbers = ["content.draft-pages", "forms.new-responses", "media.usage"];
+    let numbers = ["content.draft-pages", "media.usage", "forms.new-responses"];
     let (code, first) = get("/api/dashboard", &member).await;
     assert_eq!(code, 200);
     assert_eq!(ids(&first), numbers);

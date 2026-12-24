@@ -2,15 +2,11 @@
   "extends": "../../packages/app/tsconfig.json",
   "compilerOptions": {
     "paths": {
+      "@/plugins/example-memo-plugin/*": ["./ui/*"],
       "@/*": ["../../packages/app/src/*"]
     },
     "noEmit": true
   },
-  "include": [
-    "app/**/*.ts",
-    "app/**/*.tsx"
-  ],
-  "exclude": [
-    "node_modules"
-  ]
+  "include": ["../../packages/app/vite-env.d.ts", "app/**/*.ts", "app/**/*.tsx", "ui/**/*.ts", "ui/**/*.tsx"],
+  "exclude": ["node_modules"]
 }

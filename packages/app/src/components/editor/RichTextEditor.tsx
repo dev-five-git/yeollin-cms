@@ -25,6 +25,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 import { Button } from '@/components/common/Button'
+import { ImagePicker } from '@/lib/images'
 import { useLocale } from '@/lib/locale'
 import type { RichText } from '@/lib/rich-text'
 import { cleanPaste } from '@/lib/rich-text-paste'
@@ -34,7 +35,6 @@ import { AltDialog } from './AltDialog'
 import { editorText } from './editor-text'
 import { extensions } from './extensions'
 import { LinkDialog, type LinkValue } from './LinkDialog'
-import { MediaPicker } from './MediaPicker'
 import { TableDialog } from './TableDialog'
 import { ToolBar } from './ToolBar'
 import { ToolButton } from './ToolButton'
@@ -101,7 +101,7 @@ export function RichTextEditor({
   const untouched = useRef({ html: '', value })
 
   const skipImages = (count: number) => {
-    if (count) showToast(text.skipped(count), 'info')
+    if (count) showToast(text.skipped(count, Boolean(ImagePicker)), 'info')
   }
   const editor = useEditor({
     content: value.html,
@@ -290,11 +290,15 @@ function EditorFrame({
         onClick: openLink,
         pressed: state.link,
       },
-      {
-        icon: ImageIcon,
-        name: text.image,
-        onClick: () => setDialog('image'),
-      },
+      ...(ImagePicker
+        ? [
+            {
+              icon: ImageIcon,
+              name: text.image,
+              onClick: () => setDialog('image'),
+            },
+          ]
+        : []),
       {
         icon: TableIcon,
         name: text.table,
@@ -505,8 +509,8 @@ function EditorFrame({
                 text={text}
               />
             )}
-            {dialog === 'image' && (
-              <MediaPicker
+            {dialog === 'image' && ImagePicker && (
+              <ImagePicker
                 onClose={close}
                 onPick={(image) => {
                   besideImage().setImage(image).run()
@@ -514,7 +518,6 @@ function EditorFrame({
                   setDialog(null)
                 }}
                 suggestAlt={suggestAlt}
-                text={text}
               />
             )}
             {dialog === 'alt' && (

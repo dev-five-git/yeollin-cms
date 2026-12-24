@@ -1,0 +1,141 @@
+import { DEMO_NOW, json } from '@/lib/demo'
+import type { DemoRecord, PluginDemo } from '@/lib/plugin-parts'
+
+import { answerSubmissions, demoForms, demoSubmissions } from './demo-forms'
+
+const NAME_IN_USE = {
+  code: 'FORM_NAME_IN_USE',
+  error: 'A form with this name already exists',
+}
+
+export const demo: PluginDemo = (server) => {
+  const state = {
+    forms: demoForms() as Array<Record<string, unknown>>,
+    submissions: demoSubmissions(),
+  }
+  return {
+    answer: ({ body, method, path, url }) => {
+      const answer = answerSubmissions(state, path, method, url, () => body)
+      if (answer) return json(answer.body, answer.status)
+      if (path.startsWith('/api/forms/files/')) {
+        return new Response('A file of the demo')
+      }
+      if (path === '/api/forms' && method === 'GET') {
+        return json({
+          forms: state.forms.map((form) => ({
+            ...form,
+            submissionCount: state.submissions[String(form.id)]?.length ?? 0,
+          })),
+        })
+      }
+      const id = path.match(/^\/api\/forms\/([^/]+)$/)?.[1]
+      const form = state.forms.find((entry) => entry.id === id)
+      const taken = (name: unknown) =>
+        state.forms.some((entry) => entry !== form && entry.name === name)
+      if (path === '/api/forms' && method === 'POST') {
+        if (taken(body.name)) return json(NAME_IN_USE, 409)
+        const created = {
+          ...body,
+          createdAt: DEMO_NOW,
+          createdBy: 'demo-admin',
+          edits: {},
+          id: `form-${server.next()}`,
+          updatedAt: DEMO_NOW,
+        }
+        state.forms.unshift(created)
+        return json(created, 201)
+      }
+      if (!id || id === 'settings') return null
+      if (!form) return json({ error: 'Form not found.' }, 404)
+      if (method === 'PUT') {
+        const { base: _base, ...changes } = body
+        if (taken(changes.name)) return json(NAME_IN_USE, 409)
+        Object.assign(form, changes, {
+          // Languages that are left out keep their message.
+          successMessageTranslations: {
+            ...(form.successMessageTranslations as object),
+            ...(changes.successMessageTranslations as object | undefined),
+          },
+          updatedAt: DEMO_NOW,
+        })
+      }
+      if (method === 'DELETE') {
+        state.forms = state.forms.filter((item) => item !== form)
+        delete state.submissions[id]
+      }
+      return json(form)
+    },
+    records: records(),
+    widgets: [
+      {
+        data: () => ({
+          note: { en: 'Received today', ko: '오늘 접수' },
+          value: 7,
+        }),
+        id: 'forms.new-responses',
+        path: '/forms/submissions?days=1',
+        title: { en: 'New form responses', ko: '새 폼 응답' },
+        unit: { en: 'responses', ko: '건' },
+      },
+      {
+        id: 'forms.response-trend',
+        subject: { en: 'Form responses', ko: '폼 응답' },
+        title: { en: 'Form response trend', ko: '폼 응답 추이' },
+        unit: { en: 'responses', ko: '건' },
+      },
+    ],
+  }
+}
+
+function records(): DemoRecord[] {
+  const formName = '행사 참가 신청'
+  const people = ['admin', 'editor', 'seojun']
+  const opened = (hours: number, actor: string, number: number) =>
+    ({
+      action: 'viewed',
+      actor,
+      hours,
+      kind: 'personal',
+      name: 'forms.submission-viewed',
+      payload: { formName, number },
+    }) satisfies DemoRecord
+  return [
+    {
+      action: 'downloaded',
+      actor: 'admin',
+      hours: 0.4,
+      kind: 'personal',
+      name: 'forms.submissions-exported',
+      payload: {
+        count: 86,
+        formName,
+        from: '2026-09-27',
+        numbers: '912-980, 998, 1003-1018',
+        reason: 'work',
+        reasonDetail: '11월 축제 참가자 명단 확인',
+        searched: true,
+        to: '2026-10-26',
+      },
+    },
+    opened(0.6, 'admin', 1024),
+    {
+      action: 'downloaded',
+      actor: 'editor',
+      hours: 2,
+      kind: 'personal',
+      name: 'forms.file-downloaded',
+      payload: { formName, number: 1024 },
+    },
+    {
+      action: 'deleted',
+      actor: 'seojun',
+      hours: 24,
+      kind: 'personal',
+      name: 'forms.submission-deleted',
+      payload: { formName, number: 998 },
+    },
+    ...Array.from({ length: 24 }, (_, index) =>
+      opened(41 + index * 5, people[index % people.length], 1019 - index),
+    ),
+  ]
+}

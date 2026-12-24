@@ -65,7 +65,7 @@ cargo run -p yeollin-cli -- build
 The build runs in four stages:
 
 1. `cargo build` produces a binary that can export plugin and menu metadata.
-2. `yeollin prebuild` extracts the `packages/app` template into `.yeollin/app/`, copies each plugin's `app/` pages in, and writes `menus.json` and `plugins.json`.
+2. `yeollin prebuild` extracts the `packages/app` template into `.yeollin/app/`, copies each plugin's `app/` pages and the `ui/` they are made of, and writes `menus.json` and `plugins.json`.
 3. `vinext build` statically exports to `.yeollin/app/dist/client/`, and the CLI copies the client output to `.yeollin/app/out/`.
 4. `cargo build --release` produces the final binary, embedding the static files via `include_dir!`.
 

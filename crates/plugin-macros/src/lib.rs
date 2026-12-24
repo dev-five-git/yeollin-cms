@@ -671,6 +671,8 @@ struct PluginDef {
     widgets: Vec<Expr>,
     trash: Vec<Expr>,
     restores_trash: bool,
+    personal_data: bool,
+    shows_activity: bool,
 }
 
 impl Parse for PluginDef {
@@ -699,6 +701,8 @@ impl Parse for PluginDef {
         let mut widgets = vec![];
         let mut trash = vec![];
         let mut restores_trash = false;
+        let mut personal_data = false;
+        let mut shows_activity = false;
 
         while !input.is_empty() {
             let key: Ident = input.parse()?;
@@ -808,6 +812,14 @@ impl Parse for PluginDef {
                     let val: LitBool = input.parse()?;
                     restores_trash = val.value();
                 }
+                "personal_data" => {
+                    let val: LitBool = input.parse()?;
+                    personal_data = val.value();
+                }
+                "shows_activity" => {
+                    let val: LitBool = input.parse()?;
+                    shows_activity = val.value();
+                }
                 "commands" => {
                     let content;
                     bracketed!(content in input);
@@ -856,6 +868,8 @@ impl Parse for PluginDef {
             widgets,
             trash,
             restores_trash,
+            personal_data,
+            shows_activity,
         })
     }
 }
@@ -1255,6 +1269,8 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
         text.as_ref().map(|text| quote! { .#setter(#text) })
     });
     let restores_trash_setter = def.restores_trash.then(|| quote! { .restores_trash() });
+    let personal_data_setter = def.personal_data.then(|| quote! { .personal_data() });
+    let shows_activity_setter = def.shows_activity.then(|| quote! { .shows_activity() });
     let always_in_menu_setter = def.always_in_menu.then(|| quote! { .always_in_menu() });
 
     let expanded = quote! {
@@ -1292,6 +1308,8 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
                 #(#widget_setters)*
                 #(#trash_setters)*
                 #restores_trash_setter
+                #personal_data_setter
+                #shows_activity_setter
                 .build()
         }
     };

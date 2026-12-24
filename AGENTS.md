@@ -27,6 +27,7 @@ my-plugin/            # or my-app/
 │   └── main.rs       # App: entry point
 ├── app/              # Frontend (vinext App Router pages)
 │   └── (group)/      # Route group
+├── ui/               # Components, words, API calls of the pages
 ├── package.json      # Node deps for TypeScript DX
 └── tsconfig.json     # TypeScript config
 ```
@@ -78,7 +79,7 @@ yeollin_plugin::yeollin_plugin! {
 
 ### Build Flow
 1. `cargo build` → binary that answers `YEOLLIN_EXPORT=1`
-2. `yeollin prebuild` → extract template, link plugins, generate menus.json / plugins.json / route-manifest.json
+2. `yeollin prebuild` → extract template, copy `app/` and `ui/` of the plugins, generate menus.json / plugins.json / plugin-parts/; fails if a route has no page
 3. `bun run --bun build` → vinext emits `.yeollin/app/dist/client/`
 4. CLI copies the static client output to `.yeollin/app/out/`
 5. `cargo build --release` → embeds static files via include_dir!
@@ -86,7 +87,10 @@ yeollin_plugin::yeollin_plugin! {
 ## CONVENTIONS
 
 - **Design tokens**: colors and typography in `packages/app/devup.json` mirror the Figma file. Typography: `display`, `h1`-`h3`, `bodyLg`, `body`, `bodySm`, `caption`, plus weight suffixes such as `body600`
-- **Plugin frontend**: `plugins/<name>/app/` with `(group)/` route groups
+- **Plugin frontend**: pages in `plugins/<name>/app/` with `(group)/` route groups; what they are made of in
+  `plugins/<name>/ui/`, imported as `@/plugins/<name>/...`
+- **What other screens show of a plugin**: `ui/activity.ts`, `demo.ts`, `home.ts`, `images.ts`, `menu.ts` (types in
+  `packages/app/src/lib/plugin-parts.ts`). Prebuild collects them into `src/plugin-parts/`
 - **Route metadata**: `route.meta.json` next to `page.tsx`. `access` is `authenticated`
   (default) / `public` / `guest`. Directory names grant nothing
 - **Plugin API namespace**: `/api/<name>`, overridable with `api_base`. Handler file
@@ -106,6 +110,8 @@ yeollin_plugin::yeollin_plugin! {
 ## ANTI-PATTERNS
 
 - **NO** color or typography token that is missing from `devup.json`; an unknown token renders nothing
+- **NO** screen, word, or name of a plugin in `packages/app/`, and **NO** import from the `ui/` of another plugin. An app
+  without the plugin must not show a trace of it; assemble one without it to check
 - **NO** fetch() in SSG pages (use file reads for build-time data)
 - **NO** direct edits to `.yeollin/` (regenerated at prebuild)
 - **NO** symlinks in dev mode (use proxy or copy mode)

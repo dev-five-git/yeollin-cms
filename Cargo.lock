@@ -5485,6 +5485,7 @@ dependencies = [
  "include_dir",
  "notify",
  "rand 0.10.5",
+ "rstest",
  "serde",
  "serde_json",
  "tempfile",

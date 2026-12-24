@@ -5,6 +5,7 @@ import { FormRow } from '@/components/common/FormRow'
 import { InfoTable } from '@/components/common/InfoTable'
 import { Switch } from '@/components/common/Switch'
 import { useLocale } from '@/lib/locale'
+import { parts } from '@/plugin-parts/menu'
 
 import { pluginText } from './plugin-text'
 import type { InMenu } from './use-in-menu'
@@ -25,7 +26,7 @@ export function MenuCard({
           group="switch"
           help={text.menuHelp(
             links.map(({ label }) => label[locale]),
-            text.staysOf[plugin] ?? text.stays,
+            parts[plugin]?.stays[locale] ?? text.stays,
           )}
           id="in-menu"
           label={text.menuShown}

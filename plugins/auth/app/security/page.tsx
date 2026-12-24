@@ -1,4 +1,4 @@
-import { AccessSecurity } from '@/components/security/AccessSecurity'
+import { AccessSecurity } from '@/plugins/auth/AccessSecurity'
 
 export default function AccessSecurityPage() {
   return <AccessSecurity />

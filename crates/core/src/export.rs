@@ -81,6 +81,12 @@ pub struct PluginInfo {
     /// Whether people can bring deleted things back with the plugin.
     #[serde(default)]
     pub restores_trash: bool,
+    /// Whether it handles personal data of visitors.
+    #[serde(default)]
+    pub personal_data: bool,
+    /// Whether it shows who did what with personal data.
+    #[serde(default)]
+    pub shows_activity: bool,
     /// Whether it adds anything to the menu.
     #[serde(default)]
     pub in_menu: bool,

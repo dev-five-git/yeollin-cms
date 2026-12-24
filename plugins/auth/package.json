@@ -8,10 +8,15 @@
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
-    "@devup-ui/react": "^1.1",
     "@types/react": "^19",
-    "react": "^19",
     "typescript": "^7.1",
     "vinext": "^1.4.9"
+  },
+  "dependencies": {
+    "@devup-ui/components": "^1.2.7",
+    "@devup-ui/react": "^1.1.2",
+    "@phosphor-icons/react": "^2.1.10",
+    "@tanstack/react-query": "^5.108.9",
+    "react": "^19.3.1"
   }
 }

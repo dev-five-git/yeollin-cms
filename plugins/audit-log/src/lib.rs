@@ -137,6 +137,7 @@ yeollin_plugin::yeollin_plugin! {
     description: "Records who did what and when, and finds it again.",
     description_ko: "누가 언제 무엇을 했는지 남기고 찾아봅니다.",
     always_in_menu: true,
+    shows_activity: true,
     on_init: initialize,
     settings: AuditLogSettings,
     subscribers: [SubscriberRegistration::deferred(

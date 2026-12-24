@@ -8,6 +8,10 @@ function endsInConsonant(word: string) {
 export const asObject = (word: string) =>
   `${word}${endsInConsonant(word) ? '을' : '를'}`
 
+/** 대시보드로, 첫 화면으로 */
+export const toward = (word: string) =>
+  `${word}${endsInConsonant(word) ? '으로' : '로'}`
+
 /** 브랜딩과 언어 */
 export const listed = (words: string[]) =>
   words

@@ -8,8 +8,8 @@ yeollin_plugin::yeollin_plugin! {
     author: "DevFive",
     title: "Trash",
     title_ko: "휴지통",
-    description: "Keeps deleted pages and media for 30 days and restores them.",
-    description_ko: "지운 페이지와 미디어를 30일 동안 보관하고 복원합니다.",
+    description: "Keeps what people delete for 30 days and restores it.",
+    description_ko: "지운 항목을 30일 동안 보관하고 복원합니다.",
     runtime_storage: true,
     restores_trash: true,
 }

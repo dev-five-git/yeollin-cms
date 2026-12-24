@@ -51,8 +51,8 @@ import {
   nativeName,
   withNames,
 } from '@/lib/content-edit'
+import { ImagePicker, useAltRequired } from '@/lib/images'
 import { useLocale } from '@/lib/locale'
-import { mediaRulesQuery } from '@/lib/media'
 import type { RichText } from '@/lib/rich-text'
 import { siteLanguagesQuery, siteQuery } from '@/lib/site'
 import { showToast } from '@/lib/toast'
@@ -131,7 +131,7 @@ export function ContentEditor({
   const site = useQuery(siteQuery).data
   const timeZone = site?.timeZone ?? 'Asia/Seoul'
   const codes = useQuery(siteLanguagesQuery).data
-  const altRequired = useQuery(mediaRulesQuery).data?.altTextRequired ?? true
+  const altRequired = useAltRequired()
   const needed = altRequired ? roles : { ...roles, alt: undefined }
 
   const blank: Draft = { fields: defaultValue, title: '' }
@@ -1017,7 +1017,7 @@ export function ContentEditor({
               </VStack>
             </SideCard>
           )}
-          {roles.image && roles.alt && (
+          {ImagePicker && roles.image && roles.alt && (
             <ImageCard
               key={tab}
               alt={String(shown.fields[roles.alt] ?? '')}

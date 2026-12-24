@@ -5,7 +5,7 @@ import {
 } from '@tanstack/react-query'
 
 import type { ContentEdit } from './content-edit'
-import { dashboardQuery } from './dashboard'
+import { OVERVIEW_KEY } from './overview'
 
 export type LanguageState = 'complete' | 'draft' | 'missing' | 'outdated'
 
@@ -201,7 +201,7 @@ export function useMutate() {
     } finally {
       client.removeQueries({ queryKey: contentKey, type: 'inactive' })
       client.removeQueries({
-        queryKey: dashboardQuery.queryKey,
+        queryKey: OVERVIEW_KEY,
         type: 'inactive',
       })
     }

@@ -10,39 +10,17 @@ import { useWholeMenu } from '@/components/layout/menu-context'
 import { PageBody } from '@/components/layout/PageBody'
 import { useLocale } from '@/lib/locale'
 import { linksBy } from '@/lib/menu'
-import { type Plugin, useHiddenMenus } from '@/lib/plugins'
+import { type ListedPlugin, titleOf, useHiddenMenus } from '@/lib/plugins'
 
 import { pluginText } from './plugin-text'
 
-/** Those that come with the CMS. Others follow by name. */
-const ORDER = [
-  'dashboard',
-  'content',
-  'media',
-  'search',
-  'forms',
-  'site',
-  'audit-log',
-  'redirects',
-  'auth',
-  'webhooks',
-]
-
-const place = ({ name }: Plugin) => {
-  const index = ORDER.indexOf(name)
-  return index < 0 ? ORDER.length : index
-}
-
-/** What this build is made of. Figma: SY-01 (10:19525). */
-export function PluginList({ plugins }: { plugins: Plugin[] }) {
+/** What this build is made of, in the order it was put together. Figma: SY-01 (10:19525). */
+export function PluginList({ plugins }: { plugins: ListedPlugin[] }) {
   const text = pluginText(useLocale())
-  const sorted = [...plugins].sort(
-    (a, b) => place(a) - place(b) || a.name.localeCompare(b.name),
-  )
   return (
     <PageBody narrow note={text.count(plugins.length)} title={text.title}>
       <VStack as="ul" gap="12px" listStyle="none" m="0" p="0">
-        {sorted.map((plugin) => (
+        {plugins.map((plugin) => (
           <PluginCard key={plugin.name} plugin={plugin} />
         ))}
       </VStack>
@@ -50,15 +28,14 @@ export function PluginList({ plugins }: { plugins: Plugin[] }) {
   )
 }
 
-function PluginCard({ plugin }: { plugin: Plugin }) {
+function PluginCard({ plugin }: { plugin: ListedPlugin }) {
   const locale = useLocale()
   const text = pluginText(locale)
   const hidden = useHiddenMenus().includes(plugin.name)
   const links = linksBy(useWholeMenu(), plugin.name)
-  const korean = locale === 'ko'
-  const title = (korean && plugin.title_ko) || plugin.title || plugin.name
+  const title = titleOf(plugin, locale)
   const description =
-    (korean && plugin.description_ko) || plugin.description || ''
+    (locale === 'ko' && plugin.description_ko) || plugin.description || ''
 
   return (
     <Grid

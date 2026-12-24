@@ -3,20 +3,45 @@
 import { queryOptions, useQuery } from '@tanstack/react-query'
 import { useSyncExternalStore } from 'react'
 
-/** One entry of the generated plugins.json. */
+import type { Locale } from './locale'
+
+/** What every screen knows about the plugins of the build. */
 export interface Plugin {
+  collections?: { label: string; labelKo?: string; name: string }[]
+  name: string
+  /** Brings back what people delete. */
+  restores_trash?: boolean
+  title?: string
+  title_ko?: string
+}
+
+/** One entry of the generated plugins.json. */
+export interface ListedPlugin extends Plugin {
   always_in_menu: boolean
   description?: string
   description_ko?: string
-  name: string
   /** Such as `GET /api/media/file`. */
   public_apis: string[]
-  /** Brings back what people delete. */
-  restores_trash: boolean
   settings_page: string | null
-  title?: string
-  title_ko?: string
   version: string
+}
+
+export const titleOf = (
+  { name, title, title_ko }: Plugin,
+  locale: Locale,
+): string => (locale === 'ko' && title_ko) || title || name
+
+/** What people call the entries of a collection, or its name. */
+export function collectionTitle(
+  plugins: Plugin[],
+  name: string,
+  locale: Locale,
+): string {
+  const collection = plugins
+    .flatMap(({ collections = [] }) => collections)
+    .find((known) => known.name === name)
+  if (!collection) return name
+  return (locale === 'ko' && collection.labelKo) || collection.label
 }
 
 /** What this browser saw last, so hidden entries do not flash on every page. */

@@ -1,0 +1,197 @@
+import { exportText } from '@/components/common/export-text'
+import type { ExportReason } from '@/lib/export-reason'
+import type { Locale } from '@/lib/locale'
+import type {
+  ActivityTools,
+  Described,
+  People,
+  SettingChange,
+  SettingNote,
+  SettingWords,
+} from '@/lib/plugin-parts'
+import { type Plugin, titleOf } from '@/lib/plugins'
+import { parts } from '@/plugin-parts/activity'
+
+import { activityText } from './activity-text'
+import type { AuditRecord } from './api'
+
+const TEXT = {
+  en: {
+    another: 'changed',
+    count: (count: number) => `${count.toLocaleString()} records`,
+    off: 'off',
+    on: 'on',
+    settingsOf: (name: string) => `${name} settings`,
+  },
+  ko: {
+    another: '바꿈',
+    count: (count: number) => `${count.toLocaleString()}건`,
+    off: '끔',
+    on: '켬',
+    settingsOf: (name: string) => `${name} 설정`,
+  },
+}
+
+/** Whether a plugin shows in the menu, which is a setting of every plugin. */
+const MENU: Record<Locale, SettingWords> = {
+  en: { label: 'Show in the menu', switch: { off: 'Not used', on: 'Used' } },
+  ko: { label: '메뉴 표시', switch: { off: '사용 안 함', on: '사용' } },
+}
+
+const string = (value: unknown) => (typeof value === 'string' ? value : '')
+
+/** Who and what the records are about. */
+export interface DescribeContext {
+  locale: Locale
+  people: People
+  plugins: Plugin[]
+}
+
+/** Someone with name and username, such as 김하늘 (kimsky). */
+export const personWith = (username: string, people: People) =>
+  people[username] ? `${people[username]} (${username})` : username
+
+/** Who did it, for one line. */
+export function whoDid(
+  { actor, kind }: Pick<AuditRecord, 'actor'> & { kind?: string },
+  people: People,
+  locale: Locale,
+) {
+  if (actor) return personWith(actor, people)
+  const text = activityText(locale)
+  return kind === 'access' ? text.unknown : text.server
+}
+
+/** Browser and system of a visit, if the request told. */
+export const browserOf = ({ payload }: AuditRecord, locale: Locale) =>
+  string(payload.browser) || activityText(locale).unknownBrowser
+
+const on: ActivityTools['on'] = (
+  kind,
+  title,
+  notes = [],
+  short = notes.join(', '),
+) => {
+  const target = [kind, title].filter(Boolean).join(' · ')
+  return { notes, short, subject: target, target }
+}
+
+/** Settings of something. Only one of them fits into the list as a whole. */
+function configured(
+  kind: string,
+  title: string,
+  changes: SettingChange[],
+  words: Record<string, SettingWords>,
+  locale: Locale,
+): Described {
+  const wordsOf = ({ key }: SettingChange) => words[key] ?? { label: key }
+  const notes = changes.flatMap(
+    (change) =>
+      wordsOf(change).notes?.(change) ?? [
+        settingNote(change, wordsOf(change), locale),
+      ],
+  )
+  const [only] = notes
+  return on(
+    kind,
+    title,
+    notes.map(({ label, value }) => (value ? `${label}: ${value}` : label)),
+    notes.length === 1
+      ? [wordsOf(changes[0]).unnamed ? '' : only.label, only.value]
+          .filter(Boolean)
+          .join(' ')
+      : [...new Set(changes.map((change) => wordsOf(change).label))].join(', '),
+  )
+}
+
+/** Old and new value of a setting, unless it has none that fits into a line. */
+function settingNote(
+  { after, before }: SettingChange,
+  { label, switch: names, unit = '', words }: SettingWords,
+  locale: Locale,
+): SettingNote {
+  const text = TEXT[locale]
+  // Nobody may read these, so they only tell that there is another one.
+  if (before === null && after === null) return { label, value: text.another }
+  const { off, on } = names ?? text
+  const told = (setting: unknown) => {
+    if (typeof setting === 'boolean') return setting ? on : off
+    if (typeof setting === 'number') return `${setting}${unit}`
+    if (typeof setting === 'string') return setting || '-'
+    return words?.(setting) ?? ''
+  }
+  const [old, now] = [told(before), told(after)]
+  if (!old || !now || old === now) {
+    return { label, value: before === undefined ? now : '' }
+  }
+  return { label, value: `${old} → ${now}` }
+}
+
+/** An event in words. The plugin it comes from knows them, if it is installed. */
+export function describe(
+  record: AuditRecord,
+  { locale, people, plugins }: DescribeContext,
+): Described {
+  const { name, payload } = record
+  const text = TEXT[locale]
+  const own = name.split('.')[0]
+  const wordsOf = (plugin: string) => parts[plugin]?.settings?.(locale) ?? {}
+
+  if (name === 'settings.changed') {
+    const plugin = string(payload.plugin)
+    const known = plugins.find((entry) => entry.name === plugin)
+    const title =
+      parts[plugin]?.settingsOf?.[locale] ??
+      (known ? titleOf(known, locale) : plugin)
+    return configured(
+      text.settingsOf(title),
+      '',
+      (payload.changes ?? []) as SettingChange[],
+      { menu: MENU[locale], ...wordsOf(plugin) },
+      locale,
+    )
+  }
+  return (
+    parts[own]?.describe?.(record, {
+      configured: (kind, title, changes) =>
+        configured(kind, title, changes, wordsOf(own), locale),
+      file: (described) => file(described, record, locale),
+      locale,
+      on,
+      person: (username) => personWith(string(username), people),
+      plugins,
+    }) ?? on(name, '')
+  )
+}
+
+/** Adds why someone made a file, and of what. */
+function file(
+  described: Described,
+  { payload }: AuditRecord,
+  locale: Locale,
+): Described {
+  const { reasons } = exportText(locale)
+  const text = activityText(locale)
+  const count = Number(payload.count ?? 0)
+  const period = [string(payload.from), string(payload.to)].filter(Boolean)
+  const numbers = string(payload.numbers)
+  const why = [
+    reasons[payload.reason as ExportReason],
+    string(payload.reasonDetail),
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  return {
+    ...described,
+    conditions: [
+      period.length > 0 ? period.join(' ~ ') : text.allTime,
+      ...(payload.searched ? [text.searched] : []),
+    ].join(' · '),
+    notes: [why],
+    short: why,
+    numbers: numbers
+      ? { count, list: numbers.replace(/(\d+)/g, '#$1').replaceAll('-', '~') }
+      : undefined,
+    target: `${described.target} ${TEXT[locale].count(count)}`,
+  }
+}

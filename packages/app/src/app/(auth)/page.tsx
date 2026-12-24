@@ -1,10 +1,6 @@
-import type { Metadata } from 'next'
+import { FirstPage } from '@/components/layout/FirstPage'
 
-import { Dashboard } from '@/components/dashboard/Dashboard'
-import { readMenu } from '@/lib/menu-file'
-
-export const metadata: Metadata = { title: '대시보드 - Yeollin CMS' }
-
-export default async function DashboardPage() {
-  return <Dashboard menu={await readMenu()} />
+/** Stands in until a plugin brings a first page. */
+export default function HomePage() {
+  return <FirstPage />
 }

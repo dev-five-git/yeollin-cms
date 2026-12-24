@@ -189,6 +189,10 @@ pub struct PluginMetadata {
     pub trash_kinds: Vec<TrashKind>,
     /// Whether people can bring deleted things back with this plugin.
     pub restores_trash: bool,
+    /// Whether it handles personal data of visitors.
+    pub personal_data: bool,
+    /// Whether it shows who did what with personal data.
+    pub shows_activity: bool,
 }
 
 impl PluginMetadata {
@@ -220,6 +224,8 @@ impl PluginMetadata {
             widgets: vec![],
             trash_kinds: vec![],
             restores_trash: false,
+            personal_data: false,
+            shows_activity: false,
         }
     }
 }
@@ -251,6 +257,8 @@ pub struct PluginMetadataBuilder {
     widgets: Vec<Widget>,
     trash_kinds: Vec<TrashKind>,
     restores_trash: bool,
+    personal_data: bool,
+    shows_activity: bool,
 }
 
 impl PluginMetadataBuilder {
@@ -425,6 +433,18 @@ impl PluginMetadataBuilder {
         self
     }
 
+    /// Only work in applications that also show who used the personal data.
+    pub fn personal_data(mut self) -> Self {
+        self.personal_data = true;
+        self
+    }
+
+    /// Show who did what, as plugins with personal data need it.
+    pub fn shows_activity(mut self) -> Self {
+        self.shows_activity = true;
+        self
+    }
+
     /// Build the plugin metadata
     pub fn build(self) -> PluginMetadata {
         PluginMetadata {
@@ -453,6 +473,8 @@ impl PluginMetadataBuilder {
             widgets: self.widgets,
             trash_kinds: self.trash_kinds,
             restores_trash: self.restores_trash,
+            personal_data: self.personal_data,
+            shows_activity: self.shows_activity,
         }
     }
 }

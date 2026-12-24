@@ -1,18 +1,16 @@
 'use client'
 
 import { Box, Flex, Image, Text, VStack } from '@devup-ui/react'
-import { useQuery } from '@tanstack/react-query'
 
 import { Button } from '@/components/common/Button'
 import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
-import { mediaUrl } from '@/components/editor/extensions'
-import { mediaInfoQuery } from '@/lib/media'
+import { imageAddress, useImageInfo } from '@/lib/images'
 
 import { type EditWords, type SeenEdit, useEditText } from './edit-text'
 import { EditDescription } from './EditDescription'
 
 export interface Difference {
-  /** The values are references to the media library. */
+  /** The values are references to images. */
   image?: boolean
   label: string
   latest: string
@@ -22,7 +20,7 @@ export interface Difference {
 }
 
 function ImageVersion({ reference }: { reference: string }) {
-  const { data } = useQuery(mediaInfoQuery(reference))
+  const info = useImageInfo(reference)
   return (
     <VStack gap="8px">
       <Image
@@ -30,12 +28,12 @@ function ImageVersion({ reference }: { reference: string }) {
         borderRadius="4px"
         maxH="160px"
         objectFit="contain"
-        src={mediaUrl(reference)}
+        src={imageAddress(reference)}
         w="100%"
       />
-      {data && (
+      {info && (
         <Text color="$text" overflowWrap="anywhere" typography="caption">
-          {data.originalName}
+          {info.originalName}
         </Text>
       )}
     </VStack>
