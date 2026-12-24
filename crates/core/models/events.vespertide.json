@@ -28,6 +28,13 @@
       "index": true
     },
     {
+      "name": "audit_kind",
+      "type": "text",
+      "nullable": false,
+      "default": "'change'",
+      "comment": "access, personal, or change. They are kept for different times"
+    },
+    {
       "name": "created_at",
       "type": "timestamptz",
       "nullable": false,

@@ -159,8 +159,9 @@ Vespera settings schema. Both save through administrator-only typed endpoints.
 
 Create a memo, then open **Audit log**. The memo's `memo.created` event appears
 because that event type opts into audit history. Filter values are exact event
-names, not prefixes. The generated **audit-log settings** page controls retention
-(90 days by default); both the history API and its setting require the `admin`
+names, not prefixes. The generated **audit-log settings** page controls how many
+years records are kept (1 for sign-ins and personal data and 3 for changes by
+default); both the history API and its setting require the `admin`
 role.
 
 Open **Media library** to upload a JPEG, PNG, GIF, or WebP image. The API also

@@ -10,7 +10,9 @@ use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
 use sea_orm::EntityTrait;
 use serde::Serialize;
 use tokio_util::io::ReaderStream;
-use yeollin_plugin::{Authorize, CurrentUser, Event, EventBus, PluginError, RuntimeStorage};
+use yeollin_plugin::{
+    AuditKind, Authorize, CurrentUser, Event, EventBus, PluginError, RuntimeStorage,
+};
 
 use super::{canonical_id, submissions::find_submission};
 use crate::{models::file, PLUGIN_NAME};
@@ -30,6 +32,7 @@ struct FileDownloaded {
 impl Event for FileDownloaded {
     const NAME: &'static str = "forms.file-downloaded";
     const AUDIT: bool = true;
+    const AUDIT_KIND: AuditKind = AuditKind::Personal;
 }
 
 /// Download one file. The activity log keeps who did

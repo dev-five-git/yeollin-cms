@@ -44,6 +44,29 @@ pub trait Event: Serialize + Send + Sync {
     const NAME: &'static str;
     /// Whether the event belongs in administrator-facing audit history.
     const AUDIT: bool = false;
+    /// What the audit history keeps it for.
+    const AUDIT_KIND: AuditKind = AuditKind::Change;
+}
+
+/// What an audited event tells. The kinds are kept for different times.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AuditKind {
+    /// Someone signed in or tried to
+    Access,
+    /// Someone read, took out, or deleted personal data
+    Personal,
+    /// Someone changed content, settings, or accounts
+    Change,
+}
+
+impl AuditKind {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Access => "access",
+            Self::Personal => "personal",
+            Self::Change => "change",
+        }
+    }
 }
 
 /// Persisted representation consumed by subscribers.
@@ -275,6 +298,7 @@ impl EventBus {
             name: Set(E::NAME.to_string()),
             payload: Set(serde_json::to_value(event)?),
             audit: Set(E::AUDIT),
+            audit_kind: Set(E::AUDIT_KIND.as_str().to_string()),
             created_at: Set(now.into()),
             processed_at: Set(None),
             delivery_attempts: Set(0),
@@ -419,9 +443,10 @@ impl EventBus {
     /// Apply an audit retention cutoff without touching pending or non-audit rows.
     pub async fn purge_audited_before(
         &self,
+        kind: AuditKind,
         cutoff: chrono::DateTime<chrono::FixedOffset>,
     ) -> Result<u64, EventError> {
-        purge_audited_events_before(&self.inner.db, cutoff).await
+        purge_audited_events_before(&self.inner.db, kind, cutoff).await
     }
 
     /// Start notify-driven delivery with polling as the correctness fallback.
@@ -448,13 +473,16 @@ impl EventBus {
     }
 }
 
-/// Delete processed audit history older than `cutoff` while retaining delivery state.
+/// Delete processed audit history of one kind older than `cutoff` while retaining
+/// delivery state.
 pub async fn purge_audited_events_before(
     db: &DatabaseConnection,
+    kind: AuditKind,
     cutoff: chrono::DateTime<chrono::FixedOffset>,
 ) -> Result<u64, EventError> {
     Ok(events::Entity::delete_many()
         .filter(events::Column::Audit.eq(true))
+        .filter(events::Column::AuditKind.eq(kind.as_str()))
         .filter(events::Column::ProcessedAt.is_not_null())
         .filter(events::Column::CreatedAt.lt(cutoff))
         .exec(db)
@@ -565,6 +593,15 @@ mod tests {
         const AUDIT: bool = true;
     }
 
+    #[derive(Serialize)]
+    struct PersonalTestEvent;
+
+    impl Event for PersonalTestEvent {
+        const NAME: &'static str = "test.personal";
+        const AUDIT: bool = true;
+        const AUDIT_KIND: AuditKind = AuditKind::Personal;
+    }
+
     async fn database() -> DatabaseConnection {
         let db = sea_orm::Database::connect("sqlite::memory:").await.unwrap();
         migrate_core(&db).await.unwrap();
@@ -627,25 +664,28 @@ mod tests {
             .emit(&TestEvent { value: "noise" })
             .await
             .unwrap();
+        transaction.emit(&PersonalTestEvent).await.unwrap();
         transaction.emit(&AuditedTestEvent).await.unwrap();
         transaction.commit().await.unwrap();
 
         let (audited, total) = bus.audited_events(0, 20, None).await.unwrap();
-        assert_eq!(total, 1);
+        assert_eq!(total, 2);
         assert_eq!(audited[0].name, AuditedTestEvent::NAME);
         assert!(audited[0].audit);
 
         let cutoff = (chrono::Utc::now() + chrono::Duration::minutes(1)).into();
+        let purge = |kind| bus.purge_audited_before(kind, cutoff);
         assert_eq!(
-            bus.purge_audited_before(cutoff).await.unwrap(),
+            purge(AuditKind::Change).await.unwrap(),
             0,
             "retention must not discard an undelivered outbox row"
         );
-        assert_eq!(bus.drain_once().await.unwrap(), 2);
-        assert_eq!(bus.purge_audited_before(cutoff).await.unwrap(), 1);
+        assert_eq!(bus.drain_once().await.unwrap(), 3);
+        assert_eq!(purge(AuditKind::Access).await.unwrap(), 0);
+        assert_eq!(purge(AuditKind::Change).await.unwrap(), 1);
         let remaining = events::Entity::find().all(&db).await.unwrap();
-        assert_eq!(remaining.len(), 1);
-        assert_eq!(remaining[0].name, TestEvent::NAME);
+        let names: Vec<_> = remaining.iter().map(|event| event.name.as_str()).collect();
+        assert_eq!(names, [TestEvent::NAME, PersonalTestEvent::NAME]);
     }
 
     #[tokio::test]

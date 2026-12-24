@@ -352,8 +352,9 @@ must therefore be idempotent.
 The `audit-log` plugin exposes only events whose type explicitly sets
 `Event::AUDIT = true`, and its API requires the exact `admin` role. Treat those
 JSON payloads as sensitive operational data: event producers must omit secrets
-and minimise personal data. Retention defaults to 90 days and is configurable
-through `/audit-log/settings` from 1 through 3650 days. The retention pass runs
+and minimise personal data. Sign-ins and the use of personal data stay on record
+for 1 year, and changes for 3 years. Both can be longer, up to 10 years, but not
+shorter; set them at `/audit-log/settings`. The retention pass runs
 at startup, after event delivery, and before reads, but removes only processed
 audit rows; pending outbox work and non-audit events are preserved.
 

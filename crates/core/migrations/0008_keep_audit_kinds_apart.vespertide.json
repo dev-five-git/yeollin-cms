@@ -1,0 +1,21 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/migration.schema.json",
+  "actions": [
+    {
+      "column": {
+        "comment": "access, personal, or change. They are kept for different times",
+        "default": "'change'",
+        "name": "audit_kind",
+        "nullable": false,
+        "type": "text"
+      },
+      "fill_with": null,
+      "table": "events",
+      "type": "add_column"
+    }
+  ],
+  "comment": "keep audit kinds apart",
+  "created_at": "2026-12-24T03:15:59Z",
+  "id": "7c80c2fd-6a36-46d7-9dd2-fabf48817aea",
+  "version": 8
+}

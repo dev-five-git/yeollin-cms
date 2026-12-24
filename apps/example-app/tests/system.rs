@@ -554,7 +554,7 @@ async fn assembled_system_exposes_only_audited_events_to_admins() {
         .await
         .unwrap();
     assert_eq!(listed["total"], 1);
-    assert_eq!(listed["retentionDays"], 90);
+    assert_eq!((&listed["accessYears"], &listed["changeYears"]), (&1.into(), &3.into()));
     assert_eq!(listed["events"][0]["name"], "memo.created");
     assert_eq!(listed["events"][0]["payload"]["memo"]["id"], created["id"]);
 
@@ -572,7 +572,7 @@ async fn assembled_system_exposes_only_audited_events_to_admins() {
     let invalid_settings = client
         .put(server.url("/api/audit-log/settings"))
         .bearer_auth(&token)
-        .json(&serde_json::json!({ "retentionDays": 0 }))
+        .json(&serde_json::json!({ "accessYears": 1, "changeYears": 1 }))
         .send()
         .await
         .unwrap();
