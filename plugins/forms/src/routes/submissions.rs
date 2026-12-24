@@ -68,7 +68,8 @@ pub struct SubmissionColumn {
 #[serde(rename_all = "camelCase")]
 pub struct SubmissionAnswer {
     pub kind: FormFieldKind,
-    /// Nothing if the field was left empty or not part of the form yet.
+    /// Nothing if the field was left empty or not part of the form yet. Consent
+    /// that was asked for always has a value, so nothing means it was not.
     pub value: Option<Value>,
 }
 
@@ -203,9 +204,11 @@ struct SubmissionsExported {
     from: Option<NaiveDate>,
     to: Option<NaiveDate>,
     /// Whether a search narrowed the responses. People search for names and
-    /// numbers, so the text itself is not kept.
+    /// phone numbers, so the text itself is not kept.
     searched: bool,
     count: usize,
+    /// Numbers of the responses, such as `3, 8-15`. They tell whose data it was.
+    numbers: String,
 }
 
 impl Event for SubmissionsExported {
@@ -529,6 +532,7 @@ pub async fn export_submissions(
             to: conditions.period.map(|(_, to)| to),
             searched: !conditions.search.is_empty(),
             count: submissions.len(),
+            numbers: ranges(submissions.iter().map(|submission| submission.number)),
         })
         .await?;
     transaction.commit().await?;
@@ -537,6 +541,21 @@ pub async fn export_submissions(
         columns,
         submissions,
     }))
+}
+
+/// The numbers from the lowest to the highest, with neighbors put together.
+fn ranges(numbers: impl Iterator<Item = i32>) -> String {
+    let mut numbers: Vec<_> = numbers.collect();
+    numbers.sort_unstable();
+    numbers
+        .chunk_by(|a, b| a + 1 == *b)
+        .map(|run| match run {
+            [first, .., last] => format!("{first}-{last}"),
+            [only] => only.to_string(),
+            [] => String::new(),
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// The response and the name that its form has now.
@@ -565,6 +584,15 @@ mod tests {
 
     fn date(text: &str) -> NaiveDate {
         text.parse().unwrap()
+    }
+
+    #[rstest]
+    #[case::none(&[], "")]
+    #[case::one(&[3], "3")]
+    #[case::neighbors(&[9, 8, 7], "7-9")]
+    #[case::with_gaps(&[15, 14, 13, 12, 3, 1], "1, 3, 12-15")]
+    fn exported_numbers_are_short_to_read(#[case] numbers: &[i32], #[case] expected: &str) {
+        assert_eq!(ranges(numbers.iter().copied()), expected);
     }
 
     #[rstest]

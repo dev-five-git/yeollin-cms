@@ -54,7 +54,7 @@ Responses are numbered from 1 in every form, and a deleted number stays unused.
 A list shows the first two answers. Opening, exporting, and deleting responses
 is recorded in the activity log with the form, the number, and the person, but
 never with the answers. An export also records its reason, its period, whether a
-search narrowed it, and how many responses it had. The reason `other` needs a
+search narrowed it, and the numbers of the responses, such as `3, 8-15`. The reason `other` needs a
 `reasonDetail`.
 
 ## Public integration

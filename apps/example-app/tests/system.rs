@@ -2269,7 +2269,7 @@ async fn assembled_system_keeps_an_inbox_of_form_responses() {
     assert_eq!(exported.len(), 2, "refused exports are not on record");
     let latest = exported[0].to_string();
     assert!(latest.contains(r#""reason":"work""#) && latest.contains(r#""count":1"#), "{latest}");
-    assert!(latest.contains(r#""searched":true"#));
+    assert!(latest.contains(r#""searched":true"#) && latest.contains(r#""numbers":"1""#));
     for private in ["하늘", "도윤", "Sky"] {
         assert!(!log.to_string().contains(private), "{private} is in the log");
     }
