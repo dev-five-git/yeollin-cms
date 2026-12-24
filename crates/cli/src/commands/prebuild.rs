@@ -1042,22 +1042,14 @@ async fn copy_plugin_frontends(
         if let Some(settings) = &plugin.settings {
             let settings_dir = dest_base.join("settings");
             if settings.custom_page {
-                let frontend_path = plugin.frontend_path.as_deref().with_context(|| {
-                    format!("plugin `{name}` declares a custom settings page without a frontend")
-                })?;
-                let source = Path::new(frontend_path).join("settings");
-                if !source.is_dir() {
-                    anyhow::bail!(
-                        "plugin `{name}` declares a custom settings page, but {} is missing",
-                        source.display()
-                    );
-                }
-                copy_dir_contents_parallel(&source, &settings_dir).await?;
-                info!(plugin = name, "Copied custom plugin settings page");
+                copy_settings_page(plugin, &settings_dir).await?;
             } else {
                 write_generated_settings_page(&settings_dir, plugin, settings).await?;
                 info!(plugin = name, "Generated plugin settings page");
             }
+            copied_any = true;
+        } else if plugin.own_settings_page {
+            copy_settings_page(plugin, &dest_base.join("settings")).await?;
             copied_any = true;
         } else if plugin.settings_page().is_some() {
             write_menu_settings_page(&dest_base.join("settings"), plugin).await?;
@@ -1115,6 +1107,24 @@ async fn copy_plugin_frontends(
     }
 
     Ok(copied_any)
+}
+
+/// Copy the settings page that a plugin brings itself.
+async fn copy_settings_page(plugin: &PluginInfo, settings_dir: &Path) -> Result<()> {
+    let name = plugin.name.as_str();
+    let frontend_path = plugin.frontend_path.as_deref().with_context(|| {
+        format!("plugin `{name}` declares a custom settings page without a frontend")
+    })?;
+    let source = Path::new(frontend_path).join("settings");
+    if !source.is_dir() {
+        anyhow::bail!(
+            "plugin `{name}` declares a custom settings page, but {} is missing",
+            source.display()
+        );
+    }
+    copy_dir_contents_parallel(&source, settings_dir).await?;
+    info!(plugin = name, "Copied custom plugin settings page");
+    Ok(())
 }
 
 async fn write_generated_content_pages(
@@ -1442,6 +1452,7 @@ mod assembly_tests {
             personal_data: false,
             shows_activity: false,
             in_menu: false,
+            own_settings_page: false,
             public_api_routes: vec![],
             license: None,
             frontend_path: Some(dir.to_string_lossy().into_owned()),
@@ -1747,6 +1758,25 @@ mod assembly_tests {
         .unwrap();
         assert!(custom.contains("CustomSettings"));
         assert!(!custom.contains("PluginSettingsForm"));
+
+        // Also without typed settings, and in place of the page that only has the menu.
+        metadata.plugins[1].settings = None;
+        metadata.plugins[1].in_menu = true;
+        for (own_settings_page, expected) in [(true, "CustomSettings"), (false, "MenuSettings")] {
+            metadata.plugins[1].own_settings_page = own_settings_page;
+            run_prebuild(
+                &output_dir,
+                &app_dir,
+                Some(&frontend),
+                Some(&metadata),
+                true,
+                false,
+            )
+            .await
+            .unwrap();
+            let page = output_dir.join("src/app/(auth)/plugin-beta/settings/page.tsx");
+            assert!(std::fs::read_to_string(page).unwrap().contains(expected), "{expected}");
+        }
     }
 
     #[tokio::test]
