@@ -255,7 +255,7 @@ export function Positions() {
                       textAlign="right"
                       w="120px"
                     >
-                      {text.banner}
+                      {text.noun}
                     </Box>
                     <Box
                       {...head}

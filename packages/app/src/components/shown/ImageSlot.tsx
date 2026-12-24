@@ -8,11 +8,13 @@ import { Button } from '@/components/common/Button'
 import { FieldError } from '@/components/common/Field'
 import { imageAddress, ImagePicker, useImageInfo } from '@/lib/images'
 
-import type { BannersText } from './banners-text'
+import type { ShownText } from './shown-text'
 
-/** One of the two images of a banner, with the buttons to change it. */
+/** An image of the media library, with the buttons to change it. */
 export function ImageSlot({
   error,
+  height,
+  help,
   id,
   image,
   label,
@@ -22,27 +24,34 @@ export function ImageSlot({
   text,
 }: {
   error?: string
+  height: string
+  /** Below the buttons. */
+  help?: string
   id: string
   /** Reference in the media library. */
   image: string | null
-  label: string
+  /** Shown above it. Left out if it is the only one. */
+  label?: string
   /** What people see without one. */
   missing: string
   onChange: (image: string | null, alt: string) => void
   /** Whether the media library has the description in this language. */
   suggestAlt: boolean
-  text: BannersText
+  text: ShownText
 }) {
   const [picking, setPicking] = useState(false)
   const [size, setSize] = useState({ image: '', words: '' })
   const info = useImageInfo(image ?? '')
-  const words = text.images
+  const words = text.image
+  const named = (action: string) => (label ? `${label}: ${action}` : undefined)
 
   return (
     <VStack flex="1" gap="8px" id={id} minW="0">
-      <Text color="$title" typography="body600">
-        {label}
-      </Text>
+      {label && (
+        <Text color="$title" typography="body600">
+          {label}
+        </Text>
+      )}
       <Center
         bg="$gray100"
         border="solid 1px"
@@ -51,7 +60,7 @@ export function ImageSlot({
         color="$gray400"
         flexDir="column"
         gap="8px"
-        h="140px"
+        h={height}
         overflow="hidden"
         px="12px"
         py="8px"
@@ -102,7 +111,7 @@ export function ImageSlot({
       {error && <FieldError id={id}>{error}</FieldError>}
       <Flex gap="8px">
         <Button
-          aria-label={`${label}: ${image ? words.change : words.pick}`}
+          aria-label={named(image ? words.change : words.pick)}
           icon={
             <Flex color="$caption">
               <ImageIcon aria-hidden="true" size={16} />
@@ -116,7 +125,7 @@ export function ImageSlot({
         </Button>
         {image && (
           <Button
-            aria-label={`${label}: ${words.remove}`}
+            aria-label={named(words.remove)}
             onClick={() => onChange(null, '')}
             size="sm"
             variant="dangerSecondary"
@@ -125,9 +134,16 @@ export function ImageSlot({
           </Button>
         )}
       </Flex>
+      {help && (
+        <Text color="$caption" typography="caption" wordBreak="keep-all">
+          {help}
+        </Text>
+      )}
       {picking && ImagePicker && (
         <ImagePicker
           onClose={() => setPicking(false)}
+          // The description is a field of its own next to this.
+          onlyImage
           onPick={(picked) => {
             onChange(picked.src, picked.alt)
             setPicking(false)
