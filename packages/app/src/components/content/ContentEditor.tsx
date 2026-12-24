@@ -31,6 +31,7 @@ import {
   type ContentTranslation,
   loadEntry,
   loadTranslation,
+  type OwnValues,
   parseEntry,
   useMutate,
 } from '@/lib/content'
@@ -72,8 +73,10 @@ import {
   schemaType,
 } from './FieldEditor'
 import { ImageCard } from './ImageCard'
+import { InfoRows } from './InfoRows'
 import { LanguageTabs } from './LanguageTabs'
 import { contentText } from './list-words'
+import type { OwnEditor } from './own-editor'
 import { SideCard } from './SideCard'
 import { SlugDialog } from './SlugDialog'
 import { UnpublishDialog } from './UnpublishDialog'
@@ -109,6 +112,7 @@ export function ContentEditor({
   listAddress,
   onClose,
   onCreated,
+  own,
   schema,
 }: {
   apiPath: string
@@ -122,14 +126,16 @@ export function ContentEditor({
   listAddress: string
   onClose: () => void
   onCreated: (id: string) => void
+  /** For content that its plugin has its own API for. It has no slug. */
+  own?: OwnEditor
   schema: ContentFieldSchema
 }) {
   const locale = useLocale()
   const mutate = useMutate()
   const name = locale === 'ko' ? (labelKo ?? label) : label
-  const words = editorWords(locale, name)
   const listWords = contentText(locale, name)
-  const { text: editText } = useEditText()
+  const { text: editText } = useEditText(own?.thing)
+  const parse = own?.parse ?? parseEntry
   const roles = rolesOf(defaultValue)
   const site = useQuery(siteQuery).data
   const timeZone = site?.timeZone ?? 'Asia/Seoul'
@@ -139,6 +145,7 @@ export function ContentEditor({
 
   const blank: Draft = { fields: defaultValue, title: '' }
   const [entry, setEntry] = useState<ContentEntry | null>(null)
+  const [values, setValues] = useState<OwnValues>(own?.initial ?? {})
   const [draft, setDraft] = useState<Draft>(blank)
   const [slug, setSlug] = useState('')
   const [removedSlugs, setRemovedSlugs] = useState<string[]>([])
@@ -164,6 +171,7 @@ export function ContentEditor({
   // A second press while the first request is on its way does nothing.
   const sending = useRef(false)
 
+  const words = { ...editorWords(locale, name), ...own?.words(entry) }
   const owner = codes?.[0] ?? site?.defaultLocale ?? 'ko'
   const languages = codes ?? [owner]
   const tab = openTab ?? owner
@@ -185,6 +193,7 @@ export function ContentEditor({
   const dirty =
     slugChanged ||
     removedSlugs.length > 0 ||
+    !same(values, entry?.own?.values ?? own?.initial ?? {}) ||
     !same(draft, entry ? draftOf(entry) : blank) ||
     Object.values(translations).some(changed)
 
@@ -193,6 +202,7 @@ export function ContentEditor({
     setDraft(draftOf(loaded))
     setSlug(loaded.slug)
     setRemovedSlugs([])
+    setValues(loaded.own?.values ?? {})
   }
 
   const take = (language: string, saved: ContentTranslation) =>
@@ -205,7 +215,7 @@ export function ContentEditor({
     if (id === null) return
     let cancelled = false
     Promise.all([
-      loadEntry(apiPath, id),
+      loadEntry(apiPath, id, parse),
       // Someone may have removed the language, which is no reason to show nothing.
       language && loadTranslation(apiPath, id, language).catch(() => null),
     ]).then(
@@ -224,7 +234,7 @@ export function ContentEditor({
     return () => {
       cancelled = true
     }
-  }, [apiPath, attempt, id, language])
+  }, [apiPath, attempt, id, language, parse])
 
   const time = (value: string) =>
     new Intl.DateTimeFormat('sv-SE', {
@@ -319,7 +329,7 @@ export function ContentEditor({
     if (publish || entry?.status === 'published') {
       Object.assign(found, missingErrors(missingIn(draft, needed)))
     }
-    if (!isSlug(slug)) {
+    if (!own && !isSlug(slug)) {
       found.slug = slug ? words.slugError : words.slugMissing
     }
     if (Object.keys(found).length > 0) {
@@ -412,12 +422,21 @@ export function ContentEditor({
       const before = entry
       let current = entry
       if (!current) {
-        current = parseEntry(
-          await mutate<unknown>(apiPath, 'POST', { ...draft, slug }),
+        current = parse(
+          await mutate<unknown>(apiPath, 'POST', {
+            ...draft,
+            ...(own ? { ...own.place, ...values } : { slug }),
+          }),
         )
       } else {
+        const known = current.own?.values
         const changes = {
           ...changesOf(draft, current, roles),
+          ...Object.fromEntries(
+            Object.entries(values).filter(
+              ([key, value]) => value !== known?.[key],
+            ),
+          ),
           ...(slugChanged && { rememberOldSlug: options.remember, slug }),
           ...(removedSlugs.length > 0 && {
             oldSlugs: current.oldSlugs
@@ -426,13 +445,17 @@ export function ContentEditor({
           }),
         }
         if (Object.keys(changes).length > 0) {
-          current = parseEntry(
+          current = parse(
             await mutate<unknown>(`${apiPath}/${current.id}`, 'PUT', {
               ...changes,
               base: {
                 content: revisionOf('content', current.contentEdit.revision),
                 media: revisionOf('media', current.mediaEdit.revision),
-                slug: revisionOf('slug', current.slugEdit.revision),
+                ...(current.own
+                  ? {
+                      options: revisionOf('options', current.own.edit.revision),
+                    }
+                  : { slug: revisionOf('slug', current.slugEdit.revision) }),
               },
             }),
           )
@@ -476,13 +499,13 @@ export function ContentEditor({
       language = owner
 
       if (options.publish) {
-        const published = parseEntry(
+        const published = parse(
           await mutate<unknown>(`${apiPath}/${current.id}/publish`, 'POST'),
         )
         if (published) show(published)
       }
       if (changedAgain) {
-        show(await loadEntry(apiPath, current.id))
+        show(await loadEntry(apiPath, current.id, parse))
         showToast(words.savedButChanged(nativeName(owner)), 'info')
       } else if (options.publish) {
         showToast(words.published)
@@ -505,14 +528,15 @@ export function ContentEditor({
     try {
       const mine =
         language === owner ? draft : (translations[language]?.draft ?? blank)
-      let latest: Draft & { slug?: string }
+      let latest: Draft & Pick<Partial<ContentEntry>, 'own' | 'slug'>
       let edits: ContentConflict[]
       if (language === owner) {
-        const loaded = await loadEntry(apiPath, entry.id)
+        const loaded = await loadEntry(apiPath, entry.id, parse)
         latest = loaded
         const byPart = {
           content: loaded.contentEdit,
           media: loaded.mediaEdit,
+          options: loaded.own?.edit ?? loaded.contentEdit,
           slug: loaded.slugEdit,
         }
         edits = items.map(({ part }) => ({ edit: byPart[part], part }))
@@ -530,6 +554,7 @@ export function ContentEditor({
           },
         ]
       }
+      const theirValues = own?.describe(latest.own?.values ?? values)
       const all: Difference[] = [
         {
           label: words.label('title'),
@@ -555,6 +580,14 @@ export function ContentEditor({
           mine: asText(mine.fields[field]),
           part: field === roles.image ? 'media' : 'content',
         })),
+        ...(own?.describe(values) ?? []).map(
+          ({ label: called, value }, index): Difference => ({
+            label: called,
+            latest: theirValues?.[index].value ?? '',
+            mine: value,
+            part: 'options',
+          }),
+        ),
       ]
       setConflict({
         // The comparison names the edits that it shows, not the ones before.
@@ -586,7 +619,7 @@ export function ContentEditor({
     sending.current = true
     setBusy(true)
     try {
-      const saved = parseEntry(
+      const saved = parse(
         await mutate<unknown>(`${apiPath}/${entry.id}/unpublish`, 'POST'),
       )
       // What is being written stays on the screen.
@@ -675,6 +708,13 @@ export function ContentEditor({
       )
     : []
   const live = entry?.status === 'published'
+  const status =
+    own && entry
+      ? own.statusOf(entry)
+      : {
+          label: listWords.statuses[entry?.status ?? 'draft'],
+          tone: live ? ('success' as const) : ('neutral' as const),
+        }
   const states = Object.fromEntries(
     entry?.languages.map((item) => [item.locale, item.state]) ?? [],
   )
@@ -755,7 +795,7 @@ export function ContentEditor({
       {words.unpublish}
     </Button>
   )
-  const publishButton = !live && (
+  const publishButton = !live && own?.publishable !== false && (
     <Button disabled={busy} onClick={() => void save({ publish: true })}>
       {words.publish}
     </Button>
@@ -810,13 +850,7 @@ export function ContentEditor({
         </>
       }
       back={back}
-      badge={
-        entry && (
-          <Badge tone={live ? 'success' : 'neutral'}>
-            {listWords.statuses[entry.status]}
-          </Badge>
-        )
-      }
+      badge={entry && <Badge tone={status.tone}>{status.label}</Badge>}
       title={entry ? (saved ?? entry).title || listWords.untitled : words.new}
     >
       {dirty && !busy && <LeaveGuard />}
@@ -874,25 +908,27 @@ export function ContentEditor({
             placeholder={words.placeholders.title}
             value={shown.title}
           />
-          <TextField
-            error={errors.slug}
-            help={
-              tab === owner
-                ? languages.length > 1
-                  ? `${words.slugHelp} ${words.slugShared}`
-                  : words.slugHelp
-                : words.slugElsewhere(nativeName(owner))
-            }
-            id="content-slug"
-            label={words.label('slug')}
-            onChange={(event) => {
-              setSlug(event.target.value.replace(/^\//, ''))
-              clearError('slug')
-            }}
-            placeholder={words.placeholders.slug}
-            readOnly={tab !== owner}
-            value={slug && `/${slug}`}
-          />
+          {!own && (
+            <TextField
+              error={errors.slug}
+              help={
+                tab === owner
+                  ? languages.length > 1
+                    ? `${words.slugHelp} ${words.slugShared}`
+                    : words.slugHelp
+                  : words.slugElsewhere(nativeName(owner))
+              }
+              id="content-slug"
+              label={words.label('slug')}
+              onChange={(event) => {
+                setSlug(event.target.value.replace(/^\//, ''))
+                clearError('slug')
+              }}
+              placeholder={words.placeholders.slug}
+              readOnly={tab !== owner}
+              value={slug && `/${slug}`}
+            />
+          )}
           {texts.map((field) => (
             <TextArea
               key={field}
@@ -942,59 +978,44 @@ export function ContentEditor({
 
         <VStack gap="24px">
           {translationCard}
-          <SideCard title={words.info}>
-            <VStack as="dl" gap="16px" m="0">
-              {[
-                [
-                  words.status,
-                  <Flex key="status">
-                    <Badge tone={live ? 'success' : 'neutral'}>
-                      {listWords.statuses[entry?.status ?? 'draft']}
-                    </Badge>
-                  </Flex>,
-                ],
-                [
-                  words.last,
-                  entry
-                    ? [time(entry.updatedAt), editorName]
-                        .filter(Boolean)
-                        .join(' · ')
-                    : words.notSaved,
-                ],
-                [
-                  words.first,
-                  entry?.firstPublishedAt
-                    ? [time(entry.firstPublishedAt), publisherName]
-                        .filter(Boolean)
-                        .join(' · ')
-                    : words.draftOnly,
-                ],
-              ].map(([term, value]) => (
-                <Flex key={String(term)} alignItems="center" gap="12px">
-                  <Text
-                    as="dt"
-                    color="$caption"
-                    flexShrink={0}
-                    typography="body"
-                    w="96px"
-                  >
-                    {term}
-                  </Text>
-                  <Text
-                    as="dd"
-                    color="$text"
-                    flex="1"
-                    m="0"
-                    minW="0"
-                    overflowWrap="anywhere"
-                    typography="body"
-                  >
-                    {value}
-                  </Text>
-                </Flex>
-              ))}
-            </VStack>
-          </SideCard>
+          {own ? (
+            own.cards({
+              change: (next) =>
+                setValues((current) => ({ ...current, ...next })),
+              editor: editorName,
+              entry,
+              values,
+            })
+          ) : (
+            <SideCard title={words.info}>
+              <InfoRows
+                rows={[
+                  [
+                    words.status,
+                    <Flex key="status">
+                      <Badge tone={status.tone}>{status.label}</Badge>
+                    </Flex>,
+                  ],
+                  [
+                    words.last,
+                    entry
+                      ? [time(entry.updatedAt), editorName]
+                          .filter(Boolean)
+                          .join(' · ')
+                      : words.notSaved,
+                  ],
+                  [
+                    words.first,
+                    entry?.firstPublishedAt
+                      ? [time(entry.firstPublishedAt), publisherName]
+                          .filter(Boolean)
+                          .join(' · ')
+                      : words.draftOnly,
+                  ],
+                ]}
+              />
+            </SideCard>
+          )}
           {entry && entry.oldSlugs.length > removedSlugs.length && (
             <SideCard help={words.oldSlugsHelp} title={words.oldSlugs}>
               <VStack as="ul" listStyle="none" m="0" p="0">

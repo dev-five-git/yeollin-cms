@@ -1,27 +1,17 @@
 import { daysAgo, DEMO_USER, type DemoDeleted, json } from '@/lib/demo'
-import type { DemoRecord, PluginDemo } from '@/lib/plugin-parts'
-
 import {
   answerContent,
   answerOf,
   changeDefault,
-  demoEntries,
   type DemoEntry,
   newEntry,
-  written,
-} from './demo-entries'
+  wordsOf,
+} from '@/lib/demo-content'
+import type { DemoRecord, PluginDemo } from '@/lib/plugin-parts'
+
+import { demoEntries, written } from './demo-entries'
 
 const KIND = 'content.pages'
-
-/** The summary and the body without their formatting. */
-const wordsOf = (fields: Record<string, unknown>) => {
-  const { html = '' } = (fields.body ?? {}) as { html?: string }
-  return `${fields.excerpt ?? ''} ${html}`
-    .replace(/<\/?(?:strong|em|u|a)\b[^>]*>/g, '')
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-}
 
 export const demo: PluginDemo = (server) => {
   const entries = demoEntries()
@@ -68,6 +58,7 @@ export const demo: PluginDemo = (server) => {
   ) =>
     discard(
       newEntry(
+        'pages',
         id,
         title,
         slug,
@@ -111,6 +102,7 @@ export const demo: PluginDemo = (server) => {
       }
       const answer = answerContent(
         entries,
+        '/api/content/pages',
         path,
         method,
         body,
@@ -129,6 +121,7 @@ export const demo: PluginDemo = (server) => {
       entries.map((entry) => ({
         collection: entry.collection,
         id: entry.id,
+        label: { en: 'Pages', ko: '페이지' },
         languages: answerOf(entry, [
           ...new Set([...languages(), ...Object.keys(entry.translations)]),
         ]).languages,

@@ -9,6 +9,9 @@ import { OVERVIEW_KEY } from './overview'
 
 export type LanguageState = 'complete' | 'draft' | 'missing' | 'outdated'
 
+/** What only the plugin of the content knows about an entry, by name. */
+export type OwnValues = Record<string, boolean | string>
+
 export interface ContentEntry {
   id: string
   collection: string
@@ -29,6 +32,8 @@ export interface ContentEntry {
   firstPublishedAt: string | null
   firstPublishedBy: string | null
   languages: { locale: string; state: LanguageState }[]
+  /** For content that a plugin has its own API for. */
+  own?: { edit: ContentEdit; values: OwnValues }
 }
 
 export interface ContentPage {
@@ -244,8 +249,12 @@ async function load<T>(path: string): Promise<T> {
   return response.json()
 }
 
-export async function loadEntry(apiPath: string, id: string) {
-  const entry = parseEntry(await load<unknown>(`${apiPath}/${id}`))
+export async function loadEntry(
+  apiPath: string,
+  id: string,
+  parse = parseEntry,
+) {
+  const entry = parse(await load<unknown>(`${apiPath}/${id}`))
   if (!entry) throw new Error('The server returned invalid content data.')
   return entry
 }
