@@ -145,8 +145,9 @@ export interface ListQuery {
   page: number
   pageSize: number
   search: string
-  sort: 'title' | 'updatedAt'
-  status: '' | 'draft' | 'published'
+  sort: 'publishedAt' | 'title' | 'updatedAt'
+  /** Empty for all of them. */
+  status: string
 }
 
 export async function loadPage(
