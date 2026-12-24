@@ -198,7 +198,7 @@ export function AllowedAddresses({
                 gap="12px"
                 p="16px"
               >
-                <VStack flex="1" gap="6px" minW="0">
+                <VStack flex="1" gap="6px" justifyContent="center" minW="0">
                   <Text
                     color="$title"
                     overflowWrap="anywhere"
