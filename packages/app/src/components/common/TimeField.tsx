@@ -5,6 +5,13 @@ import { css } from '@devup-ui/react'
 
 import type { Locale } from '@/lib/locale'
 
+import { periodText } from './period-text'
+
+const TEXT = {
+  en: { hour: 'Hour', minute: 'Minute', missing: 'There is no such time.' },
+  ko: { hour: '시', minute: '분', missing: '없는 시각입니다.' },
+}
+
 /** A time of day. Figma: 260:76311. */
 export function TimeField({
   label,
@@ -18,6 +25,7 @@ export function TimeField({
   /** Such as 09:00. */
   value: string
 }) {
+  const { cancel, close, confirm } = periodText(locale)
   return (
     <TimePicker
       aria-label={label}
@@ -28,7 +36,7 @@ export function TimeField({
         primaryFocus: 'var(--primary)',
       }}
       hour12={false}
-      labels={{ title: label }}
+      labels={{ ...TEXT[locale], cancel, close, confirm, title: label }}
       locale={locale}
       onChange={(time) => {
         if (time) onChange(time)
