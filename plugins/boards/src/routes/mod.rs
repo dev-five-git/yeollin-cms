@@ -16,16 +16,18 @@ use serde::{Deserialize, Serialize};
 use vespera::Schema;
 use yeollin_plugin::{
     yeollin_core::{normalize_slug, ContentLanguages, Images},
-    Authorize, CurrentUser, EventBus, PluginError, PluginResult, SettingChange, Trash,
+    Authorize, CurrentUser, EventBus, PluginError, PluginResult, RuntimeStorage, SettingChange,
+    Trash,
 };
 
 use crate::{
+    attachments::remove_files,
     audit::{configured, BoardChanged, BoardCreated, BoardDeleted},
     board::{last_position, random_id, Board},
     models::{boards, categories},
     names::{self, unreadable},
     post::{forget_categories, repository, Counts},
-    trash::discarded,
+    trash::{discard_posts, discarded},
     visibility::{tell_changes, Clock},
 };
 
@@ -280,22 +282,27 @@ pub async fn move_board(
     Ok(Json(ListBoardsResponse::new(boards, &counts)?))
 }
 
-/// Delete a board. It can come back from the trash.
+/// Delete a board with its posts and their files. All of it can come back from the
+/// trash.
 #[vespera::route(delete, path = "/{id}", tags = ["boards"])]
 pub async fn delete_board(
+    Extension(db): Extension<DatabaseConnection>,
     Extension(events): Extension<EventBus>,
+    Extension(images): Extension<Images>,
+    Extension(storage): Extension<RuntimeStorage>,
     Extension(trash): Extension<Trash>,
     Extension(current): Extension<CurrentUser>,
     Path(id): Path<String>,
 ) -> Result<Json<DeleteBoardResponse>, PluginError> {
     current.require_role("admin")?;
+    let repository = repository(db, images);
     let mut transaction = events.begin().await?;
     let db = transaction.connection();
     let board = Board::find(db, &id).await?;
-    if Counts::load(db, &Clock::read(db).await?).await?.contains_key(&id) {
-        return Err(PluginError::conflict("The board has posts").with_code("HAS_POSTS"));
-    }
     let name = called(&board, &ContentLanguages::load(db).await?)?;
+    let (posts, removed) =
+        discard_posts(&mut transaction, &repository, trash, &current.sub, &board).await?;
+    let db = transaction.connection();
     board.delete(db).await?;
     trash.discard(db, &current.sub, discarded(&board, &name)?).await?;
     transaction
@@ -304,9 +311,11 @@ pub async fn delete_board(
             board_id: id.clone(),
             name,
             slug: board.board.slug,
+            posts,
         })
         .await?;
     transaction.commit().await?;
+    remove_files(&storage, removed).await;
     Ok(Json(DeleteBoardResponse { deleted_id: id }))
 }
 

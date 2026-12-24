@@ -14,10 +14,12 @@ import type { TrashText } from './trash-text'
 const SLUG = 'restored-slug'
 
 function Fields({
+  note,
   onRestore,
   taken,
   text,
 }: {
+  note: string
   onRestore: (slug: string) => Promise<'done' | 'failed' | 'taken'>
   taken: TakenSlug
   text: TrashText
@@ -59,7 +61,7 @@ function Fields({
           typography="body"
           wordBreak="keep-all"
         >
-          {text.slugNote(taken.slug)}
+          {note}
         </Text>
         <TextField
           autoCapitalize="none"
@@ -91,11 +93,14 @@ function Fields({
 
 /** Asks for another slug, as someone else uses the old one. Figma: 56:38434. */
 export function RestoreDialog({
+  note,
   onClose,
   onRestore,
   taken,
   text,
 }: {
+  /** What uses the slug, and how this one comes back. */
+  note: string
   onClose: () => void
   onRestore: (slug: string) => Promise<'done' | 'failed' | 'taken'>
   taken: TakenSlug
@@ -107,7 +112,7 @@ export function RestoreDialog({
       onClose={onClose}
       title={text.slugTitle}
     >
-      <Fields onRestore={onRestore} taken={taken} text={text} />
+      <Fields note={note} onRestore={onRestore} taken={taken} text={text} />
     </Modal>
   )
 }

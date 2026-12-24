@@ -1,13 +1,15 @@
 //! Deleted items, mounted at `/api/trash`. Administrators only.
 
+use std::collections::VecDeque;
+
 use axum::{extract::Query, Extension, Json};
 use chrono::TimeDelta;
 use serde::{Deserialize, Serialize};
 use vespera::Schema;
 use yeollin_plugin::{
     yeollin_core::{
-        list_trash, purge_trash, restore_content, suggest_slug, take_from_trash, ContentCollections, ContentError,
-        TrashFilter, TRASH_DAYS,
+        find_in_trash, list_trash, purge_trash, restore_content, suggest_slug, take_from_trash,
+        ContentCollections, ContentError, TrashFilter, TrashItem, TRASH_DAYS,
     },
     Authorize, CurrentUser, EventBus, EventTransaction, PluginError, PluginResult, Restored,
     Restoring, RuntimeStorage, TrashKinds, WidgetText,
@@ -53,9 +55,15 @@ pub struct TrashItemResponse {
 }
 
 #[derive(Debug, Serialize, Schema)]
+#[serde(rename_all = "camelCase")]
 pub struct TrashKindResponse {
     pub name: String,
     pub title: WidgetText,
+    /// What to tell when one is back, with `{name}` for its name. Nothing if there is
+    /// nothing special about it.
+    pub restored_note: Option<WidgetText>,
+    /// What to tell when something else has its slug, with `{slug}` for it.
+    pub slug_note: Option<WidgetText>,
 }
 
 #[derive(Debug, Serialize, Schema)]
@@ -87,12 +95,36 @@ pub struct TakenSlug {
     pub suggestion: String,
 }
 
-/// Items that are in neither list are not in the trash anymore.
+/// An item that has nowhere to go back to.
+#[derive(Debug, Serialize, Schema)]
+pub struct BlockedItem {
+    pub id: String,
+    pub name: String,
+    /// What to do, in a few words.
+    pub title: WidgetText,
+    pub note: WidgetText,
+    /// Another item of the trash that has to come back before. Nothing if this one can
+    /// never come back.
+    pub first: Option<FirstItem>,
+}
+
+#[derive(Debug, Serialize, Schema)]
+pub struct FirstItem {
+    pub id: String,
+    pub kind: String,
+    pub name: String,
+    /// What to call restoring it.
+    pub label: WidgetText,
+}
+
+/// Items that are in none of the lists are not in the trash anymore.
 #[derive(Debug, Default, Serialize, Schema)]
 pub struct RestoreResponse {
     pub restored: Vec<String>,
     /// Still in the trash.
     pub taken: Vec<TakenSlug>,
+    /// Still in the trash as well.
+    pub blocked: Vec<BlockedItem>,
 }
 
 #[derive(Debug, Deserialize, Schema)]
@@ -152,6 +184,8 @@ pub async fn list_deleted(
             .map(|kind| TrashKindResponse {
                 name: kind.name().to_string(),
                 title: kind.title().clone(),
+                restored_note: kind.restored_note().cloned(),
+                slug_note: kind.slug_note().cloned(),
             })
             .collect(),
     }))
@@ -176,7 +210,9 @@ pub async fn restore_deleted(
     }
 
     let mut response = RestoreResponse::default();
-    for id in request.ids {
+    let mut ids = VecDeque::from(request.ids);
+    let mut again = ids.len();
+    while let Some(id) = ids.pop_front() {
         let mut transaction = events.begin().await?;
         let Some(item) = take_from_trash(transaction.connection(), &id).await? else {
             continue;
@@ -206,6 +242,35 @@ pub async fn restore_deleted(
                     name,
                     slug,
                     suggestion,
+                });
+            }
+            Restored::Blocked(blocked) => {
+                transaction.rollback().await?;
+                // What it waits for may come later in this request.
+                let first = blocked.first.as_ref().map(|(first, _)| first);
+                if again > 0 && first.is_some_and(|first| ids.contains(first)) {
+                    again -= 1;
+                    ids.push_back(id);
+                    continue;
+                }
+                let first = match blocked.first {
+                    Some((first, label)) => {
+                        let found = find_in_trash(events.database(), &first).await?;
+                        found.map(|TrashItem { id, kind, name, .. }| FirstItem {
+                            id,
+                            kind,
+                            name,
+                            label,
+                        })
+                    }
+                    None => None,
+                };
+                response.blocked.push(BlockedItem {
+                    id,
+                    name,
+                    title: blocked.title,
+                    note: blocked.note,
+                    first,
                 });
             }
         }

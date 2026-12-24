@@ -8,6 +8,18 @@ import type {
 
 export interface TrashKind {
   name: string
+  /** What to tell when one is back, with {name} for its name. */
+  restoredNote?: Record<Locale, string> | null
+  /** What to tell when something else has its slug, with {slug} for it. */
+  slugNote?: Record<Locale, string> | null
+  title: Record<Locale, string>
+}
+
+/** Why something cannot come back now. */
+export interface TrashBlock {
+  /** Another item that has to come back before, and what to call restoring it. */
+  first: { id: string; label: Record<Locale, string> } | null
+  note: Record<Locale, string>
   title: Record<Locale, string>
 }
 
@@ -21,9 +33,11 @@ export interface DemoDeleted {
   name: string
   /**
    * Puts it back, under another slug if one is given. Answers with the slug that is
-   * in use if it cannot.
+   * in use, or what is missing, if it cannot.
    */
-  restore: (slug?: string) => { slug: string; suggestion: string } | undefined
+  restore: (
+    slug?: string,
+  ) => TrashBlock | { slug: string; suggestion: string } | undefined
   /** Of its file. */
   sizeBytes?: number
 }

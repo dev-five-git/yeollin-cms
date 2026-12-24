@@ -4,6 +4,8 @@ import { asObject } from '@/lib/particles'
 const TEXT = {
   en: {
     cancel: 'Cancel',
+    chooseSlug: 'restore them one by one to choose another slug',
+    close: 'Close',
     columns: {
       actions: 'Actions',
       deletedAt: 'Deleted',
@@ -19,8 +21,8 @@ const TEXT = {
     gone: 'Someone else restored it or deleted it for good.',
     more: (count: number) => `and ${count} more`,
     note: 'What is deleted stays here for 30 days and is then gone for good. If you were told that deleting cannot be undone, it is not here.',
-    partly: (done: number, left: number, names: string) =>
-      `${done > 0 ? `Restored ${done}. ` : ''}${left} could not be restored because the slug is taken.\n${names}: restore them one by one to choose another slug`,
+    partly: (done: number, left: number, blocked: boolean) =>
+      `${done > 0 ? `Restored ${done}. ` : ''}${left} could not be restored${blocked ? '' : ' because the slug is taken'}.`,
     purge: 'Delete for good',
     purged: (count: number) => `Deleted ${count} for good.`,
     purgeFailed: 'Could not delete for good. Try again.',
@@ -49,6 +51,8 @@ const TEXT = {
   },
   ko: {
     cancel: '취소',
+    chooseSlug: '하나씩 복원해 새 주소 이름을 정하세요',
+    close: '닫기',
     columns: {
       actions: '작업',
       deletedAt: '지운 일시',
@@ -63,8 +67,8 @@ const TEXT = {
     gone: '다른 관리자가 먼저 복원하거나 영구 삭제했습니다.',
     more: (count: number) => `외 ${count}개`,
     note: '지운 항목은 30일 뒤 영구 삭제됩니다. 지울 때 되돌릴 수 없다고 안내한 항목은 여기에 없습니다.',
-    partly: (done: number, left: number, names: string) =>
-      `${done > 0 ? `${done}건을 복원했습니다. ` : ''}${left}건은 주소 이름이 겹쳐 복원하지 못했습니다.\n${names}: 하나씩 복원해 새 주소 이름을 정하세요`,
+    partly: (done: number, left: number, blocked: boolean) =>
+      `${done > 0 ? `${done}건을 복원했습니다. ` : ''}${left}건은 ${blocked ? '' : '주소 이름이 겹쳐 '}복원하지 못했습니다.`,
     purge: '영구 삭제',
     purged: (count: number) => `${count}건을 영구 삭제했습니다.`,
     purgeFailed: '영구 삭제하지 못했습니다. 다시 시도하세요.',

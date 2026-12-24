@@ -83,5 +83,5 @@ macro_rules! board_event {
 
 board_event!(BoardCreated = "boards.created" { slug: String });
 board_event!(BoardChanged = "boards.changed" { changes: Vec<SettingChange> });
-board_event!(BoardDeleted = "boards.deleted" { slug: String });
-board_event!(BoardRestored = "boards.restored" { slug: String });
+board_event!(BoardDeleted = "boards.deleted" { slug: String, posts: usize });
+board_event!(BoardRestored = "boards.restored" { slug: String, posts: usize });

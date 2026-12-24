@@ -1,3 +1,4 @@
+import type { Locale } from '@/lib/locale'
 import type {
   PluginActivity,
   SettingChange,
@@ -7,6 +8,12 @@ import type {
 import { boardsText } from './boards-text'
 
 const BOARD = { en: 'Board', ko: '게시판' }
+
+/** How many went with a board. */
+const postsIn = (count: number, locale: Locale) =>
+  locale === 'ko'
+    ? `글 ${count}건`
+    : `${count} ${count === 1 ? 'post' : 'posts'}`
 
 const string = (value: unknown) => (typeof value === 'string' ? value : '')
 
@@ -35,7 +42,10 @@ export const activity: PluginActivity = {
       case 'boards.created':
       case 'boards.deleted':
       case 'boards.restored':
-        return on(BOARD[locale], board, [`/${string(payload.slug)}`])
+        return on(BOARD[locale], board, [
+          `/${string(payload.slug)}`,
+          ...(payload.posts ? [postsIn(Number(payload.posts), locale)] : []),
+        ])
     }
   },
   entries: {

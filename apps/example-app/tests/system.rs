@@ -4913,8 +4913,6 @@ async fn assembled_system_writes_posts() {
     done(Method::POST, &format!("{}/unpublish", at(&second)), &member, Value::Null).await;
     let (code, refused) = send(Method::POST, &format!("{}/publish", at(&second)), &admin, Value::Null).await;
     assert_eq!((code, &refused["code"]), (409, &"APPROVAL_REQUIRED".into()));
-    let (code, refused) = send(Method::DELETE, &at_board, &admin, Value::Null).await;
-    assert_eq!((code, &refused["code"]), (409, &"HAS_POSTS".into()));
 
     // Webhooks learn what visitors notice, with the number instead of the slug.
     let db = Database::connect(server.writable_database_url()).await.unwrap();
@@ -5324,6 +5322,109 @@ async fn assembled_system_keeps_the_files_of_posts() {
 }
 
 #[tokio::test]
+async fn assembled_system_deletes_and_restores_boards_with_their_posts() {
+    use reqwest::{
+        multipart::{Form, Part},
+        Method,
+    };
+
+    let server = start().await;
+    let mut receiver = start_webhook_receiver().await;
+    let client = reqwest::Client::new();
+    let (admin, _) = sign_in(&client, &server, ADMIN).await;
+    let ask = async |method: Method, path: &str, body: Value| {
+        let request = client.request(method, server.url(path)).bearer_auth(&admin).json(&body);
+        let response = request.send().await.unwrap();
+        (response.status().as_u16(), response.json::<Value>().await.unwrap_or_default())
+    };
+    let done = async |method: Method, path: &str, body: Value| {
+        let (code, answer) = ask(method, path, body).await;
+        assert_eq!(code, 200, "{path}: {answer}");
+        answer
+    };
+    let seen = async |path: &str| {
+        let request = client.get(server.url(&format!("/api/boards/public{path}")));
+        request.send().await.unwrap().status().as_u16()
+    };
+    let id_of = |answer: &Value| answer["id"].as_str().unwrap().to_string();
+    let board = serde_json::json!({ "slug": "press", "names": { "ko": "보도자료" } });
+    let board = id_of(&done(Method::POST, "/api/boards", board).await);
+    let at_board = format!("/api/boards/{board}");
+    let file = Part::bytes(b"%PDF-1.7 a".to_vec()).file_name("a.pdf");
+    let file = client
+        .post(server.url(&format!("/api/boards/attachments?board={board}")))
+        .bearer_auth(&admin)
+        .multipart(Form::new().part("file", file))
+        .send()
+        .await
+        .unwrap();
+    let file = id_of(&file.json().await.unwrap());
+    let mut posts = vec![];
+    for (title, attachments) in [("게시", vec![&file]), ("초안", vec![]), ("따로", vec![])] {
+        let post = serde_json::json!({
+            "boardId": board, "title": title, "fields": { "body": "본문", "heroImage": null },
+            "attachments": attachments,
+        });
+        posts.push(id_of(&done(Method::POST, "/api/boards/posts", post).await));
+    }
+    let at = |post: &str| format!("/api/boards/posts/{post}");
+    done(Method::POST, &format!("{}/publish", at(&posts[0])), Value::Null).await;
+    // One goes into the trash by itself, before its board does.
+    done(Method::DELETE, &at(&posts[2]), Value::Null).await;
+    let webhook = serde_json::json!({
+        "name": "사이트", "url": receiver.url, "secret": "0123456789abcdef0123456789abcdef",
+        "eventNames": ["content.unpublished"], "allowPrivateNetworks": true,
+    });
+    done(Method::POST, "/api/webhooks", webhook).await;
+
+    done(Method::DELETE, &at_board, Value::Null).await;
+    let at_file = format!("/file?id={file}");
+    assert_eq!((seen("/post?number=1").await, seen(&at_file).await), (404, 404));
+    assert_eq!(ask(Method::GET, &at(&posts[0]), Value::Null).await.0, 410);
+    let told = tokio::time::timeout(Duration::from_secs(5), receiver.captured.recv());
+    let told = told.await.expect("a webhook in time").unwrap();
+    assert_eq!(told.headers["x-yeollin-event"], "content.unpublished");
+    let told = String::from_utf8(told.body).unwrap();
+    assert!(told.contains(r#""number":1"#), "only the published one: {told}");
+    let trash = done(Method::GET, "/api/trash", Value::Null).await;
+    let names: Vec<_> = trash["items"].as_array().unwrap().iter().map(|item| &item["name"]).collect();
+    assert_eq!(names, ["보도자료", "따로"], "the posts of the board are part of it");
+
+    // A post needs its board, which may come back in the same request.
+    let restore = async |ids: &[&String]| {
+        done(Method::POST, "/api/trash/restore", serde_json::json!({ "ids": ids })).await
+    };
+    let blocked = restore(&[&posts[2]]).await;
+    assert_eq!(blocked["blocked"][0]["title"]["ko"], "게시판을 먼저 복원하세요");
+    let first = &blocked["blocked"][0]["first"];
+    assert_eq!((&first["id"], &first["name"]), (&board.as_str().into(), &"보도자료".into()));
+    let both = restore(&[&posts[2], &board]).await;
+    assert_eq!(both["restored"], serde_json::json!([board, posts[2]]), "{both}");
+
+    // Everything is as it was, except that nobody else sees it yet.
+    let restored = done(Method::GET, &at_board, Value::Null).await;
+    assert_eq!((&restored["public"], &restored["posts"]), (&false.into(), &3.into()));
+    let first = done(Method::GET, &at(&posts[0]), Value::Null).await;
+    assert_eq!((&first["number"], &first["status"]), (&1.into(), &"published".into()));
+    assert_eq!(first["attachments"][0]["id"], file);
+    assert_eq!(done(Method::GET, &at(&posts[1]), Value::Null).await["status"], "draft");
+    assert_eq!(seen("/post?number=1").await, 404);
+    done(Method::PATCH, &at_board, serde_json::json!({ "public": true })).await;
+    assert_eq!((seen("/post?number=1").await, seen(&at_file).await), (200, 200));
+
+    // Once the board is gone for good, so are its posts, and one of them cannot return.
+    done(Method::DELETE, &at(&posts[2]), Value::Null).await;
+    done(Method::DELETE, &at_board, Value::Null).await;
+    let purge = serde_json::json!({ "ids": [board] });
+    assert_eq!(done(Method::POST, "/api/trash/purge", purge).await["purged"], 1);
+    let trash = done(Method::GET, "/api/trash", Value::Null).await;
+    assert_eq!((&trash["total"], &trash["items"][0]["name"]), (&1.into(), &"따로".into()));
+    let blocked = restore(&[&posts[2]]).await;
+    assert_eq!(blocked["restored"], serde_json::json!([]));
+    assert_eq!(blocked["blocked"][0]["first"], Value::Null, "{blocked}");
+}
+
+#[tokio::test]
 async fn assembled_system_keeps_deleted_things_in_the_trash() {
     use reqwest::{multipart, Method};
 
@@ -5414,7 +5515,7 @@ async fn assembled_system_keeps_deleted_things_in_the_trash() {
     assert_eq!(found["total"], 2, "the search finds it again: {found}");
     // Someone else was faster.
     let (_, answer) = send(Method::POST, "/api/trash/restore", &admin, renamed).await;
-    assert_eq!(answer, serde_json::json!({ "restored": [], "taken": [] }));
+    assert_eq!(answer, serde_json::json!({ "restored": [], "taken": [], "blocked": [] }));
 
     // Deleted for good, with the file.
     assert_eq!(send(Method::DELETE, &media, &member, Value::Null).await.0, 200);

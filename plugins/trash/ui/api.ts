@@ -1,6 +1,7 @@
 import { keepPreviousData, queryOptions } from '@tanstack/react-query'
 
 import { todayAt } from '@/lib/days'
+import type { TrashKind } from '@/lib/demo'
 import type { Locale } from '@/lib/locale'
 
 /** Something that was deleted and can come back until `expiresAt`. */
@@ -13,11 +14,6 @@ export interface TrashItem {
   kind: string
   /** Empty for a draft without a title. */
   name: string
-}
-
-export interface TrashKind {
-  name: string
-  title: Record<Locale, string>
 }
 
 export interface TrashConditions {
@@ -36,6 +32,28 @@ export interface TakenSlug {
   slug: string
   /** A slug that is free. */
   suggestion: string
+}
+
+/** An item that has nowhere to go back to. */
+export interface BlockedItem {
+  /** What has to come back before. Null if this one never can. */
+  first: {
+    id: string
+    kind: string
+    label: Record<Locale, string>
+    name: string
+  } | null
+  id: string
+  name: string
+  note: Record<Locale, string>
+  /** What to do, in a few words. */
+  title: Record<Locale, string>
+}
+
+export interface Restored {
+  blocked: BlockedItem[]
+  restored: string[]
+  taken: TakenSlug[]
 }
 
 async function request<T>(path: string, body?: unknown): Promise<T> {
@@ -72,7 +90,7 @@ export const trashQuery = (conditions: TrashConditions) =>
 
 /** Leaves out what is not in the trash anymore. */
 export const restoreItems = (ids: string[], slug?: string) =>
-  request<{ restored: string[]; taken: TakenSlug[] }>('/restore', { ids, slug })
+  request<Restored>('/restore', { ids, slug })
 
 export const purgeItems = (ids: string[]) =>
   request<{ purged: number }>('/purge', { ids })
