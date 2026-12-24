@@ -12,15 +12,24 @@ export function LanguageTabs({
   states,
   tabs,
   value,
+  wrap = false,
 }: {
   label: string
   onChange: (locale: string) => void
   states: Record<LanguageState, string>
   tabs: { locale: string; state: LanguageState }[]
   value: string
+  /** Goes on in the next row where there is no room, instead of scrolling. */
+  wrap?: boolean
 }) {
   return (
-    <Flex aria-label={label} gap="8px" overflowX="auto" role="tablist">
+    <Flex
+      aria-label={label}
+      flexWrap={wrap ? 'wrap' : 'nowrap'}
+      gap="8px"
+      overflowX="auto"
+      role="tablist"
+    >
       {tabs.map(({ locale, state }) => {
         const selected = locale === value
         return (

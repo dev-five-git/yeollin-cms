@@ -7,12 +7,15 @@ export function ListMessage({
   failed = false,
   icon,
   title,
+  titleId,
 }: {
   /** What the person can do about it. */
   children?: ReactNode
   failed?: boolean
   icon: ReactNode
   title: string
+  /** Set if it gets the focus once there are no rows left. */
+  titleId?: string
 }) {
   return (
     <VStack
@@ -33,6 +36,9 @@ export function ListMessage({
       </Flex>
       <Text
         color="$title"
+        id={titleId}
+        outline="none"
+        tabIndex={titleId ? -1 : undefined}
         textAlign="center"
         typography="bodyLg600"
         wordBreak="keep-all"
