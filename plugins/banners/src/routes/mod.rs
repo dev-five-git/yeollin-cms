@@ -366,11 +366,12 @@ pub async fn update_banner(
     repository.check_complete(db, &id).await?;
 
     let was = showing(&banner.own, &clock);
+    let mut left = None;
     if chosen {
         if let Some(position) = position {
             banner.own.place = top(db, &position.id).await?;
             banner.own.position_id.clone_from(&position.id);
-            banner.position = position;
+            left = Some(std::mem::replace(&mut banner.position, position).slug);
         }
         banner.own.starts_on = wanted.starts_on;
         banner.own.ends_on = wanted.ends_on;
@@ -383,7 +384,11 @@ pub async fn update_banner(
     if starts_elsewhere && (was == Showing::Planned || is == Showing::Planned) {
         record = banner.publish(db, &repository, &clock, &actor).await?;
     }
-    let content = banner.tell(repository.snapshot(&record)?, is == Showing::Shown);
+    let mut content = banner.tell(repository.snapshot(&record)?, is == Showing::Shown);
+    // A site that only reads the new position again would go on to show it in the other.
+    if let (Some(left), Some(own)) = (left, content.own.as_mut().filter(|own| own.seen_before)) {
+        own.address.insert("previousPosition".to_string(), left.into());
+    }
     banner.save(db).await?;
     transaction.emit(&ContentUpdated { actor, content }).await?;
     transaction.commit().await?;
@@ -506,6 +511,7 @@ pub async fn show_banner(
     }
     banner.own.stopped_at = None;
     banner.own.stopped_by = None;
+    banner.own.restored = false;
     let record = banner.publish(db, &repository, &clock, &actor).await?;
     let seen = showing(&banner.own, &clock) == Showing::Shown;
     let content = banner.tell(repository.snapshot(&record)?, seen);
@@ -529,29 +535,38 @@ pub async fn move_banner(
     let repository = repository(db, images);
     let mut transaction = events.begin().await?;
     let db = transaction.connection();
-    let (Banner { position, .. }, record) = Banner::open(db, &repository, &id).await?;
-    let mut banners = banners_in(db, &position.id).await?;
+    let clock = Clock::read(db).await?;
+    let (mut banner, record) = Banner::open(db, &repository, &id).await?;
+    let mut banners = banners_in(db, &banner.position.id).await?;
     let from = banners.iter().position(|own| own.entry_id == id).unwrap_or_default();
     let Some(to) = neighbor(from, request.up, banners.len()) else {
         return Ok(Json(MoveBannerResponse { moved: false }));
     };
     banners.swap(from, to);
     for (place, own) in (0..).zip(banners) {
+        if own.entry_id == id {
+            banner.own.place = place;
+        }
         if own.place != place {
             let mut stored = own.into_active_model();
             stored.place = Set(place);
             stored.update(db).await?;
         }
     }
-    transaction
-        .emit(&BannerMoved {
-            actor: current.sub,
-            id,
-            name: record.title,
-            position: position.name,
-            changes: moved(from, to),
-        })
-        .await?;
+    let event = BannerMoved {
+        actor: current.sub,
+        id,
+        name: record.title.clone(),
+        position: banner.position.name.clone(),
+        changes: moved(from, to),
+    };
+    transaction.emit(&event).await?;
+    if showing(&banner.own, &clock) == Showing::Shown {
+        // Visitors see the order as well.
+        let content = banner.tell(repository.snapshot(&record)?, true);
+        banner.save(transaction.connection()).await?;
+        transaction.emit(&ContentSeenChanged { content }).await?;
+    }
     transaction.commit().await?;
     Ok(Json(MoveBannerResponse { moved: true }))
 }

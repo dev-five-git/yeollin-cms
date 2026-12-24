@@ -5895,7 +5895,7 @@ async fn assembled_system_shows_banners() {
     assert_eq!(refused(Method::POST, &format!("{}/stop", at(&planned)), Value::Null).await, (409, "NOT_SHOWN".into()));
     let stopped = done(Method::POST, &format!("{at_festival}/stop"), Value::Null).await;
     assert_eq!((&stopped["showing"], &stopped["stopped"]["by"]), (&"ended".into(), &"member".into()));
-    assert_eq!(stopped["endsOn"], day(3));
+    assert_eq!((&stopped["endsOn"], &stopped["stopped"]["restored"]), (&day(3).into(), &false.into()));
     assert_eq!(on_site("position=main-top").await, ["바다"]);
     let base = json!({ "content": stopped["contentEdit"]["revision"], "options": 0 });
     let over = json!({ "startsOn": day(-5), "endsOn": day(-1), "base": base });
@@ -5916,7 +5916,8 @@ async fn assembled_system_shows_banners() {
     // Webhooks hear of it without anyone doing anything, once the last day is over.
     let db = Database::connect(server.writable_database_url()).await.unwrap();
     let told = async || {
-        let sql = "SELECT payload FROM events WHERE name = 'content.seen_changed' ORDER BY id DESC LIMIT 1";
+        let sql = "SELECT payload FROM events WHERE name = 'content.seen_changed'
+            AND json_extract(payload, '$.content.title') = '바다' ORDER BY id DESC LIMIT 1";
         let row = db.query_one_raw(Statement::from_string(DbBackend::Sqlite, sql)).await.unwrap();
         row.unwrap().try_get::<Value>("", "payload").unwrap()["content"].clone()
     };
@@ -5947,8 +5948,74 @@ async fn assembled_system_shows_banners() {
     let restored = done(Method::GET, &at(&planned), Value::Null).await;
     assert_eq!((&restored["showing"], &restored["stopped"]["by"]), (&"ended".into(), &ADMIN.into()));
     assert_eq!((&restored["startsOn"], &restored["positionId"]), (&day(1).into(), &sub.into()));
+    // People see that nobody stopped it, also if somebody had before it was deleted.
+    assert_eq!(restored["stopped"]["restored"], true);
     let shown = done(Method::POST, &format!("{}/show", at(&planned)), Value::Null).await;
-    assert_eq!(shown["showing"], "planned");
+    assert_eq!((&shown["showing"], &shown["stopped"]), (&"planned".into(), &Value::Null));
+    done(Method::DELETE, &at_festival, Value::Null).await;
+    let back = json!({ "ids": [festival["id"]] });
+    assert_eq!(send(Method::POST, "/api/trash/restore", &admin, back).await.0, 200);
+    let restored = done(Method::GET, &at_festival, Value::Null).await;
+    assert_eq!(restored["stopped"]["restored"], true);
+}
+
+#[tokio::test]
+async fn assembled_system_tells_webhooks_where_banners_went() {
+    use reqwest::Method;
+    use serde_json::json;
+
+    let mut receiver = start_webhook_receiver().await;
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let (admin, _) = sign_in(&client, &server, ADMIN).await;
+    let done = async |method: Method, path: &str, body: Value| {
+        let request = client.request(method, server.url(path)).bearer_auth(&admin).json(&body);
+        let response = request.send().await.unwrap();
+        let (code, answer) = (response.status().as_u16(), response.json::<Value>().await.unwrap());
+        assert_eq!(code, 200, "{path}: {answer}");
+        answer
+    };
+    let positions = done(Method::GET, "/api/banners/positions", Value::Null).await;
+    let main = positions["positions"][0]["id"].clone();
+    let sub = json!({ "name": "하위 페이지", "slug": "sub" });
+    let sub = done(Method::POST, "/api/banners/positions", sub).await["id"].clone();
+    let mut banners = vec![];
+    for (name, starts_on) in [("축제", ""), ("바다", ""), ("예정", "2999-01-01")] {
+        let image = "media:0123456789abcdef0123456789abcdef";
+        let banner = json!({
+            "name": name, "positionId": main, "startsOn": starts_on,
+            "fields": { "image": image, "alt": name },
+        });
+        let banner = done(Method::POST, "/api/banners", banner).await;
+        banners.push(format!("/api/banners/{}", banner["id"].as_str().unwrap()));
+    }
+    let [festival, _, planned] = &banners[..] else { unreachable!() };
+    let webhook = json!({
+        "name": "사이트", "url": receiver.url, "secret": "0123456789abcdef0123456789abcdef",
+        "eventNames": ["content.updated"], "allowPrivateNetworks": true,
+    });
+    done(Method::POST, "/api/webhooks", webhook).await;
+    let mut told = async || {
+        let message = tokio::time::timeout(Duration::from_secs(5), receiver.captured.recv());
+        let message = message.await.expect("a webhook in time").unwrap();
+        let message: Value = serde_json::from_slice(&message.body).unwrap();
+        message["payload"]["content"].clone()
+    };
+
+    // Nobody sees the planned one, so its place is no news.
+    done(Method::POST, &format!("{planned}/move"), json!({ "up": false })).await;
+    done(Method::POST, &format!("{festival}/move"), json!({ "up": true })).await;
+    let moved = told().await;
+    assert_eq!((&moved["title"], &moved["position"]), (&"축제".into(), &"main-top".into()));
+    assert_eq!(moved.get("previousPosition"), None);
+
+    // The site has to read the position again that it left.
+    done(Method::PUT, festival, json!({ "positionId": sub })).await;
+    let moved = told().await;
+    assert_eq!((&moved["position"], &moved["previousPosition"]), (&"sub".into(), &"main-top".into()));
+    done(Method::PUT, festival, json!({ "name": "시민 축제" })).await;
+    let renamed = told().await;
+    assert_eq!((&renamed["title"], renamed.get("previousPosition")), (&"시민 축제".into(), None));
 }
 
 #[tokio::test]

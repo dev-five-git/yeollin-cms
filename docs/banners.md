@@ -58,5 +58,9 @@ you.
 Banners send the events of content, with `"collection": "banners"` and the `position`:
 `content.published` when a banner appears, `content.unpublished` when its last day is over
 or someone takes it off the site, and `content.updated` and `content.deleted` while it is
-there. They have the name that administrators gave the banner in `title`, which the
+there. `content.updated` also comes when someone moves a banner up or down. If it went to
+another position, `previousPosition` has the slug of the one that it left. Read both
+again.
+
+They have the name that administrators gave the banner in `title`, which the
 public API does not tell. Do not show it to visitors.

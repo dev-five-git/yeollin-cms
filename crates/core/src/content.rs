@@ -2011,7 +2011,8 @@ impl Event for ContentLanguagesChanged {
 }
 
 /// Visitors can see an entry of [`OwnContent`](crate::OwnContent) since now, or no
-/// longer, although nobody has changed it. The snapshot has `own`.
+/// longer, or in another place, although nobody has changed what it says. The snapshot
+/// has `own`.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ContentSeenChanged {
     pub content: ContentSnapshot,

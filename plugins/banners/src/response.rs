@@ -48,6 +48,9 @@ pub struct Stopped {
     pub at: String,
     /// Username.
     pub by: String,
+    /// Whether that was bringing it back from the trash, also if someone had stopped it
+    /// before.
+    pub restored: bool,
 }
 
 impl BannerResponse {
@@ -65,6 +68,7 @@ impl BannerResponse {
             stopped: own.stopped_at.map(|time| Stopped {
                 at: time.to_rfc3339(),
                 by: own.stopped_by.unwrap_or_default(),
+                restored: own.restored,
             }),
             id: record.id,
             name: record.title,

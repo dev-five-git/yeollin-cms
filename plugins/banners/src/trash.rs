@@ -61,6 +61,7 @@ fn restore<'a>(
         own.place = bottom(db, &own.position_id).await?;
         own.stopped_at = Some(chrono::Utc::now().into());
         own.stopped_by = Some(actor.clone());
+        own.restored = true;
         own.seen = false;
         let collections = ContentCollections::new([content().shape()], Images::Served);
         restore_content(transaction, &collections, &actor, &item, None).await?;

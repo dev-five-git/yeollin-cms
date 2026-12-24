@@ -639,6 +639,8 @@ impl YeollinAppBuilder {
                 restores_trash: plugin.restores_trash,
                 personal_data: plugin.personal_data,
                 shows_activity: plugin.shows_activity,
+                serves_images: plugin.serves_images,
+                needs_images: plugin.needs_images,
                 // Known once the menu is built below.
                 in_menu: false,
                 own_settings_page: plugin.settings.is_none()

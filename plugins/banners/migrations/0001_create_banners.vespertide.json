@@ -47,6 +47,13 @@
           "type": "text"
         },
         {
+          "comment": "Whether it does not show because it came back from the trash",
+          "default": false,
+          "name": "restored",
+          "nullable": false,
+          "type": "boolean"
+        },
+        {
           "comment": "Whether others were told that visitors can see it",
           "default": false,
           "name": "seen",
@@ -118,7 +125,7 @@
     }
   ],
   "comment": "create_banners",
-  "created_at": "2026-12-24T21:14:22Z",
-  "id": "65e8b5fa-b885-4d92-af1d-d9ae5ca1afc0",
+  "created_at": "2026-12-24T21:26:35Z",
+  "id": "2899cf0a-9320-476e-b596-c0c75f9b2f3b",
   "version": 1
 }

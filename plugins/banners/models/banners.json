@@ -47,6 +47,13 @@
       "nullable": true
     },
     {
+      "name": "restored",
+      "type": "boolean",
+      "nullable": false,
+      "default": false,
+      "comment": "Whether it does not show because it came back from the trash"
+    },
+    {
       "name": "seen",
       "type": "boolean",
       "nullable": false,

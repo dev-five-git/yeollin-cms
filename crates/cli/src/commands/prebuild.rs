@@ -309,6 +309,7 @@ pub async fn run_prebuild(
     use_proxy: bool,
 ) -> Result<()> {
     check_personal_data(metadata)?;
+    check_images(metadata)?;
 
     // 1. Prepare output directory
     prepare_output_dir(output_dir, force).await?;
@@ -378,6 +379,27 @@ fn check_personal_data(metadata: Option<&ExportEnvelope>) -> Result<()> {
         anyhow::bail!(
             "{} handles personal data, so the application needs a plugin that shows who used it. \
              Add `audit_log` to the plugins of `yeollin_app!`.",
+            names.join(", ")
+        );
+    }
+    Ok(())
+}
+
+/// Nobody could save anything with a plugin that needs images if there are none.
+fn check_images(metadata: Option<&ExportEnvelope>) -> Result<()> {
+    let plugins = metadata.map_or(&[][..], |envelope| &envelope.plugins);
+    if plugins.iter().any(|plugin| plugin.serves_images) {
+        return Ok(());
+    }
+    let names: Vec<_> = plugins
+        .iter()
+        .filter(|plugin| plugin.needs_images)
+        .map(|plugin| format!("`{}`", plugin.name))
+        .collect();
+    if !names.is_empty() {
+        anyhow::bail!(
+            "{} cannot do without images, so the application needs a plugin that serves them. \
+             Add `media` to the plugins of `yeollin_app!`.",
             names.join(", ")
         );
     }
@@ -1451,6 +1473,8 @@ mod assembly_tests {
             restores_trash: false,
             personal_data: false,
             shows_activity: false,
+            serves_images: false,
+            needs_images: false,
             in_menu: false,
             own_settings_page: false,
             public_api_routes: vec![],
@@ -1694,6 +1718,32 @@ mod assembly_tests {
         let (app_dir, output_dir, frontend, mut metadata) = fixture(&tmp);
         metadata.plugins[0].personal_data = personal_data;
         metadata.plugins[1].shows_activity = shows_activity;
+        let result =
+            run_prebuild(&output_dir, &app_dir, Some(&frontend), Some(&metadata), true, false)
+                .await;
+        match result {
+            Ok(()) => assert!(assembled),
+            Err(error) => {
+                assert!(!assembled);
+                assert!(error.to_string().contains("`plugin-alpha`"), "{error}");
+            }
+        }
+    }
+
+    #[rstest]
+    #[case::nobody_serves_them(true, false, false)]
+    #[case::served(true, true, true)]
+    #[case::not_needed(false, false, true)]
+    #[tokio::test]
+    async fn some_plugins_need_another_one_that_serves_images(
+        #[case] needs_images: bool,
+        #[case] serves_images: bool,
+        #[case] assembled: bool,
+    ) {
+        let tmp = TempDir::new().unwrap();
+        let (app_dir, output_dir, frontend, mut metadata) = fixture(&tmp);
+        metadata.plugins[0].needs_images = needs_images;
+        metadata.plugins[1].serves_images = serves_images;
         let result =
             run_prebuild(&output_dir, &app_dir, Some(&frontend), Some(&metadata), true, false)
                 .await;

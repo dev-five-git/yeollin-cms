@@ -23,6 +23,7 @@ yeollin_plugin::yeollin_plugin! {
     description: "Sets which images and links your site shows, by position and period.",
     description_ko: "사이트에 띄울 이미지와 링크를 위치와 기간별로 정합니다.",
     public_api_routes: ["/public"],
+    needs_images: true,
     own_content: [banner::content()],
     on_init: initialize,
     trash: [trash::banners()],

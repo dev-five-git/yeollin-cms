@@ -198,6 +198,8 @@ pub struct PluginMetadata {
     pub restores_trash: bool,
     /// Whether it serves the images that content refers to.
     pub serves_images: bool,
+    /// Whether it cannot do without a plugin that serves images.
+    pub needs_images: bool,
     /// Whether it is of no use without content collections.
     pub needs_content: bool,
     /// Whether it handles personal data of visitors.
@@ -239,6 +241,7 @@ impl PluginMetadata {
             trash_kinds: vec![],
             restores_trash: false,
             serves_images: false,
+            needs_images: false,
             needs_content: false,
             personal_data: false,
             shows_activity: false,
@@ -277,6 +280,7 @@ pub struct PluginMetadataBuilder {
     trash_kinds: Vec<TrashKind>,
     restores_trash: bool,
     serves_images: bool,
+    needs_images: bool,
     needs_content: bool,
     personal_data: bool,
     shows_activity: bool,
@@ -479,6 +483,12 @@ impl PluginMetadataBuilder {
         self
     }
 
+    /// Only work in applications with a plugin that serves images.
+    pub fn needs_images(mut self) -> Self {
+        self.needs_images = true;
+        self
+    }
+
     /// Stay out of the menu of applications without content collections.
     pub fn needs_content(mut self) -> Self {
         self.needs_content = true;
@@ -529,6 +539,7 @@ impl PluginMetadataBuilder {
             trash_kinds: self.trash_kinds,
             restores_trash: self.restores_trash,
             serves_images: self.serves_images,
+            needs_images: self.needs_images,
             needs_content: self.needs_content,
             personal_data: self.personal_data,
             shows_activity: self.shows_activity,

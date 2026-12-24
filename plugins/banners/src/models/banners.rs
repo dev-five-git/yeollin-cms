@@ -20,6 +20,9 @@ pub struct Model {
     /// Since when it does not show, whatever its days are
     pub stopped_at: Option<DateTimeWithTimeZone>,
     pub stopped_by: Option<String>,
+    /// Whether it does not show because it came back from the trash
+    #[sea_orm(default_value = false)]
+    pub restored: bool,
     /// Whether others were told that visitors can see it
     #[sea_orm(default_value = false)]
     pub seen: bool,

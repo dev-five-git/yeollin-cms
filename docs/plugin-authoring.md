@@ -116,6 +116,7 @@ collected automatically.
 | `shortcuts` | no | expression list | Offer links for the shortcuts of the dashboard. See [Shortcuts](#shortcuts). |
 | `restores_trash` | no | bool literal | Keep what people delete, because this plugin brings it back. For the `trash` plugin, or one that takes its place. |
 | `serves_images` | no | bool literal | This plugin serves the images that content refers to with `media:`. Without one the public API and webhooks leave images out. For the `media` plugin, or one that takes its place. |
+| `needs_images` | no | bool literal | The plugin cannot do without images, like banners. An application with it cannot be assembled without a plugin that serves them. |
 | `needs_content` | no | bool literal | The pages of the plugin are of no use without content, so they stay out of the menu of an application without content collections. |
 | `personal_data` | no | bool literal | The plugin handles personal data of visitors. An application with it cannot be assembled without a plugin that shows who used the data. |
 | `shows_activity` | no | bool literal | This plugin shows who did what with personal data. For the `audit-log` plugin, or one that takes its place. |
