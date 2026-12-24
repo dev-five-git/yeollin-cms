@@ -13,6 +13,7 @@ use serde_json::Value;
 use vespera::Schema;
 
 use crate::{
+    rich_text::{is_media, RichText},
     content_trash::{discard_entry, has_content_in_trash},
     models::{
         content_deletions, content_entries, content_old_slugs, content_translations, settings,
@@ -72,6 +73,23 @@ pub trait ContentFields: Serialize + DeserializeOwned + Clone + Send + Sync + 's
 
     /// Drop the description of an image that is no longer there.
     fn clear_media_text(&mut self) {}
+
+    /// The same without its images, for applications that cannot serve them.
+    fn without_images(mut self) -> Result<Self, serde_json::Error> {
+        self.clear_media_text();
+        let mut fields = serde_json::to_value(self)?;
+        drop_images(&mut fields);
+        serde_json::from_value(fields)
+    }
+}
+
+/// Whether a plugin of the application serves the images that content refers to.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Images {
+    #[default]
+    Served,
+    /// What refers to images keeps doing so, but the public does not get to see it.
+    Missing,
 }
 
 /// The only two publication states exposed by the reusable workflow.
@@ -453,6 +471,7 @@ pub async fn has_content(db: &impl ConnectionTrait) -> Result<bool, sea_orm::DbE
 pub struct ContentRepository<T> {
     db: DatabaseConnection,
     collection: &'static str,
+    images: Images,
     fields: PhantomData<fn() -> T>,
 }
 
@@ -470,8 +489,42 @@ where
         Self {
             db,
             collection,
+            images: Images::default(),
             fields: PhantomData,
         }
+    }
+
+    #[must_use]
+    pub fn with_images(mut self, images: Images) -> Self {
+        self.images = images;
+        self
+    }
+
+    /// The fields as visitors get them.
+    fn shown(&self, fields: T) -> Result<T, ContentError> {
+        Ok(match self.images {
+            Images::Served => fields,
+            Images::Missing => fields.without_images()?,
+        })
+    }
+
+    /// The entry for events, which webhooks pass on to other sites.
+    fn snapshot(&self, record: &ContentRecord<T>) -> Result<ContentSnapshot, ContentError> {
+        let mut snapshot = ContentSnapshot::from_record(record)?;
+        if self.images == Images::Missing {
+            snapshot.fields = serde_json::to_value(self.shown(record.fields.clone())?)?;
+        }
+        Ok(snapshot)
+    }
+
+    /// Refuse what visitors would see as unfinished.
+    async fn ensure_complete(
+        &self,
+        db: &impl ConnectionTrait,
+        title: &str,
+        fields: &T,
+    ) -> Result<(), ContentError> {
+        ensure_complete(db, title, &self.shown(fields.clone())?).await
     }
 
     pub async fn list(&self, query: ContentQuery) -> Result<ContentPage<T>, ContentError> {
@@ -600,13 +653,14 @@ where
                 let mut fields: T = serde_json::from_value(translation.fields)?;
                 fields.share_media(&record.fields);
                 record.title = translation.title;
-                record.fields = fields;
+                record.fields = self.shown(fields)?;
                 return Ok(PublishedContent {
                     record,
                     locale: translation.locale,
                     translated: true,
                 });
             }
+            record.fields = self.shown(record.fields)?;
             return Ok(PublishedContent {
                 record,
                 translated: locale.is_none_or(|locale| locale == languages.default),
@@ -675,7 +729,7 @@ where
         transaction
             .emit(&ContentCreated {
                 actor: actor.to_string(),
-                content: ContentSnapshot::from_record(&record)?,
+                content: self.snapshot(&record)?,
             })
             .await?;
         transaction.commit().await?;
@@ -747,7 +801,7 @@ where
         }
         fields.validate().map_err(ContentError::Invalid)?;
         if ContentStatus::from_str(&model.status)? == ContentStatus::Published {
-            ensure_complete(transaction.connection(), &title, &fields).await?;
+            self.ensure_complete(transaction.connection(), &title, &fields).await?;
         }
         let now = chrono::Utc::now();
         let next_revision = source_revision(&model) + 1;
@@ -820,7 +874,7 @@ where
         transaction
             .emit(&ContentUpdated {
                 actor: actor.to_string(),
-                content: ContentSnapshot::from_record(&record)?,
+                content: self.snapshot(&record)?,
             })
             .await?;
         if !changes.is_empty() {
@@ -877,7 +931,7 @@ where
         }
         if status == ContentStatus::Published {
             let fields: T = serde_json::from_value(model.fields.clone())?;
-            ensure_complete(transaction.connection(), &model.title, &fields).await?;
+            self.ensure_complete(transaction.connection(), &model.title, &fields).await?;
         }
 
         let now = chrono::Utc::now();
@@ -899,7 +953,7 @@ where
         });
         let stored = active.update(transaction.connection()).await?;
         let record = decode_record(stored, attached, &languages)?;
-        let snapshot = ContentSnapshot::from_record(&record)?;
+        let snapshot = self.snapshot(&record)?;
         match status {
             ContentStatus::Draft => {
                 transaction
@@ -946,7 +1000,7 @@ where
         transaction
             .emit(&ContentDeleted {
                 actor: actor.to_string(),
-                content: ContentSnapshot::from_record(&record)?,
+                content: self.snapshot(&record)?,
             })
             .await?;
         transaction.commit().await?;
@@ -989,7 +1043,7 @@ where
         fields.share_media(&serde_json::from_value(entry.fields.clone())?);
         fields.validate().map_err(ContentError::Invalid)?;
         if input.complete {
-            ensure_complete(transaction.connection(), &title, &fields).await?;
+            self.ensure_complete(transaction.connection(), &title, &fields).await?;
         }
 
         let known = content_translations::Entity::find_by_id((id.to_string(), locale.clone()))
@@ -1033,9 +1087,13 @@ where
         let seen = ContentStatus::from_str(&entry.status)? == ContentStatus::Published
             && language.public
             && (was_complete || stored.complete);
-        let published = seen
+        let mut published = seen
             .then(|| ContentSnapshot::try_from(entry.clone()))
             .transpose()?;
+        if let Some(entry) = &mut published {
+            let fields = serde_json::from_value(std::mem::take(&mut entry.fields))?;
+            entry.fields = serde_json::to_value(self.shown(fields)?)?;
+        }
 
         transaction
             .emit(&ContentTranslationSaved {
@@ -1174,6 +1232,25 @@ async fn needs_media_text(db: &impl ConnectionTrait) -> Result<bool, ContentErro
     Ok(row
         .and_then(|row| row.value.get("altTextRequired")?.as_bool())
         .unwrap_or(true))
+}
+
+/// Take out what refers to an image, in formatted text and in fields of its own.
+fn drop_images(value: &mut Value) {
+    match value {
+        Value::String(text) if is_media(text) => *value = Value::Null,
+        Value::Object(fields) => {
+            for (name, field) in fields {
+                match field {
+                    Value::String(html) if name == "html" => {
+                        *html = RichText::from_html(html).without_images().as_html().to_string();
+                    }
+                    field => drop_images(field),
+                }
+            }
+        }
+        Value::Array(values) => values.iter_mut().for_each(drop_images),
+        _ => {}
+    }
 }
 
 /// Grows with every change that translators have to look at.

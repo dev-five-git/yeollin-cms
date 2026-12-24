@@ -683,6 +683,9 @@ export function ContentEditor({
     saved?.textChangedAt && saved.mediaChangedAt
       ? [saved.textChangedAt, saved.mediaChangedAt].toSorted().at(-1)
       : (saved?.textChangedAt ?? saved?.mediaChangedAt)
+  // Without images on this screen a new one is a change like any other.
+  const imageChanged = Boolean(ImagePicker && saved?.mediaChangedAt)
+  const textChanged = Boolean(saved?.textChangedAt) || !imageChanged
   const canComplete =
     translation !== undefined &&
     missingIn(withImage(translation.draft, sharedImage), needed).length === 0
@@ -817,16 +820,16 @@ export function ContentEditor({
       {saved && changedAt && (
         <Alert
           description={
-            saved.textChangedAt && saved.mediaChangedAt
+            textChanged && imageChanged
               ? words.sourceAndImageNote(time(changedAt), nativeName(tab))
-              : saved.textChangedAt
+              : textChanged
                 ? words.sourceChangedNote(time(changedAt))
                 : words.imageAddedNote(time(changedAt), nativeName(tab))
           }
           title={
-            saved.textChangedAt && saved.mediaChangedAt
+            textChanged && imageChanged
               ? words.sourceAndImage(nativeName(owner))
-              : saved.textChangedAt
+              : textChanged
                 ? words.sourceChanged(nativeName(owner))
                 : words.imageAdded
           }

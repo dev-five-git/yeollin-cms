@@ -325,7 +325,9 @@ function EditorFrame({
 
   const blockTools = state.image
     ? [
-        { name: text.editAlt, onClick: () => setDialog('alt') },
+        ...(ImagePicker
+          ? [{ name: text.editAlt, onClick: () => setDialog('alt') }]
+          : []),
         {
           danger: true,
           name: text.remove,

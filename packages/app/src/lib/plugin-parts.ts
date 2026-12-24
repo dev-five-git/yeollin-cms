@@ -16,6 +16,8 @@ export interface ActivityRecord {
   actor: string | null
   name: string
   payload: Record<string, unknown>
+  /** What it was about, as it was called then. */
+  subject?: string | null
 }
 
 /** Names by username. Null for accounts without a name. */

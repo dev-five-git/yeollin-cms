@@ -63,7 +63,8 @@ const ko = {
     nameHelp: '관리자 화면 왼쪽 위에 보이는 이름입니다.',
     title: '사이트 기본 정보',
     zone: '시간대',
-    zoneHelp: '예약 게시·게시 기간·기록 시각의 기준입니다.',
+    zoneHelp:
+      '날짜와 시각을 이 시간대로 보여 줍니다. 날짜가 바뀌는 시각도 이 시간대를 따릅니다.',
   },
   steps: ['설치 확인', '관리자 계정', '사이트 정보'],
 }
@@ -131,7 +132,7 @@ const en: typeof ko = {
     title: 'Site details',
     zone: 'Time zone',
     zoneHelp:
-      'Used for scheduled posts, publishing periods, and times of records.',
+      'Dates and times are shown in this time zone. Days begin and end by it as well.',
   },
   steps: ['Verify', 'Administrator', 'Site'],
 }

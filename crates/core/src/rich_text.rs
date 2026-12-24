@@ -77,6 +77,19 @@ impl RichText {
         self.html.is_empty()
     }
 
+    /// The same text without its images. It is empty if there was nothing else.
+    pub fn without_images(&self) -> Self {
+        Self::from_html(
+            &pieces(&self.html)
+                .filter_map(|piece| match piece {
+                    Piece::Tag(tag) if tag_name(tag) == "img" => None,
+                    Piece::Tag(tag) => Some(tag),
+                    Piece::Text(text) => Some(text),
+                })
+                .collect::<String>(),
+        )
+    }
+
     /// The words without formatting, for search and previews.
     pub fn plain_text(&self) -> String {
         let mut words = String::new();
@@ -157,7 +170,7 @@ fn is_link(address: &str) -> bool {
         || (address.starts_with('/') && !address.starts_with("//") && !address.starts_with("/\\"))
 }
 
-fn is_media(source: &str) -> bool {
+pub(crate) fn is_media(source: &str) -> bool {
     source.strip_prefix(MEDIA_PREFIX).is_some_and(|id| {
         id.len() == 32
             && id

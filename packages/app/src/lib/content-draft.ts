@@ -1,4 +1,5 @@
 import type { ContentEntry } from './content'
+import { ImagePicker } from './images'
 import { isRichText, type RichText } from './rich-text'
 
 /** What a person writes in one language. */
@@ -32,7 +33,8 @@ export function rolesOf(defaultValue: Record<string, unknown>): FieldRoles {
   }
 }
 
-const VISIBLE = /<(img|table)\b/
+/** Visitors do not get to see images that no plugin serves. */
+const VISIBLE = ImagePicker ? /<(img|table)\b/ : /<table\b/
 
 export function isEmpty(value: unknown) {
   if (value === null || value === undefined) return true

@@ -137,20 +137,16 @@ export function LogoField({
             {logo ? text.change : text.upload}
           </Button>
           {logo && (
-            // Takes the rest of the row on mobile.
-            <Flex flex={['1', 'none']}>
-              <Button
-                aria-labelledby={`${id}-name ${id}-remove`}
-                disabled={busy}
-                fullWidth
-                id={`${id}-remove`}
-                onClick={onRemove}
-                size="sm"
-                variant="dangerSecondary"
-              >
-                {text.remove}
-              </Button>
-            </Flex>
+            <Button
+              aria-labelledby={`${id}-name ${id}-remove`}
+              disabled={busy}
+              id={`${id}-remove`}
+              onClick={onRemove}
+              size="sm"
+              variant="dangerSecondary"
+            >
+              {text.remove}
+            </Button>
           )}
         </Flex>
       </VStack>

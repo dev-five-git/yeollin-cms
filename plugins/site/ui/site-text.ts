@@ -11,7 +11,7 @@ const TEXT = {
     title: 'Site settings',
     zone: 'Time zone',
     zoneHelp:
-      'Dates and times are shown in this time zone. "Today" follows it as well.',
+      'Dates and times are shown in this time zone. Days begin and end by it as well.',
   },
   ko: {
     name: '사이트 이름',
@@ -20,7 +20,7 @@ const TEXT = {
     title: '사이트 설정',
     zone: '시간대',
     zoneHelp:
-      '날짜와 시각을 이 시간대로 보여 줍니다. ‘오늘’도 이 시간대가 기준입니다.',
+      '날짜와 시각을 이 시간대로 보여 줍니다. 날짜가 바뀌는 시각도 이 시간대를 따릅니다.',
   },
 }
 

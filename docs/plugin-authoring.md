@@ -113,6 +113,7 @@ collected automatically.
 | `session_lookup` | no | function | Check every access token against the session it was issued for and the address (`ClientIp`) it is used from. For the one plugin that issues tokens. |
 | `widgets` | no | expression list | Offer numbers and charts for the dashboard. See [Dashboard widgets](#dashboard-widgets). |
 | `restores_trash` | no | bool literal | Keep what people delete, because this plugin brings it back. For the `trash` plugin, or one that takes its place. |
+| `serves_images` | no | bool literal | This plugin serves the images that content refers to with `media:`. Without one the public API and webhooks leave images out. For the `media` plugin, or one that takes its place. |
 | `personal_data` | no | bool literal | The plugin handles personal data of visitors. An application with it cannot be assembled without a plugin that shows who used the data. |
 | `shows_activity` | no | bool literal | This plugin shows who did what with personal data. For the `audit-log` plugin, or one that takes its place. |
 | `trash` | no | expression list | Kinds of things that the plugin deletes into the trash. See [The trash](#the-trash). |
@@ -509,6 +510,14 @@ that is a draft or deleted, answers `404`.
   with the code `OLD_SLUG` and the title of that entry in `usedBy`; a slug in use
   has the code `DUPLICATE_SLUG`.
 - `content.old_slugs_changed` records which slugs were added or removed.
+
+### Images
+
+Content refers to images with `media:` and an ID, in formatted text and in fields of its
+own. In an application without a plugin that declares `serves_images`, visitors get
+the entry without them, and `missing_media_text` is not asked for. The default
+`without_images` of `ContentFields` empties every field that is such a reference, which
+needs an `Option<String>`. Write your own if your fields keep references in another way.
 
 ### Access and storage
 

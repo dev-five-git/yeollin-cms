@@ -10,6 +10,8 @@ const TEXT = {
     logoHelp: 'PNG, up to 2 MB, at least 80px high',
     logos: { dark: 'For dark backgrounds', light: 'For light backgrounds' },
     mistakes: {
+      content: (name: string) =>
+        `${name} is not a PNG file. Save it as a PNG again and upload that.`,
       format: (name: string) =>
         `${name} has a format that cannot be used. Upload a PNG.`,
       height: () => 'The image must be at least 80px high.',
@@ -35,6 +37,8 @@ const TEXT = {
     logoHelp: 'PNG, 2MB 이하, 높이 80px 이상',
     logos: { dark: '어두운 배경용', light: '밝은 배경용' },
     mistakes: {
+      content: (name: string) =>
+        `${name}는 PNG 파일이 아닙니다. PNG로 다시 저장해서 올리세요.`,
       format: (name: string) =>
         `${name}는 올릴 수 없는 형식입니다. PNG를 올리세요.`,
       height: () => '높이가 80px 이상이어야 합니다.',

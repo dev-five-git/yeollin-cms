@@ -462,6 +462,8 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
             pub async fn create_content(
                 yeollin_plugin::vespera::axum::Extension(db):
                     yeollin_plugin::vespera::axum::Extension<yeollin_plugin::DatabaseConnection>,
+                yeollin_plugin::vespera::axum::Extension(images):
+                    yeollin_plugin::vespera::axum::Extension<yeollin_plugin::yeollin_core::Images>,
                 yeollin_plugin::vespera::axum::Extension(events):
                     yeollin_plugin::vespera::axum::Extension<yeollin_plugin::EventBus>,
                 yeollin_plugin::vespera::axum::Extension(current):
@@ -471,6 +473,7 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
             ) -> Result<yeollin_plugin::vespera::axum::Json<#response>, yeollin_plugin::PluginError> {
                 yeollin_plugin::Authorize::require_staff(&current)?;
                 let result = yeollin_plugin::ContentRepository::<#fields>::new(db, #name)
+                    .with_images(images)
                     .create(
                         &events,
                         &current.sub,
@@ -488,6 +491,8 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
             pub async fn update_content(
                 yeollin_plugin::vespera::axum::Extension(db):
                     yeollin_plugin::vespera::axum::Extension<yeollin_plugin::DatabaseConnection>,
+                yeollin_plugin::vespera::axum::Extension(images):
+                    yeollin_plugin::vespera::axum::Extension<yeollin_plugin::yeollin_core::Images>,
                 yeollin_plugin::vespera::axum::Extension(events):
                     yeollin_plugin::vespera::axum::Extension<yeollin_plugin::EventBus>,
                 yeollin_plugin::vespera::axum::Extension(current):
@@ -499,6 +504,7 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
             ) -> Result<yeollin_plugin::vespera::axum::Json<#response>, yeollin_plugin::PluginError> {
                 yeollin_plugin::Authorize::require_staff(&current)?;
                 let result = yeollin_plugin::ContentRepository::<#fields>::new(db, #name)
+                    .with_images(images)
                     .update(
                         &events,
                         &current.sub,
@@ -537,6 +543,8 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
             pub async fn save_translation(
                 yeollin_plugin::vespera::axum::Extension(db):
                     yeollin_plugin::vespera::axum::Extension<yeollin_plugin::DatabaseConnection>,
+                yeollin_plugin::vespera::axum::Extension(images):
+                    yeollin_plugin::vespera::axum::Extension<yeollin_plugin::yeollin_core::Images>,
                 yeollin_plugin::vespera::axum::Extension(events):
                     yeollin_plugin::vespera::axum::Extension<yeollin_plugin::EventBus>,
                 yeollin_plugin::vespera::axum::Extension(current):
@@ -548,6 +556,7 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
             ) -> Result<yeollin_plugin::vespera::axum::Json<#translation_response>, yeollin_plugin::PluginError> {
                 yeollin_plugin::Authorize::require_staff(&current)?;
                 let result = yeollin_plugin::ContentRepository::<#fields>::new(db, #name)
+                    .with_images(images)
                     .save_translation(
                         &events,
                         &current.sub,
@@ -569,6 +578,8 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
             pub async fn publish_content(
                 yeollin_plugin::vespera::axum::Extension(db):
                     yeollin_plugin::vespera::axum::Extension<yeollin_plugin::DatabaseConnection>,
+                yeollin_plugin::vespera::axum::Extension(images):
+                    yeollin_plugin::vespera::axum::Extension<yeollin_plugin::yeollin_core::Images>,
                 yeollin_plugin::vespera::axum::Extension(events):
                     yeollin_plugin::vespera::axum::Extension<yeollin_plugin::EventBus>,
                 yeollin_plugin::vespera::axum::Extension(current):
@@ -578,6 +589,7 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
             ) -> Result<yeollin_plugin::vespera::axum::Json<#response>, yeollin_plugin::PluginError> {
                 yeollin_plugin::Authorize::require_staff(&current)?;
                 let result = yeollin_plugin::ContentRepository::<#fields>::new(db, #name)
+                    .with_images(images)
                     .publish(&events, &current.sub, &id)
                     .await?;
                 Ok(yeollin_plugin::vespera::axum::Json(result.into()))
@@ -587,6 +599,8 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
             pub async fn unpublish_content(
                 yeollin_plugin::vespera::axum::Extension(db):
                     yeollin_plugin::vespera::axum::Extension<yeollin_plugin::DatabaseConnection>,
+                yeollin_plugin::vespera::axum::Extension(images):
+                    yeollin_plugin::vespera::axum::Extension<yeollin_plugin::yeollin_core::Images>,
                 yeollin_plugin::vespera::axum::Extension(events):
                     yeollin_plugin::vespera::axum::Extension<yeollin_plugin::EventBus>,
                 yeollin_plugin::vespera::axum::Extension(current):
@@ -596,6 +610,7 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
             ) -> Result<yeollin_plugin::vespera::axum::Json<#response>, yeollin_plugin::PluginError> {
                 yeollin_plugin::Authorize::require_staff(&current)?;
                 let result = yeollin_plugin::ContentRepository::<#fields>::new(db, #name)
+                    .with_images(images)
                     .unpublish(&events, &current.sub, &id)
                     .await?;
                 Ok(yeollin_plugin::vespera::axum::Json(result.into()))
@@ -605,6 +620,8 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
             pub async fn delete_content(
                 yeollin_plugin::vespera::axum::Extension(db):
                     yeollin_plugin::vespera::axum::Extension<yeollin_plugin::DatabaseConnection>,
+                yeollin_plugin::vespera::axum::Extension(images):
+                    yeollin_plugin::vespera::axum::Extension<yeollin_plugin::yeollin_core::Images>,
                 yeollin_plugin::vespera::axum::Extension(events):
                     yeollin_plugin::vespera::axum::Extension<yeollin_plugin::EventBus>,
                 yeollin_plugin::vespera::axum::Extension(trash):
@@ -616,6 +633,7 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
             ) -> Result<yeollin_plugin::vespera::axum::Json<#delete_response>, yeollin_plugin::PluginError> {
                 yeollin_plugin::Authorize::require_staff(&current)?;
                 let deleted_id = yeollin_plugin::ContentRepository::<#fields>::new(db, #name)
+                    .with_images(images)
                     .delete(&events, trash, &current.sub, &id)
                     .await?;
                 Ok(yeollin_plugin::vespera::axum::Json(#delete_response {
@@ -628,10 +646,13 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
             pub async fn published_content(
                 yeollin_plugin::vespera::axum::Extension(db):
                     yeollin_plugin::vespera::axum::Extension<yeollin_plugin::DatabaseConnection>,
+                yeollin_plugin::vespera::axum::Extension(images):
+                    yeollin_plugin::vespera::axum::Extension<yeollin_plugin::yeollin_core::Images>,
                 yeollin_plugin::vespera::axum::extract::Query(query):
                     yeollin_plugin::vespera::axum::extract::Query<#published_query>,
             ) -> Result<yeollin_plugin::vespera::axum::Json<#published_response>, yeollin_plugin::PluginError> {
                 let result = yeollin_plugin::ContentRepository::<#fields>::new(db, #name)
+                    .with_images(images)
                     .published(&query.slug, query.locale.as_deref())
                     .await?;
                 Ok(yeollin_plugin::vespera::axum::Json(result.into()))
@@ -671,6 +692,7 @@ struct PluginDef {
     widgets: Vec<Expr>,
     trash: Vec<Expr>,
     restores_trash: bool,
+    serves_images: bool,
     personal_data: bool,
     shows_activity: bool,
 }
@@ -701,6 +723,7 @@ impl Parse for PluginDef {
         let mut widgets = vec![];
         let mut trash = vec![];
         let mut restores_trash = false;
+        let mut serves_images = false;
         let mut personal_data = false;
         let mut shows_activity = false;
 
@@ -812,6 +835,10 @@ impl Parse for PluginDef {
                     let val: LitBool = input.parse()?;
                     restores_trash = val.value();
                 }
+                "serves_images" => {
+                    let val: LitBool = input.parse()?;
+                    serves_images = val.value();
+                }
                 "personal_data" => {
                     let val: LitBool = input.parse()?;
                     personal_data = val.value();
@@ -868,6 +895,7 @@ impl Parse for PluginDef {
             widgets,
             trash,
             restores_trash,
+            serves_images,
             personal_data,
             shows_activity,
         })
@@ -1269,6 +1297,7 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
         text.as_ref().map(|text| quote! { .#setter(#text) })
     });
     let restores_trash_setter = def.restores_trash.then(|| quote! { .restores_trash() });
+    let serves_images_setter = def.serves_images.then(|| quote! { .serves_images() });
     let personal_data_setter = def.personal_data.then(|| quote! { .personal_data() });
     let shows_activity_setter = def.shows_activity.then(|| quote! { .shows_activity() });
     let always_in_menu_setter = def.always_in_menu.then(|| quote! { .always_in_menu() });
@@ -1308,6 +1337,7 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
                 #(#widget_setters)*
                 #(#trash_setters)*
                 #restores_trash_setter
+                #serves_images_setter
                 #personal_data_setter
                 #shows_activity_setter
                 .build()

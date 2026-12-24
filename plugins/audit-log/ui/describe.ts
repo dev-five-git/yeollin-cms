@@ -141,10 +141,9 @@ export function describe(
     const plugin = string(payload.plugin)
     const known = plugins.find((entry) => entry.name === plugin)
     const title =
-      parts[plugin]?.settingsOf?.[locale] ??
-      (known ? titleOf(known, locale) : plugin)
+      parts[plugin]?.settingsOf?.[locale] ?? (known && titleOf(known, locale))
     return configured(
-      text.settingsOf(title),
+      title ? text.settingsOf(title) : settingsIn(record, locale),
       '',
       (payload.changes ?? []) as SettingChange[],
       { menu: MENU[locale], ...wordsOf(plugin) },
@@ -160,7 +159,27 @@ export function describe(
       on,
       person: (username) => personWith(string(username), people),
       plugins,
-    }) ?? on(name, '')
+    }) ?? untold(record, locale)
+  )
+}
+
+/**
+ * An event whose plugin is not part of the build any more. What it was about is on
+ * record, and so is whose data was in a file.
+ */
+function untold(record: AuditRecord, locale: Locale): Described {
+  const described = on('', record.subject || record.name)
+  return record.payload.reason ? file(described, record, locale) : described
+}
+
+/** What the settings were of, from the names that a search would find. */
+function settingsIn({ payload, subject }: AuditRecord, locale: Locale) {
+  const names = (subject ?? '').split(' · ')
+  return (
+    (locale === 'ko'
+      ? names.findLast((name) => name.endsWith(' 설정'))
+      : names.find((name) => name.endsWith(' settings'))) ??
+    TEXT[locale].settingsOf(string(payload.plugin))
   )
 }
 

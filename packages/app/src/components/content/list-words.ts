@@ -1,4 +1,13 @@
+import { ImagePicker } from '@/lib/images'
 import type { Locale } from '@/lib/locale'
+
+/** What an entry cannot be published without. */
+const NEEDED = ImagePicker
+  ? {
+      en: 'title, body, and alternative text',
+      ko: '제목, 본문, 대체 텍스트를',
+    }
+  : { en: 'title and body', ko: '제목과 본문을' }
 
 /** Picks the particle that fits the last sound of a Korean word. */
 export const particle = (word: string, closed: string, open: string) => {
@@ -46,11 +55,11 @@ export function contentText(locale: Locale, name: string) {
       menu: 'More actions',
       more: (count: number) => `and ${count} more`,
       partly: (done: number, left: number, language: string) =>
-        `Published ${done}. Check the ${language} title, body, and alternative text of ${left}.`,
+        `Published ${done}. Check the ${language} ${NEEDED.en} of ${left}.`,
       publish: 'Publish',
       published: (count: number) => `Published ${count}.`,
       refused: (count: number, language: string) =>
-        `Could not publish ${count}. Check the ${language} title, body, and alternative text.`,
+        `Could not publish ${count}. Check the ${language} ${NEEDED.en}.`,
       search: 'Search by title or slug',
       selectRow: (title: string) => `Select ${title}`,
       states: {
@@ -110,11 +119,11 @@ export function contentText(locale: Locale, name: string) {
     menu: '더 보기',
     more: (count: number) => `외 ${count}개`,
     partly: (done: number, left: number, language: string) =>
-      `${done}건을 게시했습니다. ${left}건은 ${language} 제목, 본문, 대체 텍스트를 확인하세요.`,
+      `${done}건을 게시했습니다. ${left}건은 ${language} ${NEEDED.ko} 확인하세요.`,
     publish: '게시',
     published: (count: number) => `${count}건을 게시했습니다.`,
     refused: (count: number, language: string) =>
-      `${count}건을 게시하지 못했습니다. ${language} 제목, 본문, 대체 텍스트를 확인하세요.`,
+      `${count}건을 게시하지 못했습니다. ${language} ${NEEDED.ko} 확인하세요.`,
     search: '제목·주소 이름으로 검색',
     selectRow: (title: string) => `${title} 선택`,
     states: {
