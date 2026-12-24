@@ -2660,6 +2660,67 @@ async fn assembled_system_keeps_an_inbox_of_form_responses() {
     assert_eq!(anonymous.status(), 401);
 }
 
+#[tokio::test]
+async fn assembled_system_keeps_edits_of_forms_that_someone_else_made() {
+    use reqwest::Method;
+    use serde_json::json;
+
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let (admin, _) = sign_in(&client, &server, ADMIN).await;
+    add_user(&client, &server, &admin, "haneul").await;
+    let (haneul, _) = sign_in(&client, &server, "haneul").await;
+    let send = async |method: Method, path: &str, token: &str, body: Value| {
+        let request = client.request(method, server.url(path)).bearer_auth(token);
+        let response = request.json(&body).send().await.unwrap();
+        (response.status().as_u16(), response.json::<Value>().await.unwrap_or_default())
+    };
+
+    let form = json!({
+        "name": "문의",
+        "fields": [{ "id": "email", "label": "이메일", "kind": "email" }],
+    });
+    let (code, form) = send(Method::POST, "/api/forms", &admin, form).await;
+    assert_eq!((code, &form["edits"]), (200, &json!({})), "{form}");
+    let id = form["id"].as_str().unwrap();
+    let path = format!("/api/forms/{id}");
+
+    let renamed = json!({ "name": "문의하기", "base": { "name": 0 } });
+    let (code, form) = send(Method::PUT, &path, &haneul, renamed).await;
+    assert_eq!(code, 200, "{form}");
+    let edit = &form["edits"]["name"];
+    assert_eq!((&edit["revision"], &edit["editedBy"]), (&1.into(), &"haneul".into()));
+
+    // Someone who still has the first version on screen changes something else.
+    let described = json!({ "description": "답을 드립니다.", "base": { "description": 0 } });
+    let (code, form) = send(Method::PUT, &path, &admin, described).await;
+    assert_eq!((code, &form["name"]), (200, &"문의하기".into()));
+
+    let mine = |seen: i32| json!({ "name": "질문", "base": { "name": seen } });
+    let (code, refused) = send(Method::PUT, &path, &admin, mine(0)).await;
+    assert_eq!((code, &refused["code"]), (409, &"EDIT_CONFLICT".into()));
+    assert_eq!(refused["conflicts"].as_array().unwrap().len(), 1);
+    assert_eq!(refused["conflicts"][0]["part"], "name");
+    assert_eq!(refused["conflicts"][0]["edit"]["editedBy"], "haneul");
+    let (_, kept) = send(Method::GET, &path, &admin, Value::Null).await;
+    assert_eq!(kept["name"], "문의하기");
+    assert_eq!(send(Method::PUT, &path, &admin, mine(1)).await.0, 200);
+    let (code, same) = send(Method::PUT, &path, &haneul, mine(1)).await;
+    assert_eq!((code, &same["edits"]["name"]["revision"]), (200, &2.into()));
+
+    assert_eq!(send(Method::DELETE, &path, &haneul, Value::Null).await.0, 200);
+    for method in [Method::GET, Method::PUT, Method::DELETE] {
+        let (code, gone) = send(method, &path, &admin, json!({ "name": "질문" })).await;
+        assert_eq!((code, &gone["code"]), (410, &"DELETED".into()));
+        assert_eq!(gone["deletedBy"], "haneul");
+        assert!(gone["deletedAt"].is_string());
+    }
+    let public = client.get(server.url(&format!("/api/forms/public?id={id}")));
+    let public = public.send().await.unwrap();
+    assert_eq!(public.status(), 404);
+    assert!(!public.text().await.unwrap().contains("haneul"));
+}
+
 /// How many files of responses are on the disk.
 fn stored_response_files(server: &Server) -> usize {
     fn count(directory: &std::path::Path) -> usize {

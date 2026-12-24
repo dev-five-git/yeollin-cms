@@ -12,6 +12,7 @@
     { "name": "enabled", "type": "boolean", "nullable": false, "default": true, "index": true },
     { "name": "max_submissions_per_hour", "type": "integer", "nullable": false, "default": 100 },
     { "name": "last_number", "type": "integer", "nullable": false, "default": 0, "comment": "Number of the newest response, even if it is deleted" },
+    { "name": "edits", "type": "json", "nullable": false, "default": "'{}'", "comment": "Last edit of every part that someone changed, by its name" },
     { "name": "created_by", "type": "text", "nullable": false },
     { "name": "created_at", "type": "timestamptz", "nullable": false, "default": "NOW()", "index": true },
     { "name": "updated_at", "type": "timestamptz", "nullable": false, "default": "NOW()" }

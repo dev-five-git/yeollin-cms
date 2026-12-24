@@ -1,0 +1,45 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/migration.schema.json",
+  "actions": [
+    {
+      "columns": [
+        {
+          "name": "form_id",
+          "nullable": false,
+          "primary_key": true,
+          "type": "text"
+        },
+        {
+          "name": "deleted_by",
+          "nullable": false,
+          "type": "text"
+        },
+        {
+          "default": "NOW()",
+          "name": "deleted_at",
+          "nullable": false,
+          "type": "timestamptz"
+        }
+      ],
+      "constraints": [],
+      "table": "deletions",
+      "type": "create_table"
+    },
+    {
+      "column": {
+        "comment": "Last edit of every part that someone changed, by its name",
+        "default": "'{}'",
+        "name": "edits",
+        "nullable": false,
+        "type": "json"
+      },
+      "fill_with": null,
+      "table": "definitions",
+      "type": "add_column"
+    }
+  ],
+  "comment": "compare edits of forms",
+  "created_at": "2026-12-24T04:27:20Z",
+  "id": "474d92a7-b1a1-4e8e-9310-83201867e089",
+  "version": 4
+}
