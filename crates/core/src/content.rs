@@ -16,7 +16,7 @@ use crate::{
     models::{
         content_deletions, content_entries, content_old_slugs, content_translations, settings,
     },
-    ContentCollectionInfo, ContentLanguages, Event, EventBus, LanguageState, LanguageStatus,
+    ContentCollectionInfo, ContentLanguage, ContentLanguages, Event, EventBus, LanguageState, LanguageStatus,
 };
 
 pub const DEFAULT_CONTENT_PAGE_SIZE: u64 = 20;
@@ -966,7 +966,7 @@ where
         locale: &str,
     ) -> Result<ContentTranslation<T>, ContentError> {
         let entry = self.entry(&self.db, id).await?;
-        let locale = other_language(&self.db, locale).await?;
+        let locale = other_language(&self.db, locale).await?.code;
         let stored = content_translations::Entity::find_by_id((id.to_string(), locale.clone()))
             .one(&self.db)
             .await?;
@@ -983,7 +983,8 @@ where
     ) -> Result<ContentTranslation<T>, ContentError> {
         let mut transaction = events.begin().await?;
         let entry = self.entry(transaction.connection(), id).await?;
-        let locale = other_language(transaction.connection(), locale).await?;
+        let language = other_language(transaction.connection(), locale).await?;
+        let locale = language.code;
         let title = normalize_title(&input.title)?;
         let mut fields = input.fields;
         fields.share_media(&serde_json::from_value(entry.fields.clone())?);
@@ -1007,6 +1008,7 @@ where
             }]));
         }
 
+        let was_complete = known.as_ref().is_some_and(|known| known.complete);
         let now = chrono::Utc::now();
         let current = source_revision(&entry);
         let row = content_translations::ActiveModel {
@@ -1029,6 +1031,12 @@ where
         active.updated_at = Set(now.into());
         active.updated_by = Set(Some(actor.to_string()));
         let entry = active.update(transaction.connection()).await?;
+        let seen = ContentStatus::from_str(&entry.status)? == ContentStatus::Published
+            && language.public
+            && (was_complete || stored.complete);
+        let published = seen
+            .then(|| ContentSnapshot::try_from(entry.clone()))
+            .transpose()?;
 
         transaction
             .emit(&ContentTranslationSaved {
@@ -1038,6 +1046,7 @@ where
                 locale: locale.clone(),
                 title: stored.title.clone(),
                 complete: stored.complete,
+                published,
             })
             .await?;
         let translation = decode_translation(&entry, locale, Some(stored))?;
@@ -1126,11 +1135,11 @@ fn media_edit(entry: &content_entries::Model) -> ContentEdit {
 async fn other_language(
     db: &impl ConnectionTrait,
     locale: &str,
-) -> Result<String, ContentError> {
+) -> Result<ContentLanguage, ContentError> {
     ContentLanguages::load(db)
         .await?
         .other(locale)
-        .map(|language| language.code.clone())
+        .cloned()
         .ok_or_else(|| ContentError::UnknownLanguage(locale.to_string()))
 }
 
@@ -1517,7 +1526,8 @@ fn random_id() -> String {
         })
 }
 
-/// Stable JSON shape consumed by audit, webhooks, and the phase-8 search index.
+/// Stable JSON shape consumed by audit and the search index. Webhooks send only
+/// the public part of it.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ContentSnapshot {
@@ -1553,6 +1563,25 @@ impl ContentSnapshot {
     }
 }
 
+impl TryFrom<content_entries::Model> for ContentSnapshot {
+    type Error = ContentError;
+
+    fn try_from(model: content_entries::Model) -> Result<Self, ContentError> {
+        Ok(Self {
+            id: model.id,
+            collection: model.collection,
+            title: model.title,
+            slug: model.slug,
+            status: ContentStatus::from_str(&model.status)?,
+            author: model.author,
+            fields: model.fields,
+            created_at: model.created_at.to_rfc3339(),
+            updated_at: model.updated_at.to_rfc3339(),
+            published_at: model.published_at.map(|value| value.to_rfc3339()),
+        })
+    }
+}
+
 /// Read every content entry without requiring its collection-specific field type.
 ///
 /// Search uses this at startup to populate a newly installed index. Ongoing
@@ -1565,20 +1594,7 @@ where
         .all(db)
         .await?
         .into_iter()
-        .map(|model| {
-            Ok(ContentSnapshot {
-                id: model.id,
-                collection: model.collection,
-                title: model.title,
-                slug: model.slug,
-                status: ContentStatus::from_str(&model.status)?,
-                author: model.author,
-                fields: model.fields,
-                created_at: model.created_at.to_rfc3339(),
-                updated_at: model.updated_at.to_rfc3339(),
-                published_at: model.published_at.map(|value| value.to_rfc3339()),
-            })
-        })
+        .map(ContentSnapshot::try_from)
         .collect()
 }
 
@@ -1614,6 +1630,10 @@ pub struct ContentTranslationSaved {
     pub locale: String,
     pub title: String,
     pub complete: bool,
+    /// The entry in the default language, if the change shows on the site: the
+    /// translation is public now, or was until now.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub published: Option<ContentSnapshot>,
 }
 
 impl Event for ContentTranslationSaved {

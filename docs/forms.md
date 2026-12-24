@@ -123,6 +123,6 @@ Form definitions, form configuration changes, and inbox reads need a signed-in
 administrator. **Standard administrators can read responses too**, and responses
 often hold personal data, so create accounts only for people who may see it. A successful public submission stores its values only in
 the form submission table. It emits `forms.submitted` transactionally with the
-form ID and submission ID but **never values**; the event is not audit-marked.
-This keeps PII out of `audit-log` and prevents generic webhook subscriptions
-from forwarding submission content by mistake.
+ID and name of the form and the ID and number of the response but **never
+values**; the event is not audit-marked. This keeps PII out of `audit-log`.
+Webhooks send only the name of the form and the number of the response.

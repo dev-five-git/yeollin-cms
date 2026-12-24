@@ -637,8 +637,39 @@ administrator page at `/webhooks` configures endpoints and shows per-endpoint
 delivery history. The API lives at `/api/webhooks`; signing secrets are accepted
 on create or replacement but are never serialized back to a caller.
 
-Each matching endpoint receives the serialized `EventEnvelope` as the exact
-request body with these headers:
+An endpoint asks for one or more of seven events. The server refuses every other
+name, and an empty choice.
+
+| Event | Sent when | `payload` |
+|-------|-----------|-----------|
+| `content.published` | An entry is published. | `content` |
+| `content.updated` | Something that visitors see of a published entry changes: its content, slug, old slugs, or a translation that is public or was until now. | `content`, and `locale` if a translation changed |
+| `content.unpublished` | An entry is taken down. | `content` without `fields` and times |
+| `content.deleted` | A published entry is deleted. | `content` without `fields` and times |
+| `forms.submitted` | A form gets a response. | `formName`, `number` |
+| `media.uploaded` | A file is uploaded. | `media` |
+| `media.deleted` | A file is deleted. | `id`, `reference`, `originalName` |
+
+`content` is the entry in the default language: `id`, `collection`, `title`,
+`slug`, `fields`, `publishedAt`, and `updatedAt`. The body never has drafts,
+names of accounts, or answers to a form:
+
+```json
+{
+  "id": 41,
+  "name": "content.updated",
+  "payload": { "content": { "id": "…", "collection": "pages", "slug": "about" }, "locale": "en" },
+  "createdAt": "2026-12-24T01:00:00+00:00"
+}
+```
+
+A delivery that failed is sent again later, so messages can arrive out of order.
+Use them to learn *what* changed and read the entry from the public API.
+
+Events of the CMS are not passed on as they are. `plugins/webhooks/src/outgoing.rs`
+names what may leave the server, so an event that a plugin adds stays inside.
+
+The request has these headers:
 
 | Header | Value |
 |--------|-------|
@@ -653,11 +684,9 @@ supplied and calculated digests in constant time. Do not calculate the digest
 over re-serialized JSON, because whitespace and object-key ordering can change
 the byte sequence.
 
-Endpoint event filters use whole-name exact matching. An empty filter receives
-every event; `content` does not match `content.published`. A successful endpoint
-is not sent again when another endpoint needs a retry. Failures retry through
-the core outbox with delays of 1, 2, 4, 8 seconds and so on, capped at five
-minutes. Each endpoint stops after five attempts and enters `dead_letter`.
+A successful endpoint is not sent again when another endpoint needs a retry.
+Failures retry through the core outbox with delays of 1, 2, 4, 8 seconds and so
+on, capped at five minutes. Each endpoint stops after five attempts and enters `dead_letter`.
 Administrators can explicitly retry a dead letter while its immutable source
 event still exists.
 
@@ -679,7 +708,7 @@ The management routes are administrator-only:
 | `GET` | `/api/webhooks/deliveries` | Paginated history with endpoint/status filters. |
 | `POST` | `/api/webhooks/deliveries/{id}/retry` | Reset a dead letter and requeue its source event. |
 
-Treat event payloads as a public contract with the receiving system. Never put
+Treat what webhooks send as a public contract with the receiving system. Never put
 passwords, tokens, signing secrets, or unnecessary personal data in an event.
 
 ## Server commands

@@ -9,11 +9,17 @@ use std::{
 use anyhow::Context;
 use hmac::{Hmac, KeyInit, Mac};
 use reqwest::{redirect::Policy, Url};
-use sea_orm::{ActiveModelTrait, ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter, Set};
+use sea_orm::{
+    sea_query::Expr, ActiveModelTrait, ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter,
+    Set,
+};
 use sha2::Sha256;
 use yeollin_plugin::EventEnvelope;
 
-use crate::models::{deliveries, endpoints};
+use crate::{
+    models::{deliveries, endpoints},
+    outgoing::Message,
+};
 
 pub(crate) const STATUS_PENDING: &str = "pending";
 pub(crate) const STATUS_DELIVERED: &str = "delivered";
@@ -21,11 +27,20 @@ pub(crate) const STATUS_DEAD_LETTER: &str = "dead_letter";
 pub(crate) const MAX_ATTEMPTS: i32 = 5;
 const ID_BYTES: usize = 16;
 const MAX_ERROR_LENGTH: usize = 1_024;
+pub(crate) const NOT_SENT: &str = "This event is no longer sent to webhooks";
 
 pub(crate) async fn deliver_event(
     event: EventEnvelope,
     db: DatabaseConnection,
 ) -> anyhow::Result<()> {
+    let message = Message::from_event(&event).unwrap_or_else(|error| {
+        // Recorded by an earlier version, without the values that are told now.
+        tracing::warn!(event_id = event.id, event = %event.name, %error, "Event cannot be sent to webhooks");
+        None
+    });
+    let Some(message) = message else {
+        return give_up(&db, event.id).await;
+    };
     let configured = endpoints::Entity::find()
         .filter(endpoints::Column::Enabled.eq(true))
         .all(&db)
@@ -33,11 +48,11 @@ pub(crate) async fn deliver_event(
     let mut retryable_failures = Vec::new();
 
     for endpoint in configured {
-        if !matches_event(&endpoint.event_names, &event.name)? {
+        if !matches_event(&endpoint.event_names, &message.name)? {
             continue;
         }
 
-        let delivery = find_or_create_delivery(&db, &endpoint, &event).await?;
+        let delivery = find_or_create_delivery(&db, &endpoint, &message).await?;
         if matches!(
             delivery.status.as_str(),
             STATUS_DELIVERED | STATUS_DEAD_LETTER
@@ -47,7 +62,7 @@ pub(crate) async fn deliver_event(
 
         let attempt = delivery.attempts.saturating_add(1);
         let now = chrono::Utc::now();
-        let result = send(&endpoint, &delivery.id, &event).await;
+        let result = send(&endpoint, &delivery.id, &message).await;
         let mut active: deliveries::ActiveModel = delivery.into();
         active.attempts = Set(attempt);
         active.updated_at = Set(now.into());
@@ -60,23 +75,23 @@ pub(crate) async fn deliver_event(
                 active.delivered_at = Set(Some(now.into()));
             }
             Err(failure) => {
-                let message = truncate_error(failure.message);
+                let reason = truncate_error(failure.message);
                 active.response_status = Set(failure.response_status);
-                active.last_error = Set(Some(message.clone()));
+                active.last_error = Set(Some(reason.clone()));
                 active.delivered_at = Set(None);
                 if attempt >= MAX_ATTEMPTS {
                     active.status = Set(STATUS_DEAD_LETTER.to_string());
                     tracing::error!(
                         delivery_id = %active_id(&active),
                         webhook_id = %endpoint.id,
-                        event_id = event.id,
+                        event_id = message.id,
                         attempts = attempt,
-                        error = %message,
+                        error = %reason,
                         "Webhook delivery entered the dead-letter state"
                     );
                 } else {
                     active.status = Set(STATUS_PENDING.to_string());
-                    retryable_failures.push(format!("{}: {message}", endpoint.name));
+                    retryable_failures.push(format!("{}: {reason}", endpoint.name));
                 }
             }
         }
@@ -90,14 +105,26 @@ pub(crate) async fn deliver_event(
     }
 }
 
+/// Nothing will come of deliveries of an event that stays inside.
+async fn give_up(db: &DatabaseConnection, event_id: i64) -> anyhow::Result<()> {
+    deliveries::Entity::update_many()
+        .col_expr(deliveries::Column::Status, Expr::value(STATUS_DEAD_LETTER))
+        .col_expr(deliveries::Column::LastError, Expr::value(NOT_SENT))
+        .filter(deliveries::Column::EventId.eq(event_id))
+        .filter(deliveries::Column::Status.eq(STATUS_PENDING))
+        .exec(db)
+        .await?;
+    Ok(())
+}
+
 async fn find_or_create_delivery(
     db: &DatabaseConnection,
     endpoint: &endpoints::Model,
-    event: &EventEnvelope,
+    message: &Message,
 ) -> anyhow::Result<deliveries::Model> {
     if let Some(delivery) = deliveries::Entity::find()
         .filter(deliveries::Column::WebhookId.eq(&endpoint.id))
-        .filter(deliveries::Column::EventId.eq(event.id))
+        .filter(deliveries::Column::EventId.eq(message.id))
         .one(db)
         .await?
     {
@@ -108,8 +135,8 @@ async fn find_or_create_delivery(
     Ok(deliveries::ActiveModel {
         id: Set(random_id()),
         webhook_id: Set(endpoint.id.clone()),
-        event_id: Set(event.id),
-        event_name: Set(event.name.clone()),
+        event_id: Set(message.id),
+        event_name: Set(message.name.clone()),
         status: Set(STATUS_PENDING.to_string()),
         attempts: Set(0),
         response_status: Set(None),
@@ -125,7 +152,7 @@ async fn find_or_create_delivery(
 async fn send(
     endpoint: &endpoints::Model,
     delivery_id: &str,
-    event: &EventEnvelope,
+    message: &Message,
 ) -> Result<reqwest::StatusCode, DeliveryFailure> {
     let url = validate_url(&endpoint.url).map_err(DeliveryFailure::without_status)?;
     let resolved = resolve_and_validate(&url, endpoint.allow_private_networks)
@@ -146,7 +173,7 @@ async fn send(
     let client = client
         .build()
         .map_err(|error| DeliveryFailure::without_status(error.to_string()))?;
-    let body = serde_json::to_vec(event)
+    let body = serde_json::to_vec(message)
         .map_err(|error| DeliveryFailure::without_status(error.to_string()))?;
     let signature = signature(&endpoint.secret, &body)
         .map_err(|error| DeliveryFailure::without_status(error.to_string()))?;
@@ -154,7 +181,7 @@ async fn send(
         .post(url)
         .header("content-type", "application/json")
         .header("user-agent", "Yeollin-CMS-Webhooks/1.0")
-        .header("x-yeollin-event", &event.name)
+        .header("x-yeollin-event", &message.name)
         .header("x-yeollin-delivery", delivery_id)
         .header("x-yeollin-signature", format!("sha256={signature}"))
         .body(body)
@@ -245,7 +272,7 @@ fn blocked_ipv6(ip: Ipv6Addr) -> bool {
 fn matches_event(value: &serde_json::Value, event_name: &str) -> anyhow::Result<bool> {
     let names: Vec<String> =
         serde_json::from_value(value.clone()).context("stored webhook event filter is invalid")?;
-    Ok(names.is_empty() || names.iter().any(|name| name == event_name))
+    Ok(names.iter().any(|name| name == event_name))
 }
 
 fn signature(secret: &str, body: &[u8]) -> anyhow::Result<String> {
@@ -311,7 +338,7 @@ mod tests {
         routing::post,
         Router,
     };
-    use sea_orm::PaginatorTrait;
+    use sea_orm::{ConnectionTrait, PaginatorTrait};
     use tokio::{sync::mpsc, task::JoinHandle};
 
     use super::*;
@@ -414,7 +441,9 @@ mod tests {
         EventEnvelope {
             id,
             name: name.to_string(),
-            payload: serde_json::json!({ "value": "signed" }),
+            payload: serde_json::json!({
+                "id": "f1", "reference": "r1", "originalName": "안내문.pdf",
+            }),
             audit: true,
             created_at: chrono::Utc::now().into(),
         }
@@ -469,17 +498,19 @@ mod tests {
         let db = database().await;
         let (url, _status, mut received, server) =
             receiver(StatusCode::NO_CONTENT, Duration::ZERO).await;
-        endpoint(&db, "matching", url.clone(), &["memo.created"], true, 2).await;
-        endpoint(&db, "filtered", url, &["memo.updated"], true, 2).await;
-        let envelope = event(41, "memo.created");
+        endpoint(&db, "matching", url.clone(), &["media.deleted"], true, 2).await;
+        endpoint(&db, "filtered", url.clone(), &["media.uploaded"], true, 2).await;
+        endpoint(&db, "nothing chosen", url, &[], true, 2).await;
+        let envelope = event(41, "media.deleted");
 
         deliver_event(envelope.clone(), db.clone()).await.unwrap();
         let captured = tokio::time::timeout(Duration::from_secs(1), received.recv())
             .await
             .unwrap()
             .unwrap();
-        assert_eq!(captured.body, serde_json::to_vec(&envelope).unwrap());
-        assert_eq!(captured.headers["x-yeollin-event"], "memo.created");
+        let message = Message::from_event(&envelope).unwrap().unwrap();
+        assert_eq!(captured.body, serde_json::to_vec(&message).unwrap());
+        assert_eq!(captured.headers["x-yeollin-event"], "media.deleted");
         assert!(
             captured.headers["x-yeollin-delivery"]
                 .to_str()
@@ -508,8 +539,8 @@ mod tests {
         let db = database().await;
         let (url, _status, mut received, server) =
             receiver(StatusCode::SERVICE_UNAVAILABLE, Duration::ZERO).await;
-        endpoint(&db, "failing", url, &[], true, 2).await;
-        let envelope = event(42, "memo.created");
+        endpoint(&db, "failing", url, &["media.deleted"], true, 2).await;
+        let envelope = event(42, "media.deleted");
 
         for attempt in 1..=MAX_ATTEMPTS {
             let result = deliver_event(envelope.clone(), db.clone()).await;
@@ -531,9 +562,9 @@ mod tests {
         let db = database().await;
         let (url, _status, mut received, server) =
             receiver(StatusCode::NO_CONTENT, Duration::ZERO).await;
-        endpoint(&db, "blocked", url, &[], false, 2).await;
+        endpoint(&db, "blocked", url, &["media.deleted"], false, 2).await;
 
-        let error = deliver_event(event(43, "memo.created"), db.clone())
+        let error = deliver_event(event(43, "media.deleted"), db.clone())
             .await
             .unwrap_err();
         assert!(error
@@ -551,11 +582,101 @@ mod tests {
         let db = database().await;
         let (url, _status, _received, server) =
             receiver(StatusCode::NO_CONTENT, Duration::from_secs(3)).await;
-        endpoint(&db, "slow", url, &[], true, 1).await;
+        endpoint(&db, "slow", url, &["media.deleted"], true, 1).await;
         let started = tokio::time::Instant::now();
 
-        assert!(deliver_event(event(44, "memo.created"), db).await.is_err());
+        assert!(deliver_event(event(44, "media.deleted"), db).await.is_err());
         assert!(started.elapsed() < Duration::from_secs(2));
         server.abort();
+    }
+
+    #[tokio::test]
+    async fn an_event_that_stays_inside_is_not_retried() {
+        let db = database().await;
+        let (url, status, mut received, server) =
+            receiver(StatusCode::SERVICE_UNAVAILABLE, Duration::ZERO).await;
+        endpoint(
+            &db,
+            "old",
+            url,
+            &["media.deleted", "auth.user.created"],
+            true,
+            2,
+        )
+        .await;
+        assert!(deliver_event(event(45, "media.deleted"), db.clone())
+            .await
+            .is_err());
+        received.recv().await.unwrap();
+
+        status.store(204, Ordering::SeqCst);
+        deliver_event(event(45, "auth.user.created"), db.clone())
+            .await
+            .unwrap();
+        assert!(received.try_recv().is_err());
+        let delivery = deliveries::Entity::find().one(&db).await.unwrap().unwrap();
+        assert_eq!(delivery.status, STATUS_DEAD_LETTER);
+        assert_eq!(delivery.last_error.as_deref(), Some(NOT_SENT));
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn the_upgrade_leaves_only_events_that_may_be_sent() {
+        let all: &[&str] = &crate::outgoing::EVENT_NAMES;
+        let endpoints_before: [(&str, Vec<&str>, &[&str], bool); 4] = [
+            ("everything", vec![], all, true),
+            (
+                "inside",
+                vec!["auth.user.created", "memo.created"],
+                &[],
+                false,
+            ),
+            (
+                "changes",
+                vec![
+                    "content.translation_saved",
+                    "content.updated",
+                    "content.created",
+                ],
+                &["content.updated"],
+                true,
+            ),
+            (
+                "chosen",
+                vec!["media.uploaded", "forms.submitted"],
+                &["forms.submitted", "media.uploaded"],
+                true,
+            ),
+        ];
+        let db = database().await;
+        for (id, names, _, _) in &endpoints_before {
+            endpoint(
+                &db,
+                id,
+                "https://example.com/hook".to_string(),
+                names,
+                false,
+                2,
+            )
+            .await;
+        }
+        let migration: serde_json::Value = serde_json::from_str(include_str!(
+            "../migrations/0002_send_only_public_events.vespertide.json"
+        ))
+        .unwrap();
+        for action in migration["actions"].as_array().unwrap() {
+            db.execute_unprepared(action["sql"].as_str().unwrap())
+                .await
+                .unwrap();
+        }
+        for (id, _, names, enabled) in endpoints_before {
+            let after = endpoints::Entity::find_by_id(id)
+                .one(&db)
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(after.event_names, serde_json::json!(names), "{id}");
+            assert_eq!(after.enabled, enabled, "{id}");
+        }
     }
 }
