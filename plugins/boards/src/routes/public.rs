@@ -436,7 +436,5 @@ fn called(
     languages: &ContentLanguages,
     locale: Option<&str>,
 ) -> PluginResult<String> {
-    let names = names::read(stored)?;
-    let own = locale.and_then(|locale| names.get(locale));
-    Ok(own.map_or_else(|| names::shown(&names, languages), String::as_str).to_string())
+    Ok(names::shown_in(&names::read(stored)?, languages, locale).to_string())
 }

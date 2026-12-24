@@ -1,0 +1,27 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/model.schema.json",
+  "name": "question_categories",
+  "description": "Categories of the questions",
+  "columns": [
+    {
+      "name": "id",
+      "type": "text",
+      "nullable": false,
+      "primary_key": true
+    },
+    {
+      "name": "names",
+      "type": "json",
+      "nullable": false,
+      "comment": "By language"
+    },
+    {
+      "name": "place",
+      "type": "integer",
+      "nullable": false,
+      "default": 0,
+      "index": true,
+      "comment": "Order of the categories"
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+[package]
+name = "faq"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Questions and answers that sites show by category for Yeollin CMS"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+yeollin-plugin = { workspace = true }
+vespera = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+axum = { workspace = true }
+chrono = { workspace = true }
+sea-orm = { workspace = true }
+anyhow = { workspace = true }
+tracing = { workspace = true }
+vespertide = { workspace = true }
+
+[dev-dependencies]
+rstest = { workspace = true }
