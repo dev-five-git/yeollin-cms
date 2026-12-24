@@ -682,6 +682,7 @@ struct PluginDef {
     /// Settings that are lists, with the property that names their items.
     settings_lists: Vec<(String, LitStr)>,
     collections: Vec<Expr>,
+    own_content: Vec<Expr>,
     subscribers: Vec<Expr>,
     public_api_routes: Vec<LitStr>,
     runtime_storage: bool,
@@ -714,6 +715,7 @@ impl Parse for PluginDef {
         let mut settings_check: Option<Path> = None;
         let mut settings_lists = vec![];
         let mut collections = vec![];
+        let mut own_content = vec![];
         let mut subscribers = vec![];
         let mut public_api_routes = vec![];
         let mut runtime_storage = false;
@@ -788,6 +790,13 @@ impl Parse for PluginDef {
                     let content;
                     bracketed!(content in input);
                     collections = Punctuated::<Expr, Token![,]>::parse_terminated(&content)?
+                        .into_iter()
+                        .collect();
+                }
+                "own_content" => {
+                    let content;
+                    bracketed!(content in input);
+                    own_content = Punctuated::<Expr, Token![,]>::parse_terminated(&content)?
                         .into_iter()
                         .collect();
                 }
@@ -891,6 +900,7 @@ impl Parse for PluginDef {
             settings_check,
             settings_lists,
             collections,
+            own_content,
             subscribers,
             public_api_routes,
             runtime_storage,
@@ -1312,6 +1322,10 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
         }
     });
 
+    let own_content_setters = def.own_content.iter().map(|content| {
+        quote! { .own_content(#content) }
+    });
+
     let title_setters = [
         ("title", &def.title),
         ("title_ko", &def.title_ko),
@@ -1354,6 +1368,7 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
                 #frontend_setters
                 #settings_setter
                 #(#collection_setters)*
+                #(#own_content_setters)*
                 #(#subscriber_setters)*
                 #(#public_api_setters)*
                 #runtime_storage_setter
@@ -1653,6 +1668,15 @@ mod api_base_tests {
             syn::parse_str(r#"name: "content", collections: [pages::registration()]"#).unwrap();
 
         assert_eq!(def.collections.len(), 1);
+    }
+
+    #[test]
+    fn accepts_own_content() {
+        let def: PluginDef =
+            syn::parse_str(r#"name: "boards", own_content: [posts::content()]"#).unwrap();
+
+        assert_eq!(def.own_content.len(), 1);
+        assert!(def.collections.is_empty());
     }
 
     #[test]

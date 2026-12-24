@@ -17,13 +17,22 @@ export const readPlugins = (): Promise<ListedPlugin[]> =>
 /** The part of it that goes into every page. */
 export const readBuild = async (): Promise<Plugin[]> =>
   (await readPlugins()).map(
-    ({ collections = [], name, restores_trash, title, title_ko }) => ({
-      collections: collections.map(({ label, labelKo, name, pagePath }) => ({
-        label,
-        labelKo,
-        name,
-        pagePath,
-      })),
+    ({
+      collections = [],
+      name,
+      own_content = [],
+      restores_trash,
+      title,
+      title_ko,
+    }) => ({
+      collections: [...collections, ...own_content].map(
+        ({ label, labelKo, name, pagePath }) => ({
+          label,
+          labelKo,
+          name,
+          pagePath,
+        }),
+      ),
       name,
       restores_trash,
       title,
