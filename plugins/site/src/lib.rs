@@ -1,8 +1,9 @@
-//! Who the site is: its name, content language, and time zone.
+//! Who the site is: its name, logos, content language, and time zone.
 //!
 //! Other plugins read the same values through
 //! `SettingsStore::read_persisted::<SiteSettings>(db, site::PLUGIN_NAME)`.
 
+pub mod logo;
 mod routes;
 
 use serde::{de, Deserialize, Deserializer, Serialize};
@@ -15,12 +16,17 @@ use yeollin_plugin::{
 
 pub const PLUGIN_NAME: &str = "site";
 const MAX_NAME_CHARS: usize = 50;
+const MAX_ADMIN_NAME_CHARS: usize = 40;
+/// What people call the plugin, to find its records with.
+pub(crate) const TITLES: [&str; 2] = ["Site", "사이트 설정"];
 
 /// Site identity. An empty name means setup has not named the site yet.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Schema)]
 #[serde(rename_all = "camelCase")]
 pub struct SiteSettings {
     pub name: String,
+    /// What the admin calls itself. Empty to call it after the site.
+    pub admin_name: String,
     /// Language the public API answers in when the caller names none.
     pub default_locale: String,
     /// Languages that content is translated into.
@@ -33,6 +39,7 @@ impl Default for SiteSettings {
     fn default() -> Self {
         Self {
             name: String::new(),
+            admin_name: String::new(),
             default_locale: "ko".to_string(),
             languages: vec![],
             time_zone: "Asia/Seoul".to_string(),
@@ -44,6 +51,8 @@ impl Default for SiteSettings {
 #[serde(rename_all = "camelCase")]
 struct RawSiteSettings {
     name: String,
+    #[serde(default)]
+    admin_name: String,
     default_locale: String,
     #[serde(default)]
     languages: Vec<ContentLanguage>,
@@ -60,6 +69,12 @@ impl<'de> Deserialize<'de> for SiteSettings {
         if name.chars().count() > MAX_NAME_CHARS {
             return Err(de::Error::custom(format!(
                 "name must be at most {MAX_NAME_CHARS} characters"
+            )));
+        }
+        let admin_name = raw.admin_name.trim();
+        if admin_name.chars().count() > MAX_ADMIN_NAME_CHARS {
+            return Err(de::Error::custom(format!(
+                "adminName must be at most {MAX_ADMIN_NAME_CHARS} characters"
             )));
         }
         if !is_locale(&raw.default_locale) {
@@ -90,6 +105,7 @@ impl<'de> Deserialize<'de> for SiteSettings {
         }
         Ok(Self {
             name: name.to_string(),
+            admin_name: admin_name.to_string(),
             default_locale: raw.default_locale,
             languages: raw.languages,
             time_zone: raw.time_zone,
@@ -133,10 +149,11 @@ yeollin_plugin::yeollin_plugin! {
     title_ko: "사이트 설정",
     description: "Sets the name, default language, and time zone of the site.",
     description_ko: "사이트 이름, 기본 언어, 시간대를 정합니다.",
+    runtime_storage: true,
     settings: SiteSettings,
     settings_check: check,
     settings_lists: { languages: "code" },
-    public_api_routes: ["/public"],
+    public_api_routes: ["/public", "/logo"],
 }
 
 #[cfg(test)]
@@ -154,6 +171,18 @@ mod tests {
         assert_eq!(parse("  한빛문화재단 ", "ko", "Asia/Seoul").unwrap().name, "한빛문화재단");
         assert!(parse(&"가".repeat(MAX_NAME_CHARS), "ko", "Asia/Seoul").is_ok());
         assert!(parse(&"가".repeat(MAX_NAME_CHARS + 1), "ko", "Asia/Seoul").is_err());
+    }
+
+    #[test]
+    fn the_admin_can_have_a_name_of_its_own() {
+        let parse = |name: &str| {
+            serde_json::from_value::<SiteSettings>(serde_json::json!({
+                "name": "한빛", "adminName": name, "defaultLocale": "ko", "timeZone": "UTC"
+            }))
+        };
+        assert_eq!(parse(" 한빛 운영실 ").unwrap().admin_name, "한빛 운영실");
+        assert!(parse(&"가".repeat(MAX_ADMIN_NAME_CHARS)).is_ok());
+        assert!(parse(&"가".repeat(MAX_ADMIN_NAME_CHARS + 1)).is_err());
     }
 
     #[test]

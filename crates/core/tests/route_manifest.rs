@@ -50,6 +50,21 @@ fn fixture() -> (TempDir, Vec<RouteSource>) {
     (tmp, sources)
 }
 
+/// Such as the branding of the site, which has no page at `/site`.
+#[test]
+fn pages_get_a_menu_without_a_page_above_them() {
+    let tmp = TempDir::new().unwrap();
+    page(tmp.path(), "branding");
+    page(tmp.path(), "settings");
+    meta(tmp.path(), "settings", r#"{"menu":false}"#);
+    let routes = compile_route_manifest(&[RouteSource::plugin("site", tmp.path())])
+        .unwrap()
+        .routes;
+    let menu = build_menu(&routes, "site").unwrap();
+    let paths: Vec<_> = menu.items.iter().map(|item| item.path.as_str()).collect();
+    assert_eq!(paths, ["/site/branding"]);
+}
+
 /// Only right below the `app/` of a plugin, so an address can still end in `home`.
 #[test]
 fn a_plugin_can_bring_the_first_page() {

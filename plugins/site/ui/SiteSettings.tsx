@@ -17,9 +17,10 @@ import { SettingsBody } from '@/components/settings/SettingsBody'
 import { useInMenu } from '@/components/settings/use-in-menu'
 import { useLocale } from '@/lib/locale'
 import { timeZoneOptions } from '@/lib/setup'
-import { saveSiteSettings, siteQuery, siteSettingsQuery } from '@/lib/site'
+import { siteQuery } from '@/lib/site'
 import { showToast } from '@/lib/toast'
 
+import { saveSiteSettings, siteSettingsQuery } from './api'
 import { MOST_NAME_LETTERS, siteText } from './site-text'
 
 const NAME = 'site-name'

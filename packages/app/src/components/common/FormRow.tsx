@@ -15,20 +15,23 @@ export function FormRow({
   id,
   label,
   tight = false,
+  top = false,
 }: {
   children: ReactNode
   /** Controls that carry the name themselves. */
-  group?: 'radios' | 'switch'
+  group?: 'files' | 'radios' | 'switch'
   help?: string
   id: string
   label: string
   /** A switch as low as the other rows of plugin settings. */
   tight?: boolean
+  /** Keep the name at the top of a high row. */
+  top?: boolean
 }) {
   return (
     <Flex flexDirection={['column', 'row']}>
       <Flex
-        alignItems="center"
+        alignItems={top ? 'flex-start' : 'center'}
         bg="$gray100"
         borderBottom="solid 1px $borderLight"
         flexShrink={0}

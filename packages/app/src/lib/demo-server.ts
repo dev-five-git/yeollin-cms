@@ -65,7 +65,7 @@ function start() {
     return json(server.settings[plugin] ?? settings)
   }
 
-  return (request: DemoRequest) => {
+  return async (request: DemoRequest) => {
     for (const { answer } of all()) {
       const response = answer?.(request)
       if (response) return response

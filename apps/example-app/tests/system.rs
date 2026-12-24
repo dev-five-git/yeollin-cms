@@ -783,6 +783,98 @@ async fn assembled_system_uploads_serves_and_deletes_runtime_media() {
 }
 
 #[tokio::test]
+async fn assembled_system_shows_the_logos_of_the_site() {
+    use reqwest::Method;
+
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let admin = admin_token(&client, &server).await;
+    let png = |height: u32| {
+        let mut file = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+        file.extend(320_u32.to_be_bytes());
+        file.extend(height.to_be_bytes());
+        file
+    };
+    let upload = async |background: &str, name: &str, bytes: Vec<u8>, token: &str| {
+        let part = reqwest::multipart::Part::bytes(bytes).file_name(name.to_string());
+        let response = client
+            .put(server.url(&format!("/api/site/logos/{background}")))
+            .multipart(reqwest::multipart::Form::new().part("file", part))
+            .bearer_auth(token)
+            .send()
+            .await
+            .unwrap();
+        (response.status().as_u16(), response.json::<Value>().await.unwrap_or_default())
+    };
+    let public_site = async || {
+        let answer = client.get(server.url("/api/site/public")).send().await.unwrap();
+        answer.json::<Value>().await.unwrap()
+    };
+    assert_eq!(public_site().await["logoLight"], Value::Null);
+
+    // Only what fits is taken, and only from administrators of the settings.
+    for (file, code) in [
+        (b"GIF89a".to_vec(), "LOGO_NOT_PNG"),
+        (png(79), "LOGO_TOO_LOW"),
+        ([png(80), vec![0; 2 * 1024 * 1024]].concat(), "LOGO_TOO_LARGE"),
+    ] {
+        assert_eq!(upload("light", "logo.png", file, &admin).await.1["code"], code);
+    }
+    add_user(&client, &server, &admin, "haneul").await;
+    let (member, _) = sign_in(&client, &server, "haneul").await;
+    assert_eq!(upload("light", "logo.png", png(80), &member).await.0, 403);
+    assert_eq!(upload("blue", "logo.png", png(80), &admin).await.0, 400);
+
+    let (code, logos) = upload("light", "logo-light.png", png(80), &admin).await;
+    assert_eq!((code, &logos["light"]["fileName"]), (200, &"logo-light.png".into()), "{logos}");
+    let site = public_site().await;
+    assert_eq!((&site["logoLight"]["width"], &site["logoLight"]["height"]), (&320.into(), &80.into()));
+    assert_eq!(site["logoDark"], Value::Null, "the browser decides what stands in for it");
+    let first = server.url(site["logoLight"]["url"].as_str().unwrap());
+
+    // Anyone can see it, until another one takes its place.
+    let shown = client.get(&first).send().await.unwrap();
+    assert_eq!(shown.status(), 200);
+    assert_eq!(shown.headers()["content-type"], "image/png");
+    assert!(shown.headers()["cache-control"].to_str().unwrap().contains("immutable"));
+    assert_eq!(shown.bytes().await.unwrap(), png(80));
+    assert_eq!(upload("light", "logo-2027.png", png(160), &admin).await.0, 200);
+    assert_eq!(client.get(&first).send().await.unwrap().status(), 404);
+
+    let delete = client
+        .request(Method::DELETE, server.url("/api/site/logos/light"))
+        .bearer_auth(&admin)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(delete.status(), 200);
+    assert_eq!(public_site().await["logoLight"], Value::Null);
+
+    // The activity log tells each step, but not what was refused.
+    let log = client
+        .get(server.url("/api/audit-log?kind=change&action=settingsChanged"))
+        .bearer_auth(&admin)
+        .send()
+        .await
+        .unwrap()
+        .json::<Value>()
+        .await
+        .unwrap();
+    let changes: Vec<_> = log["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|event| &event["payload"]["changes"][0])
+        .filter(|change| change["key"] == "logoLight")
+        .map(|change| (change["before"].as_str().unwrap(), change["after"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        changes,
+        [("logo-2027.png", ""), ("logo-light.png", "logo-2027.png"), ("", "logo-light.png")]
+    );
+}
+
+#[tokio::test]
 async fn assembled_system_keeps_documents_and_tells_where_files_are_used() {
     let server = start().await;
     let client = reqwest::Client::new();

@@ -107,7 +107,9 @@ export type PluginDemo = (server: DemoServer) => DemoAnswers
 
 export interface DemoAnswers {
   /** Nothing for what is not an address of the plugin. */
-  answer?: (request: DemoRequest) => Response | null | undefined
+  answer?: (
+    request: DemoRequest,
+  ) => Promise<Response> | Response | null | undefined
   /** Entries that can be searched, and that can refer to files. */
   documents?: () => DemoDocument[]
   people?: () => People

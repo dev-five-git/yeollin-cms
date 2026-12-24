@@ -1,24 +1,15 @@
-import { Center, Flex, Text } from '@devup-ui/react'
+import { Flex, Text } from '@devup-ui/react'
 
+import { BrandMark } from '@/components/common/BrandMark'
 import type { Locale } from '@/lib/locale'
 import { useBrand } from '@/lib/site'
 
-/** Site name with its first character, until a logo can be uploaded. */
+/** Logo and name of the admin. */
 export function Brand({ locale }: { locale: Locale }) {
-  const { mark, title } = useBrand(locale)
+  const brand = useBrand(locale)
   return (
     <Flex alignItems="center" flex="1" gap={['10px', '12px']} minW="0">
-      <Center
-        aria-hidden="true"
-        bg="$primary"
-        borderRadius={['7px', '8px']}
-        boxSize={['28px', '32px']}
-        flexShrink={0}
-      >
-        <Text color="#FFF" typography="body700">
-          {mark}
-        </Text>
-      </Center>
+      <BrandMark brand={brand} />
       <Text
         color="$title"
         fontSize={['15px', '17px']}
@@ -27,7 +18,7 @@ export function Brand({ locale }: { locale: Locale }) {
         typography="bodyLg600"
         whiteSpace="nowrap"
       >
-        {title}
+        {brand.title}
       </Text>
     </Flex>
   )
