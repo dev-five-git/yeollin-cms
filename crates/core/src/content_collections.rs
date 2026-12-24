@@ -30,6 +30,8 @@ pub struct ContentShape {
     pub label_ko: Option<&'static str>,
     /// Whether it is [`OwnContent`], and who knows its state.
     pub(crate) own: Option<StateOf>,
+    /// See [`ContentFields::has_title`].
+    pub(crate) has_title: bool,
     state: fn(&str, &Value) -> Result<LanguageState, ContentError>,
     is_blank: fn(&str, &Value) -> Result<bool, ContentError>,
     shared: fn(&Value, Option<&Value>) -> Result<Value, ContentError>,
@@ -47,6 +49,7 @@ impl ContentShape {
             label,
             label_ko: None,
             own: None,
+            has_title: T::has_title(),
             state: |title, fields| source_state(title, &read::<T>(fields)?),
             is_blank: |title, fields| Ok(is_blank(title, &read::<T>(fields)?)?),
             shared: |source, fields| {
