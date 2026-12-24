@@ -66,6 +66,16 @@ impl PopupFields {
             },
         }
     }
+
+    /// What a translation begins with. Most languages share the image and the link, but
+    /// everything in words has to be written.
+    pub(crate) fn into_translation(self) -> Self {
+        Self {
+            body: RichText::default(),
+            alt: String::new(),
+            ..self
+        }
+    }
 }
 
 impl ContentFields for PopupFields {
@@ -297,6 +307,19 @@ mod tests {
     #[case::script(PopupFields { link: "javascript:alert(1)".into(), ..image(Some(IMAGE), "") })]
     fn refuses_what_a_site_must_not_get(#[case] fields: PopupFields) {
         assert!(fields.validate().is_err());
+    }
+
+    #[rstest]
+    #[case::text(text("휴관합니다"), PopupKind::Text, None)]
+    #[case::image(image(Some(IMAGE), "휴관 안내"), PopupKind::Image, Some(IMAGE))]
+    fn translations_begin_without_words(
+        #[case] source: PopupFields,
+        #[case] kind: PopupKind,
+        #[case] image: Option<&str>,
+    ) {
+        let begun = source.into_translation();
+        assert_eq!((begun.kind, begun.image.as_deref()), (kind, image));
+        assert!(begun.body.is_empty() && begun.alt.is_empty());
     }
 
     #[test]

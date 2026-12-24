@@ -25,7 +25,7 @@ use yeollin_plugin::{
     },
     Authorize, ContentBase, ContentError, ContentPatch, ContentRecord, ContentRepository,
     ContentStatus, CurrentUser, EditConflict, EventBus, NewContent, Period, PluginError,
-    PluginResult, Showing, Trash, DEFAULT_CONTENT_PAGE_SIZE,
+    PluginResult, SettingsStore, Showing, Trash, DEFAULT_CONTENT_PAGE_SIZE,
 };
 
 use crate::{
@@ -35,6 +35,7 @@ use crate::{
     response::PopupResponse,
     trash::unreadable,
     visibility::only,
+    PopupsSettings, PLUGIN_NAME,
 };
 
 /// As many entries as [`ContentRepository::list`] answers at once.
@@ -54,6 +55,8 @@ pub struct ListPopupsQuery {
 pub struct ListPopupsResponse {
     /// In the order in which visitors see them.
     pub popups: Vec<PopupResponse>,
+    /// How the site shows them. Only administrators change it, in the settings.
+    pub display: PopupsSettings,
     pub total: u64,
     pub page: u64,
     pub page_size: u64,
@@ -117,7 +120,8 @@ pub struct DeletePopupResponse {
 pub struct PopupTranslationResponse {
     pub locale: String,
     pub state: LanguageState,
-    /// Empty until someone writes the translation, like the fields.
+    /// Empty until someone writes the translation. The fields begin with the kind of the
+    /// default language, and with its image and link if it has them.
     pub title: String,
     pub fields: PopupFields,
     /// Declared complete by a person. Only then is it public.
@@ -172,6 +176,7 @@ pub async fn list_popups(
     Query(query): Query<ListPopupsQuery>,
 ) -> Result<Json<ListPopupsResponse>, PluginError> {
     current.require_staff()?;
+    let display = SettingsStore::read_persisted(&db, PLUGIN_NAME).await?;
     let clock = Clock::read(&db).await?;
     let page = query.page.unwrap_or(1).max(1);
     let page_size = query.page_size.unwrap_or(DEFAULT_CONTENT_PAGE_SIZE).clamp(1, MAX_PAGE_SIZE);
@@ -195,6 +200,7 @@ pub async fn list_popups(
                 Some(PopupResponse::new(own, record, &clock))
             })
             .collect(),
+        display,
         total,
         page,
         page_size,
@@ -384,7 +390,11 @@ pub async fn get_popup_translation(
 ) -> Result<Json<PopupTranslationResponse>, PluginError> {
     current.require_staff()?;
     let repository = repository(db, images);
-    Ok(Json(repository.translation(&id, &locale).await?.into()))
+    let mut translation = repository.translation(&id, &locale).await?;
+    if translation.revision == 0 {
+        translation.fields = repository.get(&id).await?.fields.into_translation();
+    }
+    Ok(Json(translation.into()))
 }
 
 /// Write a popup in one of the other languages.

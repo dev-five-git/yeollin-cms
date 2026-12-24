@@ -75,3 +75,6 @@ Popups send the events of content, with `"collection": "popups"`: `content.publi
 popup appears, `content.unpublished` when its last day is over or someone takes it off the
 site, and `content.updated` and `content.deleted` while it is there. `content.updated` also
 comes when someone moves a popup up or down.
+
+No webhook tells when someone changes `display`. Read it again every few minutes, also if
+you wait for webhooks otherwise.
