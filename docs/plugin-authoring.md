@@ -706,7 +706,10 @@ succeeds but before the outbox row is marked can deliver it again.
 The `webhooks` plugin is the standard external Deferred subscriber. Its
 administrator page at `/webhooks` configures endpoints and shows per-endpoint
 delivery history. The API lives at `/api/webhooks`; signing secrets are accepted
-on create or replacement but are never serialized back to a caller.
+when an endpoint is created or changed, but are never serialized back to a caller.
+With the address of a messenger anyone can post to the channel behind it, so the list
+only has the host and the last letters, such as `hooks.example.com/…a1b2`. Neither
+the history nor the server log has more of it.
 
 An endpoint asks for one or more of seven events. The server refuses every other
 name, and an empty choice.
@@ -755,11 +758,27 @@ supplied and calculated digests in constant time. Do not calculate the digest
 over re-serialized JSON, because whitespace and object-key ordering can change
 the byte sequence.
 
-A successful endpoint is not sent again when another endpoint needs a retry.
+Who hears of an event is decided in the transaction that it happens in. An endpoint
+that is added, turned on, or asks for the event later does not get it, not even when
+someone sends it again to another one. A successful endpoint is not sent again when
+another endpoint needs a retry.
 Failures retry through the core outbox with delays of 1, 2, 4, 8 seconds and so
 on, capped at five minutes. Each endpoint stops after five attempts and enters `dead_letter`.
-Administrators can explicitly retry a dead letter while its immutable source
-event still exists.
+A delivery that waits ends as well once its endpoint is turned off or no longer asks
+for the event. Administrators can explicitly retry a dead letter while its immutable
+source event still exists and the endpoint asks for it. `failure` of a delivery is one
+of these names, and nothing that the network or the receiver said:
+
+| Name | Meaning |
+|------|---------|
+| `timeout` | No answer within the time limit. |
+| `unreachable`, `unknown_host` | No connection, or no such host. |
+| `private_address` | The host is in a private network, and the endpoint may not use it. |
+| `status` | The answer was not a success. `responseStatus` has it. |
+| `turned_off`, `event_removed` | The endpoint changed while the delivery waited. |
+| `interrupted` | Nothing was going to send it any more, found when the server started. |
+| `not_sent` | Webhooks do not send this event any more. |
+| `failed` | Anything else. The server log tells more. |
 
 Every delivery has its own timeout (1–30 seconds), accepts only HTTP or HTTPS,
 and refuses redirects. Before connecting, the plugin resolves the hostname,
@@ -774,8 +793,8 @@ The management routes are administrator-only:
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| `GET`, `POST` | `/api/webhooks` | List endpoints or create one. |
-| `PUT`, `DELETE` | `/api/webhooks/{id}` | Replace or delete endpoint configuration. |
+| `GET`, `POST` | `/api/webhooks` | List endpoints with their latest delivery, or create one. |
+| `GET`, `PATCH`, `DELETE` | `/api/webhooks/{id}` | Read an endpoint with its whole address, change what is sent along, or delete it. |
 | `GET` | `/api/webhooks/deliveries` | Paginated history with endpoint/status filters. |
 | `POST` | `/api/webhooks/deliveries/{id}/retry` | Reset a dead letter and requeue its source event. |
 
@@ -1132,7 +1151,7 @@ of the application, and those it does not find are left out.
 
 | File | Type | For |
 |------|------|-----|
-| `activity.ts` | `PluginActivity` | Words of the activity log for the events and settings of the plugin, and names of the events that webhooks can send. |
+| `activity.ts` | `PluginActivity` | Words of the activity log for the events and settings of the plugin, and the events that webhooks can send, with the words to choose them by. |
 | `demo.ts` | `PluginDemo` | Answers in place of the server for the demo in the browser, with what it adds to the dashboard, the activity log, the trash, and the search. |
 | `home.ts` | `PluginHome` | What the first page of the admin is called. The page itself is `app/home/page.tsx`. |
 | `images.ts` | `ImageLibrary` | Where content gets its images from. The editor has no button for images without one. |

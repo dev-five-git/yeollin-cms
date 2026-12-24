@@ -15,9 +15,13 @@ yeollin_plugin::yeollin_plugin! {
     title_ko: "웹훅",
     description: "Tells other services when something is saved or published.",
     description_ko: "저장이나 게시 같은 일이 생기면 다른 서비스에 알립니다.",
-    subscribers: [SubscriberRegistration::deferred(
-        "deliver",
-        outgoing::SOURCES,
-        delivery::deliver_event,
-    )],
+    on_init: delivery::initialize,
+    subscribers: [
+        SubscriberRegistration::inline(
+            "note-receivers",
+            outgoing::SOURCES,
+            delivery::note_receivers,
+        ),
+        SubscriberRegistration::deferred("deliver", outgoing::SOURCES, delivery::deliver_event),
+    ],
 }

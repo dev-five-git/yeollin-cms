@@ -42,7 +42,7 @@ impl From<&endpoints::Model> for Configured {
 /// The host and the last letters, such as `hooks.example.com/…a1b2`.
 ///
 /// Only the host if so little follows that the end would give away most of it.
-fn short_address(address: &str) -> String {
+pub(crate) fn short_address(address: &str) -> String {
     let Ok(url) = Url::parse(address) else {
         return "…".to_string();
     };

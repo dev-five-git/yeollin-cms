@@ -39,8 +39,16 @@ export const activity: PluginActivity = {
           maxDocumentMegabytes: { label: 'Largest document', unit: 'MB' },
           maxUploadMegabytes: { label: 'Largest image', unit: 'MB' },
         },
-  webhookEvents: {
-    'media.deleted': { en: 'Media deleted', ko: '미디어 삭제' },
-    'media.uploaded': { en: 'Media uploaded', ko: '미디어 올림' },
-  },
+  webhookEvents: [
+    {
+      name: 'media.uploaded',
+      short: { en: 'Media uploaded', ko: '미디어 올림' },
+      when: { en: 'A file is uploaded', ko: '미디어 파일을 올렸을 때' },
+    },
+    {
+      name: 'media.deleted',
+      short: { en: 'Media deleted', ko: '미디어 삭제' },
+      when: { en: 'A file is deleted', ko: '미디어 파일을 삭제했을 때' },
+    },
+  ],
 }

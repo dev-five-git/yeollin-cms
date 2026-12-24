@@ -1,0 +1,14 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/migration.schema.json",
+  "actions": [
+    {
+      "description": "Failed requests told the whole address, which may let anyone who reads it use it",
+      "sql": "UPDATE events SET last_error = NULL WHERE last_error LIKE '%for url (%'",
+      "type": "data_migration"
+    }
+  ],
+  "comment": "forget addresses in failures",
+  "created_at": "2026-12-24T12:05:00Z",
+  "id": "c9a4e5d2-0b3f-4c86-8f0e-7e2b1a6d9c40",
+  "version": 11
+}

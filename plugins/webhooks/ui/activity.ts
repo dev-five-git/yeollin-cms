@@ -1,13 +1,9 @@
 import type { Locale } from '@/lib/locale'
 import type { PluginActivity, SettingChange } from '@/lib/plugin-parts'
-import { parts } from '@/plugin-parts/activity'
+
+import { eventName } from './webhook-events'
 
 const string = (value: unknown) => (typeof value === 'string' ? value : '')
-
-/** Short name of an event, if a plugin of the build has it. */
-export const eventName = (event: string, locale: Locale) =>
-  Object.values(parts).find((part) => part.webhookEvents?.[event])
-    ?.webhookEvents?.[event][locale]
 
 const eventNames = (locale: Locale) => (events: unknown) =>
   Array.isArray(events)
