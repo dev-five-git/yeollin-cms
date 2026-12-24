@@ -1,111 +1,191 @@
 import { DEMO_NOW, json, pageOf } from '@/lib/demo'
 import type { PluginDemo } from '@/lib/plugin-parts'
 
-type Row = Record<string, unknown>
+import type { Delivery, Webhook, WebhookDraft } from './api'
+import { NEW_WEBHOOK, problemsOf } from './webhook-draft'
+import { EVENTS } from './webhook-events'
 
-const DELIVERIES = [
-  {
+interface Row extends Delivery {
+  /** When one that is sent again gets there. */
+  arrives?: number
+  webhookId: string
+}
+
+const HOUR = 3_600_000
+
+/** The host and the last letters, as the server shortens it. */
+function shortAddress(address: string) {
+  const { host, pathname, search } = new URL(address)
+  const rest = (pathname + search).slice(1)
+  if (!rest) return host
+  return `${host}/…${rest.length < 8 ? '' : rest.slice(-4)}`
+}
+
+const deliveriesOf = (
+  webhookId: string,
+  count: number,
+  eventNames: string[],
+): Row[] =>
+  Array.from({ length: count }, (_, index) => ({
     attempts: 1,
-    createdAt: '2026-09-01T04:18:01.000Z',
-    deliveredAt: '2026-09-01T04:18:02.000Z',
-    eventId: 14,
-    eventName: 'content.published',
-    id: 'delivery-1',
-    lastError: null,
-    maxAttempts: 5,
-    responseStatus: 204,
+    createdAt: new Date(
+      Date.parse(DEMO_NOW) - (1 + index * 9) * HOUR,
+    ).toISOString(),
+    eventName: eventNames[index % eventNames.length],
+    failure: null,
+    id: `${webhookId}-delivery-${index + 1}`,
+    responseStatus: 200,
     status: 'delivered',
-    updatedAt: '2026-09-01T04:18:02.000Z',
-    webhookId: 'webhook-1',
-  },
-  {
-    attempts: 3,
-    createdAt: '2026-09-01T03:42:01.000Z',
-    deliveredAt: null,
-    eventId: 12,
-    eventName: 'media.uploaded',
-    id: 'delivery-2',
-    lastError: 'The demo endpoint returned HTTP 503.',
-    maxAttempts: 5,
-    responseStatus: 503,
-    status: 'dead_letter',
-    updatedAt: '2026-09-01T03:45:01.000Z',
-    webhookId: 'webhook-1',
-  },
-]
+    webhookId,
+  }))
 
 export const demo: PluginDemo = (server) => {
-  let deliveries: Row[] = DELIVERIES.map((delivery) => ({ ...delivery }))
-  let webhooks: Row[] = [
+  let webhooks: (WebhookDraft & { id: string })[] = [
     {
-      allowPrivateNetworks: false,
-      createdAt: '2026-08-26T03:00:00.000Z',
-      enabled: true,
-      eventNames: ['content.published', 'media.uploaded'],
-      hasSecret: true,
+      ...NEW_WEBHOOK,
+      eventNames: [
+        'content.published',
+        'content.updated',
+        'content.deleted',
+        'media.deleted',
+      ],
       id: 'webhook-1',
-      name: 'Editorial automation',
-      timeoutSeconds: 5,
-      updatedAt: '2026-08-31T08:20:00.000Z',
-      url: 'https://example.com/hooks/yeollin',
+      name: '홈페이지 캐시 갱신',
+      url: 'https://www.example.com/hooks/cms-7f3k',
+    },
+    {
+      ...NEW_WEBHOOK,
+      eventNames: ['forms.submitted'],
+      id: 'webhook-2',
+      name: '알림 메신저',
+      url: 'https://hooks.example.com/services/T0/a1b2',
     },
   ]
+  let deliveries = [
+    ...deliveriesOf('webhook-1', 12, ['content.published', 'content.updated']),
+    ...deliveriesOf('webhook-2', 38, ['forms.submitted']),
+  ]
+  const failed = (id: string, changes: Partial<Row>) =>
+    Object.assign(deliveries.find((delivery) => delivery.id === id) ?? {}, {
+      attempts: 5,
+      responseStatus: null,
+      status: 'dead_letter',
+      ...changes,
+    })
+  failed('webhook-2-delivery-1', { failure: 'timeout' })
+  failed('webhook-2-delivery-9', { failure: 'status', responseStatus: 500 })
+
+  const settle = () => {
+    for (const delivery of deliveries) {
+      if (delivery.arrives && delivery.arrives <= Date.now()) {
+        const { arrives: _, ...rest } = delivery
+        delete delivery.arrives
+        Object.assign(delivery, rest, {
+          attempts: 1,
+          responseStatus: 200,
+          status: 'delivered',
+        })
+      }
+    }
+  }
+  const summaryOf = ({
+    enabled,
+    eventNames,
+    id,
+    name,
+    url,
+  }: (typeof webhooks)[number]): Webhook => {
+    const own = deliveries.filter(({ webhookId }) => webhookId === id)
+    return {
+      address: shortAddress(url),
+      deliveries: own.length,
+      enabled,
+      eventNames,
+      id,
+      latestDelivery: own[0] ?? null,
+      name,
+    }
+  }
+  /** Code of the first thing that is wrong, as the server tells it. */
+  const problemOf = (wanted: WebhookDraft, id?: string, events = false) =>
+    webhooks.some((other) => other.id !== id && other.name === wanted.name)
+      ? 'NAME_TAKEN'
+      : problemsOf(wanted, {
+          isNew: !id,
+          needsEvents: wanted.enabled || events,
+        })[0]
+  const refuse = (code: string) => json({ code, error: code }, 400)
+  const missing = () =>
+    json({ code: 'NOT_FOUND', error: 'Webhook not found' }, 404)
+
   return {
     answer: ({ body, method, path, url }) => {
-      if (path === '/api/webhooks' && method === 'GET') {
-        return json({ webhooks })
-      }
-      if (path === '/api/webhooks' && method === 'POST') {
-        const webhook = {
-          ...body,
-          createdAt: DEMO_NOW,
-          hasSecret: true,
-          id: `webhook-${server.next()}`,
-          updatedAt: DEMO_NOW,
+      const parts = path.match(/^\/api\/webhooks(?:\/([^/]+))?(?:\/(.+))?$/)
+      if (!parts || parts[1] === 'settings') return null
+      const [, id, rest] = parts
+      settle()
+      if (id === 'deliveries') {
+        if (rest) {
+          const delivery = deliveries.find(
+            (entry) => `${entry.id}/retry` === rest,
+          )
+          if (!delivery) return missing()
+          const webhook = webhooks.find(
+            (entry) => entry.id === delivery.webhookId,
+          )
+          if (!webhook?.enabled) return refuse('WEBHOOK_OFF')
+          if (!webhook.eventNames.includes(delivery.eventName)) {
+            return refuse('EVENT_NOT_CHOSEN')
+          }
+          Object.assign(delivery, {
+            arrives: Date.now() + 5000,
+            attempts: 0,
+            failure: null,
+            responseStatus: null,
+            status: 'pending',
+          })
+          return json(delivery)
         }
-        webhooks.unshift(webhook)
-        return json(webhook, 201)
-      }
-      if (path === '/api/webhooks/deliveries' && method === 'GET') {
         const status = url.searchParams.get('status') ?? ''
+        const webhookId = url.searchParams.get('webhookId')
         const found = deliveries.filter(
-          (delivery) => status === '' || delivery.status === status,
+          (delivery) =>
+            (!webhookId || delivery.webhookId === webhookId) &&
+            (!status || delivery.status === status),
         )
-        const { items, page, pageSize } = pageOf(found, url, 25)
-        return json({
-          deliveries: items,
-          page,
-          pageSize,
-          total: found.length,
-        })
+        const { items, ...page } = pageOf(found, url, 25)
+        return json({ ...page, deliveries: items, total: found.length })
       }
-      const retry = path.match(
-        /^\/api\/webhooks\/deliveries\/([^/]+)\/retry$/,
-      )?.[1]
-      if (retry && method === 'POST') {
-        const delivery = deliveries.find((entry) => entry.id === retry)
-        if (!delivery) return json({ error: 'Delivery not found.' }, 404)
-        Object.assign(delivery, {
-          attempts: 0,
-          lastError: null,
-          responseStatus: null,
-          status: 'pending',
-          updatedAt: DEMO_NOW,
-        })
-        return json(delivery)
+      if (!id) {
+        if (method === 'GET') {
+          return json({ webhooks: webhooks.map(summaryOf) })
+        }
+        const wanted = { ...NEW_WEBHOOK, ...body } as WebhookDraft
+        const code = problemOf(wanted)
+        if (code) return refuse(code)
+        const webhook = { ...wanted, id: `webhook-${server.next()}` }
+        webhooks = [webhook, ...webhooks]
+        return json(summaryOf(webhook))
       }
-      const id = path.match(/^\/api\/webhooks\/([^/]+)$/)?.[1]
-      if (!id || id === 'settings') return null
       const webhook = webhooks.find((entry) => entry.id === id)
-      if (!webhook) return json({ error: 'Webhook not found.' }, 404)
-      if (method === 'PUT') {
-        Object.assign(webhook, body, { hasSecret: true, updatedAt: DEMO_NOW })
+      if (!webhook) return missing()
+      if (method === 'GET') {
+        const { secret: _, ...told } = webhook
+        return json(told)
       }
       if (method === 'DELETE') {
-        webhooks = webhooks.filter((item) => item !== webhook)
-        deliveries = deliveries.filter((item) => item.webhookId !== id)
+        webhooks = webhooks.filter((entry) => entry !== webhook)
+        deliveries = deliveries.filter((entry) => entry.webhookId !== id)
+        return json({ deletedId: id, success: true })
       }
-      return json(webhook)
+      const wanted = { ...webhook, ...body } as typeof webhook
+      const code =
+        Object.keys(body).join() === 'enabled' && !body.enabled
+          ? undefined
+          : problemOf(wanted, id, 'eventNames' in body)
+      if (code) return refuse(code)
+      Object.assign(webhook, wanted, { secret: '' })
+      return json(summaryOf(webhook))
     },
     records: [
       {
@@ -117,13 +197,13 @@ export const demo: PluginDemo = (server) => {
         payload: {
           changes: [
             {
-              after: 'hooks.example.com/…c3d4',
-              before: 'hooks.example.com/…a1b2',
+              after: 'hooks.example.com/…a1b2',
+              before: 'hooks.example.com/…c3d4',
               key: 'url',
             },
             {
-              after: ['forms.submitted', 'content.published'],
-              before: ['forms.submitted'],
+              after: ['forms.submitted'],
+              before: EVENTS.slice(0, 1).map(({ name }) => name),
               key: 'eventNames',
             },
             { after: null, before: null, key: 'secret' },
@@ -138,7 +218,7 @@ export const demo: PluginDemo = (server) => {
         kind: 'change',
         name: 'webhooks.updated',
         payload: {
-          changes: [{ after: false, before: true, key: 'enabled' }],
+          changes: [{ after: true, before: false, key: 'enabled' }],
           name: '알림 메신저',
         },
       },

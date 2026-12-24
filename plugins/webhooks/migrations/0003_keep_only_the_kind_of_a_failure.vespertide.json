@@ -1,0 +1,14 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/migration.schema.json",
+  "actions": [
+    {
+      "description": "Texts of failures had the address of the receiver, which is as good as a password",
+      "sql": "UPDATE webhook_deliveries SET last_error = CASE WHEN last_error LIKE 'Endpoint returned HTTP %' THEN 'status' WHEN last_error = 'This event is no longer sent to webhooks' THEN 'not_sent' WHEN last_error LIKE 'Could not resolve %' OR last_error = 'Webhook host resolved to no addresses' THEN 'unknown_host' WHEN last_error LIKE '%private, loopback, or link-local%' THEN 'private_address' WHEN last_error LIKE 'error sending request%' THEN 'unreachable' ELSE 'failed' END WHERE last_error IS NOT NULL",
+      "type": "data_migration"
+    }
+  ],
+  "comment": "keep only the kind of a failure",
+  "created_at": "2026-12-24T12:05:00Z",
+  "id": "5b0f7c1e-6f0e-4b52-9a57-1d2f7d6f7a31",
+  "version": 3
+}

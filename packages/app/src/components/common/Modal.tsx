@@ -36,6 +36,7 @@ export function Modal({
   describedBy,
   medium = false,
   onClose,
+  pairs = false,
   role,
   small = false,
   title,
@@ -48,6 +49,8 @@ export function Modal({
   medium?: boolean
   /** Called once the closing animation is over, to unmount the modal. */
   onClose: () => void
+  /** Room for two short choices next to each other. */
+  pairs?: boolean
   /** For a dialog that interrupts and needs an answer. */
   role?: 'alertdialog'
   small?: boolean
@@ -91,7 +94,17 @@ export function Modal({
       boxShadow="0 12px 32px $shadow"
       m="auto"
       maxH="calc(100dvh - 32px)"
-      maxW={wide ? '880px' : medium ? '680px' : small ? '440px' : '480px'}
+      maxW={
+        wide
+          ? '880px'
+          : medium
+            ? '680px'
+            : pairs
+              ? '560px'
+              : small
+                ? '440px'
+                : '480px'
+      }
       onAnimationEnd={(event: React.AnimationEvent<HTMLDialogElement>) => {
         if (closing && event.target === event.currentTarget) onClose()
       }}

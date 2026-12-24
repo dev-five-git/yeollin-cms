@@ -673,7 +673,7 @@ mod tests {
         OnceLock,
     };
 
-    use sea_orm::{EntityTrait, PaginatorTrait};
+    use sea_orm::{ConnectionTrait, EntityTrait, Order, PaginatorTrait};
 
     use super::*;
     use crate::{
@@ -962,6 +962,35 @@ mod tests {
         .unwrap();
         drainer.abort();
         assert_eq!(delivered.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn the_upgrade_forgets_addresses_in_failures() {
+        let db = database().await;
+        let kept = "webhooks:deliver: webhook delivery failed: 홈페이지: Endpoint returned HTTP 503";
+        let told = "webhooks:deliver: webhook delivery failed: 메신저: error sending request for url (https://hooks.example.com/T0/secret)";
+        for text in [kept, told] {
+            let now = chrono::Utc::now();
+            events::ActiveModel {
+                name: Set("test.happened".to_string()),
+                payload: Set(serde_json::json!({})),
+                available_at: Set(now.into()),
+                created_at: Set(now.into()),
+                last_error: Set(Some(text.to_string())),
+                ..Default::default()
+            }
+            .insert(&db)
+            .await
+            .unwrap();
+        }
+        let migration: serde_json::Value = serde_json::from_str(include_str!(
+            "../migrations/0011_forget_addresses_in_failures.vespertide.json"
+        ))
+        .unwrap();
+        db.execute_unprepared(migration["actions"][0]["sql"].as_str().unwrap()).await.unwrap();
+        let left = events::Entity::find().order_by(events::Column::Id, Order::Asc).all(&db).await;
+        let left: Vec<_> = left.unwrap().into_iter().map(|event| event.last_error).collect();
+        assert_eq!(left, [Some(kept.to_string()), None]);
     }
 
     #[tokio::test]

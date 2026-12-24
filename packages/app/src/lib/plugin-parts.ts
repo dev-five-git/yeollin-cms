@@ -100,8 +100,20 @@ export interface PluginActivity {
   settings?: (locale: Locale) => Record<string, SettingWords>
   /** What the settings are of, where the title of the plugin would not fit. */
   settingsOf?: Record<Locale, string>
-  /** Short names of the events that webhooks can send, by event. */
-  webhookEvents?: Record<string, Record<Locale, string>>
+  /** The events that webhooks can send, in the order in which people choose them. */
+  webhookEvents?: WebhookEvent[]
+}
+
+/** Something that a webhook can tell another service. */
+export interface WebhookEvent {
+  /** Of the event on the server, such as `content.published`. */
+  name: string
+  /** What people should know when they choose it. */
+  note?: Record<Locale, string>
+  /** Where there is little room. */
+  short: Record<Locale, string>
+  /** When it is sent. */
+  when: Record<Locale, string>
 }
 
 /** `ui/demo.ts`: answers in place of the server, for the demo in the browser. */

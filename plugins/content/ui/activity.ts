@@ -48,13 +48,32 @@ export const activity: PluginActivity = {
       ],
     )
   },
-  webhookEvents: {
-    'content.deleted': { en: 'Content deleted', ko: '콘텐츠 삭제' },
-    'content.published': { en: 'Content published', ko: '콘텐츠 게시' },
-    'content.unpublished': {
-      en: 'Content unpublished',
-      ko: '콘텐츠 게시 내림',
+  webhookEvents: [
+    {
+      name: 'content.published',
+      short: { en: 'Content published', ko: '콘텐츠 게시' },
+      when: { en: 'Content is published', ko: '콘텐츠를 게시했을 때' },
     },
-    'content.updated': { en: 'Content changed', ko: '콘텐츠 수정' },
-  },
+    {
+      name: 'content.unpublished',
+      short: { en: 'Content unpublished', ko: '콘텐츠 게시 내림' },
+      when: { en: 'Content is unpublished', ko: '콘텐츠 게시를 내렸을 때' },
+    },
+    {
+      name: 'content.updated',
+      short: { en: 'Content changed', ko: '콘텐츠 수정' },
+      when: {
+        en: 'Published content changes',
+        ko: '게시 중인 콘텐츠를 수정했을 때',
+      },
+    },
+    {
+      name: 'content.deleted',
+      short: { en: 'Content deleted', ko: '콘텐츠 삭제' },
+      when: {
+        en: 'Published content is deleted',
+        ko: '게시 중인 콘텐츠를 삭제했을 때',
+      },
+    },
+  ],
 }

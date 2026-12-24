@@ -39,5 +39,15 @@ export const activity: PluginActivity = {
         return on(text.form, string(payload.name))
     }
   },
-  webhookEvents: { 'forms.submitted': { en: 'Form sent', ko: '폼 제출' } },
+  webhookEvents: [
+    {
+      name: 'forms.submitted',
+      note: {
+        en: 'Of a form response, only the name of the form and the number are sent.',
+        ko: '폼 응답은 폼 이름과 응답 번호만 보냅니다.',
+      },
+      short: { en: 'Form sent', ko: '폼 제출' },
+      when: { en: 'A form response comes in', ko: '폼 응답이 들어왔을 때' },
+    },
+  ],
 }

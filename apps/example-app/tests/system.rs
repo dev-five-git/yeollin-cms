@@ -1644,11 +1644,17 @@ async fn assembled_system_configures_signs_and_retries_webhooks() {
     let webhook: Value = created.json().await.unwrap();
     let webhook_id = webhook["id"].as_str().unwrap();
     assert_eq!(webhook["name"], "Local receiver");
-    assert_eq!(webhook["hasSecret"], true);
-    assert!(
-        webhook.get("secret").is_none(),
-        "signing secrets are write-only"
-    );
+    assert_eq!(webhook["deliveries"], 0);
+    let listed = client.get(server.url("/api/webhooks")).bearer_auth(&token);
+    let listed: Value = listed.send().await.unwrap().json().await.unwrap();
+    assert_eq!(listed["webhooks"][0], webhook);
+    assert!(!listed.to_string().contains(&receiver.url), "{listed}");
+    let whole = client.get(server.url(&format!("/api/webhooks/{webhook_id}")));
+    let whole: Value = whole.bearer_auth(&token).send().await.unwrap().json().await.unwrap();
+    assert_eq!(whole["url"], receiver.url, "only the page that changes it needs all of it");
+    for answer in [&listed, &whole] {
+        assert!(!answer.to_string().contains(signing_secret), "signing secrets are write-only");
+    }
 
     let duplicate = client
         .post(server.url("/api/webhooks"))
@@ -1763,38 +1769,46 @@ async fn assembled_system_configures_signs_and_retries_webhooks() {
         .expect("manual retry delivery timeout")
         .expect("webhook receiver closed");
 
-    let replaced = client
-        .put(server.url(&format!("/api/webhooks/{webhook_id}")))
-        .bearer_auth(&token)
-        .json(&serde_json::json!({
-            "name": "Local receiver",
-            "url": receiver.url,
-            "secret": null,
-            "eventNames": ["content.deleted"],
-            "allowPrivateNetworks": true,
-            "timeoutSeconds": 3,
-            "enabled": false,
-        }))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(replaced.status(), 200);
-    let replaced: Value = replaced.json().await.unwrap();
-    assert_eq!(replaced["hasSecret"], true, "omission retains the secret");
+    let change = async |body: Value| {
+        let request = client.patch(server.url(&format!("/api/webhooks/{webhook_id}")));
+        let answer = request.bearer_auth(&token).json(&body).send().await.unwrap();
+        (answer.status().as_u16(), answer.json::<Value>().await.unwrap())
+    };
+    let (status, replaced) = change(serde_json::json!({
+        "eventNames": ["content.deleted"], "timeoutSeconds": 3, "enabled": false,
+    }))
+    .await;
+    assert_eq!(status, 200, "{replaced}");
     assert_eq!(replaced["enabled"], false);
+    assert_eq!(replaced["deliveries"], 1);
+    assert_eq!(replaced["latestDelivery"]["id"], delivery_id);
+    for (body, code) in [
+        (serde_json::json!({ "eventNames": [] }), "EVENTS_REQUIRED"),
+        (serde_json::json!({ "eventNames": ["auth.user.created"] }), "EVENT_UNKNOWN"),
+        (serde_json::json!({ "name": " " }), "NAME_INVALID"),
+        (serde_json::json!({ "url": "example.com" }), "ADDRESS_INVALID"),
+        (serde_json::json!({ "allowPrivateNetworks": false }), "PRIVATE_ADDRESS"),
+        (serde_json::json!({ "secret": "too-short" }), "SECRET_INVALID"),
+        (serde_json::json!({ "timeoutSeconds": 31 }), "TIMEOUT_INVALID"),
+    ] {
+        let (status, refused) = change(body.clone()).await;
+        assert_eq!((status, &refused["code"]), (400, &code.into()), "{body}");
+    }
+    // Sending again needs the webhook to be on, and to ask for the event.
+    let db = Database::connect(server.writable_database_url()).await.unwrap();
+    db.execute_unprepared("UPDATE webhook_deliveries SET status = 'dead_letter'").await.unwrap();
+    let again = async || {
+        let request = client.post(server.url(&format!("/api/webhooks/deliveries/{delivery_id}/retry")));
+        let answer = request.bearer_auth(&token).send().await.unwrap();
+        answer.json::<Value>().await.unwrap()["code"].clone()
+    };
+    assert_eq!(again().await, "WEBHOOK_OFF");
+    assert_eq!(change(serde_json::json!({ "enabled": true })).await.0, 200);
+    assert_eq!(again().await, "EVENT_NOT_CHOSEN");
+    assert_eq!(change(serde_json::json!({ "enabled": false })).await.0, 200);
     let new_secret = "fedcba9876543210fedcba9876543210";
     for _ in 0..2 {
-        let same = serde_json::json!({
-            "name": "Local receiver",
-            "url": receiver.url,
-            "secret": new_secret,
-            "eventNames": ["content.deleted"],
-            "allowPrivateNetworks": true,
-            "timeoutSeconds": 3,
-            "enabled": false,
-        });
-        let request = client.put(server.url(&format!("/api/webhooks/{webhook_id}")));
-        assert_eq!(request.bearer_auth(&token).json(&same).send().await.unwrap().status(), 200);
+        assert_eq!(change(serde_json::json!({ "secret": new_secret })).await.0, 200);
     }
 
     let deleted = client
@@ -1824,6 +1838,8 @@ async fn assembled_system_configures_signs_and_retries_webhooks() {
         .map(|event| (event["action"].as_str().unwrap(), &event["payload"]["changes"]))
         .collect();
     let secret = serde_json::json!([{ "key": "secret", "before": null, "after": null }]);
+    let on = serde_json::json!([{ "key": "enabled", "before": false, "after": true }]);
+    let off = serde_json::json!([{ "key": "enabled", "before": true, "after": false }]);
     let changes = serde_json::json!([
         { "key": "enabled", "before": true, "after": false },
         { "key": "eventNames", "before": ["content.published"], "after": ["content.deleted"] },
@@ -1835,15 +1851,71 @@ async fn assembled_system_configures_signs_and_retries_webhooks() {
             ("deleted", &Value::Null),
             // Saving the same again changes nothing.
             ("edited", &secret),
+            ("edited", &off),
+            ("edited", &on),
             ("edited", &changes),
             ("created", &Value::Null),
         ]
     );
     let host = receiver.url.strip_prefix("http://").unwrap().strip_suffix("hook").unwrap();
     let short = format!("{host}…");
-    assert_eq!(log["events"][3]["payload"]["webhook"]["url"], short);
+    assert_eq!(log["events"][5]["payload"]["webhook"]["url"], short);
     for hidden in [signing_secret, new_secret, receiver.url.as_str()] {
         assert!(!log.to_string().contains(hidden), "{log}");
+    }
+}
+
+/// Anyone who knows the address of a messenger can post there. A failure must not
+/// write it down anywhere.
+#[tokio::test]
+async fn assembled_system_keeps_the_address_of_a_failing_webhook_to_itself() {
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let token = admin_token(&client, &server).await;
+    let post = async |path: &str, body: Value| {
+        let request = client.post(server.url(path)).bearer_auth(&token);
+        let answer = request.json(&body).send().await.unwrap();
+        assert_eq!(answer.status(), 200, "{path}");
+        answer.json::<Value>().await.unwrap()
+    };
+    // Nothing listens on a port that was free a moment ago.
+    let url = format!("http://127.0.0.1:{}/services/T0/secret-token", free_port());
+    let webhook = serde_json::json!({
+        "name": "알림 메신저", "url": url, "secret": "0123456789abcdef0123456789abcdef",
+        "eventNames": ["content.published"], "allowPrivateNetworks": true, "timeoutSeconds": 1,
+    });
+    post("/api/webhooks", webhook).await;
+    let page = serde_json::json!({
+        "title": "기관 소개", "slug": "about",
+        "fields": { "excerpt": "", "body": "본문", "heroImage": null },
+    });
+    let page = post("/api/content/pages", page).await;
+    let page = page["id"].as_str().unwrap();
+    post(&format!("/api/content/pages/{page}/publish"), Value::Null).await;
+
+    let db = Database::connect(server.writable_database_url()).await.unwrap();
+    let kept = async |query: &str| {
+        let found = db.query_all_raw(Statement::from_string(DbBackend::Sqlite, query)).await;
+        let found = found.unwrap().into_iter();
+        found.map(|row| row.try_get::<String>("", "last_error").unwrap()).collect::<Vec<_>>()
+    };
+    // The first attempts follow one another within seconds.
+    let outbox = "SELECT last_error FROM events WHERE last_error IS NOT NULL AND delivery_attempts > 1";
+    for _ in 0..60 {
+        if !kept(outbox).await.is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+    let outbox = kept(outbox).await.join("\n");
+    assert!(outbox.contains("알림 메신저: unreachable"), "{outbox}");
+    let history = kept("SELECT last_error FROM webhook_deliveries").await.join("\n");
+    assert_eq!(history, "unreachable");
+    let log = server.log();
+    assert!(log.contains("Webhook delivery failed"), "{log}");
+    assert!(log.contains("Deferred event subscriber failed"), "{log}");
+    for told in [&outbox, &history, &log] {
+        assert!(!told.contains("secret-token") && !told.contains("/services"), "{told}");
     }
 }
 

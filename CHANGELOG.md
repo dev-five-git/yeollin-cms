@@ -9,6 +9,9 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Upgrading
 
+- `webhookEvents` in `ui/activity.ts` of a plugin is a list now, in the order to choose from, with the words for each event: `name`, `short`, `when`, and `note`.
+- **Logs of the server may contain the addresses of webhooks.** Until now a failed delivery wrote the whole address into the log, the history, and the outbox. The upgrade cleans the last two. It cannot clean log files: if you have shared one with others, have the receiver issue a new address.
+- `GET /api/webhooks` has `address`, shortened to the host and the last letters, instead of `url`. Only `GET /api/webhooks/{id}` tells all of it. `PUT` is `PATCH` now, and keeps what is left out. A delivery has `failure` with a fixed name instead of a text in `lastError`.
 - `GET /api/redirects` answers in pages of 20, with `total`, `page`, and `pageSize`. `PUT /api/redirects/{id}` is `PATCH` now, and keeps what is left out. A new redirect is the event `redirects.created` instead of `redirects.changed`, which tells the values before and after.
 - **The screens of a plugin live in the plugin now**, in `ui/` beside `app/`. Pages of your own plugins that import something of a built-in plugin from `@/components/<area>` or `@/lib` need its new address, such as `@/plugins/media/api`. Shared components stay where they were. See *Screens in ui/* in [Plugin authoring](docs/plugin-authoring.md).
 - **The `site` plugin needs runtime storage** for the logos. Applications that did not call `with_storage_dir` yet have to.
@@ -23,6 +26,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Security
 
+- A failed delivery of a webhook no longer writes its address into the server log, the history, and the outbox. With the address of a messenger, anyone can post to the channel behind it.
 - `GET` and `PATCH /api/auth/security` limit the admin to a list of addresses and ranges, for signing in and for everyone who is signed in already. Public APIs stay open. `<app> auth allow-every-address` turns the limit off from the server without a restart and keeps the list. The same settings hold how many wrong passwords or codes lock signing in (3 to 10), for how long (5, 10, 30, or 60 minutes), and after how long without use people are signed out (10, 20, 30, or 60 minutes). They have a screen of their own, `/auth/security`, which also tells the address that the server sees you at and warns before you lock yourself out.
 - *Access security* can require two-step verification of everyone. People without it connect an app the next time they sign in and have no session until then; whoever is signed in already is not interrupted. `POST /api/auth/login` answers `401 OTP_SETUP_REQUIRED` with an `enrollment` and a `secret`, and takes the `enrollment` with the first `otpCode`. While it is required, nobody can turn off their own. `GET /api/auth/me` tells `otpRequired`.
 - People whose address may not use the admin see on the sign-in page why, with the address to ask an administrator for. `ADDRESS_NOT_ALLOWED` answers tell the `address`. The messages about a lock tell the number of failures and the time from the settings.
@@ -45,6 +49,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Added
 
+- **The *Webhooks* page follows the design**, in Korean and English: what each webhook asks for, its latest delivery, a switch that applies at once, and the deliveries of the one that is chosen. The page can make up a signing secret. Events of plugins that an application leaves out do not show, and stay chosen in case they come back.
 - **The *Redirects* page follows the design**, in Korean and English: search in both addresses, pages, a switch that applies at once, and a reason at the field when an address is refused. New addresses can have a query string.
 - A redirect that would send visitors in circles together with others is refused.
 - **A *Languages* page**, at `/site/languages`, to add, hide, and remove languages of the content and to choose what visitors get without a translation. **The default language can change although there is content**, once every entry is finished in the new one, also those in the trash. The texts of both languages change places in the transaction that saves the setting, so either all entries move or none.
@@ -160,6 +165,8 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Fixed
 
+- Deliveries that wait for another attempt end when their webhook is turned off or no longer asks for the event. They stayed pending for good. Those from earlier versions end when the server starts.
+- Webhooks can have the number of an IPv6 host as their address.
 - The server log has what plugins warn about. The default level left out everything but the framework and `auth`. Applications with a `main.rs` of their own should take over the filter of the example application, or set `RUST_LOG=info,sqlx=warn`.
 - Redirects work for old addresses with letters outside of ASCII. `/공지` could be saved, but browsers ask for `/%EA%B3%B5%EC%A7%80`, so visitors ended up on the sign-in page. Both ways to write it are the same address now, and it reads `/공지` everywhere. If a site has a rule for each, the one in use stays. A slash at the end of an address makes no difference anymore.
 - An encoded address of the admin, such as `/%73ignin`, cannot be the source of a redirect either.
