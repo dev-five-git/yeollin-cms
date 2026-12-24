@@ -28,7 +28,7 @@
       "dependencies": {
         "@devup-api/fetch": "^0.1.28",
         "@devup-api/react-query": "^0.1.22",
-        "@devup-ui/components": "^1.2.3",
+        "@devup-ui/components": "^1.2.4",
         "@devup-ui/react": "^1.1.2",
         "@devup-ui/reset-css": "^1.1.2",
         "@phosphor-icons/react": "^2.1.10",
@@ -47,7 +47,7 @@
       },
       "devDependencies": {
         "@devup-api/vite-plugin": "^0.1.19",
-        "@devup-ui/vite-plugin": "^1.1.6",
+        "@devup-ui/vite-plugin": "^1.1.7",
         "@types/node": "^26.6.12",
         "@types/react": "^19.3.4",
         "@types/react-dom": "^19.3.0",
@@ -243,37 +243,37 @@
 
     "@devup-api/vite-plugin": ["@devup-api/vite-plugin@0.1.19", "", { "dependencies": { "@devup-api/core": "^0.1.21", "@devup-api/generator": "^0.1.30", "@devup-api/utils": "^0.1.15" }, "peerDependencies": { "vite": "*" } }, "sha512-+9MWssmVAXinRq60UhLKfEj+OwL8DNS+VkTlLzzSOsewRfRZLDEWrqdzTbm2KTfIhtCanMR6j4yxO2mR+lzwyQ=="],
 
-    "@devup-ui/binding": ["@devup-ui/binding@1.1.5", "", { "optionalDependencies": { "@devup-ui/binding-darwin-arm64": "1.1.5", "@devup-ui/binding-darwin-x64": "1.1.5", "@devup-ui/binding-linux-arm64-gnu": "1.1.5", "@devup-ui/binding-linux-arm64-musl": "1.1.5", "@devup-ui/binding-linux-x64-gnu": "1.1.5", "@devup-ui/binding-linux-x64-musl": "1.1.5", "@devup-ui/binding-win32-arm64-msvc": "1.1.5", "@devup-ui/binding-win32-x64-msvc": "1.1.5" } }, "sha512-kDEcXbHRALCPtSqq+YGi42gQGOwYwizWfnj9w4a/HAqXqQRtZjxtCp8CqmY/jrc8sduKxGMyZA+3rpKZ+3AjoQ=="],
+    "@devup-ui/binding": ["@devup-ui/binding@1.1.6", "", { "optionalDependencies": { "@devup-ui/binding-darwin-arm64": "1.1.6", "@devup-ui/binding-darwin-x64": "1.1.6", "@devup-ui/binding-linux-arm64-gnu": "1.1.6", "@devup-ui/binding-linux-arm64-musl": "1.1.6", "@devup-ui/binding-linux-x64-gnu": "1.1.6", "@devup-ui/binding-linux-x64-musl": "1.1.6", "@devup-ui/binding-win32-arm64-msvc": "1.1.6", "@devup-ui/binding-win32-x64-msvc": "1.1.6" } }, "sha512-r6/zlU3aTD0Av7kHUjkFFuKmQ42sEFe8zAwJo+PsZUz7/qh41wmelFtG3prWw9aPinO7BgHznz0eDBznN1gTRw=="],
 
-    "@devup-ui/binding-darwin-arm64": ["@devup-ui/binding-darwin-arm64@1.1.5", "", { "os": "darwin", "cpu": "arm64" }, "sha512-QqiD7CMqZMI2gPoc2P3huylaWI4wfiFmJ2uQptSPGwqU2Tn9UrWGnTWft7XEKqIlhMEck5+TYoiuwGyjbM9iEg=="],
+    "@devup-ui/binding-darwin-arm64": ["@devup-ui/binding-darwin-arm64@1.1.6", "", { "os": "darwin", "cpu": "arm64" }, "sha512-9hgiN3NwYGFxDWSwxPiJhV/uu24xDaS6A6yGs1bSiUQA/dmCs6/uOJIt44nH4ORNwLTSZU1kfeJUIfIhIbOAbA=="],
 
-    "@devup-ui/binding-darwin-x64": ["@devup-ui/binding-darwin-x64@1.1.5", "", { "os": "darwin", "cpu": "x64" }, "sha512-2EKMvEA9fadlIYzGnnJbCQlEwl3rjnFasz15tteLdDeNN+WBfdaDHZBy0rxgMW9PUsp+0N0rDmFvUj8WsqxAxA=="],
+    "@devup-ui/binding-darwin-x64": ["@devup-ui/binding-darwin-x64@1.1.6", "", { "os": "darwin", "cpu": "x64" }, "sha512-CQboOb6vWX15fbD0zIoWvTC/mZYihIAKWqnZZZNT/SyBMPmp4JAekLW1una5ppfF7lBEN247OasmLJa3Qx7YXQ=="],
 
-    "@devup-ui/binding-linux-arm64-gnu": ["@devup-ui/binding-linux-arm64-gnu@1.1.5", "", { "os": "linux", "cpu": "arm64", "libc": "glibc" }, "sha512-B1XH0p6TXGFxR9n2X2ag+ZNPDkyxT3mSwlh3oXuPfymIdBe7HGpR3Udfr8buha4yFq54ZbTvy0vt5T1DPw8EoA=="],
+    "@devup-ui/binding-linux-arm64-gnu": ["@devup-ui/binding-linux-arm64-gnu@1.1.6", "", { "os": "linux", "cpu": "arm64", "libc": "glibc" }, "sha512-sfwHS60UU+NXt9CJpXM8a8I+mtJXgTD1N9oxCa8owtyrghELXPTb+wYRMOBoj4uJkjaEFA+L37ehCjHDvvHXfw=="],
 
-    "@devup-ui/binding-linux-arm64-musl": ["@devup-ui/binding-linux-arm64-musl@1.1.5", "", { "os": "linux", "cpu": "arm64", "libc": "musl" }, "sha512-L9rcZaZzt6U4w4V9tq6V6lGsSrW28lfELvgAMdS393n0nKUv8i8mENd3pxuC6qpdB9S7SIZyfruMY9RQ/T3p2g=="],
+    "@devup-ui/binding-linux-arm64-musl": ["@devup-ui/binding-linux-arm64-musl@1.1.6", "", { "os": "linux", "cpu": "arm64", "libc": "musl" }, "sha512-JBN7e+qabOtxRdhNTt1mIq9G39OVsDIxaKOfGfv0QlJuwCYZnEcvy90BOaj22ISeveYlEisSTkopy6URLL3NVQ=="],
 
-    "@devup-ui/binding-linux-x64-gnu": ["@devup-ui/binding-linux-x64-gnu@1.1.5", "", { "os": "linux", "cpu": "x64", "libc": "glibc" }, "sha512-iz2RkXZYVyQqb3fxHTr5Z8d4ZcZjguoFyWe1RG/m+/6MUvU2kjkeJ67cwp0CM0Ya+Q04U427x2uNGJ2pSy+tTw=="],
+    "@devup-ui/binding-linux-x64-gnu": ["@devup-ui/binding-linux-x64-gnu@1.1.6", "", { "os": "linux", "cpu": "x64", "libc": "glibc" }, "sha512-8Xv6wviyNtDAVHHIiGX9lbyDFJb5wzO5sKdBc8lLrnuS0qtOI1HnKIqc8FO9+GfGAWRlNkEDaiYS4rgLzPxVxA=="],
 
-    "@devup-ui/binding-linux-x64-musl": ["@devup-ui/binding-linux-x64-musl@1.1.5", "", { "os": "linux", "cpu": "x64", "libc": "musl" }, "sha512-1j/B8/jP/6trv/6V1rYa3Fy4VsyoaKSSXuowRkyPOoBQ01dN7EqCmQPFKJsOeI8B04tuAlDbDSkOj0cxJbBcjQ=="],
+    "@devup-ui/binding-linux-x64-musl": ["@devup-ui/binding-linux-x64-musl@1.1.6", "", { "os": "linux", "cpu": "x64", "libc": "musl" }, "sha512-OS54CNt4WBTA4UUv+3O0ctX5jX6BIfL0vAMj2aoGw8zJmLkcCaZnewujSmYGk+LPATbcBicksQNXTzQ0VYgb8A=="],
 
-    "@devup-ui/binding-win32-arm64-msvc": ["@devup-ui/binding-win32-arm64-msvc@1.1.5", "", { "os": "win32", "cpu": "arm64" }, "sha512-cUeZpH/IeZJKMUnC3o+pMNzPnezQMv75gcmyT6IGZgmaXcUkFs14cZn0bECYEvoOrP+NT9rVjbwiF3pv/44kEQ=="],
+    "@devup-ui/binding-win32-arm64-msvc": ["@devup-ui/binding-win32-arm64-msvc@1.1.6", "", { "os": "win32", "cpu": "arm64" }, "sha512-5t5d2QpliM6y90M+sUMtNCPBi3VodIyicZrCuSfBco6E22eloyAp9jph/o/fGJ+DwuG9Gph/19gKlrX6fjkNYw=="],
 
-    "@devup-ui/binding-win32-x64-msvc": ["@devup-ui/binding-win32-x64-msvc@1.1.5", "", { "os": "win32", "cpu": "x64" }, "sha512-Vg7kCNY5MxrUr7Kl8EM2SGc8ILYVJW6uzNLWWnmy3YFOZZgpYAaWmZo94I44t4sxfQV8u2ta50deSgpYYB6SPA=="],
+    "@devup-ui/binding-win32-x64-msvc": ["@devup-ui/binding-win32-x64-msvc@1.1.6", "", { "os": "win32", "cpu": "x64" }, "sha512-Kk7MI7w9cY9rGI0crEgZducms4xyCYbbIwSTgTI9FbZNSEQdIOocVVgw1vijsCSb2CnWLA20XK7tjQ5FfmewTA=="],
 
-    "@devup-ui/components": ["@devup-ui/components@1.2.3", "", { "dependencies": { "@devup-ui/react": "^1.1.2", "clsx": "^2.1.1" }, "peerDependencies": { "react": "^18 || ^19" } }, "sha512-kXSfqWSSRFw3uEcV5pgFeRisCBx4hMUcrMgccnfOB2pf0HurPaiFR/SzIWCjF5njOlpz6O6f/QWLyaUl2kHXnQ=="],
+    "@devup-ui/components": ["@devup-ui/components@1.2.4", "", { "dependencies": { "@devup-ui/react": "^1.1.2", "clsx": "^2.1.1" }, "peerDependencies": { "react": "^18 || ^19" } }, "sha512-gh471UgnT+Ns361Sgoz7OdZlzzBqZlkUpLFDPc8R4c++g9SJdFhiFQJA1trheVyq+FdDA6kE0D2nJkgXEZtJug=="],
 
     "@devup-ui/eslint-plugin": ["@devup-ui/eslint-plugin@1.0.19", "", { "dependencies": { "@typescript-eslint/utils": "^8.68", "typescript-eslint": "^8.68" } }, "sha512-Xu9jvbd5Dso2O+6j+rAB0Urqsj5qLsqMRRXd5hXki3EvIKW7/Fz4X+P5K9vPyqkubL5BtNG8GXY6E0M3t0j0lQ=="],
 
-    "@devup-ui/plugin-utils": ["@devup-ui/plugin-utils@1.1.6", "", { "dependencies": { "@devup-ui/binding": "^1.1.5", "@devup-ui/wasm": "^1.1.5" } }, "sha512-OArrTMapd6HWWHNxBNrb0c6iHdTXmy8YqXlGuF6YfLMERbmGDfcUDXoE2bj0rH3EaH7Th5ItyoUhmm8+SNlbtw=="],
+    "@devup-ui/plugin-utils": ["@devup-ui/plugin-utils@1.1.7", "", { "dependencies": { "@devup-ui/binding": "^1.1.6", "@devup-ui/wasm": "^1.1.6" } }, "sha512-ZOFQy4yLzNhuGMpamRdKM72Zlpx3eCrA8hij7dvAYaEuhYE0g6Q/I/01zTa4pWD2DXGaCmwrjkVau36vf78Opg=="],
 
     "@devup-ui/react": ["@devup-ui/react@1.1.2", "", { "dependencies": { "csstype-extra": "latest" }, "peerDependencies": { "react": "^18 || ^19", "react-native": "*" }, "optionalPeers": ["react-native"] }, "sha512-jt13mmW+FfLd+RP1ohv7tsCysv3hdc4iGhAssM6D0Mr6cMHz9IXegAolAgZ20wfX39JMi0ZYA3gy31hot85+hg=="],
 
     "@devup-ui/reset-css": ["@devup-ui/reset-css@1.1.2", "", { "dependencies": { "@devup-ui/react": "^1.1.2" } }, "sha512-lvNOQL3qi0dynhVuKPHgBb9C4Gc6mlBTZRjpUL53ya9Z2Pu5UNGq5mOc841peQ8iiQmUDfM+aZi5x4gcLNO36A=="],
 
-    "@devup-ui/vite-plugin": ["@devup-ui/vite-plugin@1.1.6", "", { "dependencies": { "@devup-ui/plugin-utils": "^1.1.6", "@devup-ui/wasm": "^1.1.5", "parse5": "^8.1.1" }, "peerDependencies": { "vite": ">=5.0.0" } }, "sha512-rsqmcjjnfpfLnwQYzGz/R028g6AP4yE2bHKoui2oXgofOPO1m1exgwyILlBkqg2KwBHMU6F2/bEo27WfnATIlA=="],
+    "@devup-ui/vite-plugin": ["@devup-ui/vite-plugin@1.1.7", "", { "dependencies": { "@devup-ui/plugin-utils": "^1.1.7", "@devup-ui/wasm": "^1.1.6", "parse5": "^8.1.1" }, "peerDependencies": { "vite": ">=5.0.0" } }, "sha512-VVvw2ludkFjA3awClB23DnaxjDJaD0pfsPrh+6SfGKSLH5GZmAco6owbgxfm8BNQNezFLFoTlDGxM/e6aWZevQ=="],
 
-    "@devup-ui/wasm": ["@devup-ui/wasm@1.1.5", "", {}, "sha512-GOHEFk+1nXZw9WQxr2h21XgfZbX2W6jnkCrsCDVsLOwyy+5iPzcrbxx5xK8+wRZcFnJa+YmeEZGdTidc+coUXQ=="],
+    "@devup-ui/wasm": ["@devup-ui/wasm@1.1.6", "", {}, "sha512-ywMvoAnOoLWzco0Gfr92QexAnS/jOhcq5zyKRFU1pjoBfFfgpK3HvqMo23WHUoFOcO2duVJhHPPcCY+aEpKOQA=="],
 
     "@emnapi/runtime": ["@emnapi/runtime@1.11.3", "", { "dependencies": { "tslib": "^2.4.0" } }, "sha512-Xz4Tpyki7XyrpbUK1jR1AhdAdaXyhhY4lZ3neLodmhpuWfy2PAQN5B46sAiU4liOXGLkHypn/qU+jvfWSCYYLA=="],
 
