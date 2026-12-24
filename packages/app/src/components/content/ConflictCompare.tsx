@@ -141,7 +141,7 @@ export function ConflictCompare({
               <Text color="$text" typography="body600">
                 {label}
               </Text>
-              <Flex flexDir={['column', 'row']} gap={['8px', '16px']}>
+              <Flex flexDir={['column', 'row']} gap={['12px', '16px']}>
                 <Version empty={text.empty} image={image} label={text.mine}>
                   {mine}
                 </Version>
