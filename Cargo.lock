@@ -452,6 +452,7 @@ dependencies = [
  "data-encoding",
  "hmac",
  "rand 0.10.5",
+ "rstest",
  "sea-orm",
  "serde",
  "serde_json",

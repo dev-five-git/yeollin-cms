@@ -133,6 +133,34 @@ the username: `auth recover-admin haneul`.
 - The audit log records it as `auth.admin.recovered`, without the password.
 - Every device that was signed in to the account is signed out at once.
 
+### Limiting where administrators sign in from
+
+`PUT /api/auth/security` can limit the admin to a list of addresses and ranges.
+The limit covers signing in and every admin page and API, also for people who are
+signed in already: the next request from another address answers
+`403 ADDRESS_NOT_ALLOWED`. Public APIs stay open, so the site keeps working.
+
+Behind a proxy, name it in `YEOLLIN_TRUSTED_PROXIES` first. Otherwise everyone has
+the address of the proxy. `GET /api/auth/security` tells `yourAddress` as the
+server sees it; check it before you turn the limit on. A change that would lock out
+whoever makes it is refused with `OWN_ADDRESS_NOT_ALLOWED` unless it says
+`lockMeOut`.
+
+If nobody can sign in from an allowed address anymore, turn the limit off on the
+server:
+
+```bash
+./example-app auth allow-every-address
+```
+
+It applies at once without a restart, keeps the list, and is recorded in the audit
+log. `auth recover-admin` does not do this, so a lost password does not open the
+admin to every address.
+
+The same settings hold after how many wrong passwords or codes signing in is locked
+(3 to 10, 5 at first), for how long (5, 10, 30, or 60 minutes since the last
+attempt), and how long people may be away before they are signed out.
+
 ### Sessions
 
 Every request looks up the session behind its access token, so a valid signature is
@@ -143,12 +171,13 @@ not enough. These take effect with the next request, not when a token expires:
 - deleting an account
 - changing a role, which open sessions keep working with
 
-A page left unused for 30 minutes signs the person out. It warns them one minute
+A page left unused for 30 minutes, or for the 10, 20, or 60 minutes that the
+settings say, signs the person out. It warns them one minute
 before, and signing in again returns them to the page they were on. Clicks, keys,
 touches, and scrolling count as use, and so does sending a file; moving the mouse
 does not. Working in one tab keeps the others signed in, and signing out in one
 ends them all. The server ends a session that has made no request
-for 40 minutes, which covers a closed browser and a copied token.
+for ten minutes longer than that, which covers a closed browser and a copied token.
 
 If the session cannot be looked up, for example because the database is locked, the
 API answers `503 UNAVAILABLE` and nobody is signed out.
@@ -399,8 +428,9 @@ in this document.
   is unstable and changes without notice. There is no upgrade path guarantee
   between versions.
 - **Login throttling is per-process and in-memory.** `/api/auth/login` allows 5
-  failed attempts per username and source address within 5 minutes, then answers
-  `429 TOO_MANY_ATTEMPTS` until the window elapses. The counters live in the
+  failed attempts per username and source address, then answers
+  `429 TOO_MANY_ATTEMPTS` until 5 minutes after the last one. Both numbers can be
+  changed. The counters live in the
   process, so they reset on restart and are not shared between instances. Run a
   single instance, or add rate limiting in the reverse proxy as well. There is no
   backoff and no CAPTCHA.

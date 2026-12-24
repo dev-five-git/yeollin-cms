@@ -19,6 +19,12 @@ pub struct ErrorBody {
     /// Attempts left before the caller has to wait, when attempts are limited.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub remaining_attempts: Option<u32>,
+    /// Failures before a lock, once the caller is locked out.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_attempts: Option<u32>,
+    /// How long a lock lasts, once the caller is locked out.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lock_minutes: Option<u32>,
     /// Slug that the content has now, with the code `MOVED`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub moved_to: Option<String>,
@@ -53,6 +59,8 @@ pub struct PluginError {
 #[derive(Debug, Default)]
 struct ErrorDetails {
     remaining_attempts: Option<u32>,
+    max_attempts: Option<u32>,
+    lock_minutes: Option<u32>,
     moved_to: Option<String>,
     used_by: Option<String>,
     missing: Option<Vec<String>>,
@@ -144,6 +152,14 @@ impl PluginError {
         self
     }
 
+    /// Tell a caller who is locked out after how many failures, and for how long.
+    #[must_use]
+    pub fn with_lock(mut self, failures: u32, minutes: u32) -> Self {
+        self.details.max_attempts = Some(failures);
+        self.details.lock_minutes = Some(minutes);
+        self
+    }
+
     pub fn status(&self) -> StatusCode {
         self.status
     }
@@ -161,6 +177,8 @@ impl IntoResponse for PluginError {
                 error: self.message,
                 code: self.code.to_string(),
                 remaining_attempts: self.details.remaining_attempts,
+                max_attempts: self.details.max_attempts,
+                lock_minutes: self.details.lock_minutes,
                 moved_to: self.details.moved_to,
                 used_by: self.details.used_by,
                 missing: self.details.missing,

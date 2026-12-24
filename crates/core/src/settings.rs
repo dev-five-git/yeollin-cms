@@ -198,7 +198,7 @@ impl SettingsStore {
     /// Deferred subscribers use this after startup has seeded and validated the
     /// registered settings row. A missing row falls back to `Default`.
     pub async fn read_persisted<T>(
-        db: &DatabaseConnection,
+        db: &impl ConnectionTrait,
         plugin_name: &str,
     ) -> Result<T, SettingsError>
     where
@@ -208,6 +208,29 @@ impl SettingsStore {
             return Ok(T::default());
         };
         serde_json::from_value(row.value).map_err(|error| SettingsError::Invalid(error.to_string()))
+    }
+
+    /// Store settings that a plugin checks and serves itself, without registering
+    /// them. [`Self::read_persisted`] reads them.
+    pub async fn write_persisted<T>(
+        db: &impl ConnectionTrait,
+        plugin_name: &str,
+        value: &T,
+    ) -> Result<(), SettingsError>
+    where
+        T: Serialize,
+    {
+        let known = settings::Entity::find_by_id(plugin_name).one(db).await?;
+        let row = settings::ActiveModel {
+            plugin_name: Set(plugin_name.to_string()),
+            value: Set(serde_json::to_value(value).map_err(SettingsError::Serialize)?),
+            updated_at: Set(chrono::Utc::now().into()),
+        };
+        match known {
+            Some(_) => row.update(db).await?,
+            None => row.insert(db).await?,
+        };
+        Ok(())
     }
 
     pub async fn set_json(&self, plugin_name: &str, value: Value) -> Result<Value, SettingsError> {

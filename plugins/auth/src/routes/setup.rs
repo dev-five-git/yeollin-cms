@@ -11,7 +11,7 @@ use yeollin_plugin::{yeollin_auth::hash_password, AuthConfig, ClientIp, PluginEr
 
 use super::{issue_tokens, TokenResponse};
 use crate::models::user;
-use crate::{setup, throttle, validate_password};
+use crate::{setup, throttle::{self, Limit}, validate_password};
 
 const MIN_USERNAME_LEN: usize = 4;
 const MAX_USERNAME_LEN: usize = 32;
@@ -56,7 +56,7 @@ fn closed() -> PluginError {
 /// Count a wrong key against the address, and refuse once it ran out.
 fn throttle_key(source: IpAddr) -> Result<String, PluginError> {
     let bucket = throttle::key("setup-key", &source.to_string());
-    if throttle::is_locked(&bucket) {
+    if throttle::is_locked(&bucket, Limit::SETUP) {
         tracing::warn!(%source, "setup key attempts throttled");
         return Err(PluginError::too_many_requests(
             "Too many attempts. Try again later.",
@@ -85,11 +85,11 @@ pub async fn verify_setup_key(
 
     let accepted = setup::accepts(&body.setup_key);
     if !accepted {
-        throttle::record_failure(&bucket);
+        throttle::record_failure(&bucket, Limit::SETUP);
     }
     Ok(Json(VerifySetupKeyResponse {
         accepted,
-        remaining_attempts: throttle::remaining(&bucket),
+        remaining_attempts: throttle::remaining(&bucket, Limit::SETUP),
     }))
 }
 
@@ -108,7 +108,7 @@ pub async fn complete_setup(
 
     // The key comes first, so a caller without it learns nothing else.
     let Some(claim) = setup::claim(&body.setup_key) else {
-        throttle::record_failure(&bucket);
+        throttle::record_failure(&bucket, Limit::SETUP);
         return Err(PluginError::unauthorized("Setup key does not match")
             .with_code("INVALID_SETUP_KEY"));
     };

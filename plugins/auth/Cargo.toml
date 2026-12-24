@@ -22,3 +22,6 @@ hmac = { workspace = true }
 data-encoding = { workspace = true }
 tracing = { workspace = true }
 tokio = { workspace = true }
+
+[dev-dependencies]
+rstest = { workspace = true }

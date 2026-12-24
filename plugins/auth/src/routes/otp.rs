@@ -16,7 +16,7 @@ use yeollin_plugin::{
 
 use super::{confirm_password, current_account, profile, UserResponse};
 use crate::models::{recovery_code, user};
-use crate::{audit, otp, throttle};
+use crate::{audit, otp, security::SecuritySettings, throttle};
 
 #[derive(Deserialize, Schema)]
 #[serde(rename_all = "camelCase")]
@@ -62,26 +62,24 @@ pub(super) async fn verify_second_step(
     config: &AuthConfig,
     account: &user::Model,
     nonce: &str,
+    limit: throttle::Limit,
     otp_code: Option<&str>,
     recovery_code: Option<&str>,
 ) -> Result<(), PluginError> {
-    let locked = || {
-        PluginError::too_many_requests("Too many attempts. Try again later.")
-            .with_code("OTP_LOCKED")
-    };
+    let locked = || super::locked(limit).with_code("OTP_LOCKED");
     // Per account and not per address: whoever gets here knows the password, and
     // changing addresses must not buy more guesses at six digits.
     let bucket = throttle::key(&account.username, "otp");
 
     if otp_code.is_none() && recovery_code.is_none() {
-        if throttle::is_locked(&bucket) {
+        if throttle::is_locked(&bucket, limit) {
             return Err(locked());
         }
         return Err(PluginError::unauthorized("Enter the code from your app")
             .with_code("OTP_REQUIRED"));
     }
 
-    let remaining = throttle::take(&bucket).ok_or_else(locked)?;
+    let remaining = throttle::take(&bucket, limit).ok_or_else(locked)?;
     let accepted = match (otp_code, recovery_code) {
         (Some(code), _) => spend_code(db, config, account, nonce, code).await?,
         (None, Some(code)) => spend_recovery_code(db, account.id, code).await?,
@@ -171,7 +169,8 @@ async fn blocking<T: Send + 'static>(
 
 /// Replacing a connected app needs the password, so a stolen access token cannot
 /// move the second factor to someone else's phone.
-fn confirm_replacement(
+async fn confirm_replacement(
+    db: &DatabaseConnection,
     account: &user::Model,
     current_password: Option<&str>,
 ) -> Result<(), PluginError> {
@@ -181,7 +180,7 @@ fn confirm_replacement(
     let password = current_password.ok_or_else(|| {
         PluginError::conflict("Two-step verification is already on").with_code("OTP_ENABLED")
     })?;
-    confirm_password(account, password)
+    confirm_password(db, account, password).await
 }
 
 /// Create a secret for an authenticator app. Nothing changes until it is confirmed.
@@ -193,7 +192,7 @@ pub async fn start_otp(
     Json(body): Json<StartOtpRequest>,
 ) -> Result<Json<StartOtpResponse>, PluginError> {
     let account = current_account(&db, &current).await?;
-    confirm_replacement(&account, body.current_password.as_deref())?;
+    confirm_replacement(&db, &account, body.current_password.as_deref()).await?;
 
     let enrollment = otp::new_nonce();
     let secret = otp::secret(&config.jwt_secret, account.id, &enrollment);
@@ -212,7 +211,7 @@ pub async fn enable_otp(
     Json(body): Json<EnableOtpRequest>,
 ) -> Result<Json<EnableOtpResponse>, PluginError> {
     let account = current_account(&db, &current).await?;
-    confirm_replacement(&account, body.current_password.as_deref())?;
+    confirm_replacement(&db, &account, body.current_password.as_deref()).await?;
 
     let now = chrono::Utc::now();
     let secret = otp::secret(&config.jwt_secret, account.id, &body.enrollment);
@@ -269,7 +268,7 @@ pub async fn disable_otp(
     Json(body): Json<DisableOtpRequest>,
 ) -> Result<Json<UserResponse>, PluginError> {
     let account = current_account(&db, &current).await?;
-    confirm_password(&account, &body.current_password)?;
+    confirm_password(&db, &account, &body.current_password).await?;
 
     let mut transaction = events.begin().await?;
     let account = remove(transaction.connection(), account).await?;
@@ -279,7 +278,8 @@ pub async fn disable_otp(
         })
         .await?;
     transaction.commit().await?;
-    Ok(Json(profile(account)))
+    let settings = SecuritySettings::load(&db).await?;
+    Ok(Json(profile(account, &settings)))
 }
 
 /// Disconnect the app of an account and drop its recovery codes. Call it inside a

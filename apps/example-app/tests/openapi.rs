@@ -119,6 +119,7 @@ fn every_plugin_route_lives_under_its_declared_namespace() {
             "/api/auth/otp/start",
             "/api/auth/password",
             "/api/auth/refresh",
+            "/api/auth/security",
             "/api/auth/setup",
             "/api/auth/setup/verify",
             "/api/auth/users",

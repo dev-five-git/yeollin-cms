@@ -1,6 +1,7 @@
 //! auth plugin routes, mounted under the plugin API namespace.
 
 pub mod otp;
+pub mod security;
 pub mod setup;
 
 use std::sync::Arc;
@@ -19,6 +20,7 @@ use yeollin_plugin::{
 };
 
 use crate::models::{session, user};
+use crate::security::SecuritySettings;
 use crate::{audit, live, normalize_username, validate_password, throttle, token};
 
 /// Roles this plugin will store.
@@ -201,13 +203,14 @@ pub async fn login(
     Extension(ClientIp(source)): Extension<ClientIp>,
     Json(body): Json<LoginRequest>,
 ) -> Result<Json<TokenResponse>, PluginError> {
+    let settings = SecuritySettings::load(&db).await?;
+    settings.admit(source)?;
+    let limit = settings.attempts();
     let bucket = throttle::key(&body.username, &source.to_string());
 
-    if throttle::is_locked(&bucket) {
+    if throttle::is_locked(&bucket, limit) {
         tracing::warn!(%source, "sign-in throttled");
-        return Err(PluginError::too_many_requests(
-            "Too many attempts. Try again later.",
-        ));
+        return Err(locked(limit));
     }
 
     // A missing account still counts as a failure, so absent usernames cannot be
@@ -217,7 +220,7 @@ pub async fn login(
         .one(&db)
         .await?
     else {
-        throttle::record_failure(&bucket);
+        throttle::record_failure(&bucket, limit);
         return Err(invalid_credentials());
     };
 
@@ -227,7 +230,7 @@ pub async fn login(
     })?;
 
     if !matches {
-        throttle::record_failure(&bucket);
+        throttle::record_failure(&bucket, limit);
         return Err(invalid_credentials());
     }
 
@@ -239,6 +242,7 @@ pub async fn login(
             &config,
             &account,
             nonce,
+            limit,
             body.otp_code.as_deref(),
             body.recovery_code.as_deref(),
         )
@@ -249,6 +253,11 @@ pub async fn login(
         apply_new_password(&db, account.clone(), new_password).await?;
     }
     issue_tokens(&db, &config, &account, None).await
+}
+
+fn locked(limit: throttle::Limit) -> PluginError {
+    PluginError::too_many_requests("Too many attempts. Try again later.")
+        .with_lock(limit.failures, limit.minutes)
 }
 
 /// The password that replaces a temporary one before the first session starts.
@@ -280,8 +289,11 @@ fn replacement_password<'a>(
 pub async fn refresh(
     Extension(db): Extension<DatabaseConnection>,
     Extension(config): Extension<Arc<AuthConfig>>,
+    Extension(ClientIp(source)): Extension<ClientIp>,
     Json(body): Json<RefreshRequest>,
 ) -> Result<Json<TokenResponse>, PluginError> {
+    let settings = SecuritySettings::load(&db).await?;
+    settings.admit(source)?;
     let presented = token::hash_refresh_token(&body.refresh_token);
 
     let stored = session::Entity::find()
@@ -291,7 +303,7 @@ pub async fn refresh(
         .ok_or_else(invalid_token)?;
 
     let now = chrono::Utc::now();
-    if !live::is_live(&stored, now) {
+    if !live::is_live(&stored, now, &settings) {
         return Err(invalid_token());
     }
     let account = user::Entity::find_by_id(stored.user_id)
@@ -357,7 +369,8 @@ pub async fn me(
     Extension(current): Extension<CurrentUser>,
 ) -> Result<Json<UserResponse>, PluginError> {
     // Read rather than echoed from the token, which outlives a role change.
-    Ok(Json(profile(current_account(&db, &current).await?)))
+    let settings = SecuritySettings::load(&db).await?;
+    Ok(Json(profile(current_account(&db, &current).await?, &settings)))
 }
 
 /// Save the caller's own preferences
@@ -377,7 +390,8 @@ pub async fn update_me(
     let mut changed: user::ActiveModel = current_account(&db, &current).await?.into();
     changed.locale = Set(Some(body.locale));
     changed.updated_at = Set(chrono::Utc::now().into());
-    Ok(Json(profile(changed.update(&db).await?)))
+    let settings = SecuritySettings::load(&db).await?;
+    Ok(Json(profile(changed.update(&db).await?, &settings)))
 }
 
 async fn current_account(
@@ -391,14 +405,14 @@ async fn current_account(
         .ok_or_else(invalid_credentials)
 }
 
-fn profile(account: user::Model) -> UserResponse {
+fn profile(account: user::Model, settings: &SecuritySettings) -> UserResponse {
     UserResponse {
         username: account.username,
         role: account.role,
         name: account.name,
         locale: account.locale,
         otp_enabled_at: account.otp_enabled_at.map(|at| at.to_rfc3339()),
-        idle_timeout_seconds: live::IDLE_TIMEOUT.as_secs(),
+        idle_timeout_seconds: settings.idle_timeout().as_secs(),
     }
 }
 
@@ -644,13 +658,16 @@ pub async fn delete_user(
 }
 
 /// Check the caller's own password again before a sensitive change.
-fn confirm_password(account: &user::Model, password: &str) -> Result<(), PluginError> {
+async fn confirm_password(
+    db: &DatabaseConnection,
+    account: &user::Model,
+    password: &str,
+) -> Result<(), PluginError> {
     // Without a limit, a stolen access token could be used to guess the password.
+    let limit = SecuritySettings::load(db).await?.attempts();
     let bucket = throttle::key(&account.username, "password-check");
-    if throttle::is_locked(&bucket) {
-        return Err(PluginError::too_many_requests(
-            "Too many attempts. Try again later.",
-        ));
+    if throttle::is_locked(&bucket, limit) {
+        return Err(locked(limit));
     }
 
     let matches = verify_password(password, &account.password_hash).map_err(|error| {
@@ -658,7 +675,7 @@ fn confirm_password(account: &user::Model, password: &str) -> Result<(), PluginE
         PluginError::internal()
     })?;
     if !matches {
-        throttle::record_failure(&bucket);
+        throttle::record_failure(&bucket, limit);
         return Err(invalid_credentials());
     }
     throttle::clear(&bucket);
@@ -680,7 +697,7 @@ pub async fn change_password(
 
     // Proving the current password is what stops a stolen access token from
     // becoming a permanent takeover.
-    confirm_password(&account, &body.current_password)?;
+    confirm_password(&db, &account, &body.current_password).await?;
 
     apply_new_password(&db, account.clone(), &body.new_password).await?;
     // Every session is gone now, so give this device a new one.

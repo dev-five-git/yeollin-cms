@@ -17,7 +17,7 @@ const FORWARDED_FOR: &str = "x-forwarded-for";
 pub struct ClientIp(pub IpAddr);
 
 /// One address, or all that start with the same bits, such as `10.0.0.0/8`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct IpRange {
     network: IpAddr,
     prefix: u32,
@@ -46,6 +46,17 @@ impl FromStr for IpRange {
         if prefix > bits {
             return Err(invalid());
         }
+        // Without the bits after the prefix, so equal ranges are equal.
+        let network = match network {
+            IpAddr::V4(address) => {
+                let mask = u32::MAX.checked_shl(bits - prefix).unwrap_or(0);
+                IpAddr::V4((address.to_bits() & mask).into())
+            }
+            IpAddr::V6(address) => {
+                let mask = u128::MAX.checked_shl(bits - prefix).unwrap_or(0);
+                IpAddr::V6((address.to_bits() & mask).into())
+            }
+        };
         Ok(Self { network, prefix })
     }
 }
@@ -154,6 +165,15 @@ mod tests {
         #[case] inside: bool,
     ) {
         assert_eq!(range.contains(address), inside);
+    }
+
+    #[rstest]
+    #[case::one("10.0.0.7", "10.0.0.7/32")]
+    #[case::from_inside("10.0.0.7/24", "10.0.0.0/24")]
+    #[case::everyone("10.0.0.7/0", "0.0.0.0/0")]
+    #[case::ipv6("2001:db8::7/32", "2001:db8::/32")]
+    fn ranges_with_the_same_addresses_are_equal(#[case] a: IpRange, #[case] b: IpRange) {
+        assert_eq!(a, b);
     }
 
     #[rstest]

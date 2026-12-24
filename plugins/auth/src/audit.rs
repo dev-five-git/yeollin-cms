@@ -3,6 +3,8 @@
 use serde::Serialize;
 use yeollin_plugin::Event;
 
+use crate::security::SecuritySettings;
+
 macro_rules! audited {
     ($name:ident = $event:literal { $($field:ident),+ }) => {
         #[derive(Serialize)]
@@ -25,3 +27,29 @@ audited!(PasswordReset = "auth.password.reset" { username, by });
 audited!(OtpDisabled = "auth.otp.disabled" { username });
 audited!(OtpReset = "auth.otp.reset" { username, by });
 audited!(AdminRecovered = "auth.admin.recovered" { username });
+
+/// Someone changed where, how often, and for how long people may sign in.
+#[derive(Serialize)]
+pub(crate) struct SecurityChanged {
+    pub(crate) by: String,
+    pub(crate) before: SecuritySettings,
+    pub(crate) after: SecuritySettings,
+}
+
+impl Event for SecurityChanged {
+    const NAME: &'static str = "auth.security.changed";
+    const AUDIT: bool = true;
+}
+
+/// The server command opened the admin to every address.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AddressLimitTurnedOff {
+    /// How many are in the list, which is kept.
+    pub(crate) allowed_addresses: usize,
+}
+
+impl Event for AddressLimitTurnedOff {
+    const NAME: &'static str = "auth.address_limit.turned_off";
+    const AUDIT: bool = true;
+}

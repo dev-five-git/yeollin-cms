@@ -8,14 +8,14 @@
 use std::time::Duration;
 
 use sea_orm::{sea_query::Expr, ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter};
-use yeollin_plugin::CurrentUser;
+use yeollin_plugin::{yeollin_auth::SessionState, ClientIp, CurrentUser};
 
-use crate::models::{session, user};
+use crate::{
+    models::{session, user},
+    security::SecuritySettings,
+};
 
-/// How long a person can be away before they are signed out.
-pub const IDLE_TIMEOUT: Duration = Duration::from_secs(30 * 60);
-
-/// Extra time the server allows on top of [`IDLE_TIMEOUT`].
+/// Extra time the server allows on top of the time that people may be away.
 ///
 /// The page counts idle time exactly but reports activity only every few
 /// minutes, so the server must not be the stricter one. It is the backstop for
@@ -28,24 +28,33 @@ const TOUCH_INTERVAL: Duration = Duration::from_secs(60);
 pub(crate) const SESSION_CLAIM: &str = "session";
 
 /// Whether the session still counts as signed in at this moment.
-pub(crate) fn is_live(session: &session::Model, now: chrono::DateTime<chrono::Utc>) -> bool {
+pub(crate) fn is_live(
+    session: &session::Model,
+    now: chrono::DateTime<chrono::Utc>,
+    settings: &SecuritySettings,
+) -> bool {
     let last_used = session.last_used_at.unwrap_or(session.created_at);
     session.revoked_at.is_none()
         && session.expires_at > now
         && now.signed_duration_since(last_used).to_std().unwrap_or_default()
-            <= IDLE_TIMEOUT + IDLE_GRACE
+            <= settings.idle_timeout() + IDLE_GRACE
 }
 
 pub(crate) async fn lookup(
     db: DatabaseConnection,
+    ClientIp(address): ClientIp,
     current: CurrentUser,
-) -> anyhow::Result<Option<CurrentUser>> {
+) -> anyhow::Result<SessionState> {
+    let settings = SecuritySettings::load(&db).await?;
+    if !settings.allows(address) {
+        return Ok(SessionState::AddressNotAllowed);
+    }
     let Some(family) = current
         .data
         .as_ref()
         .and_then(|data| data.get(SESSION_CLAIM)?.as_str())
     else {
-        return Ok(None);
+        return Ok(SessionState::Ended);
     };
     let Some(session) = session::Entity::find()
         .filter(session::Column::Family.eq(family))
@@ -53,14 +62,14 @@ pub(crate) async fn lookup(
         .one(&db)
         .await?
     else {
-        return Ok(None);
+        return Ok(SessionState::Ended);
     };
     let now = chrono::Utc::now();
-    if !is_live(&session, now) {
-        return Ok(None);
+    if !is_live(&session, now, &settings) {
+        return Ok(SessionState::Ended);
     }
     let Some(account) = user::Entity::find_by_id(session.user_id).one(&db).await? else {
-        return Ok(None);
+        return Ok(SessionState::Ended);
     };
 
     let last_used = session.last_used_at.unwrap_or(session.created_at);
@@ -76,7 +85,7 @@ pub(crate) async fn lookup(
         }
     }
 
-    Ok(Some(CurrentUser {
+    Ok(SessionState::Live(CurrentUser {
         sub: account.username,
         role: Some(account.role),
         data: current.data,
