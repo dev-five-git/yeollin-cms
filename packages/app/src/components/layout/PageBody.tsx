@@ -8,6 +8,7 @@ import { type ReactNode, useEffect, useRef } from 'react'
 import { Button } from '@/components/common/Button'
 import { IconButton } from '@/components/common/IconButton'
 import { useLocale } from '@/lib/locale'
+import { usePageTitle } from '@/lib/page-title'
 
 /** Secondary button for the title row. Only its icon fits on mobile. */
 export function PageAction({
@@ -87,6 +88,7 @@ export function PageBody({
   title: string
 }) {
   const locale = useLocale()
+  usePageTitle(title)
   return (
     <VStack
       gap={['16px', '24px']}

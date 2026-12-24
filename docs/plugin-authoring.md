@@ -1091,6 +1091,10 @@ The macro resolves the directory as
 `concat!(env!("CARGO_MANIFEST_DIR"), "/app")`. With the flat layout that is
 `/app`, never `/../app`.
 
+The tab of the browser is named after the `title` of `PageBody` and the site, in the
+language of the admin. A page without `PageBody` has the name of its entry in the menu;
+`usePageTitle` from `@/lib/page-title` gives it another one.
+
 A page that reads the query string with `useSearchParams` has to sit inside
 `<Suspense>`. vinext cannot render it ahead of time otherwise, and `yeollin build`
 fails with the address of the page.
