@@ -25,6 +25,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Added
 
+- The media settings have a screen of their own, `/media/settings`: the largest image, the largest document, and whether images need an alternative text. A number that the server would refuse is told below its field, and leaving asks before changes are lost. Settings pages of plugins now show *Plugins* as the current menu.
 - The media settings can make the alternative text of images optional with `altTextRequired`. It is required by default, as accessibility rules ask for it. If it is optional, the editor warns about an empty one, and saving, publishing, and completing a translation go on. `GET /api/media/rules` tells the settings to standard administrators.
 - Putting an image into content of the default language starts with the alternative text that the media library has for it. Other languages start without one, as it is in the default language.
 - A new media library: files show in a grid, several can be uploaded at once or dropped on the page, with the progress of each and a way to cancel, and one that is refused says why. The details of a file show its size, where it is used, its reference, and its alternative text. Deleting names the content that loses the file.

@@ -262,6 +262,11 @@ function createDemoState(): DemoState {
         homepageMessage: 'Welcome to the Yeollin CMS demo',
         maintenanceMode: false,
       },
+      '/api/media/settings': {
+        altTextRequired: true,
+        maxDocumentMegabytes: 20,
+        maxUploadMegabytes: 5,
+      },
     },
     submissions: {
       'contact-form': [
@@ -656,12 +661,11 @@ function handleMedia(
   init: RequestInit | undefined,
   url: URL,
 ) {
-  if (/^\/api\/media\/(rules|settings)$/.test(path) && method === 'GET') {
-    return json({
-      altTextRequired: true,
-      maxDocumentMegabytes: 20,
-      maxUploadMegabytes: 5,
-    })
+  // Kept with the settings of the other plugins.
+  if (path === '/api/media/settings') return null
+  const settings = state.settings['/api/media/settings']
+  if (path === '/api/media/rules' && method === 'GET') {
+    return json({ altTextRequired: settings.altTextRequired })
   }
   if (path === '/api/media' && method === 'GET') {
     const search = (url.searchParams.get('search') ?? '').toLowerCase()
@@ -673,8 +677,8 @@ function handleMedia(
     )
     const page = pageOf(found, url, 24)
     return json({
-      maxDocumentMegabytes: 20,
-      maxUploadMegabytes: 5,
+      maxDocumentMegabytes: settings.maxDocumentMegabytes,
+      maxUploadMegabytes: settings.maxUploadMegabytes,
       media: page.items,
       page: page.page,
       pageSize: page.pageSize,
