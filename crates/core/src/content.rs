@@ -1884,7 +1884,8 @@ pub fn numbered_slug(slug: &str, number: u32) -> String {
     format!("{}{end}", slug[..kept].trim_end_matches('-'))
 }
 
-pub(crate) fn random_id() -> String {
+/// An ID that nobody can guess, such as entries have.
+pub fn random_id() -> String {
     rand::random::<[u8; 16]>()
         .iter()
         .fold(String::with_capacity(32), |mut value, byte| {

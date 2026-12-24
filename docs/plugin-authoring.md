@@ -495,6 +495,7 @@ A collection says what belongs to all languages by implementing more of
 | `media` | The image that all languages show. Replacing it outdates them as well. |
 | `share_media` | Copies that image from the default language into a translation. |
 | `missing_media_text` | Descriptions the image still needs, such as its alternative text. |
+| `has_title` | Return `false` if the title only tells administrators what the entry is, like the name of a banner. Every language has the same then, and a translation needs none. |
 | `clear_media_text` | Empties those descriptions once there is another image. |
 
 ### Old slugs

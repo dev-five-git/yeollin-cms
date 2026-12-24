@@ -1,6 +1,7 @@
 //! What the admin learns about a post.
 
 use serde::Serialize;
+use site::Clock;
 use vespera::Schema;
 use yeollin_plugin::{
     yeollin_core::{ContentEdit, LanguageStatus},
@@ -12,7 +13,7 @@ use crate::{
     models::{attachments, posts},
     post::{options_edit, Post, PostFields},
     review::{PostApproval, PostReview},
-    visibility::{Clock, PostStatus},
+    visibility::{PostClock, PostStatus},
 };
 
 #[derive(Clone, Debug, Serialize, Schema)]

@@ -12,6 +12,7 @@ use sea_orm::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
+use site::Clock;
 use vespera::Schema;
 use yeollin_plugin::{
     yeollin_core::{
@@ -27,7 +28,7 @@ use crate::{
     board::Board,
     edits::Edit,
     models::{attachments, post_edits, posts},
-    visibility::{state, Clock, PostStatus, VISIBLE},
+    visibility::{state, PostClock, PostStatus, VISIBLE},
 };
 
 pub(crate) const COLLECTION: &str = "posts";

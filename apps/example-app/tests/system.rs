@@ -5748,6 +5748,210 @@ async fn assembled_system_approves_posts_and_their_changes() {
 }
 
 #[tokio::test]
+async fn assembled_system_shows_banners() {
+    use chrono::{Duration, Utc};
+    use reqwest::Method;
+    use serde_json::json;
+
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let (admin, _) = sign_in(&client, &server, ADMIN).await;
+    add_user(&client, &server, &admin, "member").await;
+    let (member, _) = sign_in(&client, &server, "member").await;
+    let send = async |method: Method, path: &str, token: &str, body: Value| {
+        let request = client.request(method, server.url(path)).bearer_auth(token).json(&body);
+        let response = request.send().await.unwrap();
+        (response.status().as_u16(), response.json::<Value>().await.unwrap_or_default())
+    };
+    // Whoever may do it.
+    let done = async |method: Method, path: &str, body: Value| {
+        let token = if path.starts_with("/api/banners/positions") { &admin } else { &member };
+        let (code, answer) = send(method, path, token, body).await;
+        assert_eq!(code, 200, "{path}: {answer}");
+        answer
+    };
+    let refused = async |method: Method, path: &str, body: Value| {
+        let (code, answer) = send(method, path, &admin, body).await;
+        (code, answer["code"].as_str().unwrap_or_default().to_string())
+    };
+    // Without an account.
+    let ask = async |query: &str| {
+        let path = format!("/api/banners/public?{query}");
+        let response = client.get(server.url(&path)).send().await.unwrap();
+        (response.status().as_u16(), response.json::<Value>().await.unwrap_or_default())
+    };
+    let on_site = async |query: &str| {
+        let (code, answer) = ask(query).await;
+        assert_eq!(code, 200, "{query}: {answer}");
+        let banners = answer["banners"].as_array().unwrap().iter();
+        banners.map(|banner| banner["alt"].as_str().unwrap().to_string()).collect::<Vec<_>>()
+    };
+    let english = json!({ "languages": [{ "code": "en", "public": true }] });
+    assert_eq!(send(Method::PATCH, "/api/site/settings", &admin, english).await.0, 200);
+
+    // Everyone can put a banner somewhere from the start. Only administrators say where.
+    let positions = "/api/banners/positions";
+    let (_, first) = send(Method::GET, positions, &member, Value::Null).await;
+    assert_eq!(first["positions"].as_array().unwrap().len(), 1);
+    let main = first["positions"][0].clone();
+    assert_eq!((&main["slug"], &main["name"]), (&"main-top".into(), &"메인 상단".into()));
+    let main = main["id"].as_str().unwrap();
+    let at_main = format!("{positions}/{main}");
+    let sub = json!({ "name": " 하위  페이지 ", "slug": "sub" });
+    assert_eq!(send(Method::POST, positions, &member, sub.clone()).await.0, 403);
+    assert_eq!(refused(Method::DELETE, &at_main, Value::Null).await, (409, "LAST_POSITION".into()));
+    let made = done(Method::POST, positions, sub.clone()).await;
+    assert_eq!(made["name"], "하위 페이지");
+    assert_eq!(refused(Method::POST, positions, sub).await.0, 409);
+    let sub = made["id"].as_str().unwrap();
+    let at_sub = format!("{positions}/{sub}");
+    let blank = json!({ "name": " " });
+    assert_eq!(refused(Method::PATCH, &at_sub, blank).await, (400, "NAME_REQUIRED".into()));
+    let renamed = done(Method::PATCH, &at_sub, json!({ "name": "안쪽" })).await;
+    assert_eq!((&renamed["name"], &renamed["slug"]), (&"안쪽".into(), &"sub".into()));
+    let moved = done(Method::POST, &format!("{at_sub}/move"), json!({ "up": true })).await;
+    assert_eq!(moved["positions"][0]["slug"], "sub");
+
+    // The site is in Seoul.
+    let day = |days: i64| (Utc::now() + Duration::hours(9) + Duration::days(days)).date_naive().to_string();
+    let banners = "/api/banners";
+    let image = "media:0123456789abcdef0123456789abcdef";
+    let banner = |name: &str, more: Value| {
+        let fields = json!({ "image": image, "alt": name, "link": "/news", "newWindow": false });
+        let mut banner = json!({ "name": name, "positionId": main, "fields": fields });
+        banner.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        banner
+    };
+    let undescribed = json!({ "fields": { "image": image } });
+    let elsewhere = json!({ "fields": { "image": image, "alt": "축제", "link": "javascript:alert(1)" } });
+    for (more, expected) in [
+        (json!({ "name": "" }), (400, "INCOMPLETE")),
+        (json!({ "fields": { "alt": "축제" } }), (400, "INCOMPLETE")),
+        (undescribed, (400, "INCOMPLETE")),
+        (elsewhere, (400, "BAD_REQUEST")),
+        (json!({ "endsOn": day(-1) }), (400, "END_TOO_EARLY")),
+        (json!({ "positionId": "nowhere" }), (404, "UNKNOWN_POSITION")),
+    ] {
+        let (code, reason) = refused(Method::POST, banners, banner("축제", more.clone())).await;
+        assert_eq!((code, reason.as_str()), expected, "{more}");
+    }
+
+    // New ones come first. Visitors see those whose days include today.
+    let festival = done(Method::POST, banners, banner("축제", json!({ "endsOn": day(3) }))).await;
+    assert_eq!((&festival["showing"], &festival["startsOn"]), (&"shown".into(), &day(0).into()));
+    let planned = done(Method::POST, banners, banner("휴관", json!({ "startsOn": day(1) }))).await;
+    assert_eq!((&planned["showing"], &planned["endsOn"]), (&"planned".into(), &Value::Null));
+    let sea = done(Method::POST, banners, banner("바다", json!({}))).await;
+    let at = |banner: &Value| format!("{banners}/{}", banner["id"].as_str().unwrap());
+    let listed = async |query: &str| {
+        let list = done(Method::GET, &format!("{banners}?position={main}{query}"), Value::Null).await;
+        let names = list["banners"].as_array().unwrap().iter();
+        names.map(|banner| banner["name"].as_str().unwrap().to_string()).collect::<Vec<_>>()
+    };
+    assert_eq!(listed("").await, ["바다", "휴관", "축제"]);
+    assert_eq!(listed("&showing=planned").await, ["휴관"]);
+    assert_eq!(listed("&page=2&pageSize=2").await, ["축제"]);
+    assert_eq!(on_site("position=main-top").await, ["바다", "축제"]);
+    assert_eq!(on_site("position=sub").await, Vec::<String>::new());
+    assert_eq!(ask("position=nowhere").await.0, 404);
+    let (_, shown) = ask("position=main-top").await;
+    assert_eq!(
+        shown["banners"][0],
+        json!({
+            "id": sea["id"], "image": image, "mobileImage": null, "alt": "바다", "link": "/news",
+            "newWindow": false, "locale": "ko", "translated": true,
+        }),
+        "nobody outside learns the name"
+    );
+    let at_festival = at(&festival);
+    assert_eq!(done(Method::POST, &format!("{at_festival}/move"), json!({ "up": true })).await["moved"], true);
+    assert_eq!(done(Method::POST, &format!("{at_festival}/move"), json!({ "up": true })).await["moved"], true);
+    assert_eq!(done(Method::POST, &format!("{at_festival}/move"), json!({ "up": true })).await["moved"], false);
+    assert_eq!(listed("").await, ["축제", "바다", "휴관"]);
+
+    // A translation begins with the images and the link of the default language.
+    let translated = format!("{at_festival}/translations/en");
+    let mut text = done(Method::GET, &translated, Value::Null).await;
+    assert_eq!((&text["state"], &text["revision"]), (&"missing".into(), &0.into()));
+    assert_eq!((&text["fields"]["link"], &text["fields"]["alt"]), (&"/news".into(), &"".into()));
+    text["fields"]["alt"] = "Festival".into();
+    let saved = done(Method::PUT, &translated, json!({ "fields": text["fields"], "complete": false })).await;
+    assert_eq!(saved["state"], "draft");
+    assert_eq!(on_site("position=main-top&locale=en").await, ["축제", "바다"]);
+    done(Method::PUT, &translated, json!({ "fields": text["fields"], "complete": true })).await;
+    assert_eq!(on_site("position=main-top&locale=en").await, ["Festival", "바다"]);
+    let state = async || done(Method::GET, &at_festival, Value::Null).await["languages"][1]["state"].clone();
+    // The name is not for visitors, but the link is.
+    done(Method::PUT, &at_festival, json!({ "name": "시민 축제" })).await;
+    assert_eq!(state().await, "complete");
+    let linked = json!({ "image": image, "alt": "축제", "link": "/festival" });
+    done(Method::PUT, &at_festival, json!({ "fields": linked })).await;
+    assert_eq!(state().await, "outdated");
+    let empty = json!({ "missingTranslation": "empty" });
+    assert_eq!(send(Method::PATCH, "/api/site/settings", &admin, empty).await.0, 200);
+    assert_eq!(on_site("position=main-top&locale=en").await, ["Festival"]);
+
+    // Whoever stops one does not touch its days, and days do not bring it back.
+    assert_eq!(refused(Method::POST, &format!("{}/stop", at(&planned)), Value::Null).await, (409, "NOT_SHOWN".into()));
+    let stopped = done(Method::POST, &format!("{at_festival}/stop"), Value::Null).await;
+    assert_eq!((&stopped["showing"], &stopped["stopped"]["by"]), (&"ended".into(), &"member".into()));
+    assert_eq!(stopped["endsOn"], day(3));
+    assert_eq!(on_site("position=main-top").await, ["바다"]);
+    let base = json!({ "content": stopped["contentEdit"]["revision"], "options": 0 });
+    let over = json!({ "startsOn": day(-5), "endsOn": day(-1), "base": base });
+    assert_eq!(done(Method::PUT, &at_festival, over).await["showing"], "ended");
+    let show = format!("{at_festival}/show");
+    assert_eq!(refused(Method::POST, &show, Value::Null).await, (409, "PERIOD_OVER".into()));
+    let stale = json!({ "endsOn": "", "base": base });
+    assert_eq!(refused(Method::PUT, &at_festival, stale).await, (409, "EDIT_CONFLICT".into()));
+    let longer = done(Method::PUT, &at_festival, json!({ "endsOn": "" })).await;
+    assert_eq!((&longer["showing"], &longer["endsOn"]), (&"ended".into(), &Value::Null));
+    assert_eq!(done(Method::POST, &show, Value::Null).await["showing"], "shown");
+    assert_eq!(on_site("position=main-top").await, ["축제", "바다"]);
+    // Banners have no drafts, so nobody can save half of one, also while it is stopped.
+    done(Method::POST, &format!("{at_festival}/stop"), Value::Null).await;
+    let half = json!({ "fields": { "alt": "축제" } });
+    assert_eq!(refused(Method::PUT, &at_festival, half).await, (400, "INCOMPLETE".into()));
+
+    // Webhooks hear of it without anyone doing anything, once the last day is over.
+    let db = Database::connect(server.writable_database_url()).await.unwrap();
+    let told = async || {
+        let sql = "SELECT payload FROM events WHERE name = 'content.seen_changed' ORDER BY id DESC LIMIT 1";
+        let row = db.query_one_raw(Statement::from_string(DbBackend::Sqlite, sql)).await.unwrap();
+        row.unwrap().try_get::<Value>("", "payload").unwrap()["content"].clone()
+    };
+    let last = told().await;
+    assert_eq!((&last["title"], &last["own"]["seen"]), (&"바다".into(), &true.into()));
+    assert_eq!(last["own"]["address"], json!({ "position": "main-top" }));
+    let sql = "UPDATE banners_banners SET ends_on = '2026-01-01' WHERE stopped_at IS NULL AND starts_on <= date('now', '+9 hours')";
+    db.execute_raw(Statement::from_string(DbBackend::Sqlite, sql)).await.unwrap();
+    assert_eq!(done(Method::GET, &at(&sea), Value::Null).await["showing"], "ended");
+    let mut tries = 0;
+    while told().await["own"]["seen"] == true {
+        tries += 1;
+        assert!(tries < 60, "nobody was told");
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    }
+    assert_eq!(told().await["own"]["seenBefore"], true);
+
+    // One that moves goes to the top of the other position, which has to stay for it.
+    let elsewhere = done(Method::PUT, &at(&planned), json!({ "positionId": sub })).await;
+    assert_eq!(elsewhere["positionId"], sub);
+    done(Method::DELETE, &at(&planned), Value::Null).await;
+    let (_, list) = send(Method::GET, positions, &member, Value::Null).await;
+    assert_eq!((&list["positions"][0]["banners"], &list["positions"][0]["inTrash"]), (&0.into(), &1.into()));
+    assert_eq!(refused(Method::DELETE, &at_sub, Value::Null).await, (409, "POSITION_IN_USE".into()));
+    let back = json!({ "ids": [planned["id"]] });
+    let (code, answer) = send(Method::POST, "/api/trash/restore", &admin, back).await;
+    assert_eq!((code, &answer["restored"]), (200, &json!([planned["id"]])));
+    let restored = done(Method::GET, &at(&planned), Value::Null).await;
+    assert_eq!((&restored["showing"], &restored["stopped"]["by"]), (&"ended".into(), &ADMIN.into()));
+    assert_eq!((&restored["startsOn"], &restored["positionId"]), (&day(1).into(), &sub.into()));
+    let shown = done(Method::POST, &format!("{}/show", at(&planned)), Value::Null).await;
+    assert_eq!(shown["showing"], "planned");
+}
+
+#[tokio::test]
 async fn assembled_system_keeps_deleted_things_in_the_trash() {
     use reqwest::{multipart, Method};
 

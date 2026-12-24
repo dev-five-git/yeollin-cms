@@ -163,7 +163,9 @@ static FILTER: LazyLock<Builder<'static>> = LazyLock::new(|| {
     filter
 });
 
-fn is_link(address: &str) -> bool {
+/// Whether a link may lead there: a page of the site such as `/news`, another site, or someone
+/// to write to or to call.
+pub fn is_link(address: &str) -> bool {
     let lower = address.to_ascii_lowercase();
     LINK_SCHEMES.iter().any(|scheme| lower.starts_with(scheme))
         // Browsers read `//` and `/\` as the start of another site.

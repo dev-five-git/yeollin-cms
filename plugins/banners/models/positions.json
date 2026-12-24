@@ -1,0 +1,42 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/model.schema.json",
+  "name": "positions",
+  "description": "Places of the site that show banners",
+  "columns": [
+    {
+      "name": "id",
+      "type": "text",
+      "nullable": false,
+      "primary_key": true
+    },
+    {
+      "name": "slug",
+      "type": "text",
+      "nullable": false,
+      "comment": "What sites ask for. It never changes"
+    },
+    {
+      "name": "name",
+      "type": "text",
+      "nullable": false,
+      "comment": "For administrators"
+    },
+    {
+      "name": "place",
+      "type": "integer",
+      "nullable": false,
+      "default": 0,
+      "index": true,
+      "comment": "Order of the positions"
+    }
+  ],
+  "constraints": [
+    {
+      "type": "unique",
+      "name": "uq_banners_positions_slug",
+      "columns": [
+        "slug"
+      ]
+    }
+  ]
+}

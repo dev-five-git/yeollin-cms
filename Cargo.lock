@@ -592,6 +592,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "banners"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "chrono",
+ "rstest",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "site",
+ "tracing",
+ "vespera",
+ "vespertide",
+ "yeollin-plugin",
+]
+
+[[package]]
 name = "base16ct"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -686,8 +704,6 @@ dependencies = [
  "anyhow",
  "axum",
  "chrono",
- "chrono-tz",
- "rand 0.10.5",
  "rstest",
  "sea-orm",
  "serde",
@@ -1441,6 +1457,7 @@ dependencies = [
  "audit-log",
  "auth",
  "axum",
+ "banners",
  "boards",
  "chrono",
  "content",
@@ -4020,6 +4037,7 @@ name = "site"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "chrono",
  "chrono-tz",
  "rand 0.10.5",
  "rstest",

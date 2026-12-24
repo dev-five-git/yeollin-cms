@@ -14,11 +14,12 @@ use sea_orm::{
     EntityTrait, QueryFilter, Set, TransactionTrait,
 };
 use serde::{Deserialize, Serialize};
+use site::Clock;
 use vespera::Schema;
 use yeollin_plugin::{
     yeollin_core::{
         entry_in, entry_published_by, entry_title_contains, entry_was_published, find_copies,
-        ContentCreated, ContentDeleted, ContentPublished, ContentQuery, ContentSnapshot,
+        random_id, ContentCreated, ContentDeleted, ContentPublished, ContentQuery, ContentSnapshot,
         ContentSort, ContentTranslation, ContentUnpublished, ContentUpdated, Images,
         LanguageState, LanguageStatus, SortOrder, TranslationInput,
     },
@@ -30,7 +31,7 @@ use yeollin_plugin::{
 use crate::{
     attachments::{assign, discard, of_posts, remove_files, Attachment},
     audit::{PostEdited, PostEditsDropped, PostStep, ReviewCancelled, ReviewRequested},
-    board::{random_id, Board},
+    board::Board,
     edits::{finish, forget, publish, take_over, Edit},
     models::{attachments, posts},
     names::unreadable,
@@ -38,7 +39,7 @@ use crate::{
     post::{copies, entry_ids, options_edit, repository, Post, PostFields, COLLECTION},
     post_response::{PostEdit, PostResponse},
     review::{self, check_unlocked, ReviewState},
-    visibility::{Clock, PostStatus},
+    visibility::{PostClock, PostStatus},
 };
 
 /// What a list calls posts without a category.

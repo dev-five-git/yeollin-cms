@@ -3,9 +3,11 @@
 //! Other plugins read the same values through
 //! `SettingsStore::read_persisted::<SiteSettings>(db, site::PLUGIN_NAME)`.
 
+mod clock;
 pub mod logo;
 mod routes;
 
+pub use clock::Clock;
 use serde::{de, Deserialize, Deserializer, Serialize};
 use vespera::Schema;
 use yeollin_plugin::{
