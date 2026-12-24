@@ -1021,7 +1021,7 @@ fn humanize_identifier(value: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_redirect_candidate, YeollinApp, TEMPLATE_PAGES};
+    use super::{is_redirect_candidate, YeollinAppBuilder, TEMPLATE_PAGES};
     use axum::http::Method;
     use serde::{Deserialize, Serialize};
     use yeollin_core::{compile_route_manifest, ContentFields, OwnContent, RouteSource};
@@ -1041,7 +1041,7 @@ mod tests {
 
     #[test]
     fn nothing_is_generated_for_own_content() {
-        let app = YeollinApp::builder().register_plugin(board("boards")).build();
+        let app = YeollinAppBuilder::new().register_plugin(board("boards")).build();
 
         let [plugin] = app.plugins() else { panic!("one plugin") };
         let [posts] = &plugin.own_content[..] else { panic!("one kind of content") };
@@ -1055,7 +1055,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "`posts` is registered more than once")]
     fn two_plugins_cannot_have_content_of_one_name() {
-        let app = YeollinApp::builder().register_plugin(board("boards"));
+        let app = YeollinAppBuilder::new().register_plugin(board("boards"));
         app.register_plugin(board("news")).build();
     }
 
