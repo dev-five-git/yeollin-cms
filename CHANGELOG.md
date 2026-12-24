@@ -160,6 +160,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Fixed
 
+- The server log has what plugins warn about. The default level left out everything but the framework and `auth`. Applications with a `main.rs` of their own should take over the filter of the example application, or set `RUST_LOG=info,sqlx=warn`.
 - Redirects work for old addresses with letters outside of ASCII. `/공지` could be saved, but browsers ask for `/%EA%B3%B5%EC%A7%80`, so visitors ended up on the sign-in page. Both ways to write it are the same address now, and it reads `/공지` everywhere. If a site has a rule for each, the one in use stays. A slash at the end of an address makes no difference anymore.
 - An encoded address of the admin, such as `/%73ignin`, cannot be the source of a redirect either.
 - Turning a redirect off, or changing it, applies to everyone at once. Browsers remembered where it had led, so someone could be sent in circles by a rule that was gone. What a browser has remembered from an earlier version stays until it forgets it.

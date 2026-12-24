@@ -6,8 +6,8 @@
 
 use std::collections::{BTreeSet, HashMap};
 use std::fmt::Write;
+use std::fs::File;
 use std::net::TcpListener;
-use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -174,19 +174,22 @@ async fn restart_after(mut server: Server, statements: &[&str]) -> Server {
 /// something else took its port first.
 async fn try_start(workdir: Arc<TempDir>, environment: &[(&str, &str)]) -> Option<Server> {
     let port = free_port();
+    let log = File::create(workdir.path().join("server.log")).expect("server log");
 
     let child = Command::new(env!("CARGO_BIN_EXE_example-app"))
         .current_dir(workdir.path())
         .env("PORT", port.to_string())
         .env("JWT_SECRET", SECRET)
+        .env("NO_COLOR", "1")
+        .env_remove("RUST_LOG")
         .env_remove("YEOLLIN_ADMIN_USERNAME")
         .env_remove("YEOLLIN_ADMIN_PASSWORD")
         .env_remove("YEOLLIN_SETUP_KEY")
         .env_remove("YEOLLIN_DEV_PROXY")
         .env_remove("YEOLLIN_TRUSTED_PROXIES")
         .envs(environment.iter().copied())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
+        .stdout(log.try_clone().expect("server log"))
+        .stderr(log)
         .kill_on_drop(true)
         .spawn()
         .expect("spawn example-app");
@@ -220,6 +223,11 @@ async fn try_start(workdir: Arc<TempDir>, environment: &[(&str, &str)]) -> Optio
 impl Server {
     fn url(&self, path: &str) -> String {
         format!("{}{path}", self.base)
+    }
+
+    /// Everything the server has logged since it started.
+    fn log(&self) -> String {
+        std::fs::read_to_string(self._workdir.path().join("server.log")).expect("server log")
     }
 
     fn database_url(&self) -> String {
@@ -3229,6 +3237,31 @@ async fn assembled_system_finds_and_changes_redirects() {
     assert_eq!(send(Method::PATCH, second.clone(), off).await.0, 200);
     assert_eq!(send(Method::DELETE, second.clone(), Value::Null).await.0, 200);
     assert_eq!(send(Method::DELETE, second, Value::Null).await.0, 404);
+}
+
+/// Whoever runs the server has to learn from its log what an upgrade has changed.
+#[tokio::test]
+async fn assembled_system_tells_which_redirects_an_upgrade_changed() {
+    let rule = |id: &str, source: &str, destination: &str| {
+        format!(
+            "INSERT INTO redirects_rules (id, source_path, destination_path, enabled, created_by, created_at, updated_at) VALUES ('{id}', '{source}', '{destination}', TRUE, 'admin', '2026-01-0{id}T00:00:00+00:00', '2026-01-0{id}T00:00:00+00:00')"
+        )
+    };
+    let rules = [
+        rule("1", "/공지", "/typed"),
+        rule("2", "/%EA%B3%B5%EC%A7%80", "/new"),
+        rule("3", "/a", "/b"),
+        rule("4", "/b", "/a"),
+    ];
+    let server = restart_after(start().await, &rules.each_ref().map(String::as_str)).await;
+    let log = server.log();
+    let line = |text: &str| {
+        let found = log.lines().find(|line| line.contains(text));
+        found.unwrap_or_else(|| panic!("{text} is not in the log: {log}"))
+    };
+    assert!(line("Removed a redirect").contains("/typed"));
+    let turned_off = line("Turned off a redirect");
+    assert!(turned_off.contains("source=\"/b\""), "{turned_off}");
 }
 
 const SETUP_KEY: &str = "7F3K-92QX-LM4D";
