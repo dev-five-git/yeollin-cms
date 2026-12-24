@@ -15,6 +15,13 @@ pub struct Model {
     /// access, personal, or change. They are kept for different times.
     #[sea_orm(default_value = "change")]
     pub audit_kind: String,
+    /// Username of the administrator who did it. Null for visitors and the server
+    #[sea_orm(indexed)]
+    pub actor: Option<String>,
+    /// What it was done to, in words that people search for
+    pub subject: Option<String>,
+    /// IP address that the request came from. Null for the server
+    pub address: Option<String>,
     #[sea_orm(indexed, default_value = "NOW()")]
     pub created_at: DateTimeWithTimeZone,
     #[sea_orm(indexed)]
@@ -29,6 +36,7 @@ pub struct Model {
 // Index definitions (SeaORM uses Statement builders externally)
 // (unnamed) on [name]
 // (unnamed) on [audit]
+// (unnamed) on [actor]
 // (unnamed) on [created_at]
 // (unnamed) on [processed_at]
 // (unnamed) on [available_at]

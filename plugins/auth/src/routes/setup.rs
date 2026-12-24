@@ -3,15 +3,15 @@
 use std::net::IpAddr;
 use std::sync::Arc;
 
-use axum::{Extension, Json};
+use axum::{http::HeaderMap, Extension, Json};
 use sea_orm::{ActiveModelTrait, DatabaseConnection, Set};
 use serde::{Deserialize, Serialize};
 use vespera::Schema;
-use yeollin_plugin::{yeollin_auth::hash_password, AuthConfig, ClientIp, PluginError};
+use yeollin_plugin::{yeollin_auth::hash_password, AuthConfig, ClientIp, EventBus, PluginError};
 
 use super::{issue_tokens, TokenResponse};
 use crate::models::user;
-use crate::{setup, throttle::{self, Limit}, validate_password};
+use crate::{audit, setup, throttle::{self, Limit}, validate_password, visits};
 
 const MIN_USERNAME_LEN: usize = 4;
 const MAX_USERNAME_LEN: usize = 32;
@@ -98,7 +98,9 @@ pub async fn verify_setup_key(
 pub async fn complete_setup(
     Extension(db): Extension<DatabaseConnection>,
     Extension(config): Extension<Arc<AuthConfig>>,
+    Extension(events): Extension<EventBus>,
     Extension(ClientIp(source)): Extension<ClientIp>,
+    headers: HeaderMap,
     Json(body): Json<CompleteSetupRequest>,
 ) -> Result<Json<TokenResponse>, PluginError> {
     if !setup::is_open() {
@@ -141,7 +143,13 @@ pub async fn complete_setup(
     throttle::clear(&bucket);
     tracing::info!(username = %account.username, "Created the first administrator");
 
-    issue_tokens(&db, &config, &account, None).await
+    let tokens = issue_tokens(&db, &config, &account, None).await?;
+    let visit = audit::Visit {
+        username: Some(account.username),
+        browser: visits::browser(&headers),
+    };
+    visits::record(&events, &audit::SignedIn(visit)).await;
+    Ok(tokens)
 }
 
 pub(super) fn validate_username(username: &str) -> Result<(), String> {

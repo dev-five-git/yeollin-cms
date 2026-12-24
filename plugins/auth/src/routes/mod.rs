@@ -4,9 +4,9 @@ pub mod otp;
 pub mod security;
 pub mod setup;
 
-use std::sync::Arc;
+use std::{net::IpAddr, sync::Arc};
 
-use axum::{extract::Path, Extension, Json};
+use axum::{extract::Path, http::HeaderMap, Extension, Json};
 use sea_orm::{
     sea_query::Expr,
     ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection, EntityTrait,
@@ -24,7 +24,7 @@ use crate::security::SecuritySettings;
 use crate::{
     audit, live, normalize_username, throttle,
     token::{self, TemporaryPassword},
-    validate_password,
+    validate_password, visits,
 };
 
 /// Roles this plugin will store.
@@ -224,10 +224,37 @@ async fn issue_tokens(
 pub async fn login(
     Extension(db): Extension<DatabaseConnection>,
     Extension(config): Extension<Arc<AuthConfig>>,
+    Extension(events): Extension<EventBus>,
     Extension(ClientIp(source)): Extension<ClientIp>,
+    headers: HeaderMap,
     Json(body): Json<LoginRequest>,
 ) -> Result<Json<TokenResponse>, PluginError> {
     let settings = SecuritySettings::load(&db).await?;
+    let outcome = sign_in(&db, &config, &settings, source, &body).await;
+
+    let known = user::Entity::find()
+        .filter(user::Column::Username.eq(normalize_username(&body.username)))
+        .one(&db)
+        .await?;
+    let visit = audit::Visit {
+        username: known.map(|account| account.username),
+        browser: visits::browser(&headers),
+    };
+    let refusal = visits::Refusal {
+        bucket: throttle::key(&body.username, &source.to_string()),
+        minutes: settings.lock_minutes,
+    };
+    visits::record_sign_in(&events, visit, &outcome, refusal).await;
+    outcome
+}
+
+async fn sign_in(
+    db: &DatabaseConnection,
+    config: &AuthConfig,
+    settings: &SecuritySettings,
+    source: IpAddr,
+    body: &LoginRequest,
+) -> Result<Json<TokenResponse>, PluginError> {
     settings.admit(source)?;
     let limit = settings.attempts();
     let bucket = throttle::key(&body.username, &source.to_string());
@@ -241,7 +268,7 @@ pub async fn login(
     // probed at a higher rate than real ones.
     let Some(account) = user::Entity::find()
         .filter(user::Column::Username.eq(normalize_username(&body.username)))
-        .one(&db)
+        .one(db)
         .await?
     else {
         throttle::record_failure(&bucket, limit);
@@ -259,11 +286,11 @@ pub async fn login(
     }
 
     throttle::clear(&bucket);
-    let new_password = replacement_password(&account, &body)?;
+    let new_password = replacement_password(&account, body)?;
     if let Some(nonce) = &account.otp_nonce {
         otp::verify_second_step(
-            &db,
-            &config,
+            db,
+            config,
             &account,
             nonce,
             limit,
@@ -274,11 +301,11 @@ pub async fn login(
     }
     // Only after the second step, so a temporary password alone changes nothing.
     if let Some(new_password) = new_password {
-        apply_new_password(&db, account.clone(), new_password).await?;
+        apply_new_password(db, account.clone(), new_password).await?;
     }
     let recovery_codes = if settings.require_otp && account.otp_nonce.is_none() {
         let (enrollment, code) = (body.enrollment.as_deref(), body.otp_code.as_deref());
-        Some(otp::connect_first_app(&db, &config, &account, enrollment, code).await?)
+        Some(otp::connect_first_app(db, config, &account, enrollment, code).await?)
     } else {
         None
     };
@@ -288,9 +315,9 @@ pub async fn login(
             Expr::value(chrono::Utc::now().fixed_offset()),
         )
         .filter(user::Column::Id.eq(account.id))
-        .exec(&db)
+        .exec(db)
         .await?;
-    let Json(tokens) = issue_tokens(&db, &config, &account, None).await?;
+    let Json(tokens) = issue_tokens(db, config, &account, None).await?;
     Ok(Json(TokenResponse {
         recovery_codes,
         ..tokens
@@ -374,6 +401,8 @@ pub async fn refresh(
 #[vespera::route(post, path = "/logout", tags = ["auth"])]
 pub async fn logout(
     Extension(db): Extension<DatabaseConnection>,
+    Extension(events): Extension<EventBus>,
+    headers: HeaderMap,
     Json(body): Json<RefreshRequest>,
 ) -> Result<Json<LogoutResponse>, PluginError> {
     let presented = token::hash_refresh_token(&body.refresh_token);
@@ -389,7 +418,7 @@ pub async fn logout(
             Some(family) => session::Column::Family.eq(family),
             None => session::Column::Id.eq(stored.id),
         };
-        session::Entity::update_many()
+        let ended = session::Entity::update_many()
             .col_expr(
                 session::Column::RevokedAt,
                 Expr::value(chrono::Utc::now().fixed_offset()),
@@ -398,6 +427,14 @@ pub async fn logout(
             .filter(session::Column::RevokedAt.is_null())
             .exec(&db)
             .await?;
+        let account = user::Entity::find_by_id(stored.user_id).one(&db).await?;
+        if let Some(account) = account.filter(|_| ended.rows_affected > 0) {
+            let visit = audit::Visit {
+                username: Some(account.username),
+                browser: visits::browser(&headers),
+            };
+            visits::record(&events, &audit::SignedOut(visit)).await;
+        }
     }
 
     // Always reports success: whether the token existed is not the caller's business.

@@ -73,6 +73,14 @@ struct RedirectChanged {
 impl Event for RedirectChanged {
     const NAME: &'static str = "redirects.changed";
     const AUDIT: bool = true;
+
+    fn actor(&self) -> Option<String> {
+        Some(self.actor.clone())
+    }
+
+    fn subject(&self) -> Option<String> {
+        Some(self.source_path.clone())
+    }
 }
 
 #[derive(Serialize)]
@@ -86,6 +94,14 @@ struct RedirectDeleted {
 impl Event for RedirectDeleted {
     const NAME: &'static str = "redirects.deleted";
     const AUDIT: bool = true;
+
+    fn actor(&self) -> Option<String> {
+        Some(self.actor.clone())
+    }
+
+    fn subject(&self) -> Option<String> {
+        Some(self.source_path.clone())
+    }
 }
 
 /// List all administrator-managed redirect rules.

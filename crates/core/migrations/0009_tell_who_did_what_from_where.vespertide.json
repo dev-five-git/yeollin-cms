@@ -1,0 +1,56 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/migration.schema.json",
+  "actions": [
+    {
+      "column": {
+        "comment": "Username of the administrator who did it. Null for visitors and the server",
+        "name": "actor",
+        "nullable": true,
+        "type": "text"
+      },
+      "fill_with": null,
+      "table": "events",
+      "type": "add_column"
+    },
+    {
+      "column": {
+        "comment": "IP address that the request came from. Null for the server",
+        "name": "address",
+        "nullable": true,
+        "type": "text"
+      },
+      "fill_with": null,
+      "table": "events",
+      "type": "add_column"
+    },
+    {
+      "column": {
+        "comment": "What it was done to, in words that people search for",
+        "name": "subject",
+        "nullable": true,
+        "type": "text"
+      },
+      "fill_with": null,
+      "table": "events",
+      "type": "add_column"
+    },
+    {
+      "constraint": {
+        "columns": [
+          "actor"
+        ],
+        "type": "index"
+      },
+      "table": "events",
+      "type": "add_constraint"
+    },
+    {
+      "type": "raw_sql",
+      "sql": "UPDATE events SET actor = CASE WHEN name IN ('auth.user.renamed', 'auth.otp.disabled') THEN json_extract(payload, '$.username') ELSE COALESCE(json_extract(payload, '$.actor'), json_extract(payload, '$.by'), json_extract(payload, '$.media.uploadedBy')) END, subject = CASE WHEN name LIKE 'auth.%' THEN json_extract(payload, '$.username') WHEN name LIKE 'content.%' THEN COALESCE(json_extract(payload, '$.content.title'), json_extract(payload, '$.title')) WHEN name LIKE 'forms.%' THEN COALESCE(json_extract(payload, '$.formName') || COALESCE(' #' || json_extract(payload, '$.number'), ''), json_extract(payload, '$.name')) WHEN name LIKE 'media.%' THEN COALESCE(json_extract(payload, '$.media.originalName'), json_extract(payload, '$.originalName')) WHEN name LIKE 'redirects.%' THEN json_extract(payload, '$.sourcePath') WHEN name = 'settings.changed' THEN json_extract(payload, '$.plugin') END WHERE audit"
+    }
+  ],
+  "comment": "tell who did what from where",
+  "created_at": "2026-12-24T06:15:54Z",
+  "id": "0487d3c7-d9f9-4154-83f5-d0f80cd5eac9",
+  "version": 9
+}

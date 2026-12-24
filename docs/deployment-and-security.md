@@ -454,6 +454,13 @@ shorter; set them at `/audit-log/settings`. The retention pass runs
 at startup, after event delivery, and before reads, but removes only processed
 audit rows; pending outbox work and non-audit events are preserved.
 
+Every sign-in, failed attempt, lock, refused address, and sign-out is recorded
+with the IP address and the browser. A username that does not exist is not
+written down, because people type their password there by mistake. Someone who
+keeps trying while locked out or from an address that is not allowed gets one
+record for each lock time. Set `YEOLLIN_TRUSTED_PROXIES` behind a reverse proxy,
+or every record shows the address of the proxy.
+
 ## Known limitations
 
 Yeollin CMS is v0.1 and pre-release. The following are known gaps, not oversights

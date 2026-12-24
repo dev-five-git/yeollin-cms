@@ -570,7 +570,15 @@ between commit and wake.
 `Event::AUDIT` defaults to `false`. Set it to `true` only when the payload is
 useful as administrator-facing history. `Event::AUDIT_KIND` is `Change` unless
 you set it: use `Personal` when someone reads, takes out, or deletes personal
-data, and `Access` for sign-ins. The kinds are kept for different times. The `audit-log` plugin reads those rows
+data, and `Access` for sign-ins. The kinds are kept for different times.
+
+An audited event should also tell who did it with `Event::actor`, the username
+from `CurrentUser`, and what it was done to with `Event::subject`, in words that
+people search for, such as a title. Both default to `None`; a record without an
+actor is shown as work of the server. The IP address of the request is added to
+audited events by itself.
+
+The `audit-log` plugin reads those rows
 directly from the outbox, newest first; it does not copy them into plugin-owned
 storage. Audit payloads therefore need the same deliberate data-minimisation as
 logs: do not emit passwords, tokens, secret values, or unnecessary personal

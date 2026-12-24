@@ -1610,6 +1610,14 @@ macro_rules! content_event {
         impl Event for $type_name {
             const NAME: &'static str = $event_name;
             const AUDIT: bool = true;
+
+            fn actor(&self) -> Option<String> {
+                Some(self.actor.clone())
+            }
+
+            fn subject(&self) -> Option<String> {
+                Some(self.content.title.clone())
+            }
         }
     };
 }
@@ -1639,6 +1647,14 @@ pub struct ContentTranslationSaved {
 impl Event for ContentTranslationSaved {
     const NAME: &'static str = CONTENT_TRANSLATION_SAVED_EVENT;
     const AUDIT: bool = true;
+
+    fn actor(&self) -> Option<String> {
+        Some(self.actor.clone())
+    }
+
+    fn subject(&self) -> Option<String> {
+        Some(self.title.clone())
+    }
 }
 
 /// An entry started or stopped answering to slugs it had before.
@@ -1657,6 +1673,14 @@ pub struct ContentOldSlugsChanged {
 impl Event for ContentOldSlugsChanged {
     const NAME: &'static str = CONTENT_OLD_SLUGS_CHANGED_EVENT;
     const AUDIT: bool = true;
+
+    fn actor(&self) -> Option<String> {
+        Some(self.actor.clone())
+    }
+
+    fn subject(&self) -> Option<String> {
+        Some(self.title.clone())
+    }
 }
 
 #[derive(Debug, thiserror::Error)]

@@ -140,6 +140,14 @@ struct MediaUploaded {
 impl Event for MediaUploaded {
     const NAME: &'static str = "media.uploaded";
     const AUDIT: bool = true;
+
+    fn actor(&self) -> Option<String> {
+        Some(self.media.uploaded_by.clone())
+    }
+
+    fn subject(&self) -> Option<String> {
+        Some(self.media.original_name.clone())
+    }
 }
 
 #[derive(Serialize)]
@@ -152,11 +160,20 @@ struct MediaUpdated {
 impl Event for MediaUpdated {
     const NAME: &'static str = "media.updated";
     const AUDIT: bool = true;
+
+    fn actor(&self) -> Option<String> {
+        Some(self.actor.clone())
+    }
+
+    fn subject(&self) -> Option<String> {
+        Some(self.media.original_name.clone())
+    }
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct MediaDeleted {
+    actor: String,
     id: String,
     reference: String,
     original_name: String,
@@ -165,6 +182,14 @@ struct MediaDeleted {
 impl Event for MediaDeleted {
     const NAME: &'static str = "media.deleted";
     const AUDIT: bool = true;
+
+    fn actor(&self) -> Option<String> {
+        Some(self.actor.clone())
+    }
+
+    fn subject(&self) -> Option<String> {
+        Some(self.original_name.clone())
+    }
 }
 
 /// List media newest first.
@@ -486,6 +511,7 @@ pub async fn delete_media(
         .await?;
     transaction
         .emit(&MediaDeleted {
+            actor: current.sub,
             id: model.id.clone(),
             reference: model.reference,
             original_name: model.original_name,

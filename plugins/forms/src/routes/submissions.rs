@@ -21,8 +21,8 @@ use site::SiteSettings;
 use vespera::Schema;
 use yeollin_plugin::{
     days::{start_of, today, zone_named},
-    AuditKind, Authorize, CurrentUser, Event, EventBus, PluginError, PluginResult, RuntimeStorage,
-    SettingsStore,
+    AuditKind, Authorize, CurrentUser, Event, EventBus, ExportReason, PluginError, PluginResult,
+    RuntimeStorage, SettingsStore,
 };
 
 use super::{canonical_id, decode_fields, find_form};
@@ -36,7 +36,6 @@ const DEFAULT_PAGE_SIZE: u64 = 20;
 const MAX_PAGE_SIZE: u64 = 100;
 const MAX_DAYS: u64 = 366;
 const MAX_SEARCH_CHARS: usize = 100;
-const MAX_REASON_CHARS: usize = 200;
 /// How many answers a row shows.
 const ANSWERS_IN_ROW: usize = 2;
 
@@ -130,22 +129,6 @@ pub struct DeleteSubmissionResponse {
     pub deleted_id: String,
 }
 
-/// Why personal data leaves the CMS.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, Schema)]
-#[serde(rename_all = "camelCase")]
-pub enum ExportReason {
-    /// Answering and informing people
-    Work,
-    /// Reports and statistics within the organization
-    Report,
-    /// Someone asked for their own data
-    PersonRequest,
-    /// Handed in for an audit or inspection
-    Audit,
-    /// Needs `reasonDetail`
-    Other,
-}
-
 #[derive(Debug, Deserialize, Schema)]
 #[serde(rename_all = "camelCase")]
 pub struct ExportSubmissionsRequest {
@@ -190,6 +173,14 @@ impl Event for SubmissionViewed {
     const NAME: &'static str = "forms.submission-viewed";
     const AUDIT: bool = true;
     const AUDIT_KIND: AuditKind = AuditKind::Personal;
+
+    fn actor(&self) -> Option<String> {
+        Some(self.actor.clone())
+    }
+
+    fn subject(&self) -> Option<String> {
+        Some(format!("{} #{}", self.form_name, self.number))
+    }
 }
 
 #[derive(Serialize)]
@@ -206,6 +197,14 @@ impl Event for SubmissionDeleted {
     const NAME: &'static str = "forms.submission-deleted";
     const AUDIT: bool = true;
     const AUDIT_KIND: AuditKind = AuditKind::Personal;
+
+    fn actor(&self) -> Option<String> {
+        Some(self.actor.clone())
+    }
+
+    fn subject(&self) -> Option<String> {
+        Some(format!("{} #{}", self.form_name, self.number))
+    }
 }
 
 #[derive(Serialize)]
@@ -230,6 +229,14 @@ impl Event for SubmissionsExported {
     const NAME: &'static str = "forms.submissions-exported";
     const AUDIT: bool = true;
     const AUDIT_KIND: AuditKind = AuditKind::Personal;
+
+    fn actor(&self) -> Option<String> {
+        Some(self.actor.clone())
+    }
+
+    fn subject(&self) -> Option<String> {
+        Some(self.form_name.clone())
+    }
 }
 
 /// Which responses are asked for.
@@ -515,12 +522,7 @@ pub async fn export_submissions(
     Json(request): Json<ExportSubmissionsRequest>,
 ) -> Result<Json<ExportSubmissionsResponse>, PluginError> {
     current.require_staff()?;
-    let reason_detail = bounded_text(
-        &request.reason_detail.unwrap_or_default(),
-        "The reason",
-        usize::from(request.reason == ExportReason::Other),
-        MAX_REASON_CHARS,
-    )?;
+    let reason_detail = request.reason.detail(request.reason_detail.as_deref())?;
     let form = find_form(&db, &request.form_id).await?;
     let conditions = Conditions::new(
         &db,
@@ -564,7 +566,7 @@ pub async fn export_submissions(
             form_id: form.id,
             form_name: form.name.clone(),
             reason: request.reason,
-            reason_detail: Some(reason_detail).filter(|detail| !detail.is_empty()),
+            reason_detail,
             from: conditions.period.map(|(from, _)| from),
             to: conditions.period.map(|(_, to)| to),
             searched: !conditions.search.is_empty(),

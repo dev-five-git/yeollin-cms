@@ -35,6 +35,25 @@
       "comment": "access, personal, or change. They are kept for different times"
     },
     {
+      "name": "actor",
+      "type": "text",
+      "nullable": true,
+      "index": true,
+      "comment": "Username of the administrator who did it. Null for visitors and the server"
+    },
+    {
+      "name": "subject",
+      "type": "text",
+      "nullable": true,
+      "comment": "What it was done to, in words that people search for"
+    },
+    {
+      "name": "address",
+      "type": "text",
+      "nullable": true,
+      "comment": "IP address that the request came from. Null for the server"
+    },
+    {
       "name": "created_at",
       "type": "timestamptz",
       "nullable": false,
