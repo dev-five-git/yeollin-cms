@@ -3,7 +3,7 @@
 use sea_orm::{ConnectionTrait, Database, DbBackend, Statement};
 use serde::{Deserialize, Serialize};
 use yeollin_core::{
-    migrate_core, ContentError, ContentFields, ContentQuery, ContentRepository, ContentSort,
+    entry_title_contains, entry_was_published, migrate_core, ContentError, ContentFields, ContentQuery, ContentRepository, ContentSort,
     ContentStatus, EventBus, NewContent, SortOrder, TranslationInput,
 };
 
@@ -174,4 +174,35 @@ async fn the_latest_edit_comes_first_by_default() {
     };
     assert_eq!(site.list(latest).await.0, ["second", "first"]);
     assert_eq!(site.list(by_title()).await.0, ["first", "second"]);
+}
+
+#[tokio::test]
+async fn entries_that_never_were_published_are_sorted_by_their_creation() {
+    let site = Site::new().await;
+    let first = site.add("A", "a", "본문").await;
+    site.add("B", "b", "본문").await;
+    site.add("C", "c", "본문").await;
+    let by_time = || ContentQuery {
+        sort: ContentSort::PublishedAt,
+        order: SortOrder::Desc,
+        ..by_title()
+    };
+    assert_eq!(site.list(by_time()).await.0, ["c", "b", "a"]);
+    site.pages.publish(&site.events, "admin", &first).await.unwrap();
+    assert_eq!(site.list(by_time()).await.0, ["a", "c", "b"]);
+    site.pages.unpublish(&site.events, "admin", &first).await.unwrap();
+    assert_eq!(site.list(by_time()).await.0, ["a", "c", "b"], "it was published before");
+
+    for (was, slugs) in [(true, vec!["a"]), (false, vec!["c", "b"])] {
+        let only = ContentQuery {
+            only: vec![entry_was_published(was)],
+            ..by_time()
+        };
+        assert_eq!(site.list(only).await.0, slugs);
+    }
+    let pinned = ContentQuery {
+        first: Some(entry_title_contains("b")),
+        ..by_time()
+    };
+    assert_eq!(site.list(pinned).await.0, ["b", "a", "c"]);
 }

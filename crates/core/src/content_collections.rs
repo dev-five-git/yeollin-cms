@@ -18,6 +18,8 @@ pub struct ContentShape {
     pub name: &'static str,
     pub label: &'static str,
     pub label_ko: Option<&'static str>,
+    /// Whether it is [`OwnContent`].
+    pub(crate) own: bool,
     state: fn(&str, &Value) -> Result<LanguageState, ContentError>,
     is_blank: fn(&str, &Value) -> Result<bool, ContentError>,
     shared: fn(&Value, Option<&Value>) -> Result<Value, ContentError>,
@@ -34,6 +36,7 @@ impl ContentShape {
             name,
             label,
             label_ko: None,
+            own: false,
             state: |title, fields| source_state(title, &read::<T>(fields)?),
             is_blank: |title, fields| Ok(is_blank(title, &read::<T>(fields)?)?),
             shared: |source, fields| {
@@ -93,7 +96,10 @@ impl OwnContent {
         assert_valid_collection_name(name);
         assert!(page_path.starts_with('/'), "`{page_path}` is not the path of a page");
         Self {
-            shape: ContentShape::new::<T>(name, label),
+            shape: ContentShape {
+                own: true,
+                ..ContentShape::new::<T>(name, label)
+            },
             page_path,
         }
     }

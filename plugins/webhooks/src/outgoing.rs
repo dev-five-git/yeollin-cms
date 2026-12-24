@@ -59,38 +59,33 @@ impl Message {
     /// Nothing if the event stays inside.
     pub fn from_event(event: &EventEnvelope) -> serde_json::Result<Option<Self>> {
         let payload = event.payload.clone();
+        // For the site that shows it, a translation is a change of the entry, and a file
+        // from the trash is there like a new one.
         let told = match event.name.as_str() {
-            CONTENT_PUBLISHED_EVENT | CONTENT_UPDATED_EVENT | CONTENT_LANGUAGES_CHANGED_EVENT => {
-                let OfContent { content } = from_value(payload)?;
-                is_public(&content).then(|| json!({ "content": shown(content) }))
-            }
+            name @ (CONTENT_PUBLISHED_EVENT
+            | CONTENT_UPDATED_EVENT
+            | CONTENT_LANGUAGES_CHANGED_EVENT
+            | CONTENT_UNPUBLISHED_EVENT
+            | CONTENT_DELETED_EVENT) => told_of(name, from_value::<OfContent>(payload)?.content),
             CONTENT_TRANSLATION_SAVED_EVENT => {
                 let OfTranslation { locale, published } = from_value(payload)?;
-                published.map(|content| json!({ "content": shown(content), "locale": locale }))
+                published.map(|content| {
+                    let payload = json!({ "content": shown(content), "locale": locale });
+                    (CONTENT_UPDATED_EVENT, payload)
+                })
             }
-            CONTENT_UNPUBLISHED_EVENT => {
-                let OfContent { content } = from_value(payload)?;
-                Some(json!({ "content": gone(content) }))
+            FORM_SUBMITTED_EVENT => {
+                Some((FORM_SUBMITTED_EVENT, to_value(from_value::<FormSubmitted>(payload)?)?))
             }
-            CONTENT_DELETED_EVENT => {
-                let OfContent { content } = from_value(payload)?;
-                is_public(&content).then(|| json!({ "content": gone(content) }))
+            MEDIA_UPLOADED_EVENT | MEDIA_RESTORED_EVENT => {
+                Some((MEDIA_UPLOADED_EVENT, to_value(from_value::<MediaUploaded>(payload)?)?))
             }
-            FORM_SUBMITTED_EVENT => Some(to_value(from_value::<FormSubmitted>(payload)?)?),
-            MEDIA_UPLOADED_EVENT | MEDIA_RESTORED_EVENT => Some(to_value(from_value::<MediaUploaded>(payload)?)?),
-            MEDIA_DELETED_EVENT => Some(to_value(from_value::<MediaDeleted>(payload)?)?),
+            MEDIA_DELETED_EVENT => {
+                Some((MEDIA_DELETED_EVENT, to_value(from_value::<MediaDeleted>(payload)?)?))
+            }
             _ => None,
         };
-        // For the site that shows it, a translation is a change of the entry, and a
-        // file from the trash is there like a new one.
-        let name = match event.name.as_str() {
-            CONTENT_TRANSLATION_SAVED_EVENT | CONTENT_LANGUAGES_CHANGED_EVENT => {
-                CONTENT_UPDATED_EVENT
-            }
-            MEDIA_RESTORED_EVENT => MEDIA_UPLOADED_EVENT,
-            name => name,
-        };
-        Ok(told.map(|payload| Self {
+        Ok(told.map(|(name, payload)| Self {
             id: event.id,
             name: name.to_string(),
             payload,
@@ -144,31 +139,60 @@ struct MediaDeleted {
     original_name: String,
 }
 
-fn is_public(content: &ContentSnapshot) -> bool {
-    content.status == ContentStatus::Published
+/// What visitors notice of an event. Nothing if they could not see the entry before,
+/// and still cannot.
+fn told_of(event: &str, content: ContentSnapshot) -> Option<(&'static str, Value)> {
+    let public = content.status == ContentStatus::Published;
+    let (before, now) = match (&content.own, event) {
+        (Some(own), _) => (own.seen_before, own.seen),
+        (None, CONTENT_PUBLISHED_EVENT) => (false, public),
+        (None, CONTENT_UNPUBLISHED_EVENT) => (true, false),
+        (None, CONTENT_DELETED_EVENT) => (public, false),
+        (None, _) => (public, public),
+    };
+    match (before, now) {
+        (false, false) => None,
+        (false, true) => Some((CONTENT_PUBLISHED_EVENT, json!({ "content": shown(content) }))),
+        (true, true) => Some((CONTENT_UPDATED_EVENT, json!({ "content": shown(content) }))),
+        (true, false) => {
+            let name = match event {
+                CONTENT_DELETED_EVENT => CONTENT_DELETED_EVENT,
+                _ => CONTENT_UNPUBLISHED_EVENT,
+            };
+            Some((name, json!({ "content": gone(content) })))
+        }
+    }
 }
 
 /// What the public API answers about the entry in the default language.
 fn shown(content: ContentSnapshot) -> Value {
-    json!({
-        "id": content.id,
-        "collection": content.collection,
-        "title": content.title,
-        "slug": content.slug,
-        "fields": content.fields,
-        "publishedAt": content.published_at,
-        "updatedAt": content.updated_at,
-    })
+    let more = json!({
+        "fields": content.fields.clone(),
+        "publishedAt": content.published_at.clone(),
+        "updatedAt": content.updated_at.clone(),
+    });
+    merged(gone(content), more)
 }
 
 /// Enough to find the entry and take it down. Its text is not public anymore.
 fn gone(content: ContentSnapshot) -> Value {
-    json!({
+    let address = match content.own {
+        Some(own) => Value::Object(own.address),
+        None => json!({ "slug": content.slug }),
+    };
+    let entry = json!({
         "id": content.id,
         "collection": content.collection,
         "title": content.title,
-        "slug": content.slug,
-    })
+    });
+    merged(entry, address)
+}
+
+fn merged(mut one: Value, other: Value) -> Value {
+    if let (Value::Object(one), Value::Object(other)) = (&mut one, other) {
+        one.extend(other);
+    }
+    one
 }
 
 #[cfg(test)]
@@ -188,6 +212,27 @@ mod tests {
 
     fn change(status: &str) -> Value {
         json!({ "actor": "haneul", "content": entry(status) })
+    }
+
+    fn post(status: &str, seen_before: bool, seen: bool) -> Value {
+        let mut post = entry(status);
+        post["collection"] = "posts".into();
+        post["own"] = json!({
+            "seenBefore": seen_before, "seen": seen,
+            "address": { "board": "notice", "number": 12 },
+        });
+        json!({ "actor": "haneul", "content": post })
+    }
+
+    fn post_address() -> Value {
+        json!({ "id": "a1", "collection": "posts", "title": "소개", "board": "notice", "number": 12 })
+    }
+
+    fn public_post() -> Value {
+        json!({ "content": merged(post_address(), json!({
+            "fields": { "body": "본문" }, "publishedAt": "2026-12-24T10:00:00+09:00",
+            "updatedAt": "2026-12-24T10:00:00+09:00",
+        })) })
     }
 
     fn translation(published: Option<Value>) -> Value {
@@ -231,6 +276,11 @@ mod tests {
     #[case::unpublished("content.unpublished", change("draft"), Some(("content.unpublished", removed())))]
     #[case::deleted("content.deleted", change("published"), Some(("content.deleted", removed())))]
     #[case::draft_deleted("content.deleted", change("draft"), None)]
+    #[case::post_published("content.published", post("published", false, true), Some(("content.published", public_post())))]
+    #[case::post_of_a_private_board("content.published", post("published", false, false), None)]
+    #[case::post_updated("content.updated", post("published", true, true), Some(("content.updated", public_post())))]
+    #[case::post_taken_down("content.unpublished", post("draft", true, false), Some(("content.unpublished", json!({ "content": post_address() }))))]
+    #[case::post_deleted("content.deleted", post("published", true, false), Some(("content.deleted", json!({ "content": post_address() }))))]
     #[case::translated("content.translation_saved", translation(Some(entry("published"))), Some(("content.updated", json!({ "content": public(), "locale": "en" }))))]
     #[case::translation_in_progress("content.translation_saved", translation(None), None)]
     #[case::old_slugs("content.old_slugs_changed", json!({ "actor": "haneul", "slug": "about" }), None)]

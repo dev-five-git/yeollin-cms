@@ -153,7 +153,7 @@ static FILTER: LazyLock<Builder<'static>> = LazyLock::new(|| {
             let allowed = match (tag, name) {
                 ("a", "href") => is_link(value),
                 ("a", "target") => value == "_blank",
-                ("img", "src") => is_media(value),
+                ("img", "src") => is_media_reference(value),
                 ("td" | "th", "colspan" | "rowspan") | ("ol", "start") => is_number(value),
                 ("th", "scope") => matches!(value, "col" | "row"),
                 _ => true,
@@ -170,7 +170,8 @@ fn is_link(address: &str) -> bool {
         || (address.starts_with('/') && !address.starts_with("//") && !address.starts_with("/\\"))
 }
 
-pub(crate) fn is_media(source: &str) -> bool {
+/// Whether it names a file of the media library, such as `media:0123…`.
+pub fn is_media_reference(source: &str) -> bool {
     source.strip_prefix(MEDIA_PREFIX).is_some_and(|id| {
         id.len() == 32
             && id

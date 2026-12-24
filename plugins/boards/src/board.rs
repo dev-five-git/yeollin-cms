@@ -97,6 +97,18 @@ impl Board {
         Ok(())
     }
 
+    /// The category that someone chose for a post. An empty ID is none.
+    pub fn category(&self, id: String) -> PluginResult<Option<String>> {
+        if id.is_empty() {
+            return Ok(None);
+        }
+        if self.categories.iter().any(|category| category.id == id) {
+            return Ok(Some(id));
+        }
+        Err(PluginError::bad_request("The board does not have this category")
+            .with_code("UNKNOWN_CATEGORY"))
+    }
+
     /// Give it another slug, which nobody else may have.
     pub async fn move_to(
         &mut self,

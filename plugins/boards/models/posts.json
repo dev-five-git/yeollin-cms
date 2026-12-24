@@ -1,0 +1,66 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/model.schema.json",
+  "name": "posts",
+  "description": "What a post has besides its content",
+  "columns": [
+    {
+      "name": "number",
+      "type": "integer",
+      "nullable": false,
+      "primary_key": {
+        "auto_increment": true
+      },
+      "comment": "How the site finds it. Never used again"
+    },
+    {
+      "name": "entry_id",
+      "type": "text",
+      "nullable": false,
+      "comment": "The content entry with its texts"
+    },
+    {
+      "name": "board_id",
+      "type": "text",
+      "nullable": false,
+      "index": true
+    },
+    {
+      "name": "category_id",
+      "type": "text",
+      "nullable": true,
+      "index": true
+    },
+    {
+      "name": "pinned",
+      "type": "boolean",
+      "nullable": false,
+      "default": false
+    },
+    {
+      "name": "options_edit",
+      "type": "integer",
+      "nullable": false,
+      "default": 0,
+      "comment": "Goes up when someone changes the category or the pin"
+    },
+    {
+      "name": "options_edited_at",
+      "type": "timestamptz",
+      "nullable": true
+    },
+    {
+      "name": "options_edited_by",
+      "type": "text",
+      "nullable": true
+    }
+  ],
+  "constraints": [
+    {
+      "type": "unique",
+      "name": "uq_boards_posts_entry_id",
+      "columns": [
+        "entry_id"
+      ]
+    }
+  ]
+}

@@ -571,8 +571,16 @@ trash. The page of the list opens an entry with `?edit=<id>`, in another languag
 `&lang=<code>`, as the search links to it that way.
 
 To save what belongs to an entry together with it, use `create_in`, `update_in`,
-`transition_in`, and `save_translation_in` with the connection of a transaction. They
-emit nothing, so the plugin emits its own events before it commits.
+`transition_in`, `save_translation_in`, and `delete_in` with the connection of a
+transaction. They emit nothing, so the plugin emits the `content.*` events before it
+commits, with `own` in the snapshot of the entry. It says whether visitors could see the
+entry before and can now, and what the public API finds it by. Webhooks go by that.
+
+A list of the plugin adds conditions to `ContentQuery`: `only` takes `entry_in` with a
+query for the IDs of the entries, and `first` is for those on top. What `delete_in` gets
+as `own` waits in the trash with the entry. A `TrashKind` named
+`content_trash_kind("posts")` reads it with `own_part_in_trash` and calls
+`restore_content`.
 
 ### Content search
 
@@ -745,7 +753,8 @@ name, and an empty choice.
 | `media.deleted` | A file is deleted. | `id`, `reference`, `originalName` |
 
 `content` is the entry in the default language: `id`, `collection`, `title`,
-`slug`, `fields`, `publishedAt`, and `updatedAt`. The body never has drafts,
+`slug`, `fields`, `publishedAt`, and `updatedAt`. A post has `board`, the slug of its
+board, and `number` instead of `slug`. The body never has drafts,
 names of accounts, or answers to a form:
 
 ```json

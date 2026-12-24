@@ -1,22 +1,36 @@
-//! Boards on their way into the trash and back.
+//! Boards and posts on their way into the trash and back.
 
 use std::{future::Future, pin::Pin};
 
+use sea_orm::{ActiveModelTrait, EntityTrait, IntoActiveModel};
 use yeollin_plugin::{
-    yeollin_core::{normalize_slug, ContentLanguages},
-    Discarded, EventTransaction, PluginResult, Restored, Restoring, TrashKind, WidgetText,
+    yeollin_core::{
+        content_trash_kind, normalize_slug, own_part_in_trash, restore_content,
+        ContentCollections, ContentLanguages, Images,
+    },
+    Discarded, EventTransaction, PluginError, PluginResult, Restored, Restoring, TrashKind,
+    WidgetText,
 };
 
 use crate::{
     audit::BoardRestored,
     board::{is_slug_free, last_position, suggest_slug, Board},
+    models::{boards, categories, posts},
     names::{self, unreadable},
+    post::content,
 };
 
 const KIND: &str = "boards";
 
-pub(crate) fn kind() -> TrashKind {
+pub(crate) fn boards() -> TrashKind {
     TrashKind::new(KIND, WidgetText::new("Boards", "게시판"), restore)
+}
+
+/// The name of the kind is the one that content of this collection has, so that the
+/// languages of the site also count the posts in the trash.
+pub(crate) fn posts() -> TrashKind {
+    let name = content_trash_kind(content().shape().name);
+    TrashKind::new(name, WidgetText::new("Posts", "게시판 글"), restore_post)
 }
 
 pub(crate) fn discarded(board: &Board, name: &str) -> PluginResult<Discarded> {
@@ -71,6 +85,33 @@ fn restore<'a>(
                 slug: board.board.slug,
             })
             .await?;
+        Ok(Restored::Done)
+    })
+}
+
+/// It comes back as a draft with the number that it had.
+fn restore_post<'a>(
+    transaction: &'a mut EventTransaction,
+    Restoring { item, actor, .. }: Restoring,
+) -> Pin<Box<dyn Future<Output = PluginResult<Restored>> + Send + 'a>> {
+    Box::pin(async move {
+        // Written up to 30 days ago, so a new column of posts needs a default there.
+        let mut own: posts::Model =
+            serde_json::from_value(own_part_in_trash(&item)).map_err(unreadable)?;
+        let db = transaction.connection();
+        if boards::Entity::find_by_id(&own.board_id).one(db).await?.is_none() {
+            return Err(PluginError::conflict("The board of this post is deleted")
+                .with_code("BOARD_DELETED"));
+        }
+        if let Some(category) = &own.category_id {
+            if categories::Entity::find_by_id(category).one(db).await?.is_none() {
+                own.category_id = None;
+            }
+        }
+        let collections = ContentCollections::new([content().shape()], Images::Served);
+        restore_content(transaction, &collections, &actor, &item, None).await?;
+        let db = transaction.connection();
+        own.into_active_model().reset_all().insert(db).await?;
         Ok(Restored::Done)
     })
 }

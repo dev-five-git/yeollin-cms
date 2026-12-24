@@ -1,0 +1,74 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/migration.schema.json",
+  "actions": [
+    {
+      "columns": [
+        {
+          "comment": "How the site finds it. Never used again",
+          "name": "number",
+          "nullable": false,
+          "primary_key": {
+            "auto_increment": true
+          },
+          "type": "integer"
+        },
+        {
+          "comment": "The content entry with its texts",
+          "name": "entry_id",
+          "nullable": false,
+          "type": "text"
+        },
+        {
+          "index": true,
+          "name": "board_id",
+          "nullable": false,
+          "type": "text"
+        },
+        {
+          "index": true,
+          "name": "category_id",
+          "nullable": true,
+          "type": "text"
+        },
+        {
+          "default": false,
+          "name": "pinned",
+          "nullable": false,
+          "type": "boolean"
+        },
+        {
+          "comment": "Goes up when someone changes the category or the pin",
+          "default": 0,
+          "name": "options_edit",
+          "nullable": false,
+          "type": "integer"
+        },
+        {
+          "name": "options_edited_at",
+          "nullable": true,
+          "type": "timestamptz"
+        },
+        {
+          "name": "options_edited_by",
+          "nullable": true,
+          "type": "text"
+        }
+      ],
+      "constraints": [
+        {
+          "columns": [
+            "entry_id"
+          ],
+          "name": "uq_boards_posts_entry_id",
+          "type": "unique"
+        }
+      ],
+      "table": "posts",
+      "type": "create_table"
+    }
+  ],
+  "comment": "create posts",
+  "created_at": "2026-12-24T15:56:12Z",
+  "id": "f2094917-c600-4b26-94aa-7a47a76be2c0",
+  "version": 2
+}

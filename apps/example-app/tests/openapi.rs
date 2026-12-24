@@ -56,6 +56,7 @@ fn documented_responses_reference_named_schemas() {
         ("/api/forms", "get"),
         ("/api/forms/public", "get"),
         ("/api/boards", "get"),
+        ("/api/boards/posts", "get"),
         ("/api/redirects", "get"),
     ] {
         let schema = &spec["paths"][path][method]["responses"]["200"]["content"]
@@ -130,6 +131,11 @@ fn every_plugin_route_lives_under_its_declared_namespace() {
             "/api/auth/users/{id}/otp",
             "/api/auth/users/{id}/password",
             "/api/boards",
+            "/api/boards/posts",
+            "/api/boards/posts/{id}",
+            "/api/boards/posts/{id}/publish",
+            "/api/boards/posts/{id}/translations/{locale}",
+            "/api/boards/posts/{id}/unpublish",
             "/api/boards/{id}",
             "/api/boards/{id}/position",
             "/api/dashboard",
