@@ -1,4 +1,10 @@
 import { exportText } from '@/components/common/export-text'
+import {
+  describeContent,
+  entryWordsOf,
+  isOfContent,
+} from '@/lib/content-activity'
+import { timeAt } from '@/lib/days'
 import type { ExportReason } from '@/lib/export-reason'
 import type { Locale } from '@/lib/locale'
 import type {
@@ -38,6 +44,8 @@ const MENU: Record<Locale, SettingWords> = {
   ko: { label: '메뉴 표시', switch: { off: '사용 안 함', on: '사용' } },
 }
 
+const ENTRIES = entryWordsOf(parts)
+
 const string = (value: unknown) => (typeof value === 'string' ? value : '')
 
 /** Who and what the records are about. */
@@ -45,6 +53,7 @@ export interface DescribeContext {
   locale: Locale
   people: People
   plugins: Plugin[]
+  timeZone: string
 }
 
 /** Someone with name and username, such as 김하늘 (kimsky). */
@@ -130,7 +139,7 @@ function settingNote(
 /** An event in words. The plugin it comes from knows them, if it is installed. */
 export function describe(
   record: AuditRecord,
-  { locale, people, plugins }: DescribeContext,
+  { locale, people, plugins, timeZone }: DescribeContext,
 ): Described {
   const { name, payload } = record
   const text = TEXT[locale]
@@ -150,17 +159,18 @@ export function describe(
       locale,
     )
   }
-  return (
-    parts[own]?.describe?.(record, {
-      configured: (kind, title, changes) =>
-        configured(kind, title, changes, wordsOf(own), locale),
-      file: (described) => file(described, record, locale),
-      locale,
-      on,
-      person: (username) => personWith(string(username), people),
-      plugins,
-    }) ?? untold(record, locale)
-  )
+  const tools: ActivityTools = {
+    configured: (kind, title, changes) =>
+      configured(kind, title, changes, wordsOf(own), locale),
+    file: (described) => file(described, record, locale),
+    locale,
+    on,
+    person: (username) => personWith(string(username), people),
+    plugins,
+    time: (moment) => timeAt(moment, timeZone),
+  }
+  if (isOfContent(name)) return describeContent(record, tools, ENTRIES)
+  return parts[own]?.describe?.(record, tools) ?? untold(record, locale)
 }
 
 /**

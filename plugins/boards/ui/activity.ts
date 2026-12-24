@@ -16,6 +16,12 @@ const namesIn = (value: unknown): string =>
     ? value.map((names) => namesIn(names)).join(', ')
     : Object.values((value ?? {}) as Record<string, string>).join(' / ')
 
+/** Where a post is, from what the public API finds it by. */
+const placeOf = ({ own }: Record<string, unknown>) => {
+  const { address } = (own ?? {}) as { address?: Record<string, unknown> }
+  return address?.board ? [`/${string(address.board)}`] : []
+}
+
 export const activity: PluginActivity = {
   describe: ({ name, payload }, { configured, locale, on }) => {
     const board = string(payload.name)
@@ -31,6 +37,9 @@ export const activity: PluginActivity = {
       case 'boards.restored':
         return on(BOARD[locale], board, [`/${string(payload.slug)}`])
     }
+  },
+  entries: {
+    posts: { name: { en: 'Post', ko: '게시판 글' }, notes: placeOf },
   },
   settings: (locale) => {
     const text = boardsText(locale)

@@ -86,6 +86,9 @@ const FESTIVAL =
 const START = new Date(DEMO_NOW).getTime()
 
 const at = (days: number) => new Date(START - days * DAY).toISOString()
+/** Nine o'clock in Seoul, in a few days. */
+export const plannedAt = () =>
+  `${new Date(Date.now() + 5 * DAY).toISOString().slice(0, 10)}T00:00:00.000Z`
 const written = (html: string) => ({
   body: { html },
   heroAlt: '',
@@ -120,7 +123,7 @@ function write(board: Board, first: number): DemoPost[] {
       status === 'draft'
         ? null
         : status === 'scheduled'
-          ? `${new Date(Date.now() + 5 * DAY).toISOString().slice(0, 10)}T00:00:00.000Z`
+          ? plannedAt()
           : at(index * 3)
     const author = AUTHORS[index % AUTHORS.length]
     const outdated = english === 'outdated'

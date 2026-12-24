@@ -91,7 +91,12 @@ export function RecordRows({
   }[kind]
 
   const rows = records?.map((record) => {
-    const { short, target } = describe(record, { locale, people, plugins })
+    const { short, target } = describe(record, {
+      locale,
+      people,
+      plugins,
+      timeZone,
+    })
     return {
       badge: (
         <Badge tone={record.action ? TONES[record.action] : 'neutral'}>
