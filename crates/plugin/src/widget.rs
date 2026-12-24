@@ -11,6 +11,7 @@ use std::sync::Arc;
 use sea_orm::DatabaseConnection;
 use serde::Serialize;
 use vespera::Schema;
+use yeollin_core::Trash;
 
 /// The same text in every language of the admin.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Schema)]
@@ -104,20 +105,26 @@ impl DayRange {
     }
 }
 
-type Load<Input, Output> = Arc<
-    dyn Fn(
-            DatabaseConnection,
-            Input,
-        ) -> Pin<Box<dyn Future<Output = anyhow::Result<Output>> + Send>>
+/// What a widget can load its data from.
+#[derive(Clone)]
+pub struct WidgetContext {
+    pub db: DatabaseConnection,
+    /// Only today for a number, in the time zone of the site.
+    pub days: DayRange,
+    /// Whether what people delete can come back, so whether to speak of the trash.
+    pub trash: Trash,
+}
+
+type Load<Output> = Arc<
+    dyn Fn(WidgetContext) -> Pin<Box<dyn Future<Output = anyhow::Result<Output>> + Send>>
         + Send
         + Sync,
 >;
 
 #[derive(Clone)]
 pub enum WidgetSource {
-    /// Gets today, in the time zone of the site.
-    Number(Load<DayRange, NumberData>),
-    Chart(Load<DayRange, ChartData>),
+    Number(Load<NumberData>),
+    Chart(Load<ChartData>),
 }
 
 /// One widget as its plugin declares it.
@@ -138,7 +145,7 @@ impl Widget {
     /// installed; see [`Self::hidden`].
     pub fn number<F, Fut>(id: &'static str, title: WidgetText, path: &'static str, load: F) -> Self
     where
-        F: Fn(DatabaseConnection, DayRange) -> Fut + Send + Sync + 'static,
+        F: Fn(WidgetContext) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = anyhow::Result<NumberData>> + Send + 'static,
     {
         Self {
@@ -147,7 +154,7 @@ impl Widget {
             path: Some(path),
             admin_only: false,
             shown: true,
-            source: WidgetSource::Number(Arc::new(move |db, today| Box::pin(load(db, today)))),
+            source: WidgetSource::Number(Arc::new(move |context| Box::pin(load(context)))),
         }
     }
 
@@ -157,7 +164,7 @@ impl Widget {
     /// [`DayRange::count`].
     pub fn chart<F, Fut>(id: &'static str, title: WidgetText, load: F) -> Self
     where
-        F: Fn(DatabaseConnection, DayRange) -> Fut + Send + Sync + 'static,
+        F: Fn(WidgetContext) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = anyhow::Result<ChartData>> + Send + 'static,
     {
         Self {
@@ -166,7 +173,7 @@ impl Widget {
             path: None,
             admin_only: false,
             shown: false,
-            source: WidgetSource::Chart(Arc::new(move |db, days| Box::pin(load(db, days)))),
+            source: WidgetSource::Chart(Arc::new(move |context| Box::pin(load(context)))),
         }
     }
 
@@ -291,7 +298,7 @@ mod tests {
                 "new",
                 WidgetText::new("New", "새"),
                 "/x",
-                |_db, _today| async { anyhow::bail!("unused") },
+                |_| async { anyhow::bail!("unused") },
             )
         };
         WidgetRegistry::new([("forms", widget()), ("forms", widget())]);

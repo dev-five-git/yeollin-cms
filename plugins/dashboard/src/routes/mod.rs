@@ -9,8 +9,9 @@ use site::SiteSettings;
 use vespera::Schema;
 use yeollin_plugin::{
     days::{days_until, today, zone_named},
+    yeollin_core::Trash,
     Authorize, ChartData, CurrentUser, DatabaseConnection, NumberData, PluginError, SettingsStore,
-    WidgetRegistry, WidgetSource, WidgetText,
+    WidgetContext, WidgetRegistry, WidgetSource, WidgetText,
 };
 
 use crate::{arrange, Content, DashboardSettings, Shortcut, PLUGIN_NAME};
@@ -153,6 +154,7 @@ pub async fn get_dashboard(
 pub async fn get_widget_data(
     Extension(db): Extension<DatabaseConnection>,
     Extension(registry): Extension<WidgetRegistry>,
+    Extension(trash): Extension<Trash>,
     Extension(current): Extension<CurrentUser>,
     Path(id): Path<String>,
     Query(query): Query<WidgetDataQuery>,
@@ -173,16 +175,18 @@ pub async fn get_widget_data(
     let today = today(chrono::Utc::now(), zone);
     let title = installed.widget.title().clone();
 
+    let context = |days| WidgetContext { db: db.clone(), days, trash };
+
     Ok(Json(match installed.widget.source() {
         WidgetSource::Number(load) => WidgetDataResponse {
             title,
-            number: Some(load(db, days_until(today, zone, 1)).await.map_err(failed)?),
+            number: Some(load(context(days_until(today, zone, 1))).await.map_err(failed)?),
             chart: None,
             previous_total: None,
         },
         WidgetSource::Chart(load) => {
             let (last, count) = period(&query, today)?;
-            let mut chart = load(db, days_until(last, zone, count * 2))
+            let mut chart = load(context(days_until(last, zone, count * 2)))
                 .await
                 .map_err(failed)?;
             // The first half is only there to compare with.

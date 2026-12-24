@@ -66,7 +66,10 @@
       "name": "@yeollin-plugin/audit-log",
       "version": "0.1.0",
       "dependencies": {
+        "@devup-ui/components": "^1.2.7",
         "@devup-ui/react": "^1.1.2",
+        "@phosphor-icons/react": "^2.1.10",
+        "@tanstack/react-query": "^5.108.9",
         "react": "^19.3.1",
       },
       "devDependencies": {
@@ -78,10 +81,15 @@
     "plugins/auth": {
       "name": "@yeollin-plugin/auth",
       "version": "0.1.0",
+      "dependencies": {
+        "@devup-ui/components": "^1.2.7",
+        "@devup-ui/react": "^1.1.2",
+        "@phosphor-icons/react": "^2.1.10",
+        "@tanstack/react-query": "^5.108.9",
+        "react": "^19.3.1",
+      },
       "devDependencies": {
-        "@devup-ui/react": "^1.1",
         "@types/react": "^19",
-        "react": "^19",
         "typescript": "^7.1",
         "vinext": "^1.4.9",
       },
@@ -89,9 +97,31 @@
     "plugins/content": {
       "name": "@yeollin-plugin/content",
       "version": "0.1.0",
+      "devDependencies": {
+        "@types/react": "^19",
+        "typescript": "^7.1",
+        "vinext": "^1.4.9",
+      },
     },
     "plugins/dashboard": {
       "name": "@yeollin-plugin/dashboard",
+      "version": "0.1.0",
+      "dependencies": {
+        "@devup-ui/react": "^1.1.2",
+        "@phosphor-icons/react": "^2.1.10",
+        "@tanstack/react-query": "^5.108.9",
+        "react": "^19.3.1",
+        "react-dom": "^19.3.1",
+      },
+      "devDependencies": {
+        "@types/react": "^19",
+        "@types/react-dom": "^19.3.0",
+        "typescript": "^7.1",
+        "vinext": "^1.4.9",
+      },
+    },
+    "plugins/example-memo-plugin": {
+      "name": "@yeollin-plugin/example-memo-plugin",
       "version": "0.1.0",
       "dependencies": {
         "@devup-ui/react": "^1.1.2",
@@ -103,27 +133,16 @@
         "vinext": "^1.4.9",
       },
     },
-    "plugins/example-memo-plugin": {
-      "name": "@yeollin-plugin/example-memo-plugin",
-      "version": "0.1.0",
-      "devDependencies": {
-        "@devup-ui/react": "^1.1",
-        "@types/react": "^19",
-        "react": "^19",
-        "typescript": "^7.1",
-        "vinext": "^1.4.9",
-      },
-    },
     "plugins/example-plugin": {
       "name": "@yeollin-plugin/example-plugin",
       "version": "0.1.0",
       "dependencies": {
+        "@devup-ui/react": "^1.1.2",
         "dayjs": "^1.11.23",
+        "react": "^19.3.1",
       },
       "devDependencies": {
-        "@devup-ui/react": "^1.1",
         "@types/react": "^19",
-        "react": "^19",
         "typescript": "^7.1",
         "vinext": "^1.4.9",
       },
@@ -133,10 +152,14 @@
       "version": "0.1.0",
       "dependencies": {
         "@devup-ui/react": "^1.1.2",
+        "@phosphor-icons/react": "^2.1.10",
+        "@tanstack/react-query": "^5.108.9",
         "react": "^19.3.1",
+        "react-dom": "^19.3.1",
       },
       "devDependencies": {
         "@types/react": "^19",
+        "@types/react-dom": "^19.3.0",
         "typescript": "^7.1",
         "vinext": "^1.4.9",
       },
@@ -145,7 +168,10 @@
       "name": "@yeollin-plugin/media",
       "version": "0.1.0",
       "dependencies": {
+        "@devup-ui/components": "^1.2.7",
         "@devup-ui/react": "^1.1.2",
+        "@phosphor-icons/react": "^2.1.10",
+        "@tanstack/react-query": "^5.108.9",
         "react": "^19.3.1",
       },
       "devDependencies": {
@@ -185,6 +211,7 @@
       "version": "0.1.0",
       "dependencies": {
         "@devup-ui/react": "^1.1.2",
+        "@tanstack/react-query": "^5.108.9",
         "react": "^19.3.1",
       },
       "devDependencies": {
@@ -197,7 +224,10 @@
       "name": "@yeollin-plugin/trash",
       "version": "0.1.0",
       "dependencies": {
+        "@devup-ui/components": "^1.2.7",
         "@devup-ui/react": "^1.1.2",
+        "@phosphor-icons/react": "^2.1.10",
+        "@tanstack/react-query": "^5.108.9",
         "react": "^19.3.1",
       },
       "devDependencies": {
@@ -1616,6 +1646,8 @@
     "@yeollin-plugin/audit-log/typescript": ["typescript@7.1.2", "", { "optionalDependencies": { "@typescript/typescript-aix-ppc64": "7.1.2", "@typescript/typescript-android-arm64": "7.1.2", "@typescript/typescript-darwin-arm64": "7.1.2", "@typescript/typescript-darwin-x64": "7.1.2", "@typescript/typescript-freebsd-arm64": "7.1.2", "@typescript/typescript-freebsd-x64": "7.1.2", "@typescript/typescript-linux-arm": "7.1.2", "@typescript/typescript-linux-arm64": "7.1.2", "@typescript/typescript-linux-loong64": "7.1.2", "@typescript/typescript-linux-mips64el": "7.1.2", "@typescript/typescript-linux-ppc64": "7.1.2", "@typescript/typescript-linux-riscv64": "7.1.2", "@typescript/typescript-linux-s390x": "7.1.2", "@typescript/typescript-linux-x64": "7.1.2", "@typescript/typescript-netbsd-arm64": "7.1.2", "@typescript/typescript-netbsd-x64": "7.1.2", "@typescript/typescript-openbsd-arm64": "7.1.2", "@typescript/typescript-openbsd-x64": "7.1.2", "@typescript/typescript-sunos-x64": "7.1.2", "@typescript/typescript-win32-arm64": "7.1.2", "@typescript/typescript-win32-x64": "7.1.2" }, "bin": { "tsc": "bin/tsc" } }, "sha512-cdQgy9zeZD9/O33DgeCRmRCC2Krndfwy28I/iE3smiIe94nXIxVHOHTWDa/uVFOXVjsUlc6IWAgtn7cGAVIEog=="],
 
     "@yeollin-plugin/auth/typescript": ["typescript@7.1.2", "", { "optionalDependencies": { "@typescript/typescript-aix-ppc64": "7.1.2", "@typescript/typescript-android-arm64": "7.1.2", "@typescript/typescript-darwin-arm64": "7.1.2", "@typescript/typescript-darwin-x64": "7.1.2", "@typescript/typescript-freebsd-arm64": "7.1.2", "@typescript/typescript-freebsd-x64": "7.1.2", "@typescript/typescript-linux-arm": "7.1.2", "@typescript/typescript-linux-arm64": "7.1.2", "@typescript/typescript-linux-loong64": "7.1.2", "@typescript/typescript-linux-mips64el": "7.1.2", "@typescript/typescript-linux-ppc64": "7.1.2", "@typescript/typescript-linux-riscv64": "7.1.2", "@typescript/typescript-linux-s390x": "7.1.2", "@typescript/typescript-linux-x64": "7.1.2", "@typescript/typescript-netbsd-arm64": "7.1.2", "@typescript/typescript-netbsd-x64": "7.1.2", "@typescript/typescript-openbsd-arm64": "7.1.2", "@typescript/typescript-openbsd-x64": "7.1.2", "@typescript/typescript-sunos-x64": "7.1.2", "@typescript/typescript-win32-arm64": "7.1.2", "@typescript/typescript-win32-x64": "7.1.2" }, "bin": { "tsc": "bin/tsc" } }, "sha512-cdQgy9zeZD9/O33DgeCRmRCC2Krndfwy28I/iE3smiIe94nXIxVHOHTWDa/uVFOXVjsUlc6IWAgtn7cGAVIEog=="],
+
+    "@yeollin-plugin/content/typescript": ["typescript@7.1.2", "", { "optionalDependencies": { "@typescript/typescript-aix-ppc64": "7.1.2", "@typescript/typescript-android-arm64": "7.1.2", "@typescript/typescript-darwin-arm64": "7.1.2", "@typescript/typescript-darwin-x64": "7.1.2", "@typescript/typescript-freebsd-arm64": "7.1.2", "@typescript/typescript-freebsd-x64": "7.1.2", "@typescript/typescript-linux-arm": "7.1.2", "@typescript/typescript-linux-arm64": "7.1.2", "@typescript/typescript-linux-loong64": "7.1.2", "@typescript/typescript-linux-mips64el": "7.1.2", "@typescript/typescript-linux-ppc64": "7.1.2", "@typescript/typescript-linux-riscv64": "7.1.2", "@typescript/typescript-linux-s390x": "7.1.2", "@typescript/typescript-linux-x64": "7.1.2", "@typescript/typescript-netbsd-arm64": "7.1.2", "@typescript/typescript-netbsd-x64": "7.1.2", "@typescript/typescript-openbsd-arm64": "7.1.2", "@typescript/typescript-openbsd-x64": "7.1.2", "@typescript/typescript-sunos-x64": "7.1.2", "@typescript/typescript-win32-arm64": "7.1.2", "@typescript/typescript-win32-x64": "7.1.2" }, "bin": { "tsc": "bin/tsc" } }, "sha512-cdQgy9zeZD9/O33DgeCRmRCC2Krndfwy28I/iE3smiIe94nXIxVHOHTWDa/uVFOXVjsUlc6IWAgtn7cGAVIEog=="],
 
     "@yeollin-plugin/dashboard/typescript": ["typescript@7.1.2", "", { "optionalDependencies": { "@typescript/typescript-aix-ppc64": "7.1.2", "@typescript/typescript-android-arm64": "7.1.2", "@typescript/typescript-darwin-arm64": "7.1.2", "@typescript/typescript-darwin-x64": "7.1.2", "@typescript/typescript-freebsd-arm64": "7.1.2", "@typescript/typescript-freebsd-x64": "7.1.2", "@typescript/typescript-linux-arm": "7.1.2", "@typescript/typescript-linux-arm64": "7.1.2", "@typescript/typescript-linux-loong64": "7.1.2", "@typescript/typescript-linux-mips64el": "7.1.2", "@typescript/typescript-linux-ppc64": "7.1.2", "@typescript/typescript-linux-riscv64": "7.1.2", "@typescript/typescript-linux-s390x": "7.1.2", "@typescript/typescript-linux-x64": "7.1.2", "@typescript/typescript-netbsd-arm64": "7.1.2", "@typescript/typescript-netbsd-x64": "7.1.2", "@typescript/typescript-openbsd-arm64": "7.1.2", "@typescript/typescript-openbsd-x64": "7.1.2", "@typescript/typescript-sunos-x64": "7.1.2", "@typescript/typescript-win32-arm64": "7.1.2", "@typescript/typescript-win32-x64": "7.1.2" }, "bin": { "tsc": "bin/tsc" } }, "sha512-cdQgy9zeZD9/O33DgeCRmRCC2Krndfwy28I/iE3smiIe94nXIxVHOHTWDa/uVFOXVjsUlc6IWAgtn7cGAVIEog=="],
 

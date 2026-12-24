@@ -8,12 +8,12 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "dayjs": "^1.11.23"
+    "@devup-ui/react": "^1.1.2",
+    "dayjs": "^1.11.23",
+    "react": "^19.3.1"
   },
   "devDependencies": {
-    "@devup-ui/react": "^1.1",
     "@types/react": "^19",
-    "react": "^19",
     "typescript": "^7.1",
     "vinext": "^1.4.9"
   }

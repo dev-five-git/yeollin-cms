@@ -1,5 +1,5 @@
 import { AppShell } from '@/components/layout/AppShell'
-import { keepsDeleted, readMenu } from '@/lib/menu-file'
+import { readBuild, readMenu } from '@/lib/menu-file'
 
 export default async function AuthLayout({
   children,
@@ -7,7 +7,7 @@ export default async function AuthLayout({
   children: React.ReactNode
 }) {
   return (
-    <AppShell keepsDeleted={await keepsDeleted()} menu={await readMenu()}>
+    <AppShell menu={await readMenu()} plugins={await readBuild()}>
       {children}
     </AppShell>
   )

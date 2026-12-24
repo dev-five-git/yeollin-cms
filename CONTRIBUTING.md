@@ -51,6 +51,7 @@ my-plugin/            # or my-app/
 │   └── main.rs       # app: entry point
 ├── app/              # vinext frontend pages
 │   └── (group)/
+├── ui/               # components, words, and API calls of the pages
 ├── package.json      # Node devDependencies for TypeScript DX
 └── tsconfig.json     # extends packages/app/tsconfig.json
 ```

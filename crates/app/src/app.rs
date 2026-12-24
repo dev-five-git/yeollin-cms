@@ -610,6 +610,8 @@ impl YeollinAppBuilder {
                 description_ko: plugin.description_ko.map(|s| s.to_string()),
                 always_in_menu: plugin.always_in_menu,
                 restores_trash: plugin.restores_trash,
+                personal_data: plugin.personal_data,
+                shows_activity: plugin.shows_activity,
                 // Known once the menu is built below.
                 in_menu: false,
                 public_api_routes: plugin

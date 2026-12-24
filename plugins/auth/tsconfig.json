@@ -2,17 +2,11 @@
   "extends": "../../packages/app/tsconfig.json",
   "compilerOptions": {
     "paths": {
+      "@/plugins/auth/*": ["./ui/*"],
       "@/*": ["../../packages/app/src/*"]
     },
     "noEmit": true
   },
-  "include": [
-    "app/**/*.ts",
-    "app/**/*.tsx",
-    "../../packages/app/vite-env.d.ts"
-  ],
-  "exclude": [
-    "node_modules",
-    "api"
-  ]
+  "include": ["../../packages/app/vite-env.d.ts", "app/**/*.ts", "app/**/*.tsx", "ui/**/*.ts", "ui/**/*.tsx"],
+  "exclude": ["node_modules"]
 }

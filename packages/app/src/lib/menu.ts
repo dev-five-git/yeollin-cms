@@ -1,3 +1,5 @@
+import { parts as homes } from '@/plugin-parts/home'
+
 import type { Locale } from './locale'
 
 export type MenuGroup =
@@ -25,7 +27,7 @@ export interface MenuEntry {
 
 export type MenuLabel = Record<Locale, string>
 
-export type MenuIconName = MenuGroup | 'dashboard' | 'other' | 'plugins'
+export type MenuIconName = MenuGroup | 'home' | 'other' | 'plugins'
 
 export interface MenuLink {
   label: MenuLabel
@@ -63,19 +65,16 @@ const GROUPS: Record<MenuGroup, MenuLabel> = {
   system: { en: 'System', ko: '시스템' },
 }
 
-const DASHBOARD: MenuSection = {
-  icon: 'dashboard',
-  id: 'dashboard',
-  label: { en: 'Dashboard', ko: '대시보드' },
-  links: [
-    {
-      label: { en: 'Dashboard', ko: '대시보드' },
-      path: '/',
-      plugin: 'dashboard',
-    },
-  ],
-  single: true,
-}
+/** The first page, if a plugin of the build brings one. */
+const HOME = Object.entries(homes)
+  .slice(0, 1)
+  .map(([plugin, { title }]): MenuSection => ({
+    icon: 'home',
+    id: 'home',
+    label: title,
+    links: [{ label: title, path: '/', plugin }],
+    single: true,
+  }))
 
 const PLUGINS: MenuSection = {
   adminOnly: true,
@@ -127,7 +126,7 @@ export function buildMenu(menus: MenuEntry[]): Menu {
 
   return {
     main: [
-      DASHBOARD,
+      ...HOME,
       ...group('boards'),
       ...group('content'),
       ...group('members'),
@@ -140,31 +139,31 @@ export function buildMenu(menus: MenuEntry[]): Menu {
   }
 }
 
-/** Pages without a menu link of their own, and the link they belong to. */
-const BELONGS_TO: Record<string, string> = {
-  '/dashboard/widget': '/',
-}
-
 /** Settings of a plugin open from the list of plugins. */
 const PLUGIN_SETTINGS = /^\/[^/]+\/settings$/
 
 /** The deepest menu link that contains the current page. */
 export function activePath(menu: Menu, pathname: string): string | undefined {
-  const owner = BELONGS_TO[pathname]
-  if (owner) return owner
-
-  const paths = [...menu.main, ...menu.settings, ...menu.pinned].flatMap(
-    (section) => section.links.map((link) => link.path),
+  const links = [...menu.main, ...menu.settings, ...menu.pinned].flatMap(
+    (section) => section.links,
   )
+  const paths = links.map(({ path }) => path)
   if (PLUGIN_SETTINGS.test(pathname) && !paths.includes(pathname)) {
     return '/settings/plugins'
   }
-  return paths
+  const [deepest] = paths
     .filter(
       (path) =>
         pathname === path || (path !== '/' && pathname.startsWith(`${path}/`)),
     )
-    .sort((a, b) => b.length - a.length)[0]
+    .sort((a, b) => b.length - a.length)
+  // Pages without a link of their own belong to the first page of their plugin.
+  return (
+    deepest ??
+    links.find(
+      ({ path, plugin }) => path === '/' && pathname.startsWith(`/${plugin}/`),
+    )?.path
+  )
 }
 
 /** Whether only an administrator may open the page. The server decides on data. */

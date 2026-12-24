@@ -112,7 +112,7 @@ flowchart TB
 1. `cargo build` ??produces a binary that can export plugin/menu metadata via
    `YEOLLIN_EXPORT`, which prints one envelope on stdout and exits.
 2. `yeollin prebuild` ??extracts the `packages/app` template into `.yeollin/app/`,
-   copies each plugin's `app/` pages in, generates typed settings forms unless a
+   copies each plugin's `app/` pages and the `ui/` they are made of, generates typed settings forms unless a
    plugin supplies `app/settings/page.tsx`, generates typed collection hubs and
    CRUD editors, and writes `menus.json` / `plugins.json`.
 3. `vinext build` ??static export to `.yeollin/app/dist/client/`, then the CLI

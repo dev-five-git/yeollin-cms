@@ -317,7 +317,7 @@ mod tests {
 
     fn registry() -> WidgetRegistry {
         let number = |id| {
-            Widget::number(id, WidgetText::new(id, id), "/", |_db, _today| async {
+            Widget::number(id, WidgetText::new(id, id), "/", |_| async {
                 anyhow::bail!("unused")
             })
         };

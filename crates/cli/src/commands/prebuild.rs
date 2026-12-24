@@ -15,7 +15,7 @@ use tokio::process::Command;
 use tracing::{debug, info};
 use yeollin_core::{
     ContentCollectionInfo, ExportEnvelope, MenuItem, PluginInfo, PluginSettingsInfo,
-    EXPORT_ENV_VAR, EXPORT_SCHEMA_VERSION,
+    EXPORT_ENV_VAR, EXPORT_SCHEMA_VERSION, HOME_DIR,
 };
 
 use crate::template::AppTemplate;
@@ -308,6 +308,8 @@ pub async fn run_prebuild(
     force: bool,
     use_proxy: bool,
 ) -> Result<()> {
+    check_personal_data(metadata)?;
+
     // 1. Prepare output directory
     prepare_output_dir(output_dir, force).await?;
 
@@ -343,6 +345,7 @@ pub async fn run_prebuild(
 
     // 7. Copy plugin frontend files (always copy, no proxy for plugins)
     let has_plugins = copy_plugin_frontends(output_dir, metadata).await?;
+    copy_plugin_ui(output_dir, metadata).await?;
 
     // 8. Ensure (auth)/layout.tsx exists if plugins were copied
     if has_plugins {
@@ -357,6 +360,27 @@ pub async fn run_prebuild(
     check_pages(output_dir, metadata).await?;
 
     info!("Prebuild complete!");
+    Ok(())
+}
+
+/// Whoever handles personal data must be able to show who used it.
+fn check_personal_data(metadata: Option<&ExportEnvelope>) -> Result<()> {
+    let plugins = metadata.map_or(&[][..], |envelope| &envelope.plugins);
+    if plugins.iter().any(|plugin| plugin.shows_activity) {
+        return Ok(());
+    }
+    let names: Vec<_> = plugins
+        .iter()
+        .filter(|plugin| plugin.personal_data)
+        .map(|plugin| format!("`{}`", plugin.name))
+        .collect();
+    if !names.is_empty() {
+        anyhow::bail!(
+            "{} handles personal data, so the application needs a plugin that shows who used it. \
+             Add `audit_log` to the plugins of `yeollin_app!`.",
+            names.join(", ")
+        );
+    }
     Ok(())
 }
 
@@ -927,6 +951,72 @@ async fn write_manifests(
     Ok(())
 }
 
+/// Files in the `ui/` of a plugin that other screens use, and the type of the export
+/// with the same name. `packages/app/src/lib/plugin-parts.ts` tells what they are for.
+const PLUGIN_PARTS: [(&str, &str); 5] = [
+    ("activity", "PluginActivity"),
+    ("demo", "PluginDemo"),
+    ("home", "PluginHome"),
+    ("images", "ImageLibrary"),
+    ("menu", "PluginMenu"),
+];
+
+/// Copy what the pages of each plugin are made of.
+///
+/// `ui/` beside `app/` becomes `src/plugins/<name>/`, so only the plugins of this
+/// build bring their screens. Pages import it as `@/plugins/<name>/...`.
+async fn copy_plugin_ui(output_dir: &Path, metadata: Option<&ExportEnvelope>) -> Result<()> {
+    let plugins_dir = output_dir.join("src").join("plugins");
+    for plugin in metadata.into_iter().flat_map(|envelope| &envelope.plugins) {
+        let Some(crate_dir) = plugin.frontend_path.as_deref().map(Path::new).and_then(Path::parent)
+        else {
+            continue;
+        };
+        let source = crate_dir.join("ui");
+        if source.is_dir() {
+            copy_dir_contents_parallel(&source, &plugins_dir.join(&plugin.name)).await?;
+            info!(plugin = %plugin.name, "Copied plugin UI");
+        }
+    }
+
+    let names: Vec<_> = metadata
+        .into_iter()
+        .flat_map(|envelope| &envelope.plugins)
+        .map(|plugin| plugin.name.as_str())
+        .collect();
+    for (part, kind) in PLUGIN_PARTS {
+        let owners: Vec<_> = names
+            .iter()
+            .filter(|name| {
+                ["ts", "tsx"]
+                    .iter()
+                    .any(|extension| plugins_dir.join(name).join(part).with_extension(extension).is_file())
+            })
+            .collect();
+        let imports: String = owners
+            .iter()
+            .enumerate()
+            .map(|(index, name)| {
+                format!("import {{ {part} as part{index} }} from '@/plugins/{name}/{part}'\n")
+            })
+            .collect();
+        let entries: String = owners
+            .iter()
+            .enumerate()
+            .map(|(index, name)| format!("  '{name}': part{index},\n"))
+            .collect();
+        fs::write(
+            output_dir.join("src").join("plugin-parts").join(part).with_extension("ts"),
+            format!(
+                "import type {{ {kind} }} from '@/lib/plugin-parts'\n{imports}\n\
+                 export const parts: Record<string, {kind}> = {{\n{entries}}}\n"
+            ),
+        )
+        .await?;
+    }
+    Ok(())
+}
+
 /// Copy plugin frontend files
 async fn copy_plugin_frontends(
     output_dir: &Path,
@@ -937,10 +1027,17 @@ async fn copy_plugin_frontends(
     };
 
     let mut copied_any = false;
+    let auth_dir = output_dir.join("src").join("app").join("(auth)");
+    let mut home: Option<&str> = None;
+    // The first page of the application itself goes before that of a plugin.
+    let own_home = envelope
+        .routes
+        .iter()
+        .any(|route| route.path == "/" && route.plugin.is_none());
 
     for plugin in &envelope.plugins {
         let name = plugin.name.as_str();
-        let dest_base = output_dir.join("src").join("app").join("(auth)").join(name);
+        let dest_base = auth_dir.join(name);
 
         if let Some(settings) = &plugin.settings {
             let settings_dir = dest_base.join("settings");
@@ -987,6 +1084,13 @@ async fn copy_plugin_frontends(
                     // As the routes are found: a group adds nothing to the address,
                     // and the settings page was copied above.
                     let dest = match dir_name_str {
+                        HOME_DIR if own_home => continue,
+                        HOME_DIR => match home.replace(name) {
+                            Some(other) => anyhow::bail!(
+                                "the plugins `{other}` and `{name}` both bring the first page of the admin"
+                            ),
+                            None => auth_dir.clone(),
+                        },
                         "settings" => continue,
                         hidden if hidden.starts_with(['.', '_']) => continue,
                         group if group.starts_with('(') && group.ends_with(')') => dest_base.clone(),
@@ -1304,6 +1408,7 @@ mod export_tests {
 #[cfg(test)]
 mod assembly_tests {
     use super::{public_apis, run_prebuild, AppFrontend};
+    use rstest::rstest;
     use std::path::{Path, PathBuf};
     use tempfile::TempDir;
     use yeollin_core::{
@@ -1334,6 +1439,8 @@ mod assembly_tests {
             description_ko: None,
             always_in_menu: false,
             restores_trash: false,
+            personal_data: false,
+            shows_activity: false,
             in_menu: false,
             public_api_routes: vec![],
             license: None,
@@ -1486,6 +1593,105 @@ mod assembly_tests {
         std::fs::remove_dir_all(alpha.join("security")).unwrap();
         let error = assemble(metadata).await.unwrap_err().to_string();
         assert!(error.ends_with(": /plugin-alpha/security"), "{error}");
+    }
+
+    #[tokio::test]
+    async fn only_the_plugins_of_a_build_bring_their_ui() {
+        let tmp = TempDir::new().unwrap();
+        let (app_dir, output_dir, frontend, mut metadata) = fixture(&tmp);
+        for name in ["plugin-alpha", "plugin-beta"] {
+            write(
+                &tmp.path().join(name).join("ui").join("parts").join("List.tsx"),
+                "export const List = () => null",
+            );
+        }
+        for (left, expected) in [(2, ["plugin-alpha", "plugin-beta"].as_slice()), (1, &["plugin-alpha"])] {
+            metadata.plugins.truncate(left);
+            run_prebuild(&output_dir, &app_dir, Some(&frontend), Some(&metadata), true, false)
+                .await
+                .unwrap();
+            let found: Vec<_> = tree(&output_dir)
+                .into_iter()
+                .filter(|file| file.ends_with("parts/List.tsx"))
+                .collect();
+            let expected: Vec<_> = expected
+                .iter()
+                .map(|name| format!("src/plugins/{name}/parts/List.tsx"))
+                .collect();
+            assert_eq!(found, expected);
+        }
+    }
+
+    /// What other screens show of a plugin comes from the plugins of the build.
+    #[tokio::test]
+    async fn parts_are_collected_from_the_plugins_that_have_them() {
+        let tmp = TempDir::new().unwrap();
+        let (app_dir, output_dir, frontend, metadata) = fixture(&tmp);
+        write(&tmp.path().join("plugin-alpha/ui/menu.ts"), "export const menu = {}");
+        write(&tmp.path().join("plugin-beta/ui/menu.ts"), "export const menu = {}");
+        write(&tmp.path().join("plugin-beta/ui/home.tsx"), "export const home = {}");
+        run_prebuild(&output_dir, &app_dir, Some(&frontend), Some(&metadata), true, false)
+            .await
+            .unwrap();
+        let part = |name: &str| {
+            std::fs::read_to_string(output_dir.join("src/plugin-parts").join(name)).unwrap()
+        };
+
+        assert_eq!(
+            part("menu.ts"),
+            "import type { PluginMenu } from '@/lib/plugin-parts'\n\
+             import { menu as part0 } from '@/plugins/plugin-alpha/menu'\n\
+             import { menu as part1 } from '@/plugins/plugin-beta/menu'\n\n\
+             export const parts: Record<string, PluginMenu> = {\n\
+             \x20 'plugin-alpha': part0,\n\
+             \x20 'plugin-beta': part1,\n}\n"
+        );
+        assert!(part("home.ts").contains("'plugin-beta': part0"));
+        assert!(part("images.ts").ends_with("= {\n}\n"));
+    }
+
+    #[tokio::test]
+    async fn one_plugin_may_bring_the_first_page() {
+        let tmp = TempDir::new().unwrap();
+        let (app_dir, output_dir, frontend, metadata) = fixture(&tmp);
+        let assemble = || {
+            run_prebuild(&output_dir, &app_dir, Some(&frontend), Some(&metadata), true, false)
+        };
+        let home = |plugin: &str| tmp.path().join(plugin).join("app/home/page.tsx");
+        write(&home("plugin-beta"), "export default function Beta() { return null }");
+        assemble().await.unwrap();
+        let page = std::fs::read_to_string(output_dir.join("src/app/(auth)/page.tsx")).unwrap();
+        assert!(page.contains("Beta"), "{page}");
+
+        write(&home("plugin-alpha"), "export default function Alpha() { return null }");
+        let error = assemble().await.unwrap_err().to_string();
+        assert!(error.contains("`plugin-alpha` and `plugin-beta`"), "{error}");
+    }
+
+    #[rstest]
+    #[case::nobody_shows_it(true, false, false)]
+    #[case::shown(true, true, true)]
+    #[case::nothing_to_show(false, false, true)]
+    #[tokio::test]
+    async fn personal_data_needs_someone_who_shows_its_use(
+        #[case] personal_data: bool,
+        #[case] shows_activity: bool,
+        #[case] assembled: bool,
+    ) {
+        let tmp = TempDir::new().unwrap();
+        let (app_dir, output_dir, frontend, mut metadata) = fixture(&tmp);
+        metadata.plugins[0].personal_data = personal_data;
+        metadata.plugins[1].shows_activity = shows_activity;
+        let result =
+            run_prebuild(&output_dir, &app_dir, Some(&frontend), Some(&metadata), true, false)
+                .await;
+        match result {
+            Ok(()) => assert!(assembled),
+            Err(error) => {
+                assert!(!assembled);
+                assert!(error.to_string().contains("`plugin-alpha`"), "{error}");
+            }
+        }
     }
 
     #[tokio::test]

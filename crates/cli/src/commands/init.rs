@@ -54,11 +54,13 @@ pub async fn run(args: InitArgs) -> Result<()> {
     let routes_dir = src_dir.join("routes").join("api").join(&route_segment);
     let app_dir = plugin_dir.join("app");
     let app_plugin_dir = app_dir.join(format!("({})", plugin_name));
+    let ui_dir = plugin_dir.join("ui");
 
     // Create directories in parallel
     tokio::try_join!(
         fs::create_dir_all(&routes_dir),
         fs::create_dir_all(&app_plugin_dir),
+        fs::create_dir_all(&ui_dir),
     )?;
 
     // Pre-compute all content (CPU-bound, synchronous)
@@ -68,8 +70,10 @@ pub async fn run(args: InitArgs) -> Result<()> {
     let routes_api_mod_content = generate_routes_api_mod_content(&plugin_name);
     let routes_plugin_mod_content = generate_routes_plugin_mod_content(&plugin_name);
     let package_json_content = generate_package_json_content(&app_name);
-    let tsconfig_content = generate_tsconfig_content();
+    let tsconfig_content = generate_tsconfig_content(&plugin_name);
     let page_tsx_content = generate_page_tsx_content(&plugin_name);
+    let screen_tsx_content = generate_screen_tsx_content(&plugin_name);
+    let screen_file = format!("{}.tsx", to_pascal_case(&plugin_name));
     let route_meta_content = generate_route_meta_content(&plugin_name);
 
     // Write ALL files IN PARALLEL
@@ -85,6 +89,7 @@ pub async fn run(args: InitArgs) -> Result<()> {
         fs::write(plugin_dir.join("package.json"), &package_json_content),
         fs::write(plugin_dir.join("tsconfig.json"), &tsconfig_content),
         fs::write(app_plugin_dir.join("page.tsx"), &page_tsx_content),
+        fs::write(ui_dir.join(screen_file), &screen_tsx_content),
         fs::write(
             app_plugin_dir.join("route.meta.json"),
             &route_meta_content
@@ -271,20 +276,28 @@ fn generate_package_json_content(name: &str) -> String {
     )
 }
 
-fn generate_tsconfig_content() -> String {
-    r#"{
+fn generate_tsconfig_content(name: &str) -> String {
+    format!(
+        r#"{{
   "extends": "../../packages/app/tsconfig.json",
-  "compilerOptions": {
-    "paths": {
+  "compilerOptions": {{
+    "paths": {{
+      "@/plugins/{name}/*": ["./ui/*"],
       "@/*": ["../../packages/app/src/*"]
-    },
+    }},
     "noEmit": true
-  },
-  "include": ["app/**/*.ts", "app/**/*.tsx"],
+  }},
+  "include": [
+    "../../packages/app/vite-env.d.ts",
+    "app/**/*.ts",
+    "app/**/*.tsx",
+    "ui/**/*.ts",
+    "ui/**/*.tsx"
+  ],
   "exclude": ["node_modules"]
-}
+}}
 "#
-    .to_string()
+    )
 }
 
 fn generate_route_meta_content(name: &str) -> String {
@@ -304,11 +317,24 @@ fn generate_route_meta_content(name: &str) -> String {
 fn generate_page_tsx_content(name: &str) -> String {
     let pascal_name = to_pascal_case(name);
     format!(
+        r#"import {{ {pascal_name} }} from "@/plugins/{name}/{pascal_name}";
+
+export default function {pascal_name}Page() {{
+  return <{pascal_name} />;
+}}
+"#
+    )
+}
+
+/// The page itself only leads here, so that everything it is made of is in `ui/`.
+fn generate_screen_tsx_content(name: &str) -> String {
+    let pascal_name = to_pascal_case(name);
+    format!(
         r#""use client";
 
 import {{ Box, Flex, Text }} from "@devup-ui/react";
 
-export default function {pascal_name}Page() {{
+export function {pascal_name}() {{
   return (
     <Box p={{6}}>
       <Text color="$title" typography="h1" mb={{4}}>

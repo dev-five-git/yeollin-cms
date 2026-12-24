@@ -2,17 +2,13 @@
 
 import { Center, Flex, Image, Text, VStack } from '@devup-ui/react'
 import { ImageIcon } from '@phosphor-icons/react/dist/ssr/Image'
-import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 
 import { Button } from '@/components/common/Button'
 import { TextField } from '@/components/common/TextField'
-import { editorText } from '@/components/editor/editor-text'
-import { mediaUrl } from '@/components/editor/extensions'
-import { MediaPicker } from '@/components/editor/MediaPicker'
 import { nativeName } from '@/lib/content-edit'
-import { useLocale } from '@/lib/locale'
-import { fileSize, mediaInfoQuery } from '@/lib/media'
+import { fileSize } from '@/lib/file-size'
+import { imageAddress, ImagePicker, useImageInfo } from '@/lib/images'
 
 import type { EditorWords } from './editor-words'
 import { SideCard } from './SideCard'
@@ -44,11 +40,7 @@ export function ImageCard({
   words: EditorWords
 }) {
   const [picking, setPicking] = useState(false)
-  const text = editorText(useLocale())
-  const { data } = useQuery({
-    ...mediaInfoQuery(image),
-    enabled: Boolean(image),
-  })
+  const info = useImageInfo(image)
 
   return (
     <SideCard title={words.image}>
@@ -61,17 +53,17 @@ export function ImageCard({
             borderRadius="8px"
             h="180px"
             objectFit="contain"
-            src={mediaUrl(image)}
+            src={imageAddress(image)}
             w="100%"
           />
-          {data && (
+          {info && (
             <Text
               color="$caption"
               overflowWrap="anywhere"
               textAlign="center"
               typography="caption"
             >
-              {data.originalName} · {fileSize(data.sizeBytes)}
+              {info.originalName} · {fileSize(info.sizeBytes)}
             </Text>
           )}
         </VStack>
@@ -140,8 +132,8 @@ export function ImageCard({
           warning={altRequired || alt.trim() ? undefined : words.altWarning}
         />
       )}
-      {picking && onImage && (
-        <MediaPicker
+      {picking && onImage && ImagePicker && (
+        <ImagePicker
           onClose={() => setPicking(false)}
           onPick={(picked) => {
             onImage(picked.src, picked.alt)
@@ -149,7 +141,6 @@ export function ImageCard({
           }}
           // Only the default language can change the image.
           suggestAlt
-          text={text}
         />
       )}
     </SideCard>

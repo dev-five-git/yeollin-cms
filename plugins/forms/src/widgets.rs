@@ -1,10 +1,9 @@
 //! What this plugin offers for the dashboard.
 
 use sea_orm::{
-    ColumnTrait, Condition, DatabaseConnection, EntityTrait, PaginatorTrait, QueryFilter,
-    QuerySelect,
+    ColumnTrait, Condition, EntityTrait, PaginatorTrait, QueryFilter, QuerySelect,
 };
-use yeollin_plugin::{ChartData, DayRange, NumberData, Widget, WidgetText};
+use yeollin_plugin::{ChartData, DayRange, NumberData, Widget, WidgetContext, WidgetText};
 
 use crate::submission;
 
@@ -24,9 +23,9 @@ pub(crate) fn new_responses() -> Widget {
         WidgetText::new("New form responses", "새 폼 응답"),
         // Every form, today.
         "/forms/submissions?days=1",
-        |db: DatabaseConnection, today: DayRange| async move {
+        |WidgetContext { db, days, .. }| async move {
             let count = submission::Entity::find()
-                .filter(within(&today))
+                .filter(within(&days))
                 .count(&db)
                 .await?;
             Ok(NumberData {
@@ -42,7 +41,7 @@ pub(crate) fn response_trend() -> Widget {
     Widget::chart(
         "response-trend",
         WidgetText::new("Form response trend", "폼 응답 추이"),
-        |db: DatabaseConnection, days: DayRange| async move {
+        |WidgetContext { db, days, .. }| async move {
             let moments: Vec<chrono::DateTime<chrono::FixedOffset>> = submission::Entity::find()
                 .select_only()
                 .column(submission::Column::CreatedAt)

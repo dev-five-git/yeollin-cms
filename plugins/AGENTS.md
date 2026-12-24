@@ -49,6 +49,8 @@ my-plugin/
 ├── app/
 │   └── (group)/             # App Router route group
 │       └── page.tsx         # Frontend pages
+├── ui/                      # What the pages are made of (@/plugins/my-plugin/...)
+│   └── activity.ts, ...     # What other screens show of it, see plugin-parts.ts
 ├── package.json             # devDeps for TypeScript DX
 └── tsconfig.json            # Extends packages/app/tsconfig.json
 ```
@@ -112,7 +114,7 @@ rows are delivery recovery state.
 
 Each plugin has `tsconfig.json` extending `packages/app/tsconfig.json`:
 - IDE gets full type support for React, vinext's Next-compatible APIs, @devup-ui/react
-- `@/*` paths resolve to `packages/app/src/*`
+- `@/*` paths resolve to `packages/app/src/*`, and `@/plugins/<own name>/*` to `ui/*`
 - runtime imports belong in `dependencies`; prebuild merges them into the app
 - devDependencies in package.json provide types locally and are not merged
 - Run `bun run typecheck` to verify types
@@ -120,7 +122,9 @@ Each plugin has `tsconfig.json` extending `packages/app/tsconfig.json`:
 ## CONVENTIONS
 
 - Frontend path: `concat!(env!("CARGO_MANIFEST_DIR"), "/app")` (NOT `/../app`)
+- Screens, words, and demo answers: in `ui/`, never in `packages/app`
 - Route groups: `(groupname)/` for URL-hidden segments
+- First page of the admin: `app/home/page.tsx`, by one plugin at most
 - Page discovery: a directory is a route when it contains `page.tsx`
 - Menus and access rules: declared in `route.meta.json` next to `page.tsx`
 

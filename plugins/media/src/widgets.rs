@@ -1,7 +1,10 @@
 //! What this plugin offers for the dashboard.
 
-use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, QuerySelect};
-use yeollin_plugin::{yeollin_core::trash_size, NumberData, Widget, WidgetText};
+use sea_orm::{ColumnTrait, EntityTrait, QuerySelect};
+use yeollin_plugin::{
+    yeollin_core::{trash_size, Trash},
+    NumberData, Widget, WidgetContext, WidgetText,
+};
 
 use crate::{models::asset, PLUGIN_NAME};
 
@@ -10,7 +13,7 @@ pub(crate) fn usage() -> Widget {
         "usage",
         WidgetText::new("Media storage", "미디어 사용량"),
         "/media",
-        |db: DatabaseConnection, _today| async move {
+        |WidgetContext { db, trash, .. }| async move {
             let bytes: Option<i64> = asset::Entity::find()
                 .select_only()
                 .column_as(asset::Column::SizeBytes.sum(), "bytes")
@@ -24,19 +27,25 @@ pub(crate) fn usage() -> Widget {
             Ok(NumberData {
                 value,
                 unit: WidgetText::new(unit, unit),
-                note: (discarded > 0).then(|| in_trash(discarded)),
+                note: in_trash(discarded, trash),
             })
         },
     )
 }
 
 /// Why the number is larger than the total of the media library.
-fn in_trash(bytes: i64) -> WidgetText {
+///
+/// An application that used to have a trash keeps what is in there until its time is
+/// over, but has no page that would make sense of the word.
+fn in_trash(bytes: i64, trash: Trash) -> Option<WidgetText> {
+    if bytes == 0 || trash == Trash::Skipped {
+        return None;
+    }
     let (value, unit) = readable(bytes);
-    WidgetText::new(
+    Some(WidgetText::new(
         format!("Includes {value} {unit} in the trash"),
         format!("휴지통 {value}{unit} 포함"),
-    )
+    ))
 }
 
 /// Size in the largest unit that keeps it at 1 or more, with one decimal.
@@ -58,12 +67,21 @@ fn readable(bytes: i64) -> (f64, &'static str) {
 
 #[cfg(test)]
 mod tests {
+    use rstest::rstest;
+
     use super::*;
 
-    #[test]
-    fn the_trash_is_told_apart() {
-        let note = in_trash(125_829_120);
-        assert_eq!((note.ko.as_str(), note.en.as_str()), ("휴지통 120MB 포함", "Includes 120 MB in the trash"));
+    #[rstest]
+    #[case::kept(125_829_120, Trash::Kept, Some(("휴지통 120MB 포함", "Includes 120 MB in the trash")))]
+    #[case::nothing_in_there(0, Trash::Kept, None)]
+    #[case::no_trash_any_more(125_829_120, Trash::Skipped, None)]
+    fn the_trash_is_told_apart(
+        #[case] bytes: i64,
+        #[case] trash: Trash,
+        #[case] told: Option<(&str, &str)>,
+    ) {
+        let note = in_trash(bytes, trash);
+        assert_eq!(note.as_ref().map(|note| (note.ko.as_str(), note.en.as_str())), told);
     }
 
     #[test]

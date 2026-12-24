@@ -2,9 +2,10 @@
 
 import { PeriodPicker } from '@devup-ui/components'
 import { css } from '@devup-ui/react'
-import type { ComponentProps } from 'react'
 
 import type { Locale } from '@/lib/locale'
+
+import { periodText } from './period-text'
 
 /** Three years, one of them a leap year. The server has the same limit. */
 const MAX_DAYS = 1096
@@ -18,7 +19,6 @@ export function PeriodField({
   min,
   onChange,
   range,
-  text,
   today,
 }: {
   label: string
@@ -27,7 +27,6 @@ export function PeriodField({
   min?: string
   onChange: (range: { from: string; to: string }) => void
   range?: { from: string; to: string }
-  text: ComponentProps<typeof PeriodPicker>['labels']
   /** Today at the site, once known. */
   today?: string
 }) {
@@ -42,7 +41,7 @@ export function PeriodField({
         primaryFocus: 'var(--primary)',
       }}
       disabled={!range}
-      labels={text}
+      labels={periodText(locale)}
       locale={locale}
       max={today}
       maxDays={min ? ALL_DAYS : MAX_DAYS}

@@ -1,3 +1,4 @@
+import { toHome } from '@/lib/home'
 import type { Locale } from '@/lib/locale'
 
 const ko = {
@@ -16,7 +17,7 @@ const ko = {
   },
   back: '이전',
   done: {
-    dashboard: '나중에 하고 대시보드로',
+    later: `나중에 하고 ${toHome('ko')}`,
     description: (username: string) =>
       `${username} 계정으로 로그인했습니다.\n계정을 지키려면 2단계 인증을 먼저 등록하세요.`,
     language: '기본 언어 · 시간대',
@@ -62,7 +63,7 @@ const ko = {
     nameHelp: '관리자 화면 왼쪽 위에 보이는 이름입니다.',
     title: '사이트 기본 정보',
     zone: '시간대',
-    zoneHelp: '예약 게시·게시 기간·활동 기록 시각의 기준입니다.',
+    zoneHelp: '예약 게시·게시 기간·기록 시각의 기준입니다.',
   },
   steps: ['설치 확인', '관리자 계정', '사이트 정보'],
 }
@@ -83,7 +84,7 @@ const en: typeof ko = {
   },
   back: 'Back',
   done: {
-    dashboard: 'Later, go to dashboard',
+    later: `Later, ${toHome('en').toLowerCase()}`,
     description: (username) =>
       `You are signed in as ${username}.\nSet up two-step verification first to protect your account.`,
     language: 'Language · Time zone',
@@ -130,7 +131,7 @@ const en: typeof ko = {
     title: 'Site details',
     zone: 'Time zone',
     zoneHelp:
-      'Used for scheduled posts, publishing periods, and the activity log.',
+      'Used for scheduled posts, publishing periods, and times of records.',
   },
   steps: ['Verify', 'Administrator', 'Site'],
 }

@@ -1,0 +1,201 @@
+import type { ComponentType } from 'react'
+
+import type { DemoServer, TrashKind } from './demo'
+import type { Locale } from './locale'
+import type { Plugin } from './plugins'
+
+/**
+ * What a plugin can bring besides its pages: one file in its `ui/` for each, with
+ * an export of the same name. The other screens only know the plugins that are
+ * part of the build, so nothing of a plugin stays behind when it is left out.
+ */
+
+/** Something that happened, as the activity log keeps it. */
+export interface ActivityRecord {
+  /** Username. Null for the server, and for visits of nobody known. */
+  actor: string | null
+  name: string
+  payload: Record<string, unknown>
+}
+
+/** Names by username. Null for accounts without a name. */
+export type People = Record<string, string | null>
+
+export interface Described {
+  /** What someone looked for, for files. */
+  conditions?: string
+  /** Numbers of the responses in a file. */
+  numbers?: { count: number; list: string }
+  /** What changed, or why. One line each where there is room. */
+  notes: string[]
+  /** The same in one line, or empty if there is nothing to tell. */
+  short: string
+  /** What it was done to, without how many there were. */
+  subject: string
+  /** The same in the list. */
+  target: string
+}
+
+/** A setting with its values before and after. */
+export interface SettingChange {
+  after: unknown
+  before: unknown
+  key: string
+}
+
+export interface SettingNote {
+  label: string
+  value: string
+}
+
+/** How to put a setting into words. */
+export interface SettingWords {
+  label: string
+  /** Several notes, for a list whose items came and went. */
+  notes?: (change: SettingChange) => SettingNote[]
+  /** Instead of off and on. */
+  switch?: { off: string; on: string }
+  /** Right after a number. */
+  unit?: string
+  /** Whether the label says nothing that the value does not. */
+  unnamed?: boolean
+  /** For values that are neither a number, a text, nor a switch. */
+  words?: (value: unknown) => string
+}
+
+/** What a plugin can use to describe its events. */
+export interface ActivityTools {
+  /** Settings of something. Without words of their own they show their keys. */
+  configured: (
+    kind: string,
+    title: string,
+    changes: SettingChange[],
+  ) => Described
+  /** Adds how much was in a file, and why someone made it. */
+  file: (described: Described) => Described
+  locale: Locale
+  /** What it was done to, and what changed. */
+  on: (
+    kind: string,
+    title: string,
+    notes?: string[],
+    short?: string,
+  ) => Described
+  /** Someone with name and username, such as 김하늘 (kimsky). */
+  person: (username: unknown) => string
+  /** Every plugin of the build. */
+  plugins: Plugin[]
+}
+
+/** `ui/activity.ts`: words for what the activity log keeps about a plugin. */
+export interface PluginActivity {
+  /** An event of this plugin, or nothing if its name says it all. */
+  describe?: (
+    record: ActivityRecord,
+    tools: ActivityTools,
+  ) => Described | undefined
+  /** By key, for its settings and what else it tells with `configured`. */
+  settings?: (locale: Locale) => Record<string, SettingWords>
+  /** What the settings are of, where the title of the plugin would not fit. */
+  settingsOf?: Record<Locale, string>
+  /** Short names of the events that webhooks can send, by event. */
+  webhookEvents?: Record<string, Record<Locale, string>>
+}
+
+/** `ui/demo.ts`: answers in place of the server, for the demo in the browser. */
+export type PluginDemo = (server: DemoServer) => DemoAnswers
+
+export interface DemoAnswers {
+  /** Nothing for what is not an address of the plugin. */
+  answer?: (request: DemoRequest) => Response | null | undefined
+  /** Entries that can be searched, and that can refer to files. */
+  documents?: () => DemoDocument[]
+  people?: () => People
+  /** For the activity log. */
+  records?: DemoRecord[]
+  /** Set by the plugin that brings back what people delete. */
+  restoresDeleted?: boolean
+  /** The settings to begin with. */
+  settings?: Record<string, unknown>
+  /** What it puts into the trash. */
+  trashKinds?: TrashKind[]
+  /** For the dashboard. */
+  widgets?: DemoWidget[]
+}
+
+export interface DemoRequest {
+  body: Record<string, unknown>
+  /** A file on its way to the server. */
+  file: File | null
+  method: string
+  path: string
+  url: URL
+}
+
+export interface DemoDocument {
+  collection: string
+  excerpt: string
+  id: string
+  status: string
+  /** Everything that is written in it. */
+  text: string
+  title: string
+  /** The same in the other languages. */
+  translations: string
+  updatedAt: string
+  url: string
+}
+
+export interface DemoRecord extends ActivityRecord {
+  action: string
+  address?: string | null
+  /** How long ago. */
+  hours: number
+  kind: 'access' | 'change' | 'personal'
+}
+
+export interface DemoWidget {
+  /** Left out for a chart. */
+  data?: () => { note: Record<Locale, string> | null; value: number }
+  id: string
+  /** Left out for a chart, which has a page of its own. */
+  path?: string
+  /** What the chart counts. */
+  subject?: Record<Locale, string>
+  title: Record<Locale, string>
+  unit: Record<Locale, string>
+}
+
+/**
+ * `ui/home.ts`: what the first page of the admin is called. The page itself is
+ * `app/home/page.tsx`.
+ */
+export interface PluginHome {
+  title: Record<Locale, string>
+}
+
+/** `ui/menu.ts`: what people may worry about when they hide it from the menu. */
+export interface PluginMenu {
+  /** What goes on as before. */
+  stays: Record<Locale, string>
+}
+
+/** `ui/images.ts`: where people pick the images of what they write. */
+export interface ImageLibrary {
+  Picker: ComponentType<ImagePickerProps>
+  /** Where the browser finds an image. */
+  addressOf: (reference: string) => string
+  /** Whether content needs a description of its images to be public. */
+  useAltRequired: () => boolean
+  /** Nothing until it is known. */
+  useImageInfo: (
+    reference: string,
+  ) => { originalName: string; sizeBytes: number } | undefined
+}
+
+export interface ImagePickerProps {
+  onClose: () => void
+  onPick: (image: { alt: string; src: string }) => void
+  /** Start with the description of the library, for the default language. */
+  suggestAlt: boolean
+}

@@ -103,7 +103,7 @@ collected automatically.
 | `author` | no | string literal | Recorded in the exported plugin metadata. |
 | `description` | no | string literal | Recorded in the exported plugin metadata. |
 | `on_init` | no | expression | An `async fn(DatabaseConnection) -> anyhow::Result<()>` run once at startup. |
-| `frontend` | no | bool literal | `true` by default. Set `false` for an API-only plugin with no `app/` directory. |
+| `frontend` | no | bool literal | `true` by default. Set `false` for an API-only plugin with neither `app/` nor `ui/`. |
 | `api_base` | no | string literal | Override the API namespace derived from `name`; never include `api`. |
 | `settings` | no | Rust type path | Register a typed settings contract and its generated API and page. |
 | `settings_check` | no | function | Refuse settings that do not fit the data. Runs in the transaction that saves them. |
@@ -113,6 +113,8 @@ collected automatically.
 | `session_lookup` | no | function | Check every access token against the session it was issued for and the address (`ClientIp`) it is used from. For the one plugin that issues tokens. |
 | `widgets` | no | expression list | Offer numbers and charts for the dashboard. See [Dashboard widgets](#dashboard-widgets). |
 | `restores_trash` | no | bool literal | Keep what people delete, because this plugin brings it back. For the `trash` plugin, or one that takes its place. |
+| `personal_data` | no | bool literal | The plugin handles personal data of visitors. An application with it cannot be assembled without a plugin that shows who used the data. |
+| `shows_activity` | no | bool literal | This plugin shows who did what with personal data. For the `audit-log` plugin, or one that takes its place. |
 | `trash` | no | expression list | Kinds of things that the plugin deletes into the trash. See [The trash](#the-trash). |
 | `commands` | no | expression list | Register tasks an operator runs on the server. See [Server commands](#server-commands). |
 | `public_api_routes` | no | string-literal list | Exact, fixed suffixes below this plugin's API namespace that do not require authentication. |
@@ -310,7 +312,8 @@ yeollin_plugin::yeollin_plugin! {
 
 Every plugin with an entry in the menu gets a settings page, even without settings
 of its own, because an administrator can hide the entry there. Start a settings
-page of your own with `MenuCard` and `useInMenu` to offer the same. Set
+page of your own with `MenuCard` and `useInMenu` to offer the same. The list keeps
+the order of the plugins in `yeollin_app!`. Set
 `always_in_menu: true` for a plugin that people must always find.
 
 ## Typed content collections
@@ -802,16 +805,16 @@ A plugin can offer numbers and charts for the first page of the admin. An
 administrator arranges them at `/dashboard/settings`.
 
 ```rust
-use yeollin_plugin::{ChartData, NumberData, Widget, WidgetText};
+use yeollin_plugin::{ChartData, NumberData, Widget, WidgetContext, WidgetText};
 
 fn open_orders() -> Widget {
     Widget::number(
         "open-orders",
         WidgetText::new("Open orders", "처리할 주문"),
         "/orders?status=open",
-        |db, _today| async move {
+        |context| async move {
             Ok(NumberData {
-                value: count_open(&db).await? as f64,
+                value: count_open(&context.db).await? as f64,
                 unit: WidgetText::new("orders", "건"),
                 note: None,
             })
@@ -823,7 +826,7 @@ fn order_trend() -> Widget {
     Widget::chart(
         "trend",
         WidgetText::new("Order trend", "주문 추이"),
-        |db, days| async move {
+        |WidgetContext { db, days, .. }| async move {
             let ordered_at = ordered_between(&db, days.since(), days.until()).await?;
             Ok(ChartData {
                 subject: WidgetText::new("Orders", "주문"),
@@ -845,6 +848,8 @@ yeollin_plugin::yeollin_plugin! {
   off until an administrator turns it on.
 - A chart gets a details page with other periods, a table, and an Excel file.
   Nothing needs to be written for it.
+- `context.trash` tells whether deleted things can come back in this application.
+  Do not speak of the trash if they cannot.
 - Days follow the time zone of the site. Load only what lies between
   `days.since()` and `days.until()`, and let `days.count` sort it into days; the
   range covers twice the period on the screen, to compare it with the one before.
@@ -1084,6 +1089,56 @@ Typography tokens are `display`, `h1` to `h3`, `bodyLg`, `body`, `bodySm`, and `
 Do not put a `next.config.*` file in a plugin's `app/`: that marks the directory
 as a complete application rather than a set of pages to merge.
 
+### Screens in `ui/`
+
+What the pages are made of goes to `ui/` beside `app/`: components, words, and calls
+to the API. Prebuild copies it to `src/plugins/<name>/` of the assembled app, so a page
+imports it with the name of the plugin:
+
+```tsx
+// app/(memo)/page.tsx
+import { MemoList } from '@/plugins/example-memo-plugin/MemoList'
+
+export default function MemoPage() {
+  return <MemoList />
+}
+```
+
+Nothing of a plugin belongs in `packages/app`, not even its name. An application is
+put together from the plugins it lists, and one that is left out must not leave
+buttons, words, or links behind. Do not import from the `ui/` of another plugin either.
+What several plugins need goes to `packages/app/src/components` or
+`packages/app/src/lib`.
+
+### What other screens show of a plugin
+
+Some files in `ui/` are for the screens of others. Each has an export with the name of
+the file, whose type is in `@/lib/plugin-parts`. Prebuild collects them from the plugins
+of the application, and those it does not find are left out.
+
+| File | Type | For |
+|------|------|-----|
+| `activity.ts` | `PluginActivity` | Words of the activity log for the events and settings of the plugin, and names of the events that webhooks can send. |
+| `demo.ts` | `PluginDemo` | Answers in place of the server for the demo in the browser, with what it adds to the dashboard, the activity log, the trash, and the search. |
+| `home.ts` | `PluginHome` | What the first page of the admin is called. The page itself is `app/home/page.tsx`. |
+| `images.ts` | `ImageLibrary` | Where content gets its images from. The editor has no button for images without one. |
+| `menu.ts` | `PluginMenu` | What goes on as before when someone hides the plugin from the menu. |
+
+```ts
+// ui/menu.ts
+import type { PluginMenu } from '@/lib/plugin-parts'
+
+export const menu: PluginMenu = {
+  stays: { en: 'Webhooks are still sent.', ko: '등록한 웹훅은 계속 보냅니다.' },
+}
+```
+
+One plugin at most may bring the first page. Without one, `/` leads to the first entry
+of the menu.
+
+Build the application once without the plugin before you call it done, and look at the
+screens that used to show something of it.
+
 ### `route.meta.json`
 
 Menu placement and access rules are declared in a `route.meta.json` sidecar next
@@ -1240,10 +1295,19 @@ typecheck support. The plugin is not published as a Node package.
 {
   "extends": "../../packages/app/tsconfig.json",
   "compilerOptions": {
-    "paths": { "@/*": ["../../packages/app/src/*"] },
+    "paths": {
+      "@/plugins/example-memo-plugin/*": ["./ui/*"],
+      "@/*": ["../../packages/app/src/*"]
+    },
     "noEmit": true
   },
-  "include": ["app/**/*.ts", "app/**/*.tsx"],
+  "include": [
+    "../../packages/app/vite-env.d.ts",
+    "app/**/*.ts",
+    "app/**/*.tsx",
+    "ui/**/*.ts",
+    "ui/**/*.tsx"
+  ],
   "exclude": ["node_modules"]
 }
 ```
@@ -1346,9 +1410,11 @@ fill in the crate:
    base you want, and a role check on anything administrative or destructive.
 3. Add pages under `app/(your-group)/`, with a `route.meta.json` beside each
    `page.tsx` that needs a label, an order, or a non-default access rule.
-4. If you need tables, add `vespertide.json`, `models/*.json`, and the generated
+4. Put components, words, and API calls into `ui/`, and say there what
+   [other screens show of the plugin](#what-other-screens-show-of-a-plugin).
+5. If you need tables, add `vespertide.json`, `models/*.json`, and the generated
    `migrations/`.
-5. Declare any JavaScript your pages import in the plugin's `package.json`
+6. Declare any JavaScript your pages import in the plugin's `package.json`
    `dependencies`. Prebuild merges those into the assembled app;
    `devDependencies` stay local to the crate.
 
@@ -1364,6 +1430,8 @@ adds a database.
 - No relying on `(public)` or `(guest)` directory names for access control.
 - No hand-written `menus.json`. It is generated from `page.tsx` plus
   `route.meta.json`.
+- No screen, word, or name of a plugin in `packages/app`, and no import from the
+  `ui/` of another plugin.
 - No blocking calls in async handlers.
 - No hardcoded filesystem paths. Use `CARGO_MANIFEST_DIR`.
 

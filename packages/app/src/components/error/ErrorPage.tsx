@@ -6,6 +6,7 @@ import { HouseIcon } from '@phosphor-icons/react/dist/ssr/House'
 import { useRouter } from 'next/navigation'
 
 import { Button } from '@/components/common/Button'
+import { toHome } from '@/lib/home'
 import { useLocale } from '@/lib/locale'
 
 import { ERROR_CODES, type ErrorKind, errorText, retryPage } from './error-text'
@@ -52,7 +53,7 @@ export function ErrorPage({ kind }: { kind: ErrorKind }) {
           icon={<HouseIcon aria-hidden="true" size={20} />}
           onClick={() => router.push('/')}
         >
-          {text.dashboard}
+          {toHome(locale)}
         </Button>
       </Flex>
     </VStack>

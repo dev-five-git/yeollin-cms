@@ -10,7 +10,6 @@ import {
 import { type Ending, markEnded, markRenewed, markUsed } from './activity'
 import { type Locale, setLocale } from './locale'
 import type { Lock } from './lock'
-import { resetMockApi } from './mock-api'
 import { forgetSetup, keepSetup, keptSetup } from './otp-setup'
 import type { Enrollment } from './two-step'
 
@@ -241,7 +240,7 @@ export async function renewSession(): Promise<boolean> {
 /** End the session on the server as well, so a copied token stops working. */
 export async function signOut() {
   if (DEMO_MODE) {
-    resetMockApi()
+    // The demo starts from the beginning whenever it is loaded.
     window.location.reload()
     return
   }

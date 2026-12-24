@@ -20,6 +20,9 @@ pub const ROUTE_META_FILENAME: &str = "route.meta.json";
 /// Marker file that makes a directory a routable page.
 pub const PAGE_FILENAME: &str = "page.tsx";
 
+/// Directory in the `app/` of a plugin with the page at `/`.
+pub const HOME_DIR: &str = "home";
+
 /// Version of the compiled manifest format.
 pub const ROUTE_MANIFEST_SCHEMA_VERSION: u32 = 1;
 
@@ -303,9 +306,15 @@ fn collect_routes(
             continue;
         }
 
+        // A plugin may bring the first page of the admin.
+        let is_home = dir == source.app_dir && source.plugin.is_some() && name == HOME_DIR;
+        let url_prefix = match is_home {
+            true => String::new(),
+            false => format!("{url_prefix}/{name}"),
+        };
         collect_routes(
             &child,
-            &format!("{url_prefix}/{name}"),
+            &url_prefix,
             source,
             routes,
             diagnostics,

@@ -10,7 +10,6 @@ export const ERROR_CODES: Record<ErrorKind, number> = {
 
 const TEXT = {
   en: {
-    dashboard: 'Go to dashboard',
     retry: 'Try again',
     signIn: 'Go to sign-in',
     titles: {
@@ -20,7 +19,6 @@ const TEXT = {
     },
   },
   ko: {
-    dashboard: '대시보드로',
     retry: '다시 시도',
     signIn: '로그인 화면으로',
     titles: {

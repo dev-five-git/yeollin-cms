@@ -194,7 +194,7 @@ The build runs in four stages:
 1. `cargo build` produces a binary that answers `YEOLLIN_EXPORT=1` with its
    plugin, menu, and route metadata.
 2. `yeollin prebuild` extracts the `packages/app` template into `.yeollin/app/`,
-   merges each plugin's `app/` pages, and writes `menus.json`, `plugins.json`,
+   merges each plugin's `app/` pages and `ui/`, and writes `menus.json`, `plugins.json`,
    and the route manifest.
 3. vinext statically exports to `.yeollin/app/dist/client/`, and the CLI copies
    the client output to `.yeollin/app/out/`.

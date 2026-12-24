@@ -1,4 +1,4 @@
-import { MediaSettings } from '@/components/media/MediaSettings'
+import { MediaSettings } from '@/plugins/media/MediaSettings'
 
 export default function MediaSettingsPage() {
   return <MediaSettings />

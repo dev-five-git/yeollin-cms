@@ -2,18 +2,11 @@
   "extends": "../../packages/app/tsconfig.json",
   "compilerOptions": {
     "paths": {
-      "@/*": [
-        "../../packages/app/src/*"
-      ]
+      "@/plugins/forms/*": ["./ui/*"],
+      "@/*": ["../../packages/app/src/*"]
     },
     "noEmit": true
   },
-  "include": [
-    "../../packages/app/vite-env.d.ts",
-    "app/**/*.ts",
-    "app/**/*.tsx"
-  ],
-  "exclude": [
-    "node_modules"
-  ]
+  "include": ["../../packages/app/vite-env.d.ts", "app/**/*.ts", "app/**/*.tsx", "ui/**/*.ts", "ui/**/*.tsx"],
+  "exclude": ["node_modules"]
 }

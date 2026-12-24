@@ -27,14 +27,6 @@ const TEXT = {
     settings: 'Settings',
     settingsOf: (name: string) => `${name} settings`,
     stays: 'Data and the public API stay as they are.',
-    staysOf: {
-      media: 'Files and the public API stay as they are.',
-      redirects: 'Redirects keep working.',
-      search: 'It still opens by its address.',
-      site: 'What is set stays as it is.',
-      trash: 'Deleted items are still kept for 30 days.',
-      webhooks: 'Webhooks are still sent.',
-    } as Record<string, string>,
     title: 'Plugins',
   },
   ko: {
@@ -61,16 +53,8 @@ const TEXT = {
     saveFailed: '저장하지 못했습니다. 다시 시도해 주세요.',
     settings: '설정',
     settingsOf: (name: string) => `${name} 설정`,
+    /** Unless the plugin has something better to say. */
     stays: '데이터와 공개 API는 그대로입니다.',
-    /** By plugin, where that does not tell what people would worry about. */
-    staysOf: {
-      media: '올린 파일과 공개 API는 그대로입니다.',
-      redirects: '등록한 리다이렉트는 계속 동작합니다.',
-      search: '주소로 들어오면 그대로 쓸 수 있습니다.',
-      site: '정한 값은 그대로입니다.',
-      trash: '지운 항목은 그대로 30일 동안 보관합니다.',
-      webhooks: '등록한 웹훅은 계속 보냅니다.',
-    } as Record<string, string>,
     title: '플러그인',
   },
 }
