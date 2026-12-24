@@ -1,4 +1,5 @@
 import { rangeKey } from './address-range'
+import type { Administrator, Role } from './administrators'
 import {
   answerContent,
   DEMO_LANGUAGES,
@@ -20,7 +21,7 @@ interface DemoState {
   security: SecuritySettings
   settings: Record<string, Record<string, unknown>>
   submissions: Record<string, Array<Record<string, unknown>>>
-  users: Array<Record<string, unknown>>
+  users: Administrator[]
   webhooks: Array<Record<string, unknown>>
 }
 
@@ -37,6 +38,7 @@ const DEMO_RECOVERY_CODES = [
   'D6QJ-5ZSK',
   'H3TP-8LCW',
 ]
+const DEMO_PASSWORD = 'k7dm-2xqe-9rtb-hw4n'
 const DEMO_BASE_PATH = import.meta.env.VITE_YEOLLIN_BASE_PATH ?? ''
 
 const DEMO_PDF = `%PDF-1.4
@@ -133,6 +135,39 @@ function demoMedia() {
       imageData('FESTIVAL', '#b45309', '#db2777'),
     ),
   ]
+}
+
+/** Someone who never signed in still has a temporary password. */
+function demoAdministrator(
+  id: number,
+  username: string,
+  name: string,
+  role: Role,
+  lastSignInAt: string | null = null,
+): Administrator {
+  return {
+    id,
+    lastSignInAt,
+    name,
+    otpEnabled: false,
+    role,
+    temporaryPasswordUntil: lastSignInAt ? null : inSevenDays(),
+    username,
+  }
+}
+
+function inSevenDays() {
+  return new Date(Date.now() + 7 * 86_400_000).toISOString()
+}
+
+/**
+ * Accounts as the server knows them. Two-step verification of the person who
+ * tries the demo is kept apart.
+ */
+function demoAdministrators() {
+  return state.users.map((user) =>
+    user.id === 1 ? { ...user, otpEnabled: Boolean(state.otpEnabledAt) } : user,
+  )
 }
 
 function createDemoState(): DemoState {
@@ -254,18 +289,19 @@ function createDemoState(): DemoState {
     },
     submissions: demoSubmissions(),
     users: [
+      demoAdministrator(1, 'admin', '김하늘', 'admin', DEMO_NOW),
       {
-        createdAt: '2026-08-24T01:00:00.000Z',
-        id: 1,
-        role: 'admin',
-        username: 'admin',
+        ...demoAdministrator(
+          2,
+          'editor',
+          '이도윤',
+          'admin',
+          '2026-09-01T00:12:00.000Z',
+        ),
+        otpEnabled: true,
       },
-      {
-        createdAt: '2026-08-28T06:30:00.000Z',
-        id: 2,
-        role: 'user',
-        username: 'editor',
-      },
+      demoAdministrator(3, 'seojun', '박서준', 'user', '2026-08-31T08:03:00Z'),
+      demoAdministrator(4, 'parkjy', '박지영', 'user'),
     ],
     webhooks: [
       {
@@ -332,8 +368,9 @@ function handleSecurity(path: string, method: string, init?: RequestInit) {
     state.security = settings
   }
   return json({
-    // One more than the account that the demo is signed in to.
-    accountsWithoutOtp: state.otpEnabledAt ? 1 : 2,
+    accountsWithoutOtp: demoAdministrators().filter(
+      ({ otpEnabled }) => !otpEnabled,
+    ).length,
     settings: state.security,
     yourAddress: DEMO_ADDRESS,
   })
@@ -365,8 +402,10 @@ function handleUsers(path: string, method: string, init?: RequestInit) {
     })
   }
   if (path.startsWith('/api/auth/names/') && method === 'GET') {
-    const names: Record<string, string> = { admin: '김하늘', editor: '이도윤' }
-    return json({ name: names[path.split('/').at(-1) ?? ''] ?? null })
+    const known = state.users.find(
+      ({ username }) => username === path.split('/').at(-1),
+    )
+    return json({ name: known?.name ?? null })
   }
   if (path === '/api/auth/otp/start' && method === 'POST') {
     return json({ enrollment: 'demo', secret: 'JBSWY3DPEHPK3PXP' })
@@ -395,30 +434,38 @@ function handleUsers(path: string, method: string, init?: RequestInit) {
     })
   }
   if (path === '/api/auth/users' && method === 'GET') {
-    return json({ total: state.users.length, users: state.users })
+    return json({ total: state.users.length, users: demoAdministrators() })
   }
   if (path === '/api/auth/users' && method === 'POST') {
-    const body = bodyOf(init)
-    state.users.push({
-      createdAt: DEMO_NOW,
-      id: sequence + 1,
-      role: body.role === 'admin' ? 'admin' : 'user',
-      username: String(body.username ?? 'new-user'),
-    })
+    const body = bodyOf(init) as Pick<
+      Administrator,
+      'name' | 'role' | 'username'
+    >
+    const username = body.username.trim().toLowerCase()
+    if (state.users.some((entry) => entry.username === username)) {
+      return json({ code: 'USERNAME_TAKEN' }, 409)
+    }
     sequence += 1
-    return json(state.users.at(-1), 201)
+    const user = demoAdministrator(
+      sequence,
+      username,
+      body.name ?? '',
+      body.role,
+    )
+    state.users.push(user)
+    return json({ temporaryPassword: DEMO_PASSWORD, user })
   }
   const match = path.match(/^\/api\/auth\/users\/(\d+)(\/password|\/otp)?$/)
   if (!match) return null
-  const userId = Number(match[1])
-  const user = state.users.find((entry) => entry.id === userId)
+  const user = state.users.find((entry) => entry.id === Number(match[1]))
   if (!user) return json({ error: 'User not found.' }, 404)
-  if (match[2] === '/password' && method === 'POST') return json({ ok: true })
-  if (match[2] === '/otp' && method === 'DELETE') {
-    return json(Object.assign(user, { otpEnabled: false }))
+  if (match[2] === '/password') {
+    user.temporaryPasswordUntil = inSevenDays()
+    return json({ temporaryPassword: DEMO_PASSWORD, user })
   }
-  if (method === 'PATCH') Object.assign(user, bodyOf(init))
-  if (method === 'DELETE')
+  if (match[2] === '/otp') user.otpEnabled = false
+  else if (method === 'PATCH') Object.assign(user, bodyOf(init))
+  else if (method === 'DELETE')
     state.users = state.users.filter((item) => item !== user)
   return json(user)
 }

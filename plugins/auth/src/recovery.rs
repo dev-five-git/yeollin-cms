@@ -4,20 +4,20 @@
 //! administrator can reach it, so it asks for nothing but access to the server.
 
 use sea_orm::{ActiveModelTrait, ColumnTrait, EntityTrait, QueryFilter, QueryOrder, Set};
-use yeollin_plugin::{yeollin_auth::hash_password, CommandContext};
+use yeollin_plugin::CommandContext;
 
 use crate::models::user;
 use crate::routes::{otp, revoke_sessions};
-use crate::{audit, normalize_username, token};
-
-/// How long a temporary password can be used for.
-const TEMPORARY_PASSWORD_DAYS: i64 = 7;
+use crate::{audit, normalize_username, token::TemporaryPassword};
 
 /// Give an administrator a temporary password and turn off two-step verification.
 pub async fn recover_admin(context: CommandContext) -> anyhow::Result<()> {
     // Hashing takes a while, and the server cannot write during the transaction.
-    let password = token::generate_temporary_password();
-    let password_hash = hash_password(&password).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let TemporaryPassword {
+        password,
+        hash,
+        expires_at,
+    } = TemporaryPassword::generate().map_err(|error| anyhow::anyhow!("{error}"))?;
 
     let mut transaction = context.events.begin().await?;
 
@@ -30,13 +30,10 @@ pub async fn recover_admin(context: CommandContext) -> anyhow::Result<()> {
     let user_id = account.id;
     let username = account.username.clone();
 
-    let now = chrono::Utc::now();
-    let expires_at = now + chrono::Duration::days(TEMPORARY_PASSWORD_DAYS);
-
     let mut changed: user::ActiveModel = account.into();
-    changed.password_hash = Set(password_hash);
+    changed.password_hash = Set(hash);
     changed.password_expires_at = Set(Some(expires_at.into()));
-    changed.updated_at = Set(now.into());
+    changed.updated_at = Set(chrono::Utc::now().into());
     otp::disconnect(&mut changed);
     changed.update(transaction.connection()).await?;
     otp::delete_recovery_codes(transaction.connection(), user_id).await?;

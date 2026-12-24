@@ -1,7 +1,8 @@
 'use client'
 
-import { Button, Flex, Text, VStack } from '@devup-ui/react'
+import { Box, Button, Flex, Text, VStack } from '@devup-ui/react'
 import {
+  Fragment,
   type KeyboardEvent,
   type ReactNode,
   useEffect,
@@ -39,6 +40,7 @@ export function ActionMenu({
   children,
   id,
   label,
+  large = true,
   mobileActions = actions,
   width = 184,
 }: {
@@ -47,6 +49,8 @@ export function ActionMenu({
   id: string
   /** What the actions apply to. */
   label: string
+  /** For icons of 20px. The others have 16px. */
+  large?: boolean
   /** If there are more on mobile, where rows show less. */
   mobileActions?: SheetAction[]
   /** In pixels. */
@@ -65,7 +69,8 @@ export function ActionMenu({
     if (place) return setPlace(null)
     const box = document.getElementById(id)?.getBoundingClientRect()
     if (!box) return
-    const height = actions.length * 40 + 18
+    const groups = actions.filter((action) => action.separated).length
+    const height = actions.length * 40 + groups * 9 + 18
     const right = document.documentElement.clientWidth - box.right
     // Above the button where there is no room below.
     setPlace(
@@ -144,47 +149,55 @@ export function ActionMenu({
           zIndex={20}
         >
           {actions.map((action) => (
-            <Button
-              key={action.label}
-              _disabled={{ color: '$gray400', cursor: 'not-allowed' }}
-              _focusVisible={{
-                boxShadow: 'inset 0 0 0 2px $primary',
-                outline: 'none',
-              }}
-              _hover={{ bg: '$gray100' }}
-              alignItems="center"
-              bg="transparent"
-              border="none"
-              borderRadius="8px"
-              color="$text"
-              cursor="pointer"
-              disabled={action.disabled}
-              display="flex"
-              flexShrink={0}
-              gap="12px"
-              h="40px"
-              onClick={() => {
-                back()
-                action.onSelect()
-              }}
-              px="12px"
-              role="menuitem"
-              tabIndex={-1}
-              textAlign="left"
-              type="button"
-            >
-              <Flex aria-hidden="true" color="$caption" flexShrink={0}>
-                {action.icon}
-              </Flex>
-              <Text typography="body">{action.label}</Text>
-            </Button>
+            <Fragment key={action.label}>
+              {action.separated && (
+                <Box bg="$borderLight" flexShrink={0} h="1px" my="4px" />
+              )}
+              <Button
+                _disabled={{ color: '$gray400', cursor: 'not-allowed' }}
+                _focusVisible={{
+                  boxShadow: 'inset 0 0 0 2px $primary',
+                  outline: 'none',
+                }}
+                _hover={{ bg: '$gray100' }}
+                alignItems="center"
+                bg="transparent"
+                border="none"
+                borderRadius="8px"
+                color={action.danger ? '$error' : '$text'}
+                cursor="pointer"
+                disabled={action.disabled}
+                display="flex"
+                flexShrink={0}
+                gap={large ? '12px' : '8px'}
+                h="40px"
+                onClick={() => {
+                  back()
+                  action.onSelect()
+                }}
+                px="12px"
+                role="menuitem"
+                tabIndex={-1}
+                textAlign="left"
+                type="button"
+              >
+                <Flex
+                  aria-hidden="true"
+                  color={large ? '$caption' : undefined}
+                  flexShrink={0}
+                >
+                  {action.icon}
+                </Flex>
+                <Text typography="body">{action.label}</Text>
+              </Button>
+            </Fragment>
           ))}
         </VStack>
       )}
       <ActionSheet
         actions={mobileActions}
         label={label}
-        large
+        large={large}
         onClose={() => setSheet(false)}
         open={sheet}
       />

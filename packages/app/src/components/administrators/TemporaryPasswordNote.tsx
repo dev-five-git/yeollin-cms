@@ -1,0 +1,84 @@
+'use client'
+
+import { Flex, VStack } from '@devup-ui/react'
+import { CopyIcon } from '@phosphor-icons/react/dist/ssr/Copy'
+
+import { Alert } from '@/components/common/Alert'
+import { Button } from '@/components/common/Button'
+import { Field } from '@/components/common/Field'
+import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import { TextField, TextInput } from '@/components/common/TextField'
+import type { TemporaryPassword } from '@/lib/administrators'
+import { copyText } from '@/lib/clipboard'
+
+import type { AdministratorsText } from './administrators-text'
+
+/** These are here to be read, unlike values that only cannot be changed. */
+const READABLE = { color: 'var(--text)' }
+
+/** Shows a temporary password for the only time. Figma: 56:32089. */
+export function TemporaryPasswordNote({
+  onClose,
+  text,
+  told: { temporaryPassword, user },
+}: {
+  onClose: () => void
+  text: AdministratorsText
+  told: TemporaryPassword
+}) {
+  const words = text.temporary
+  return (
+    <Modal
+      describedBy="temporary-warning"
+      onClose={onClose}
+      role="alertdialog"
+      title={words.title}
+    >
+      <VStack gap="16px">
+        <TextField
+          id="temporary-username"
+          label={text.create.username}
+          readOnly
+          style={READABLE}
+          value={user.username}
+        />
+        <Field id="temporary-password" label={words.password}>
+          <Flex gap="12px">
+            <VStack flex="1" minW="0">
+              <TextInput
+                id="temporary-password"
+                onFocus={({ currentTarget }) => currentTarget.select()}
+                readOnly
+                style={READABLE}
+                value={temporaryPassword}
+              />
+            </VStack>
+            <Button
+              icon={
+                <Flex color="$caption">
+                  <CopyIcon aria-hidden="true" size={20} />
+                </Flex>
+              }
+              onClick={() =>
+                copyText(temporaryPassword, words.copied, words.copyFailed)
+              }
+              variant="secondary"
+            >
+              {words.copy}
+            </Button>
+          </Flex>
+        </Field>
+        <div id="temporary-warning">
+          <Alert {...words.warning} tone="warning" />
+        </div>
+      </VStack>
+      <ModalActions>
+        <Done>{words.confirm}</Done>
+      </ModalActions>
+    </Modal>
+  )
+}
+
+function Done({ children }: { children: string }) {
+  return <Button onClick={useCloseModal()}>{children}</Button>
+}

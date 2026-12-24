@@ -10,7 +10,7 @@ use axum::{extract::Path, Extension, Json};
 use sea_orm::{
     sea_query::Expr,
     ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection, EntityTrait,
-    PaginatorTrait, QueryFilter, Set, TransactionTrait,
+    PaginatorTrait, QueryFilter, QueryOrder, Set, TransactionTrait,
 };
 use serde::{Deserialize, Serialize};
 use vespera::Schema;
@@ -21,7 +21,11 @@ use yeollin_plugin::{
 
 use crate::models::{session, user};
 use crate::security::SecuritySettings;
-use crate::{audit, live, normalize_username, validate_password, throttle, token};
+use crate::{
+    audit, live, normalize_username, throttle,
+    token::{self, TemporaryPassword},
+    validate_password,
+};
 
 /// Roles this plugin will store.
 ///
@@ -101,8 +105,14 @@ pub struct LogoutResponse {
 pub struct UserSummary {
     pub id: i32,
     pub username: String,
+    /// Null for accounts from before names were asked for.
+    pub name: Option<String>,
     pub role: String,
     pub otp_enabled: bool,
+    /// Null if the person never signed in, or did so before this was recorded.
+    pub last_sign_in_at: Option<String>,
+    /// Until when the password is a temporary one, if it is. May be in the past.
+    pub temporary_password_until: Option<String>,
     pub created_at: String,
 }
 
@@ -117,8 +127,16 @@ pub struct ListUsersResponse {
 #[serde(rename_all = "camelCase")]
 pub struct CreateUserRequest {
     pub username: String,
-    pub password: String,
+    pub name: String,
     pub role: String,
+}
+
+#[derive(Serialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub struct TemporaryPasswordResponse {
+    pub user: UserSummary,
+    /// Shown once. The server only keeps a hash of it.
+    pub temporary_password: String,
 }
 
 #[derive(Deserialize, Schema)]
@@ -131,12 +149,6 @@ pub struct UpdateRoleRequest {
 #[serde(rename_all = "camelCase")]
 pub struct ChangePasswordRequest {
     pub current_password: String,
-    pub new_password: String,
-}
-
-#[derive(Deserialize, Schema)]
-#[serde(rename_all = "camelCase")]
-pub struct ResetPasswordRequest {
     pub new_password: String,
 }
 
@@ -269,6 +281,14 @@ pub async fn login(
     } else {
         None
     };
+    user::Entity::update_many()
+        .col_expr(
+            user::Column::LastSignInAt,
+            Expr::value(chrono::Utc::now().fixed_offset()),
+        )
+        .filter(user::Column::Id.eq(account.id))
+        .exec(&db)
+        .await?;
     let Json(tokens) = issue_tokens(&db, &config, &account, None).await?;
     Ok(Json(TokenResponse {
         recovery_codes,
@@ -473,7 +493,10 @@ pub async fn list_users(
     // Authentication alone would let any signed-in account read the roster.
     current.require_role("admin")?;
 
-    let accounts = user::Entity::find().all(&db).await?;
+    let accounts = user::Entity::find()
+        .order_by_asc(user::Column::Id)
+        .all(&db)
+        .await?;
 
     Ok(Json(ListUsersResponse {
         total: accounts.len() as u64,
@@ -485,8 +508,11 @@ fn summarize(account: user::Model) -> UserSummary {
     UserSummary {
         id: account.id,
         username: account.username,
+        name: account.name,
         role: account.role,
         otp_enabled: account.otp_nonce.is_some(),
+        last_sign_in_at: account.last_sign_in_at.map(|at| at.to_rfc3339()),
+        temporary_password_until: account.password_expires_at.map(|at| at.to_rfc3339()),
         created_at: account.created_at.to_rfc3339(),
     }
 }
@@ -529,7 +555,8 @@ async fn guard_last_administrator(
     if administrators <= 1 {
         return Err(PluginError::conflict(
             "This is the only administrator. Promote another account first.",
-        ));
+        )
+        .with_code("LAST_ADMINISTRATOR"));
     }
     Ok(())
 }
@@ -549,32 +576,38 @@ pub(crate) async fn revoke_sessions(
     Ok(())
 }
 
-/// Create an account. Administrators only.
+fn temporary_password() -> Result<TemporaryPassword, PluginError> {
+    TemporaryPassword::generate().map_err(|error| {
+        tracing::error!(%error, "could not hash password");
+        PluginError::internal()
+    })
+}
+
+/// Create an account with a temporary password, which the person replaces when
+/// they first sign in. Administrators only.
 #[vespera::route(post, path = "/users", tags = ["auth"])]
 pub async fn create_user(
     Extension(events): Extension<EventBus>,
     Extension(current): Extension<CurrentUser>,
     Json(body): Json<CreateUserRequest>,
-) -> Result<Json<UserSummary>, PluginError> {
+) -> Result<Json<TemporaryPasswordResponse>, PluginError> {
     current.require_role("admin")?;
 
     let username = normalize_username(&body.username);
     if username.is_empty() {
         return Err(PluginError::bad_request("Username must not be empty"));
     }
-    validate_password(&body.password).map_err(PluginError::bad_request)?;
+    let name = setup::validate_name(&body.name).map_err(PluginError::bad_request)?;
     let role = validate_role(&body.role)?;
-
-    let password_hash = hash_password(&body.password).map_err(|error| {
-        tracing::error!(%error, "could not hash password");
-        PluginError::internal()
-    })?;
+    let temporary = temporary_password()?;
 
     let mut transaction = events.begin().await?;
     let now = chrono::Utc::now();
     let created = user::ActiveModel {
         username: Set(username),
-        password_hash: Set(password_hash),
+        name: Set(Some(name)),
+        password_hash: Set(temporary.hash),
+        password_expires_at: Set(Some(temporary.expires_at.into())),
         role: Set(role),
         created_at: Set(now.into()),
         updated_at: Set(now.into()),
@@ -587,7 +620,7 @@ pub async fn create_user(
     // both pass a check-then-insert and one would surface as a 500.
     let account = created.map_err(|error| match error.sql_err() {
         Some(sea_orm::SqlErr::UniqueConstraintViolation(_)) => {
-            PluginError::conflict("That username is taken")
+            PluginError::conflict("That username is taken").with_code("USERNAME_TAKEN")
         }
         _ => PluginError::from(error),
     })?;
@@ -600,10 +633,13 @@ pub async fn create_user(
         })
         .await?;
     transaction.commit().await?;
-    Ok(Json(summarize(account)))
+    Ok(Json(TemporaryPasswordResponse {
+        user: summarize(account),
+        temporary_password: temporary.password,
+    }))
 }
 
-/// Change an account's role. Administrators only.
+/// Change the role of someone else. Administrators only.
 #[vespera::route(patch, path = "/users/{id}", tags = ["auth"])]
 pub async fn update_user_role(
     Extension(db): Extension<DatabaseConnection>,
@@ -618,6 +654,11 @@ pub async fn update_user_role(
     let account = find_account(&db, id).await?;
     if role == account.role {
         return Ok(Json(summarize(account)));
+    }
+    if account.username == normalize_username(&current.sub) {
+        return Err(PluginError::conflict(
+            "Another administrator has to change your own role.",
+        ));
     }
 
     let mut transaction = events.begin().await?;
@@ -726,32 +767,46 @@ pub async fn change_password(
     issue_tokens(&db, &config, &account, None).await
 }
 
-/// Reset another account's password. Administrators only.
+/// Give someone else a temporary password and end their sessions. Administrators
+/// only.
 #[vespera::route(post, path = "/users/{id}/password", tags = ["auth"])]
 pub async fn reset_password(
     Extension(db): Extension<DatabaseConnection>,
     Extension(events): Extension<EventBus>,
     Extension(current): Extension<CurrentUser>,
     Path(id): Path<i32>,
-    Json(body): Json<ResetPasswordRequest>,
-) -> Result<Json<DeleteUserResponse>, PluginError> {
+) -> Result<Json<TemporaryPasswordResponse>, PluginError> {
     current.require_role("admin")?;
-    validate_password(&body.new_password).map_err(PluginError::bad_request)?;
 
     let account = find_account(&db, id).await?;
-    let username = account.username.clone();
+    // Changing your own asks for the current one, which this route does not.
+    if account.username == normalize_username(&current.sub) {
+        return Err(PluginError::conflict(
+            "Change your own password from your account page.",
+        ));
+    }
+    let temporary = temporary_password()?;
 
     let mut transaction = events.begin().await?;
-    apply_new_password(transaction.connection(), account, &body.new_password).await?;
+    let account = set_password(
+        transaction.connection(),
+        account,
+        temporary.hash,
+        Some(temporary.expires_at),
+    )
+    .await?;
     transaction
         .emit(&audit::PasswordReset {
-            username,
+            username: account.username.clone(),
             by: current.sub,
         })
         .await?;
     transaction.commit().await?;
 
-    Ok(Json(DeleteUserResponse { success: true }))
+    Ok(Json(TemporaryPasswordResponse {
+        user: summarize(account),
+        temporary_password: temporary.password,
+    }))
 }
 
 /// Turn off two-step verification for someone who lost their app and recovery
@@ -794,16 +849,25 @@ async fn apply_new_password(
         tracing::error!(%error, "could not hash password");
         PluginError::internal()
     })?;
+    set_password(db, account, password_hash, None).await?;
+    Ok(())
+}
 
-    let user_id = account.id;
+/// Every session ends with the old password.
+async fn set_password(
+    db: &impl ConnectionTrait,
+    account: user::Model,
+    password_hash: String,
+    expires_at: Option<chrono::DateTime<chrono::Utc>>,
+) -> Result<user::Model, PluginError> {
     let mut changed: user::ActiveModel = account.into();
     changed.password_hash = Set(password_hash);
-    changed.password_expires_at = Set(None);
+    changed.password_expires_at = Set(expires_at.map(Into::into));
     changed.updated_at = Set(chrono::Utc::now().into());
-    changed.update(db).await?;
+    let account = changed.update(db).await?;
 
-    revoke_sessions(db, user_id).await?;
-    Ok(())
+    revoke_sessions(db, account.id).await?;
+    Ok(account)
 }
 
 #[cfg(test)]

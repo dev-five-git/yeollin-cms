@@ -81,6 +81,17 @@ A failed login returns the same `401 INVALID_CREDENTIALS` response whether the
 username does not exist or the password is wrong, so the endpoint cannot be used
 to enumerate valid usernames.
 
+### Accounts and temporary passwords
+
+Administrators create accounts at `/auth` with a username, a name, and a role. The
+server makes the password and shows it once; it only keeps a hash. The person signs in
+with it within 7 days and has to choose a password of their own before anything else
+opens. Resetting a password works the same way and ends every session of that account.
+Nobody chooses, resets, or sees the password of someone else.
+
+People change their own password at `/account`. Nobody can change their own role or
+delete their own account, and the last administrator stays one.
+
 ### Changing a password
 
 `/api/auth/password` asks for the current password, so a stolen access token

@@ -447,28 +447,9 @@ async fn assembled_system_validates_and_persists_plugin_settings() {
         .unwrap();
     assert_eq!(persisted, updated);
 
-    let created: Value = client
-        .post(server.url("/api/auth/users"))
-        .bearer_auth(&token)
-        .json(&serde_json::json!({
-            "username": "settings-reader",
-            "password": "settings-reader-password",
-            "role": "user",
-        }))
-        .send()
-        .await
-        .unwrap()
-        .json()
-        .await
-        .unwrap();
-    assert_eq!(created["role"], "user");
+    add_user(&client, &server, &token, "settings-reader").await;
 
-    let user_tokens: Value = login_as(
-        &client,
-        &server,
-        "settings-reader",
-        "settings-reader-password",
-    )
+    let user_tokens: Value = login_as(&client, &server, "settings-reader", PASSWORD)
     .await
     .json()
     .await
@@ -579,23 +560,9 @@ async fn assembled_system_exposes_only_audited_events_to_admins() {
         .unwrap();
     assert_eq!(invalid_settings.status(), 422);
 
-    let created_user: Value = client
-        .post(server.url("/api/auth/users"))
-        .bearer_auth(&token)
-        .json(&serde_json::json!({
-            "username": "audit-reader",
-            "password": "audit-reader-password",
-            "role": "user",
-        }))
-        .send()
-        .await
-        .unwrap()
-        .json()
-        .await
-        .unwrap();
-    assert_eq!(created_user["role"], "user");
+    add_user(&client, &server, &token, "audit-reader").await;
 
-    let user_tokens: Value = login_as(&client, &server, "audit-reader", "audit-reader-password")
+    let user_tokens: Value = login_as(&client, &server, "audit-reader", PASSWORD)
         .await
         .json()
         .await
@@ -1162,24 +1129,8 @@ async fn assembled_system_manages_typed_content_publication() {
         .unwrap();
     assert_eq!(hidden_again.status(), 404);
 
-    let account = client
-        .post(server.url("/api/auth/users"))
-        .bearer_auth(&token)
-        .json(&serde_json::json!({
-            "username": "content-reader",
-            "password": "content-reader-password",
-            "role": "user",
-        }))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(account.status(), 200);
-    let user_tokens: Value = login_as(
-        &client,
-        &server,
-        "content-reader",
-        "content-reader-password",
-    )
+    add_user(&client, &server, &token, "content-reader").await;
+    let user_tokens: Value = login_as(&client, &server, "content-reader", PASSWORD)
     .await
     .json()
     .await
@@ -1466,19 +1417,8 @@ async fn assembled_system_indexes_and_searches_content_on_every_write() {
         .unwrap();
     assert_eq!(draft_only["total"], 0);
 
-    let account = client
-        .post(server.url("/api/auth/users"))
-        .bearer_auth(&token)
-        .json(&serde_json::json!({
-            "username": "search-reader",
-            "password": "search-reader-password",
-            "role": "user",
-        }))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(account.status(), 200);
-    let user_tokens: Value = login_as(&client, &server, "search-reader", "search-reader-password")
+    add_user(&client, &server, &token, "search-reader").await;
+    let user_tokens: Value = login_as(&client, &server, "search-reader", PASSWORD)
         .await
         .json()
         .await
@@ -1528,24 +1468,8 @@ async fn assembled_system_configures_signs_and_retries_webhooks() {
     );
 
     let token = admin_token(&client, &server).await;
-    let account = client
-        .post(server.url("/api/auth/users"))
-        .bearer_auth(&token)
-        .json(&serde_json::json!({
-            "username": "webhook-reader",
-            "password": "webhook-reader-password",
-            "role": "user",
-        }))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(account.status(), 200);
-    let user_tokens: Value = login_as(
-        &client,
-        &server,
-        "webhook-reader",
-        "webhook-reader-password",
-    )
+    add_user(&client, &server, &token, "webhook-reader").await;
+    let user_tokens: Value = login_as(&client, &server, "webhook-reader", PASSWORD)
     .await
     .json()
     .await
@@ -1902,77 +1826,55 @@ async fn assembled_system_manages_accounts() {
     let server = start().await;
     let client = reqwest::Client::new();
     let token = admin_token(&client, &server).await;
+    let create = async |username: &str, name: &str, role: &str| {
+        let body = serde_json::json!({ "username": username, "name": name, "role": role });
+        let request = client.post(server.url("/api/auth/users")).bearer_auth(&token).json(&body);
+        let response = request.send().await.unwrap();
+        (response.status().as_u16(), response.json::<Value>().await.unwrap())
+    };
 
-    let created = client
-        .post(server.url("/api/auth/users"))
-        .bearer_auth(&token)
-        .json(&serde_json::json!({
-            "username": "  Editor ",
-            "password": "another-long-password",
-            "role": "user",
-        }))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(created.status(), 200);
-
-    let account: Value = created.json().await.unwrap();
+    let (status, created) = create("  Editor ", " 이도윤 ", "user").await;
+    assert_eq!(status, 200);
+    let account = &created["user"];
     assert_eq!(account["username"], "editor", "username must be normalised");
+    assert_eq!(account["name"], "이도윤");
+    assert_eq!(account["lastSignInAt"], Value::Null);
+    assert!(account["temporaryPasswordUntil"].is_string());
     assert!(
-        account.get("passwordHash").is_none(),
+        !created.to_string().contains("argon2"),
         "a password hash must never leave the server"
     );
     let editor_id = account["id"].as_i64().expect("new account id");
 
-    let duplicate = client
-        .post(server.url("/api/auth/users"))
-        .bearer_auth(&token)
-        .json(&serde_json::json!({
-            "username": "editor",
-            "password": "another-long-password",
-            "role": "user",
-        }))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(duplicate.status(), 409, "usernames must stay unique");
+    let (status, taken) = create("editor", "박서준", "user").await;
+    assert_eq!((status, &taken["code"]), (409, &"USERNAME_TAKEN".into()));
+    for (username, name, role) in
+        [("someone", "박서준", "superuser"), ("someone", "  ", "user"), (" ", "박서준", "user")]
+    {
+        assert_eq!(create(username, name, role).await.0, 400, "{username} {name} {role}");
+    }
 
-    let unknown_role = client
-        .post(server.url("/api/auth/users"))
-        .bearer_auth(&token)
-        .json(&serde_json::json!({
-            "username": "someone",
-            "password": "another-long-password",
-            "role": "superuser",
-        }))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(unknown_role.status(), 400, "an unknown role grants nothing");
-
-    let short_password = client
-        .post(server.url("/api/auth/users"))
-        .bearer_auth(&token)
-        .json(&serde_json::json!({
-            "username": "someone",
-            "password": "short",
-            "role": "user",
-        }))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(short_password.status(), 400);
+    let temporary = created["temporaryPassword"].as_str().unwrap();
+    let asked: Value = login_as(&client, &server, "editor", temporary).await.json().await.unwrap();
+    assert_eq!(asked["code"], "PASSWORD_CHANGE_REQUIRED");
+    replace_temporary_password(&client, &server, &created).await;
+    let users = client.get(server.url("/api/auth/users")).bearer_auth(&token).send().await;
+    let users: Value = users.unwrap().json().await.unwrap();
+    for account in users["users"].as_array().unwrap() {
+        assert!(account["lastSignInAt"].is_string(), "{account}");
+        assert_eq!(account["temporaryPasswordUntil"], Value::Null);
+    }
 
     // The 403 branch of the role guard, which could not be reached before there
     // was a way to create a second account.
-    let editor: Value = login_as(&client, &server, "editor", "another-long-password")
+    let editor: Value = login_as(&client, &server, "editor", PASSWORD)
         .await
         .json()
         .await
         .unwrap();
     let editor_token = editor["access_token"].as_str().expect("editor token");
 
-    for (username, name) in [("admin", Value::Null), ("nobody", Value::Null)] {
+    for (username, name) in [("admin", Value::Null), ("editor", "이도윤".into()), ("nobody", Value::Null)] {
         let answer: Value = client
             .get(server.url(&format!("/api/auth/names/{username}")))
             .bearer_auth(editor_token)
@@ -2016,7 +1918,7 @@ async fn assembled_system_manages_accounts() {
         .unwrap();
     assert_eq!(deleted.status(), 200);
 
-    let gone = login_as(&client, &server, "editor", "another-long-password").await;
+    let gone = login_as(&client, &server, "editor", PASSWORD).await;
     assert_eq!(gone.status(), 401, "a deleted account must not sign in");
 }
 
@@ -3395,19 +3297,7 @@ async fn assembled_system_lets_an_administrator_reset_someone_elses_second_step(
     let server = start().await;
     let client = reqwest::Client::new();
     let admin = admin_token(&client, &server).await;
-    let created: Value = client
-        .post(server.url("/api/auth/users"))
-        .bearer_auth(&admin)
-        .json(&serde_json::json!({
-            "username": "haneul", "password": PASSWORD, "role": "user",
-        }))
-        .send()
-        .await
-        .unwrap()
-        .json()
-        .await
-        .unwrap();
-    assert_eq!(created["otpEnabled"], false);
+    let id = add_user(&client, &server, &admin, "haneul").await;
     let member: Value = login_as(&client, &server, "haneul", PASSWORD)
         .await
         .json()
@@ -3417,16 +3307,15 @@ async fn assembled_system_lets_an_administrator_reset_someone_elses_second_step(
     enable_otp(&client, &server, member).await;
     enable_otp(&client, &server, &admin).await;
 
-    let reset = |token: &str, id: &Value| {
+    let reset = |token: &str, id: i64| {
         client
             .delete(server.url(&format!("/api/auth/users/{id}/otp")))
             .bearer_auth(token)
             .send()
     };
-    let own = serde_json::json!(1);
-    assert_eq!(reset(member, &own).await.unwrap().status(), 403);
-    assert_eq!(reset(&admin, &own).await.unwrap().status(), 409);
-    assert_eq!(reset(&admin, &created["id"]).await.unwrap().status(), 200);
+    assert_eq!(reset(member, 1).await.unwrap().status(), 403);
+    assert_eq!(reset(&admin, 1).await.unwrap().status(), 409);
+    assert_eq!(reset(&admin, id).await.unwrap().status(), 200);
 
     let (status, _) = login_with(&client, &server, "haneul", serde_json::json!({})).await;
     assert_eq!(status, 200);
@@ -3680,20 +3569,35 @@ async fn me(client: &reqwest::Client, server: &Server, token: &str) -> reqwest::
         .unwrap()
 }
 
+/// Create a standard administrator who has chosen `PASSWORD`.
 async fn add_user(client: &reqwest::Client, server: &Server, admin: &str, username: &str) -> i64 {
     let created: Value = client
         .post(server.url("/api/auth/users"))
         .bearer_auth(admin)
-        .json(&serde_json::json!({
-            "username": username, "password": PASSWORD, "role": "user",
-        }))
+        .json(&serde_json::json!({ "username": username, "name": username, "role": "user" }))
         .send()
         .await
         .unwrap()
         .json()
         .await
         .unwrap();
-    created["id"].as_i64().expect("user id")
+    replace_temporary_password(client, server, &created).await;
+    created["user"]["id"].as_i64().expect("user id")
+}
+
+/// Sign in with the temporary password of an answer and choose `PASSWORD`.
+async fn replace_temporary_password(client: &reqwest::Client, server: &Server, answer: &Value) {
+    let replaced = client
+        .post(server.url("/api/auth/login"))
+        .json(&serde_json::json!({
+            "username": answer["user"]["username"],
+            "password": answer["temporaryPassword"],
+            "newPassword": PASSWORD,
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(replaced.status(), 200, "{answer}");
 }
 
 #[tokio::test]
@@ -3739,14 +3643,27 @@ async fn assembled_system_ends_sessions_at_once() {
     let id = add_user(&client, &server, admin, "haneul").await;
     let (member, _) = sign_in(&client, &server, "haneul").await;
     assert_eq!(me(&client, &server, &member).await.status(), 200);
-    client
+    let reset: Value = client
         .post(server.url(&format!("/api/auth/users/{id}/password")))
         .bearer_auth(admin)
-        .json(&serde_json::json!({ "newPassword": PASSWORD }))
         .send()
+        .await
+        .unwrap()
+        .json()
         .await
         .unwrap();
     assert_eq!(me(&client, &server, &member).await.status(), 401);
+    assert!(reset["user"]["lastSignInAt"].is_string(), "it is still known");
+    let before = login_as(&client, &server, "haneul", PASSWORD).await;
+    assert_eq!(before.status(), 401, "the old password is gone");
+    replace_temporary_password(&client, &server, &reset).await;
+    let own = client
+        .post(server.url("/api/auth/users/1/password"))
+        .bearer_auth(admin)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(own.status(), 409, "your own takes the current one");
 
     let (member, _) = sign_in(&client, &server, "haneul").await;
     client
@@ -3880,9 +3797,7 @@ async fn assembled_system_records_account_changes() {
 
     let user = server.url(&format!("/api/auth/users/{id}"));
     let patch = client.patch(&user).json(&serde_json::json!({ "role": "admin" }));
-    let reset = client
-        .post(format!("{user}/password"))
-        .json(&serde_json::json!({ "newPassword": "a-secret-to-keep" }));
+    let reset = client.post(format!("{user}/password"));
     for request in [patch, reset, client.delete(&user)] {
         let response = request.bearer_auth(&admin).send().await.unwrap();
         assert_eq!(response.status(), 200);
