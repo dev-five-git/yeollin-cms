@@ -6,7 +6,7 @@ import { ArrowDownIcon } from '@phosphor-icons/react/dist/ssr/ArrowDown'
 import { ArrowUpIcon } from '@phosphor-icons/react/dist/ssr/ArrowUp'
 import type { ReactNode } from 'react'
 
-import { Badge } from '@/components/common/Badge'
+import { Badge, TintedGround } from '@/components/common/Badge'
 import { Button } from '@/components/common/Button'
 import { Skeleton } from '@/components/common/Skeleton'
 
@@ -100,9 +100,11 @@ export function TrashRows({
       <Text color="$text" typography="body" whiteSpace="nowrap">
         {row.expiresDay}
       </Text>
-      <Badge tone={row.days <= SOON ? 'warning' : 'neutral'}>
-        {text.daysLeft(row.days)}
-      </Badge>
+      <TintedGround tinted={selected.includes(row.id)}>
+        <Badge tone={row.days <= SOON ? 'warning' : 'neutral'}>
+          {text.daysLeft(row.days)}
+        </Badge>
+      </TintedGround>
     </Flex>
   )
   const { columns } = text
