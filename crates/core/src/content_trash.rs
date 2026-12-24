@@ -9,6 +9,7 @@ use serde_json::Value;
 
 use crate::{
     content::{ensure_slug_available, first_published_at},
+    content_copies::{copied_collection, COPY_SUFFIX},
     language_change::relocate,
     models::{content_deletions, content_entries, content_old_slugs, content_translations, trash},
     normalize_slug, numbered_slug, ContentCollections, ContentError, ContentLanguages, ContentRestored, ContentStatus, Discarded,
@@ -148,7 +149,8 @@ async fn unpack(
     // The site may have another default language by now.
     let default = ContentLanguages::load(db).await?.default;
     if found.locale != default {
-        let shape = collections.get(&entry.collection).ok_or(ContentError::NotFound)?;
+        let collection = copied_collection(&entry.collection).unwrap_or(&entry.collection);
+        let shape = collections.get(collection).ok_or(ContentError::NotFound)?;
         relocate(shape, entry, &mut found.translations, &found.locale, &default)?;
     }
     Ok(found)
@@ -193,8 +195,11 @@ pub async fn suggest_slug(
     unreachable!("there are more numbers than entries")
 }
 
+/// Without copies, which may be unfinished in every language.
 fn in_trash() -> Select<trash::Entity> {
-    trash::Entity::find().filter(trash::Column::Kind.starts_with(KIND_PREFIX))
+    trash::Entity::find()
+        .filter(trash::Column::Kind.starts_with(KIND_PREFIX))
+        .filter(trash::Column::Kind.not_like(format!("%{COPY_SUFFIX}")))
 }
 
 /// How many entries wait in the trash, whatever their collection.

@@ -15,6 +15,7 @@ use vespera::Schema;
 
 use crate::{
     content::source_revision,
+    content_copies::copied_collection,
     content_trash::{count_content_in_trash, entries_in_trash},
     models::{content_entries, content_translations},
     ContentCollections, ContentError, ContentLanguages, ContentLanguagesChanged, ContentShape,
@@ -193,6 +194,14 @@ pub async fn change_languages(
 
     for ids in entry_ids(transaction.connection()).await?.chunks(CHUNK) {
         for (mut entry, mut translations) in load(transaction.connection(), ids).await? {
+            if let Some(copied) = copied_collection(&entry.collection) {
+                // Nobody sees a copy, and it need not be finished in any language.
+                if let Some(shape) = collections.get(copied).filter(|_| moves) {
+                    relocate(shape, &mut entry, &mut translations, &before.default, &after.default)?;
+                    store(transaction, &entry, &translations).await?;
+                }
+                continue;
+            }
             let Some(shape) = collections.get(&entry.collection) else {
                 continue;
             };
