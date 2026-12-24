@@ -5173,6 +5173,151 @@ async fn assembled_system_answers_sites_about_posts() {
 }
 
 #[tokio::test]
+async fn assembled_system_keeps_the_files_of_posts() {
+    use reqwest::{
+        multipart::{Form, Part},
+        Method,
+    };
+
+    const PDF: &[u8] = b"%PDF-1.7 the poster";
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let (admin, _) = sign_in(&client, &server, ADMIN).await;
+    let ask = async |method: Method, path: &str, body: Value| {
+        let request = client.request(method, server.url(path)).bearer_auth(&admin).json(&body);
+        let response = request.send().await.unwrap();
+        (response.status().as_u16(), response.json::<Value>().await.unwrap_or_default())
+    };
+    let done = async |method: Method, path: &str, body: Value| {
+        let (code, answer) = ask(method, path, body).await;
+        assert_eq!(code, 200, "{path}: {answer}");
+        answer
+    };
+    let get = async |path: &str, token: &str| {
+        let mut request = client.get(server.url(path));
+        if !token.is_empty() {
+            request = request.bearer_auth(token);
+        }
+        let response = request.send().await.unwrap();
+        let name = response.headers().get("content-disposition").cloned();
+        let name = name.map(|name| name.to_str().unwrap().to_string()).unwrap_or_default();
+        (response.status().as_u16(), name, response.bytes().await.unwrap().to_vec())
+    };
+    let board = serde_json::json!({
+        "slug": "notice", "names": { "ko": "공지사항" }, "attachmentMaxMb": 1,
+    });
+    let board = done(Method::POST, "/api/boards", board).await["id"].as_str().unwrap().to_string();
+    let at_board = format!("/api/boards/{board}");
+    let upload = async |name: &str, bytes: Vec<u8>| {
+        let form = Form::new().part("file", Part::bytes(bytes).file_name(name.to_string()));
+        let request = client.post(server.url(&format!("/api/boards/attachments?board={board}")));
+        let response = request.bearer_auth(&admin).multipart(form).send().await.unwrap();
+        (response.status().as_u16(), response.json::<Value>().await.unwrap_or_default())
+    };
+    let id_of = |file: &Value| file["id"].as_str().unwrap().to_string();
+    let names = |post: &Value| -> Vec<String> {
+        let files = post["attachments"].as_array().unwrap().iter();
+        files.map(|file| file["name"].as_str().unwrap().to_string()).collect()
+    };
+    let stored = || {
+        fn count(folder: &std::path::Path) -> usize {
+            let Ok(entries) = std::fs::read_dir(folder) else { return 0 };
+            let entries = entries.map(|entry| entry.unwrap().path());
+            entries.map(|path| if path.is_dir() { count(&path) } else { 1 }).sum()
+        }
+        count(&server._workdir.path().join("storage").join("boards"))
+    };
+
+    // What the board does not take leaves nothing behind.
+    let mut too_large = PDF.to_vec();
+    too_large.resize(1024 * 1024 + 1, 0);
+    for (name, bytes, code) in
+        [("large.pdf", too_large, 413), ("notes.txt", b"text".to_vec(), 415), ("no.pdf", vec![], 400)]
+    {
+        assert_eq!(upload(name, bytes).await.0, code, "{name}");
+    }
+    assert_eq!(stored(), 0);
+
+    // A file has the extension that fits. Nobody else gets it before it is saved.
+    let (_, poster) = upload("포스터.pdf", PDF.to_vec()).await;
+    let (_, plan) = upload("plan.exe", b"%PDF-1.7 the plan".to_vec()).await;
+    assert_eq!((&plan["name"], &plan["mimeType"]), (&"plan.exe.pdf".into(), &"application/pdf".into()));
+    assert_eq!(poster["sizeBytes"], PDF.len());
+    let (poster, plan) = (id_of(&poster), id_of(&plan));
+    let public = |id: &str| format!("/api/boards/public/file?id={id}");
+    assert_eq!(get(&public(&poster), "").await.0, 404);
+    let at_poster = format!("/api/boards/attachments/{poster}");
+    assert_eq!(get(&at_poster, "").await.0, 401);
+    let (code, name, bytes) = get(&at_poster, &admin).await;
+    assert_eq!((code, bytes.as_slice()), (200, PDF));
+    assert_eq!(name, "attachment; filename*=UTF-8''%ED%8F%AC%EC%8A%A4%ED%84%B0%2Epdf");
+
+    let post = serde_json::json!({
+        "boardId": board, "title": "축제", "fields": { "body": "본문", "heroImage": null },
+        "attachments": [poster, plan],
+    });
+    let post = done(Method::POST, "/api/boards/posts", post).await;
+    assert_eq!(names(&post), ["포스터.pdf", "plan.exe.pdf"]);
+    let at = format!("/api/boards/posts/{}", id_of(&post));
+    assert_eq!(get(&public(&poster), "").await.0, 404, "the post is a draft");
+    done(Method::POST, &format!("{at}/publish"), Value::Null).await;
+    assert_eq!(get(&public(&poster), "").await.2, PDF);
+    let (_, _, seen) = get("/api/boards/public/post?number=1", "").await;
+    let seen: Value = serde_json::from_slice(&seen).unwrap();
+    assert_eq!(names(&seen), ["포스터.pdf", "plan.exe.pdf"]);
+    assert_eq!(seen["attachments"][0]["url"], public(&poster));
+
+    // Another order, a file less, and someone who has not seen that.
+    let order = serde_json::json!({ "attachments": [plan, poster] });
+    let post = done(Method::PUT, &at, order).await;
+    assert_eq!(names(&post), ["plan.exe.pdf", "포스터.pdf"]);
+    assert_eq!(post["optionsEdit"]["revision"], 1);
+    let stale = serde_json::json!({ "attachments": [], "base": { "options": 0 } });
+    let (code, refused) = ask(Method::PUT, &at, stale).await;
+    assert_eq!((code, &refused["code"]), (409, &"EDIT_CONFLICT".into()));
+    let post = done(Method::PUT, &at, serde_json::json!({ "attachments": [poster] })).await;
+    assert_eq!((names(&post), stored()), (vec!["포스터.pdf".to_string()], 1));
+    assert_eq!(get(&public(&plan), "").await.0, 404);
+
+    let mut many = vec![poster.clone()];
+    for number in 0..10 {
+        many.push(id_of(&upload(&format!("{number}.pdf"), PDF.to_vec()).await.1));
+    }
+    for (attachments, code) in [
+        (serde_json::json!(many), "TOO_MANY_ATTACHMENTS"),
+        (serde_json::json!([plan]), "UNKNOWN_ATTACHMENT"),
+        (serde_json::json!([poster, many[1], many[1]]), "UNKNOWN_ATTACHMENT"),
+    ] {
+        let change = serde_json::json!({ "attachments": attachments });
+        let (status, refused) = ask(Method::PUT, &at, change).await;
+        assert_eq!((status, &refused["code"]), (400, &code.into()));
+    }
+
+    // A board that takes no more files keeps those that it has.
+    done(Method::PATCH, &at_board, serde_json::json!({ "attachmentsEnabled": false })).await;
+    assert_eq!(upload("late.pdf", PDF.to_vec()).await.1["code"], "ATTACHMENTS_DISABLED");
+    let late = serde_json::json!({ "attachments": [poster, many[1]] });
+    assert_eq!(ask(Method::PUT, &at, late).await.1["code"], "ATTACHMENTS_DISABLED");
+    assert_eq!(get(&public(&poster), "").await.0, 200);
+    done(Method::PATCH, &at_board, serde_json::json!({ "public": false })).await;
+    assert_eq!(get(&public(&poster), "").await.0, 404);
+
+    // Into the trash with the post, back with it, and gone for good with it.
+    let waiting = stored();
+    done(Method::DELETE, &at, Value::Null).await;
+    assert_eq!((get(&at_poster, &admin).await.0, stored()), (404, waiting));
+    let trash = done(Method::GET, "/api/trash", Value::Null).await;
+    assert_eq!(trash["total"], 1, "the list has the post: {trash}");
+    let ids = serde_json::json!({ "ids": [id_of(&post)] });
+    done(Method::POST, "/api/trash/restore", ids.clone()).await;
+    assert_eq!(names(&done(Method::GET, &at, Value::Null).await), ["포스터.pdf"]);
+    assert_eq!(get(&at_poster, &admin).await.2, PDF);
+    done(Method::DELETE, &at, Value::Null).await;
+    done(Method::POST, "/api/trash/purge", ids).await;
+    assert_eq!(stored(), waiting - 1);
+}
+
+#[tokio::test]
 async fn assembled_system_keeps_deleted_things_in_the_trash() {
     use reqwest::{multipart, Method};
 

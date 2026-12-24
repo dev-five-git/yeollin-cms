@@ -72,6 +72,10 @@ present slug in `movedTo`. Send your visitor there.
 `number` names a post for as long as it exists, also if its board gets another slug. No
 other post ever gets the number. Use it in the addresses of your site.
 
+`attachments` lists the files of the post in order, each with its `name`, `mimeType`,
+`sizeBytes`, and the `url` to download it from. The address answers `404` as soon as
+visitors cannot see the post any more.
+
 The answer has `fields` with the `body` as HTML that is safe to show, `heroImage`, and
 `heroAlt`, and `board` with the present slug of its board. Images refer to the media
 library as `media:<id>`, which `/api/media/file?reference=media:<id>` serves.

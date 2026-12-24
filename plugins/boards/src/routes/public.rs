@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use axum::{extract::Query, Extension, Json};
+use axum::{body::Body, extract::Query, http::Response, Extension, Json};
 use sea_orm::{ColumnTrait, Condition, ConnectionTrait, DatabaseConnection, EntityTrait, QueryFilter};
 use serde::{Deserialize, Serialize};
 use vespera::Schema;
@@ -13,12 +13,14 @@ use yeollin_plugin::{
         entry_in, entry_published_by, entry_translated_into, ContentLanguages, ContentQuery,
         ContentSort, Images, MissingTranslation, PublishedContent, SortOrder,
     },
-    ContentRecord, ContentStatus, PluginError, PluginResult, DEFAULT_CONTENT_PAGE_SIZE,
+    ContentRecord, ContentStatus, PluginError, PluginResult, RuntimeStorage,
+    DEFAULT_CONTENT_PAGE_SIZE,
 };
 
 use crate::{
+    attachments::{find, of_post, serve},
     board::Board,
-    models::{categories, posts},
+    models::{attachments, categories, posts},
     names,
     post::{entry_ids, repository, PostFields},
     visibility::{Clock, PostStatus},
@@ -109,12 +111,40 @@ pub struct PublicPost {
     pub fields: PostFields,
     pub category: Option<PublicCategory>,
     pub pinned: bool,
+    /// The same in every language.
+    pub attachments: Vec<PublicAttachment>,
     pub published_at: Option<String>,
     pub updated_at: String,
     /// Language of the title and the fields.
     pub locale: String,
     /// False when the default language stands in for the one asked for.
     pub translated: bool,
+}
+
+#[derive(Debug, Serialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub struct PublicAttachment {
+    pub name: String,
+    pub mime_type: String,
+    pub size_bytes: i64,
+    /// Where visitors download it, for as long as they can see the post.
+    pub url: String,
+}
+
+impl From<attachments::Model> for PublicAttachment {
+    fn from(file: attachments::Model) -> Self {
+        Self {
+            url: format!("/api/boards/public/file?id={}", file.id),
+            name: file.name,
+            mime_type: file.mime_type,
+            size_bytes: file.size_bytes,
+        }
+    }
+}
+
+#[derive(Debug, Deserialize, Schema)]
+pub struct PublicFileQuery {
+    pub id: String,
 }
 
 /// List the public boards.
@@ -235,22 +265,20 @@ pub async fn public_post(
 ) -> Result<Json<PublicPost>, PluginError> {
     let missing = || PluginError::not_found("Post not found");
     let languages = ContentLanguages::load(&db).await?;
-    let clock = Clock::read(&db).await?;
-    let own = posts::Entity::find_by_id(query.number).one(&db).await?.ok_or_else(missing)?;
-    let board = Board::find(&db, &own.board_id).await.map_err(|_| missing())?;
-    let repository = repository(db, images);
-    let record: ContentRecord<PostFields> =
-        repository.get(&own.entry_id).await.map_err(|_| missing())?;
-    if !board.board.public || clock.status_of(&own, &record) != PostStatus::Published {
-        return Err(missing());
-    }
+    let own = posts::Entity::find_by_id(query.number).one(&db).await?;
+    let own = own.ok_or_else(missing)?;
+    let seen = seen_post(&db, images, &own).await?;
+    let (board, record) = seen.ok_or_else(missing)?;
+    let files = of_post(&db, &own.entry_id).await?;
     let locale = query.locale.as_deref();
+    let repository = repository(db, images);
     let content = repository.shown_in(vec![record], locale).await?.pop().ok_or_else(missing)?;
     Ok(Json(PublicPost {
         number: own.number,
         category: category_of(&board, &own, &languages, locale)?,
         pinned: own.pinned && board.board.pinning_enabled,
         board: board.board.slug,
+        attachments: files.into_iter().map(PublicAttachment::from).collect(),
         title: content.record.title,
         fields: content.record.fields,
         published_at: content.record.published_at,
@@ -258,6 +286,42 @@ pub async fn public_post(
         locale: content.locale,
         translated: content.translated,
     }))
+}
+
+/// Download a file of a post. Works for as long as visitors can see the post, also if its
+/// board takes no more files.
+#[vespera::route(get, path = "/file", tags = ["boards"])]
+pub async fn public_file(
+    Extension(db): Extension<DatabaseConnection>,
+    Extension(images): Extension<Images>,
+    Extension(storage): Extension<RuntimeStorage>,
+    Query(query): Query<PublicFileQuery>,
+) -> Result<Response<Body>, PluginError> {
+    let missing = || PluginError::not_found("Attachment not found");
+    let file = find(&db, &query.id).await?;
+    let entry = file.entry_id.as_deref().ok_or_else(missing)?;
+    let own = posts::Entity::find().filter(posts::Column::EntryId.eq(entry)).one(&db).await?;
+    if seen_post(&db, images, &own.ok_or_else(missing)?).await?.is_none() {
+        return Err(missing());
+    }
+    // Browsers ask every time, because the post may be gone by then.
+    serve(&storage, file, "no-cache").await
+}
+
+/// The post with its board, if visitors can see it now.
+async fn seen_post(
+    db: &DatabaseConnection,
+    images: Images,
+    own: &posts::Model,
+) -> PluginResult<Option<(Board, ContentRecord<PostFields>)>> {
+    let clock = Clock::read(db).await?;
+    let board = Board::find(db, &own.board_id).await?;
+    if !board.board.public {
+        return Ok(None);
+    }
+    let record = repository(db.clone(), images).get(&own.entry_id).await?;
+    let seen = clock.status_of(own, &record) == PostStatus::Published;
+    Ok(seen.then_some((board, record)))
 }
 
 /// A board that visitors can see, by its slug.

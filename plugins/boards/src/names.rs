@@ -14,7 +14,7 @@ pub(crate) fn read(stored: &Value) -> PluginResult<Names> {
     serde_json::from_value(stored.clone()).map_err(unreadable)
 }
 
-pub(crate) fn unreadable(error: serde_json::Error) -> PluginError {
+pub(crate) fn unreadable(error: impl std::fmt::Display) -> PluginError {
     tracing::error!(%error, "a board cannot be read or written");
     PluginError::internal()
 }

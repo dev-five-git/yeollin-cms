@@ -1,17 +1,11 @@
 //! Files of responses, mounted at `/api/forms/files`. They have no public address.
 
-use axum::{
-    body::Body,
-    extract::Path,
-    http::{header, HeaderValue, Response},
-    Extension,
-};
-use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
+use axum::{body::Body, extract::Path, http::Response, Extension};
 use sea_orm::EntityTrait;
 use serde::Serialize;
-use tokio_util::io::ReaderStream;
 use yeollin_plugin::{
-    AuditKind, Authorize, CurrentUser, Event, EventBus, PluginError, RuntimeStorage,
+    download::download, AuditKind, Authorize, CurrentUser, Event, EventBus, PluginError,
+    RuntimeStorage,
 };
 
 use super::{canonical_id, submissions::find_submission};
@@ -74,24 +68,6 @@ pub async fn download_file(
         .await?;
     transaction.commit().await?;
 
-    let disposition = format!(
-        "attachment; filename*=UTF-8''{}",
-        utf8_percent_encode(&model.name, NON_ALPHANUMERIC)
-    );
-    let mut answer = Response::new(Body::from_stream(ReaderStream::new(stored)));
-    let headers = answer.headers_mut();
-    for (name, value) in [
-        (header::CONTENT_TYPE, model.mime_type),
-        (header::CONTENT_LENGTH, model.size_bytes.to_string()),
-        (header::CONTENT_DISPOSITION, disposition),
-        (header::CACHE_CONTROL, "private, no-store".to_string()),
-        (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_string()),
-    ] {
-        let value = HeaderValue::from_str(&value).map_err(|error| {
-            tracing::error!(%error, %name, "A stored file cannot form a header");
-            PluginError::internal()
-        })?;
-        headers.insert(name, value);
-    }
-    Ok(answer)
+    let caching = "private, no-store";
+    download(stored, &model.name, &model.mime_type, model.size_bytes, caching)
 }

@@ -1,0 +1,59 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/model.schema.json",
+  "name": "attachments",
+  "description": "Files that visitors download from a post",
+  "columns": [
+    {
+      "name": "id",
+      "type": "text",
+      "nullable": false,
+      "primary_key": true,
+      "comment": "Also the name of the file in the storage"
+    },
+    {
+      "name": "board_id",
+      "type": "text",
+      "nullable": false,
+      "comment": "Where someone uploaded it"
+    },
+    {
+      "name": "entry_id",
+      "type": "text",
+      "nullable": true,
+      "index": true,
+      "comment": "The content entry of its post. Null until someone saves the post with it"
+    },
+    {
+      "name": "position",
+      "type": "integer",
+      "nullable": false,
+      "default": 0
+    },
+    {
+      "name": "name",
+      "type": "text",
+      "nullable": false
+    },
+    {
+      "name": "mime_type",
+      "type": "text",
+      "nullable": false
+    },
+    {
+      "name": "size_bytes",
+      "type": "big_int",
+      "nullable": false
+    },
+    {
+      "name": "uploaded_by",
+      "type": "text",
+      "nullable": false
+    },
+    {
+      "name": "created_at",
+      "type": "timestamptz",
+      "nullable": false,
+      "default": "NOW()"
+    }
+  ]
+}

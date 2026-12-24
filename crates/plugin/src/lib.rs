@@ -22,6 +22,8 @@ mod authorize;
 mod client_ip;
 /// Calendar days of the site, for periods in lists and charts.
 pub mod days;
+/// Answers with stored files.
+pub mod download;
 mod error;
 mod export_reason;
 /// Formats of uploaded files.
