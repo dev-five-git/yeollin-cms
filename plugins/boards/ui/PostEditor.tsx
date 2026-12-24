@@ -11,6 +11,7 @@ import { useLocale } from '@/lib/locale'
 import { siteQuery } from '@/lib/site'
 
 import { type Board, nameOf } from './api'
+import { deletionEffect } from './post-effects'
 import { parsePost, POSTS_API, type PostStatus } from './posts-api'
 import { postsText, STATUS_TONES } from './posts-text'
 import { PublicationCard } from './PublicationCard'
@@ -73,6 +74,13 @@ export function PostEditor({
         )}
       </>
     ),
+    deletionEffect: ({ own: known, publishedAt }) =>
+      deletionEffect(
+        [{ publishedAt, status: (known?.state ?? 'draft') as PostStatus }],
+        board,
+        text,
+        timeZone,
+      ),
     describe: ({ categoryId, endsOn, pinned, publishAt }) => [
       {
         label: text.category,
@@ -100,10 +108,18 @@ export function PostEditor({
     parse: parsePost,
     place: { boardId: board.id },
     publishable: !board.approvalEnabled,
-    refusals: {
-      END_TOO_EARLY: { message: text.endTooEarly, value: 'endsOn' },
-      PAST_TIME: { message: text.pastTime, value: 'publishAt' },
+    refusals: (entry, { publishAt }) => {
+      const state = entry?.own?.state
+      const waits = publishAt && state !== 'published' && state !== 'ended'
+      return {
+        END_TOO_EARLY: {
+          message: text.endTooEarly[waits ? 'planned' : 'atOnce'],
+          value: 'endsOn',
+        },
+        PAST_TIME: { message: text.pastTime, value: 'publishAt' },
+      }
     },
+    shared: text.shared,
     statusOf: ({ own: known }) => {
       const shown = (known?.state ?? 'draft') as PostStatus
       return { label: text.statuses[shown], tone: STATUS_TONES[shown] }
@@ -111,11 +127,16 @@ export function PostEditor({
     thing: text.thing,
     words: (entry, values) => ({
       ...text.editor,
+      ...((entry?.own?.state === 'ended' || !board.public) && {
+        unpublishNote: text.effects.hidden,
+      }),
       ...(entry?.own?.state === 'scheduled' && {
         ...text.cancelPlan,
         unpublishNote: text.plannedNote(
           localTime(entry.publishedAt ?? '', timeZone),
         ),
+        // It does not wait any longer once that is saved.
+        ...(!values.publishAt && text.publishAtOnce),
       }),
       ...(values.publishAt && { published: text.plannedToast }),
       ...((entry?.own?.state ?? 'draft') === 'draft' && {

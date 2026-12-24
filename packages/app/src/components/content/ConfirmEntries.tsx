@@ -36,12 +36,15 @@ function Actions({
 /** Names what is about to change. Figma: 228:56695 and 228:57042. */
 export function ConfirmEntries({
   action,
+  effect,
   entries,
   onClose,
   onConfirm,
   text,
 }: {
   action: 'delete' | 'unpublish'
+  /** What it changes on the site, where the status alone does not tell. */
+  effect?: string
   /** Everything that is selected. */
   entries: { status: string; title: string }[]
   onClose: () => void
@@ -76,12 +79,14 @@ export function ConfirmEntries({
           {removing
             ? warning +
               (kept ? '' : text.deleteAll) +
-              (live.length === 0
-                ? ''
-                : entries.length === 1
-                  ? text.deleteLiveOne
-                  : text.deleteLive(live.length))
-            : text.unpublishNote + (drafts ? text.unpublishDrafts(drafts) : '')}
+              (effect ??
+                (live.length === 0
+                  ? ''
+                  : entries.length === 1
+                    ? text.deleteLiveOne
+                    : text.deleteLive(live.length)))
+            : (effect ?? text.unpublishNote) +
+              (drafts ? text.unpublishDrafts(drafts) : '')}
         </Text>
       </VStack>
       <Actions
