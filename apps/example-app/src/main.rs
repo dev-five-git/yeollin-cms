@@ -17,7 +17,9 @@ async fn main() -> anyhow::Result<()> {
         .with(
             tracing_subscriber::EnvFilter::try_from_default_env()
                 .unwrap_or_else(|_| {
-                    "example_app=debug,yeollin=debug,auth=info,tower_http=debug".into()
+                    // Plugins log under names of their own, so the level for everything
+                    // has to include what they warn about. Queries would drown it.
+                    "info,sqlx=warn,example_app=debug,yeollin=debug,tower_http=debug".into()
                 }),
         )
         // stdout is reserved for the metadata export envelope, so logs go to stderr.

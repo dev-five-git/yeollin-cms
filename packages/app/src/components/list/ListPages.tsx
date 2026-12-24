@@ -20,6 +20,7 @@ export function ListPages({
   page,
   pageSize,
   total,
+  totalText,
 }: {
   /** The total is already on the page. */
   hideTotal?: boolean
@@ -29,6 +30,8 @@ export function ListPages({
   page: number
   pageSize: number
   total: number
+  /** The total in words, where the usual ones do not fit. */
+  totalText?: string
 }) {
   const locale = useLocale()
   const text = listText(locale)
@@ -42,7 +45,7 @@ export function ListPages({
       minH="32px"
     >
       <Text color="$caption" display={['none', 'block']} typography="body">
-        {!hideTotal && text.total(total)}
+        {!hideTotal && (totalText ?? text.total(total))}
       </Text>
       <Box>
         {pages > 1 && (

@@ -1,22 +1,40 @@
-//! Redirect rule administration and the runtime lookup used by the app layer.
+//! Administration of the rules, and the lookup for visits.
 
-use std::fmt::Write;
+use std::{collections::HashSet, fmt::Write};
 
-use axum::{extract::Path, Extension, Json};
+use axum::{
+    extract::{Path, Query},
+    Extension, Json,
+};
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection, EntityTrait, Order,
-    QueryFilter, QueryOrder, Set,
+    ActiveModelTrait, ColumnTrait, Condition, ConnectionTrait, DatabaseConnection, DbErr, EntityTrait,
+    IntoActiveModel, Order, PaginatorTrait, QueryFilter, QueryOrder, Set,
 };
 use serde::{Deserialize, Serialize};
 use vespera::Schema;
 use yeollin_plugin::{
-    AdminPages, Authorize, CurrentUser, Event, EventBus, PluginError, PluginResult, RedirectTarget,
+    yeollin_core::contains, AdminPages, Authorize, CurrentUser, EventBus, PluginError,
+    PluginResult, RedirectTarget,
 };
 
-use crate::models::rule;
+use crate::{
+    address,
+    audit::{RedirectChanged, RedirectCreated, RedirectDeleted},
+    models::rule,
+};
 
 const ID_BYTES: usize = 16;
-const MAX_PATH_CHARS: usize = 2_048;
+const DEFAULT_PAGE_SIZE: u64 = 20;
+const MAX_PAGE_SIZE: u64 = 100;
+
+#[derive(Debug, Default, Deserialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub struct ListRedirectsQuery {
+    pub page: Option<u64>,
+    pub page_size: Option<u64>,
+    /// Part of the old or the new address.
+    pub search: Option<String>,
+}
 
 #[derive(Debug, Deserialize, Schema)]
 #[serde(rename_all = "camelCase")]
@@ -27,12 +45,16 @@ pub struct CreateRedirectRequest {
     pub enabled: bool,
 }
 
+/// What is left out stays as it is.
 #[derive(Debug, Deserialize, Schema)]
 #[serde(rename_all = "camelCase")]
-pub struct UpdateRedirectRequest {
-    pub source_path: String,
-    pub destination_path: String,
-    pub enabled: bool,
+pub struct ChangeRedirectRequest {
+    #[serde(default)]
+    pub source_path: Option<String>,
+    #[serde(default)]
+    pub destination_path: Option<String>,
+    #[serde(default)]
+    pub enabled: Option<bool>,
 }
 
 #[derive(Clone, Debug, Serialize, Schema)]
@@ -51,6 +73,9 @@ pub struct RedirectResponse {
 #[serde(rename_all = "camelCase")]
 pub struct ListRedirectsResponse {
     pub redirects: Vec<RedirectResponse>,
+    pub total: u64,
+    pub page: u64,
+    pub page_size: u64,
 }
 
 #[derive(Debug, Serialize, Schema)]
@@ -60,68 +85,45 @@ pub struct DeleteRedirectResponse {
     pub deleted_id: String,
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct RedirectChanged {
-    actor: String,
-    redirect_id: String,
-    source_path: String,
-    destination_path: String,
-    enabled: bool,
-}
-
-impl Event for RedirectChanged {
-    const NAME: &'static str = "redirects.changed";
-    const AUDIT: bool = true;
-
-    fn actor(&self) -> Option<String> {
-        Some(self.actor.clone())
-    }
-
-    fn subject(&self) -> Option<String> {
-        Some(self.source_path.clone())
-    }
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct RedirectDeleted {
-    actor: String,
-    redirect_id: String,
-    source_path: String,
-}
-
-impl Event for RedirectDeleted {
-    const NAME: &'static str = "redirects.deleted";
-    const AUDIT: bool = true;
-
-    fn actor(&self) -> Option<String> {
-        Some(self.actor.clone())
-    }
-
-    fn subject(&self) -> Option<String> {
-        Some(self.source_path.clone())
-    }
-}
-
-/// List all administrator-managed redirect rules.
+/// List the rules by their old address.
 #[vespera::route(get, tags = ["redirects"])]
 pub async fn list_redirects(
     Extension(db): Extension<DatabaseConnection>,
     Extension(current): Extension<CurrentUser>,
+    Query(query): Query<ListRedirectsQuery>,
 ) -> Result<Json<ListRedirectsResponse>, PluginError> {
     current.require_role("admin")?;
-    let redirects = rule::Entity::find()
+    let page = query.page.unwrap_or(1).max(1);
+    let page_size = query
+        .page_size
+        .unwrap_or(DEFAULT_PAGE_SIZE)
+        .clamp(1, MAX_PAGE_SIZE);
+    let mut found = rule::Entity::find();
+    let search = address::readable(query.search.unwrap_or_default().trim());
+    if !search.is_empty() {
+        found = found.filter(
+            Condition::any()
+                .add(contains(rule::Column::SourcePath, &search))
+                .add(contains(rule::Column::DestinationPath, &search)),
+        );
+    }
+    let pages = found
         .order_by(rule::Column::SourcePath, Order::Asc)
-        .all(&db)
-        .await?
-        .into_iter()
-        .map(RedirectResponse::from)
-        .collect();
-    Ok(Json(ListRedirectsResponse { redirects }))
+        .paginate(&db, page_size);
+    Ok(Json(ListRedirectsResponse {
+        total: pages.num_items().await?,
+        redirects: pages
+            .fetch_page(page - 1)
+            .await?
+            .into_iter()
+            .map(RedirectResponse::from)
+            .collect(),
+        page,
+        page_size,
+    }))
 }
 
-/// Create a permanent redirect rule.
+/// Send visits of an old address to a new one from now on.
 #[vespera::route(post, tags = ["redirects"])]
 pub async fn create_redirect(
     Extension(events): Extension<EventBus>,
@@ -130,41 +132,34 @@ pub async fn create_redirect(
     Json(request): Json<CreateRedirectRequest>,
 ) -> Result<Json<RedirectResponse>, PluginError> {
     current.require_role("admin")?;
-    let values = validate_rule(
-        &admin_pages,
-        request.source_path,
-        request.destination_path,
-        request.enabled,
-    )?;
+    let now = chrono::Utc::now().into();
+    let mut wanted = rule::Model {
+        id: random_id(),
+        source_path: request.source_path,
+        destination_path: request.destination_path,
+        enabled: request.enabled,
+        created_by: current.sub.clone(),
+        created_at: now,
+        updated_at: now,
+    };
     let mut transaction = events.begin().await?;
-    ensure_source_available(transaction.connection(), &values.source_path, None).await?;
-    let now = chrono::Utc::now();
-    let model = rule::ActiveModel {
-        id: Set(random_id()),
-        source_path: Set(values.source_path),
-        destination_path: Set(values.destination_path),
-        enabled: Set(values.enabled),
-        created_by: Set(current.sub.clone()),
-        created_at: Set(now.into()),
-        updated_at: Set(now.into()),
-    }
-    .insert(transaction.connection())
-    .await?;
-    let response = RedirectResponse::from(model);
+    check(transaction.connection(), &admin_pages, &mut wanted).await?;
+    let created = wanted
+        .into_active_model()
+        .reset_all()
+        .insert(transaction.connection())
+        .await?;
     transaction
-        .emit(&RedirectChanged {
+        .emit(&RedirectCreated {
             actor: current.sub,
-            redirect_id: response.id.clone(),
-            source_path: response.source_path.clone(),
-            destination_path: response.destination_path.clone(),
-            enabled: response.enabled,
+            redirect: (&created).into(),
         })
         .await?;
     transaction.commit().await?;
-    Ok(Json(response))
+    Ok(Json(created.into()))
 }
 
-/// Read a redirect rule by its opaque identifier.
+/// Read a rule.
 #[vespera::route(get, path = "/{id}", tags = ["redirects"])]
 pub async fn get_redirect(
     Extension(db): Extension<DatabaseConnection>,
@@ -172,54 +167,52 @@ pub async fn get_redirect(
     Path(id): Path<String>,
 ) -> Result<Json<RedirectResponse>, PluginError> {
     current.require_role("admin")?;
-    Ok(Json(RedirectResponse::from(find_rule(&db, &id).await?)))
+    Ok(Json(find_rule(&db, &id).await?.into()))
 }
 
-/// Replace a redirect rule while preserving its administrator ownership.
-#[vespera::route(put, path = "/{id}", tags = ["redirects"])]
-pub async fn update_redirect(
+/// Change a rule, or turn it off and on.
+#[vespera::route(patch, path = "/{id}", tags = ["redirects"])]
+pub async fn change_redirect(
     Extension(events): Extension<EventBus>,
     Extension(admin_pages): Extension<AdminPages>,
     Extension(current): Extension<CurrentUser>,
     Path(id): Path<String>,
-    Json(request): Json<UpdateRedirectRequest>,
+    Json(request): Json<ChangeRedirectRequest>,
 ) -> Result<Json<RedirectResponse>, PluginError> {
     current.require_role("admin")?;
-    let id = canonical_id(&id).ok_or_else(|| PluginError::not_found("Redirect not found"))?;
-    let values = validate_rule(
-        &admin_pages,
-        request.source_path,
-        request.destination_path,
-        request.enabled,
-    )?;
     let mut transaction = events.begin().await?;
-    let Some(existing) = rule::Entity::find_by_id(&id)
-        .one(transaction.connection())
-        .await?
-    else {
-        return Err(PluginError::not_found("Redirect not found"));
+    let before = find_rule(transaction.connection(), &id).await?;
+    let moves = request.source_path.is_some() || request.destination_path.is_some();
+    let mut wanted = before.clone();
+    wanted.source_path = request.source_path.unwrap_or(wanted.source_path);
+    wanted.destination_path = request.destination_path.unwrap_or(wanted.destination_path);
+    wanted.enabled = request.enabled.unwrap_or(wanted.enabled);
+    // Whatever is wrong with a rule, it can be turned off.
+    if moves || wanted.enabled {
+        check(transaction.connection(), &admin_pages, &mut wanted).await?;
+    }
+    let changed = RedirectChanged::between(current.sub, &before, &wanted).map_err(|error| {
+        tracing::error!(%error, "changes of a redirect could not be compared");
+        PluginError::internal()
+    })?;
+    let Some(changed) = changed else {
+        return Ok(Json(before.into()));
     };
-    ensure_source_available(transaction.connection(), &values.source_path, Some(&id)).await?;
-    let mut active: rule::ActiveModel = existing.into();
-    active.source_path = Set(values.source_path);
-    active.destination_path = Set(values.destination_path);
-    active.enabled = Set(values.enabled);
-    active.updated_at = Set(chrono::Utc::now().into());
-    let response = RedirectResponse::from(active.update(transaction.connection()).await?);
-    transaction
-        .emit(&RedirectChanged {
-            actor: current.sub,
-            redirect_id: response.id.clone(),
-            source_path: response.source_path.clone(),
-            destination_path: response.destination_path.clone(),
-            enabled: response.enabled,
-        })
-        .await?;
+    let after = rule::ActiveModel {
+        source_path: Set(wanted.source_path),
+        destination_path: Set(wanted.destination_path),
+        enabled: Set(wanted.enabled),
+        updated_at: Set(chrono::Utc::now().into()),
+        ..before.into()
+    }
+    .update(transaction.connection())
+    .await?;
+    transaction.emit(&changed).await?;
     transaction.commit().await?;
-    Ok(Json(response))
+    Ok(Json(after.into()))
 }
 
-/// Remove a redirect rule.
+/// Remove a rule.
 #[vespera::route(delete, path = "/{id}", tags = ["redirects"])]
 pub async fn delete_redirect(
     Extension(events): Extension<EventBus>,
@@ -227,42 +220,111 @@ pub async fn delete_redirect(
     Path(id): Path<String>,
 ) -> Result<Json<DeleteRedirectResponse>, PluginError> {
     current.require_role("admin")?;
-    let id = canonical_id(&id).ok_or_else(|| PluginError::not_found("Redirect not found"))?;
     let mut transaction = events.begin().await?;
-    let Some(existing) = rule::Entity::find_by_id(&id)
-        .one(transaction.connection())
-        .await?
-    else {
-        return Err(PluginError::not_found("Redirect not found"));
-    };
-    rule::Entity::delete_by_id(&id)
+    let existing = find_rule(transaction.connection(), &id).await?;
+    rule::Entity::delete_by_id(&existing.id)
         .exec(transaction.connection())
         .await?;
     transaction
         .emit(&RedirectDeleted {
             actor: current.sub,
-            redirect_id: id.clone(),
-            source_path: existing.source_path,
+            redirect: (&existing).into(),
         })
         .await?;
     transaction.commit().await?;
     Ok(Json(DeleteRedirectResponse {
         success: true,
-        deleted_id: id,
+        deleted_id: existing.id,
     }))
 }
 
-/// Resolve an enabled rule for the framework's outer redirect middleware.
+/// Where the framework sends a visit of `path`, if a rule is on for it.
 pub async fn resolve_redirect(
     db: DatabaseConnection,
     path: String,
 ) -> anyhow::Result<Option<RedirectTarget>> {
-    let rule = rule::Entity::find()
-        .filter(rule::Column::SourcePath.eq(path))
+    Ok(rule_for(&db, &path)
+        .await?
+        .map(|rule| RedirectTarget::permanent(address::encoded(&rule.destination_path))))
+}
+
+/// The rule that is on for a path.
+async fn rule_for(
+    db: &impl ConnectionTrait,
+    path: &str,
+) -> Result<Option<rule::Model>, DbErr> {
+    let Some(kept) = address::own_path(path) else {
+        return Ok(None);
+    };
+    rule::Entity::find()
+        .filter(rule::Column::SourcePath.eq(kept))
         .filter(rule::Column::Enabled.eq(true))
-        .one(&db)
+        .one(db)
+        .await
+}
+
+/// Checks a rule before it is saved, and brings its old address into the form to
+/// keep it in. Problems with the old address come first.
+async fn check(
+    db: &impl ConnectionTrait,
+    admin_pages: &AdminPages,
+    wanted: &mut rule::Model,
+) -> PluginResult<()> {
+    wanted.source_path = address::source(admin_pages, &wanted.source_path)?;
+    let taken = rule::Entity::find()
+        .filter(rule::Column::SourcePath.eq(&wanted.source_path))
+        .filter(rule::Column::Id.ne(&wanted.id))
+        .one(db)
         .await?;
-    Ok(rule.map(|rule| RedirectTarget::permanent(rule.destination_path)))
+    if let Some(taken) = taken {
+        return Err(PluginError::conflict("Another redirect has this old address")
+            .with_code("SOURCE_TAKEN")
+            .with_used_by(taken.source_path));
+    }
+    wanted.destination_path = address::destination(&wanted.destination_path)?;
+    let next = address::own_path(&wanted.destination_path);
+    if next.as_ref() == Some(&wanted.source_path) {
+        return Err(PluginError::bad_request("Both addresses are the same")
+            .with_code("SAME_ADDRESS"));
+    }
+    if wanted.enabled && leads_back(db, admin_pages, next, &wanted.source_path).await? {
+        return Err(PluginError::conflict("Other redirects lead back to the old address")
+            .with_code("REDIRECT_LOOP"));
+    }
+    Ok(())
+}
+
+/// Whether the rules that are on send someone from `next` to `source` in the end.
+async fn leads_back(
+    db: &impl ConnectionTrait,
+    admin_pages: &AdminPages,
+    mut next: Option<String>,
+    source: &str,
+) -> Result<bool, DbErr> {
+    let mut seen = HashSet::new();
+    while let Some(path) = next {
+        if path == source {
+            return Ok(true);
+        }
+        // Whatever a rule for it says, the admin answers with its page.
+        if admin_pages.contains(&path) {
+            break;
+        }
+        next = rule_for(db, &path)
+            .await?
+            .and_then(|rule| address::own_path(&rule.destination_path));
+        if !seen.insert(path) {
+            break;
+        }
+    }
+    Ok(false)
+}
+
+async fn find_rule(db: &impl ConnectionTrait, id: &str) -> PluginResult<rule::Model> {
+    rule::Entity::find_by_id(id)
+        .one(db)
+        .await?
+        .ok_or_else(|| PluginError::not_found("Redirect not found"))
 }
 
 impl From<rule::Model> for RedirectResponse {
@@ -279,152 +341,6 @@ impl From<rule::Model> for RedirectResponse {
     }
 }
 
-struct ValidatedRule {
-    source_path: String,
-    destination_path: String,
-    enabled: bool,
-}
-
-fn validate_rule(
-    admin_pages: &AdminPages,
-    source_path: String,
-    destination_path: String,
-    enabled: bool,
-) -> PluginResult<ValidatedRule> {
-    let source_path = canonical_internal_path(source_path, "Source path")?;
-    if source_path == "/" {
-        return Err(PluginError::bad_request(
-            "Source path cannot redirect the whole site",
-        ));
-    }
-    if is_reserved_source(&source_path) {
-        return Err(PluginError::bad_request(
-            "Source path cannot replace an API, health, or asset endpoint",
-        ));
-    }
-    if admin_pages.contains(&source_path) {
-        return Err(PluginError::bad_request(
-            "Source path belongs to a page of the admin",
-        ));
-    }
-    let destination_path = canonical_destination(destination_path)?;
-    if source_path == destination_path {
-        return Err(PluginError::bad_request(
-            "Source and destination paths must differ",
-        ));
-    }
-    Ok(ValidatedRule {
-        source_path,
-        destination_path,
-        enabled,
-    })
-}
-
-fn canonical_destination(value: String) -> PluginResult<String> {
-    if value.trim() != value {
-        return Err(PluginError::bad_request(
-            "Destination must not have surrounding whitespace",
-        ));
-    }
-    if value.starts_with('/') {
-        return canonical_internal_path(value, "Destination path");
-    }
-    if !value.starts_with("https://")
-        || value.len() > MAX_PATH_CHARS
-        || contains_forbidden_characters(&value)
-        || value.contains('\\')
-    {
-        return Err(PluginError::bad_request(
-            "Destination must be an internal path or an https URL",
-        ));
-    }
-    let authority = value["https://".len()..]
-        .split(['/', '?', '#'])
-        .next()
-        .unwrap_or_default();
-    if authority.is_empty() || authority.contains('@') || authority.starts_with('.') {
-        return Err(PluginError::bad_request(
-            "Destination URL must include a valid https host",
-        ));
-    }
-    Ok(value)
-}
-
-fn canonical_internal_path(value: String, label: &str) -> PluginResult<String> {
-    if value.trim() != value
-        || value.is_empty()
-        || value.len() > MAX_PATH_CHARS
-        || !value.starts_with('/')
-        || value.starts_with("//")
-        || value.contains("//")
-        || value.contains('\\')
-        || value.contains("..")
-        || value.contains(['?', '#'])
-        || contains_forbidden_characters(&value)
-        || (value.len() > 1 && value.ends_with('/'))
-    {
-        return Err(PluginError::bad_request(format!(
-            "{label} must be a canonical root-relative path",
-        )));
-    }
-    Ok(value)
-}
-
-fn contains_forbidden_characters(value: &str) -> bool {
-    value
-        .chars()
-        .any(|character| character.is_control() || character.is_whitespace())
-}
-
-fn is_reserved_source(path: &str) -> bool {
-    matches!(path, "/api" | "/health" | "/favicon.ico")
-        || [
-            "/api/",
-            "/_next/",
-            "/static/",
-            "/@",
-            "/__vite_hmr",
-            "/node_modules/",
-            "/src/",
-            "/df/",
-        ]
-        .iter()
-        .any(|prefix| path.starts_with(prefix))
-}
-
-async fn ensure_source_available(
-    connection: &impl ConnectionTrait,
-    source_path: &str,
-    excluding_id: Option<&str>,
-) -> PluginResult<()> {
-    let mut find = rule::Entity::find().filter(rule::Column::SourcePath.eq(source_path));
-    if let Some(id) = excluding_id {
-        find = find.filter(rule::Column::Id.ne(id));
-    }
-    if find.one(connection).await?.is_some() {
-        return Err(PluginError::conflict(
-            "A redirect for that source path already exists",
-        ));
-    }
-    Ok(())
-}
-
-async fn find_rule(db: &DatabaseConnection, id: &str) -> PluginResult<rule::Model> {
-    let id = canonical_id(id).ok_or_else(|| PluginError::not_found("Redirect not found"))?;
-    rule::Entity::find_by_id(id)
-        .one(db)
-        .await?
-        .ok_or_else(|| PluginError::not_found("Redirect not found"))
-}
-
-fn canonical_id(value: &str) -> Option<String> {
-    (value.len() == ID_BYTES * 2
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || matches!(byte, b'a'..=b'f')))
-    .then(|| value.to_string())
-}
-
 fn random_id() -> String {
     rand::random::<[u8; ID_BYTES]>().iter().fold(
         String::with_capacity(ID_BYTES * 2),
@@ -437,45 +353,4 @@ fn random_id() -> String {
 
 fn default_enabled() -> bool {
     true
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn rule_paths_are_canonical_and_keep_system_routes_reserved() {
-        for value in ["old", "//old", "/old/", "/old?x=1", "/old#x", "/../old"] {
-            assert!(canonical_internal_path(value.to_string(), "Path").is_err());
-        }
-        assert!(is_reserved_source("/api"));
-        assert!(is_reserved_source("/api/users"));
-        assert!(is_reserved_source("/_next/static/app.js"));
-        assert!(canonical_internal_path(" /old ".to_string(), "Path").is_err());
-    }
-
-    #[test]
-    fn destinations_allow_internal_paths_or_safe_https_urls() {
-        assert_eq!(canonical_destination("/new".to_string()).unwrap(), "/new");
-        assert_eq!(
-            canonical_destination("https://example.com/new?from=legacy".to_string()).unwrap(),
-            "https://example.com/new?from=legacy"
-        );
-        for value in [
-            "http://example.com",
-            "https://",
-            "https://@example.com",
-            "/new path",
-            " /new",
-        ] {
-            assert!(canonical_destination(value.to_string()).is_err());
-        }
-    }
-
-    #[test]
-    fn opaque_ids_are_strictly_lowercase_hex() {
-        assert!(canonical_id("0123456789abcdef0123456789abcdef").is_some());
-        assert!(canonical_id("0123456789abcdef0123456789abcdeg").is_none());
-        assert!(canonical_id("0123456789ABCDEF0123456789ABCDEF").is_none());
-    }
 }
