@@ -58,7 +58,7 @@ export const activity: PluginActivity = {
           allowPrivateNetworks: { label: 'Internal addresses' },
           enabled: {
             label: 'Use',
-            switch: { off: 'Not used', on: 'Used' },
+            switch: { off: 'Off', on: 'On' },
             unnamed: true,
           },
           eventNames: { label: 'Events', words: eventNames(locale) },

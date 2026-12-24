@@ -50,7 +50,7 @@ export const activity: PluginActivity = {
           destinationPath: { label: 'New address' },
           enabled: {
             label: 'Use',
-            switch: { off: 'Not used', on: 'Used' },
+            switch: { off: 'Off', on: 'On' },
             unnamed: true,
           },
           sourcePath: { label: 'Old address' },

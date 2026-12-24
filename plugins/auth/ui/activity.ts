@@ -130,7 +130,7 @@ export const activity: PluginActivity = {
           idleMinutes: { label: 'Automatic sign-out', unit: ' min' },
           limitAddresses: {
             label: text.allowed,
-            switch: { off: 'Not used', on: 'Used' },
+            switch: { off: 'Off', on: 'On' },
           },
           lockMinutes: { label: 'Length of the lock', unit: ' min' },
           maxFailures: { label: 'Lock after failures' },
