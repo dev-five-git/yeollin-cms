@@ -17,17 +17,22 @@ use yeollin_plugin::{
     yeollin_core::{
         is_media_reference, ContentEdit, ContentSnapshot, Images, OwnContentState, RichText,
     },
-    ContentFields, ContentRecord, ContentRepository, OwnContent, PluginError, PluginResult,
+    ContentError, ContentFields, ContentRecord, ContentRepository, ContentStatus, OwnContent,
+    PluginError, PluginResult,
 };
 
 use crate::{
     attachments::of_post,
+    audit::PostStep,
     board::Board,
-    models::{attachments, posts},
+    edits::Edit,
+    models::{attachments, post_edits, posts},
     visibility::{state, Clock, PostStatus, VISIBLE},
 };
 
-const COLLECTION: &str = "posts";
+pub(crate) const COLLECTION: &str = "posts";
+/// Changes that visitors do not see yet.
+const COPIES: &str = "posts.copy";
 const MAX_ALT_LETTERS: usize = 240;
 
 /// What a post says in one language.
@@ -87,11 +92,18 @@ pub(crate) fn repository(db: DatabaseConnection, images: Images) -> ContentRepos
     ContentRepository::new(db, COLLECTION).with_images(images)
 }
 
+/// Texts of changes that visitors do not see yet.
+pub(crate) fn copies(db: DatabaseConnection, images: Images) -> ContentRepository<PostFields> {
+    ContentRepository::of_copies(db, COPIES).with_images(images)
+}
+
 /// What a post has besides its content.
 pub(crate) struct Post {
     pub own: posts::Model,
     pub board: Board,
     pub files: Vec<attachments::Model>,
+    /// Changes that visitors do not see yet.
+    pub edit: Option<Edit>,
 }
 
 impl Post {
@@ -105,7 +117,60 @@ impl Post {
         let own = find(db, id).await?;
         let board = Board::find(db, &own.board_id).await?;
         let files = of_post(db, id).await?;
-        Ok((Self { own, board, files }, record))
+        let edit = Edit::load(db, id).await?;
+        Ok((Self { own, board, files, edit }, record))
+    }
+
+    /// Whether changes wait apart from what is on the site, or will be.
+    pub fn is_edited_apart(&self, status: ContentStatus) -> bool {
+        let approval = self.board.board.approval_enabled;
+        self.edit.is_some() || (approval && status == ContentStatus::Published)
+    }
+
+    /// The changes that wait apart, which begin with what is on the site.
+    pub async fn edit(&mut self, db: &DatabaseTransaction) -> PluginResult<&mut Edit> {
+        let edit = match self.edit.take() {
+            Some(edit) => edit,
+            None => Edit::start(db, &self.own, &self.files).await?,
+        };
+        Ok(self.edit.insert(edit))
+    }
+
+    /// The texts of the changes that wait apart, if there are any.
+    pub async fn changed(
+        &self,
+        db: &DatabaseTransaction,
+        copies: &ContentRepository<PostFields>,
+    ) -> PluginResult<Option<ContentRecord<PostFields>>> {
+        Ok(match &self.edit {
+            Some(edit) => Some(copies.get_in(db, &edit.copy.id).await?),
+            None => None,
+        })
+    }
+
+    /// Fails if visitors would see something unfinished.
+    pub async fn check_complete(
+        &self,
+        db: &DatabaseTransaction,
+        repository: &ContentRepository<PostFields>,
+        copies: &ContentRepository<PostFields>,
+    ) -> Result<(), ContentError> {
+        match &self.edit {
+            Some(edit) => copies.check_complete(db, &edit.copy.id).await,
+            None => repository.check_complete(db, &self.own.entry_id).await,
+        }
+    }
+
+    /// For the activity log.
+    pub fn step(&self, actor: &str, title: String) -> PostStep {
+        PostStep {
+            actor: actor.to_string(),
+            id: self.own.entry_id.clone(),
+            number: self.own.number,
+            board: self.board.board.slug.clone(),
+            title,
+            ..PostStep::default()
+        }
     }
 
     /// Whether visitors can see it with this status.
@@ -172,7 +237,12 @@ pub(crate) async fn forget_categories(
     posts::Entity::update_many()
         .col_expr(posts::Column::CategoryId, Expr::value(Option::<String>::None))
         .filter(posts::Column::BoardId.eq(board))
-        .filter(posts::Column::CategoryId.is_in(categories))
+        .filter(posts::Column::CategoryId.is_in(categories.clone()))
+        .exec(db)
+        .await?;
+    post_edits::Entity::update_many()
+        .col_expr(post_edits::Column::CategoryId, Expr::value(Option::<String>::None))
+        .filter(post_edits::Column::CategoryId.is_in(categories))
         .exec(db)
         .await?;
     Ok(())
@@ -184,6 +254,8 @@ pub(crate) struct Counts {
     pub all: u64,
     /// Those that visitors can see.
     pub seen: u64,
+    /// Those that wait for an approval, or were rejected.
+    pub reviews: u64,
     /// By the ID of the category.
     pub categories: HashMap<String, u64>,
 }
@@ -196,7 +268,8 @@ impl Counts {
     ) -> PluginResult<HashMap<String, Self>> {
         let sql = format!(
             "SELECT post.board_id, post.category_id, COUNT(*) AS posts,
-                 SUM(COALESCE({VISIBLE}, FALSE)) AS seen
+                 SUM(COALESCE({VISIBLE}, FALSE)) AS seen,
+                 SUM(post.review IS NOT NULL) AS reviews
              FROM boards_posts post
              JOIN boards_boards board ON board.id = post.board_id
              JOIN content_entries entry ON entry.id = post.entry_id
@@ -210,6 +283,7 @@ impl Counts {
             let posts = number("posts")?;
             counts.all += posts;
             counts.seen += number("seen")?;
+            counts.reviews += number("reviews")?;
             if let Some(category) = row.try_get::<Option<String>>("", "category_id")? {
                 *counts.categories.entry(category).or_default() += posts;
             }

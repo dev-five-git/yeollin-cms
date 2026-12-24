@@ -14,7 +14,7 @@ use sea_orm::{
 use serde::Serialize;
 use vespera::Schema;
 use yeollin_plugin::{
-    download::download, yeollin_core::take_parts, Discarded, JobContext, PluginError,
+    download::download, Discarded, JobContext, PluginError,
     PluginResult, RuntimeStorage, Trash,
 };
 
@@ -31,7 +31,7 @@ const UNSAVED_HOURS: i64 = 24;
 /// Between two looks for uploads that nobody has saved.
 pub(crate) const PAUSE: Duration = Duration::from_secs(60 * 60);
 /// What the trash calls them. Its list only has their posts.
-const KIND: &str = "boards.attachments";
+pub(crate) const KIND: &str = "boards.attachments";
 
 #[derive(Clone, Debug, Serialize, Schema)]
 #[serde(rename_all = "camelCase")]
@@ -95,6 +95,15 @@ pub(crate) fn check_board(board: &boards::Model) -> PluginResult<()> {
         .with_code("ATTACHMENTS_DISABLED"))
 }
 
+/// Fails if a post would have too many files. One that already has more may keep them.
+pub(crate) fn check_choice(wanted: &[String], before: usize) -> PluginResult<()> {
+    if wanted.len() <= MAX_FILES.max(before) {
+        return Ok(());
+    }
+    Err(PluginError::bad_request(format!("A post has at most {MAX_FILES} attachments"))
+        .with_code("TOO_MANY_ATTACHMENTS"))
+}
+
 /// Give a post these files in this order. Answers what it has now, and the IDs of those
 /// it has no longer. Pass them to [`remove_files`] after the transaction.
 pub(crate) async fn assign(
@@ -104,12 +113,7 @@ pub(crate) async fn assign(
     before: Vec<attachments::Model>,
     wanted: &[String],
 ) -> PluginResult<(Vec<attachments::Model>, Vec<String>)> {
-    if wanted.len() > MAX_FILES.max(before.len()) {
-        return Err(PluginError::bad_request(format!(
-            "A post has at most {MAX_FILES} attachments"
-        ))
-        .with_code("TOO_MANY_ATTACHMENTS"));
-    }
+    check_choice(wanted, before.len())?;
     let mut left: HashMap<_, _> = before.into_iter().map(|file| (file.id.clone(), file)).collect();
     let mut files = vec![];
     for (position, id) in (0..).zip(wanted) {
@@ -145,7 +149,7 @@ async fn unsaved(
         })
 }
 
-async fn delete(db: &impl ConnectionTrait, ids: &[String]) -> PluginResult<()> {
+pub(crate) async fn delete(db: &impl ConnectionTrait, ids: &[String]) -> PluginResult<()> {
     attachments::Entity::delete_many()
         .filter(attachments::Column::Id.is_in(ids))
         .exec(db)
@@ -181,13 +185,11 @@ pub(crate) async fn discard(
     })
 }
 
-/// Write the files back that came into the trash with a post.
-pub(crate) async fn restore(db: &impl ConnectionTrait, entry: &str) -> PluginResult<()> {
-    for part in take_parts(db, entry).await? {
-        // Written up to 30 days ago, so a new column needs a default there.
-        let file: attachments::Model = serde_json::from_value(part.data).map_err(unreadable)?;
-        file.into_active_model().reset_all().insert(db).await?;
-    }
+/// Write a file back that came into the trash with a post.
+pub(crate) async fn restore(db: &impl ConnectionTrait, part: Discarded) -> PluginResult<()> {
+    // Written up to 30 days ago, so a new column needs a default there.
+    let file: attachments::Model = serde_json::from_value(part.data).map_err(unreadable)?;
+    file.into_active_model().reset_all().insert(db).await?;
     Ok(())
 }
 

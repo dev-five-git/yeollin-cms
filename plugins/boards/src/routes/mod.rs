@@ -4,6 +4,7 @@
 pub mod attachments;
 pub mod posts;
 pub mod public;
+pub mod reviews;
 
 use std::{
     collections::{BTreeMap, HashMap},
@@ -26,7 +27,8 @@ use crate::{
     board::{last_position, random_id, Board},
     models::{boards, categories},
     names::{self, unreadable},
-    post::{forget_categories, repository, Counts},
+    post::{copies, forget_categories, repository, Counts},
+    review,
     trash::{discard_posts, discarded},
     visibility::{tell_changes, Clock},
 };
@@ -57,6 +59,8 @@ pub struct BoardResponse {
     pub posts: u64,
     /// Those that visitors can see.
     pub published_posts: u64,
+    /// Those that wait for an approval, or were rejected.
+    pub review_posts: u64,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -207,7 +211,11 @@ pub async fn change_board(
     let mut board = Board::find(db, &id).await?;
     let before = configured(&board)?;
     forget_categories(db, &id, request.remove_categories.clone()).await?;
+    let needed_approval = board.board.approval_enabled;
     change(db, &mut board, request, &languages).await?;
+    if needed_approval && !board.board.approval_enabled {
+        review::clear_board(db, &id).await?;
+    }
     let clock = Clock::read(db).await?;
     let changes = SettingChange::all(&before, &configured(&board)?);
     if changes.is_empty() {
@@ -295,13 +303,14 @@ pub async fn delete_board(
     Path(id): Path<String>,
 ) -> Result<Json<DeleteBoardResponse>, PluginError> {
     current.require_role("admin")?;
-    let repository = repository(db, images);
+    let (repository, copies) = (repository(db.clone(), images), copies(db, images));
     let mut transaction = events.begin().await?;
     let db = transaction.connection();
     let board = Board::find(db, &id).await?;
     let name = called(&board, &ContentLanguages::load(db).await?)?;
     let (posts, removed) =
-        discard_posts(&mut transaction, &repository, trash, &current.sub, &board).await?;
+        discard_posts(&mut transaction, &repository, &copies, trash, &current.sub, &board)
+            .await?;
     let db = transaction.connection();
     board.delete(db).await?;
     trash.discard(db, &current.sub, discarded(&board, &name)?).await?;
@@ -468,6 +477,7 @@ impl BoardResponse {
         Ok(Self {
             posts: counts.all,
             published_posts: counts.seen,
+            review_posts: counts.reviews,
             id: board.id,
             slug: board.slug,
             old_slugs: old_slugs

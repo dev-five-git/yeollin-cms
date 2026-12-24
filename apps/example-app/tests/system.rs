@@ -5425,6 +5425,252 @@ async fn assembled_system_deletes_and_restores_boards_with_their_posts() {
 }
 
 #[tokio::test]
+async fn assembled_system_approves_posts_and_their_changes() {
+    use reqwest::{
+        multipart::{Form, Part},
+        Method,
+    };
+
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let (admin, _) = sign_in(&client, &server, ADMIN).await;
+    add_user(&client, &server, &admin, "haneul").await;
+    let (member, _) = sign_in(&client, &server, "haneul").await;
+    let send = async |method: Method, path: &str, token: &str, body: Value| {
+        let request = client.request(method, server.url(path)).bearer_auth(token);
+        let response = request.json(&body).send().await.unwrap();
+        (response.status().as_u16(), response.json::<Value>().await.unwrap_or_default())
+    };
+    let done = async |method: Method, path: &str, token: &str, body: Value| {
+        let (code, answer) = send(method, path, token, body).await;
+        assert_eq!(code, 200, "{path}: {answer}");
+        answer
+    };
+    let refused = async |method: Method, path: &str, body: Value| {
+        let (code, answer) = send(method, path, &member, body).await;
+        (code, answer["code"].as_str().unwrap_or_default().to_string())
+    };
+    let english = serde_json::json!({ "languages": [{ "code": "en", "public": true }] });
+    done(Method::PATCH, "/api/site/settings", &admin, english).await;
+    let board = serde_json::json!({
+        "slug": "jobs", "names": { "ko": "채용 공고" }, "approvalEnabled": true,
+        "categoriesEnabled": true, "addCategories": [{ "names": { "ko": "마감" } }],
+    });
+    let board = done(Method::POST, "/api/boards", &admin, board).await;
+    let closed = &board["categories"][0]["id"];
+    let board = board["id"].as_str().unwrap();
+    let at_board = format!("/api/boards/{board}");
+    let upload = async |name: &str| {
+        let file = Part::bytes(b"%PDF-1.7 a".to_vec()).file_name(name.to_string());
+        let request = client.post(server.url(&format!("/api/boards/attachments?board={board}")));
+        let form = Form::new().part("file", file);
+        let response = request.bearer_auth(&member).multipart(form).send().await.unwrap();
+        response.json::<Value>().await.unwrap()["id"].as_str().unwrap().to_string()
+    };
+    // What visitors get: the title and the files of the post.
+    let public = async |number: i64| {
+        let path = format!("/api/boards/public/post?number={number}");
+        let response = client.get(server.url(&path)).send().await.unwrap();
+        if response.status() != 200 {
+            return Value::Null;
+        }
+        let post: Value = response.json().await.unwrap();
+        let files = post["attachments"].as_array().unwrap().iter();
+        let files: Vec<_> = files.map(|file| file["name"].clone()).collect();
+        serde_json::json!([post["title"], files])
+    };
+    let opens = async |file: &str| {
+        let path = format!("/api/boards/public/file?id={file}");
+        client.get(server.url(&path)).send().await.unwrap().status() == 200
+    };
+    let reviews = async |state: &str| {
+        done(Method::GET, &format!("/api/boards/reviews?state={state}"), &admin, Value::Null).await
+    };
+    let decide = async |how: &str, token: &str, post: &Value, reason: &str| {
+        let seen = serde_json::json!({ "id": post["id"], "requestedAt": post["review"]["requestedAt"] });
+        let body = serde_json::json!({ "reviews": [seen], "reason": reason });
+        send(Method::POST, &format!("/api/boards/reviews/{how}"), token, body).await
+    };
+
+    let old_file = upload("공고문.pdf").await;
+    let post = serde_json::json!({
+        "boardId": board, "title": "채용 공고", "attachments": [old_file],
+        "fields": { "body": "10월 31일까지", "heroImage": null },
+    });
+    let post = done(Method::POST, "/api/boards/posts", &member, post).await;
+    let (id, number) = (&post["id"], post["number"].as_i64().unwrap());
+    let at = format!("/api/boards/posts/{}", id.as_str().unwrap());
+    let (at_review, at_changes) = (format!("{at}/review"), format!("{at}/changes"));
+
+    // A new post waits for somebody else, and stays as that person sees it.
+    let publish = format!("{at}/publish");
+    assert_eq!(refused(Method::POST, &publish, Value::Null).await, (409, "APPROVAL_REQUIRED".into()));
+    let asked = done(Method::POST, &at_review, &member, Value::Null).await;
+    assert_eq!((&asked["status"], &asked["review"]["requestedBy"]), (&"inReview".into(), &"haneul".into()));
+    let change = serde_json::json!({ "title": "다른 제목" });
+    assert_eq!(refused(Method::PUT, &at, change).await, (409, "IN_REVIEW".into()));
+    let (_, own) = decide("approve", &member, &asked, "").await;
+    assert_eq!((&own["own"][0], &own["decided"]), (id, &serde_json::json!([])));
+    let (code, answer) = decide("reject", &admin, &asked, " ").await;
+    assert_eq!((code, &answer["code"]), (400, &"REASON_REQUIRED".into()));
+    assert_eq!(decide("reject", &admin, &asked, "날짜를 확인하세요").await.1["decided"][0], *id);
+    let rejected = done(Method::GET, &at, &member, Value::Null).await;
+    assert_eq!((&rejected["status"], &rejected["review"]["reason"]), (&"rejected".into(), &"날짜를 확인하세요".into()));
+    assert_eq!(reviews("rejected").await["reviews"][0]["kind"], "new");
+    assert_eq!(decide("approve", &admin, &asked, "").await.1["gone"][0], *id);
+
+    let asked = done(Method::POST, &at_review, &member, Value::Null).await;
+    done(Method::DELETE, &at_review, &member, Value::Null).await;
+    assert_eq!(refused(Method::DELETE, &at_review, Value::Null).await, (409, "REVIEW_GONE".into()));
+    let again = done(Method::POST, &at_review, &member, Value::Null).await;
+    // Somebody who still looks at the request before that one decides about nothing.
+    assert_eq!(decide("approve", &admin, &asked, "").await.1["gone"][0], *id);
+    assert_eq!(public(number).await, Value::Null);
+    assert_eq!(decide("approve", &admin, &again, "").await.1["decided"][0], *id);
+    let first = serde_json::json!(["채용 공고", ["공고문.pdf"]]);
+    assert_eq!(public(number).await, first);
+    let published = done(Method::GET, &at, &member, Value::Null).await;
+    assert_eq!((&published["status"], &published["approval"]["by"]), (&"published".into(), &ADMIN.into()));
+
+    // Saving what is the same leaves nothing to approve.
+    let same = serde_json::json!({ "title": "채용 공고" });
+    assert_eq!(done(Method::PUT, &at, &member, same).await["edit"], Value::Null);
+    assert_eq!(refused(Method::POST, &at_review, Value::Null).await, (409, "NO_CHANGES".into()));
+
+    // Visitors see nothing of the changes, and still open the file that is gone in them.
+    let new_file = upload("공고문(변경).pdf").await;
+    let change = serde_json::json!({
+        "title": "마감 연장", "categoryId": closed, "attachments": [new_file],
+        "fields": { "body": "11월 14일까지", "heroImage": null },
+        "base": { "content": 0, "options": 0 },
+    });
+    let edited = done(Method::PUT, &at, &member, change).await;
+    assert_eq!((&edited["title"], &edited["status"]), (&"마감 연장".into(), &"published".into()));
+    assert_eq!((&edited["edit"]["editedBy"], &edited["categoryId"]), (&"haneul".into(), closed));
+    let translation = serde_json::json!({
+        "title": "Extended", "complete": true, "fields": { "body": "Text", "heroImage": null },
+    });
+    let at_english = format!("{at}/translations/en");
+    done(Method::PUT, &at_english, &member, translation).await;
+    assert_eq!(done(Method::GET, &at_english, &member, Value::Null).await["title"], "Extended");
+    assert_eq!(public(number).await, first);
+    assert_eq!((opens(&old_file).await, opens(&new_file).await), (true, false));
+    let found = done(Method::GET, "/api/search?q=extended", &member, Value::Null).await;
+    assert_eq!(found["results"], serde_json::json!([]));
+    let listed = async |query: &str| {
+        let path = format!("/api/boards/posts?board={board}{query}");
+        done(Method::GET, &path, &member, Value::Null).await["entries"].clone()
+    };
+    let in_list = listed("").await;
+    assert_eq!((&in_list[0]["title"], &in_list[0]["edit"]["editedBy"]), (&"채용 공고".into(), &"haneul".into()));
+    let both = done(Method::GET, &at_changes, &member, Value::Null).await;
+    let texts = |version: &str| -> Vec<Value> {
+        both[version]["texts"].as_array().unwrap().iter().map(|text| text["title"].clone()).collect()
+    };
+    assert_eq!((texts("before"), texts("after")), (vec!["채용 공고".into(), "".into()], vec!["마감 연장".into(), "Extended".into()]));
+    assert_eq!(both["before"]["attachments"][0]["id"], old_file);
+    assert_eq!(both["after"]["attachments"][0]["id"], new_file);
+
+    // Somebody else lets all of it happen at once. The post keeps its date.
+    let asked = done(Method::POST, &at_review, &member, Value::Null).await;
+    assert_eq!((&asked["status"], &asked["review"]["state"]), (&"published".into(), &"requested".into()));
+    assert_eq!(listed("&status=inReview").await[0]["id"], *id);
+    assert_eq!(done(Method::GET, &at_board, &admin, Value::Null).await["reviewPosts"], 1);
+    let waiting = reviews("requested").await;
+    assert_eq!((&waiting["reviews"][0]["kind"], &waiting["reviews"][0]["title"]), (&"edit".into(), &"마감 연장".into()));
+    assert_eq!(waiting["counts"][board], 1);
+    assert_eq!(refused(Method::DELETE, &at_changes, Value::Null).await, (409, "IN_REVIEW".into()));
+    assert_eq!(decide("approve", &admin, &asked, "").await.1["decided"][0], *id);
+    let second = serde_json::json!(["마감 연장", ["공고문(변경).pdf"]]);
+    assert_eq!(public(number).await, second);
+    assert_eq!((opens(&old_file).await, opens(&new_file).await), (false, true));
+    let approved = done(Method::GET, &at, &member, Value::Null).await;
+    assert_eq!((&approved["edit"], &approved["review"]), (&Value::Null, &Value::Null));
+    assert_eq!(approved["publishedAt"], published["publishedAt"]);
+    assert_eq!(approved["languages"][1]["state"], "complete");
+
+    // What was changed goes without a trace, or comes back with its board.
+    let extra = upload("덧붙임.pdf").await;
+    let change = serde_json::json!({ "title": "버릴 제목", "attachments": [new_file, extra] });
+    done(Method::PUT, &at, &member, change.clone()).await;
+    let dropped = done(Method::DELETE, &at_changes, &member, Value::Null).await;
+    assert_eq!((&dropped["title"], &dropped["edit"]), (&"마감 연장".into(), &Value::Null));
+    let at_extra = format!("/api/boards/attachments/{extra}");
+    assert_eq!(send(Method::GET, &at_extra, &member, Value::Null).await.0, 404);
+    let extra = upload("덧붙임.pdf").await;
+    let change = serde_json::json!({ "title": "남길 제목", "attachments": [extra] });
+    done(Method::PUT, &at, &member, change).await;
+    done(Method::POST, &at_review, &member, Value::Null).await;
+    done(Method::DELETE, &at_board, &admin, Value::Null).await;
+    let ids = serde_json::json!({ "ids": [board] });
+    done(Method::POST, "/api/trash/restore", &admin, ids).await;
+    done(Method::PATCH, &at_board, &admin, serde_json::json!({ "public": true })).await;
+    assert_eq!(public(number).await, second);
+    let kept = done(Method::GET, &at, &member, Value::Null).await;
+    assert_eq!((&kept["title"], &kept["review"]["state"]), (&"남길 제목".into(), &"requested".into()));
+    assert_eq!(kept["attachments"][0]["id"], extra);
+
+    // Once nobody has to approve anything, saving is enough.
+    done(Method::PATCH, &at_board, &admin, serde_json::json!({ "approvalEnabled": false })).await;
+    let free = done(Method::GET, &at, &member, Value::Null).await;
+    assert_eq!((&free["review"], &free["edit"]["editedBy"]), (&Value::Null, &"haneul".into()));
+    assert_eq!(public(number).await, second);
+    let saved = done(Method::PUT, &at, &member, serde_json::json!({ "pinned": true })).await;
+    assert_eq!((&saved["edit"], &saved["pinned"]), (&Value::Null, &true.into()));
+    let third = serde_json::json!(["남길 제목", ["덧붙임.pdf"]]);
+    assert_eq!(public(number).await, third);
+
+    // Taking the post down leaves only the changes, and says so with the title that was public.
+    done(Method::PATCH, &at_board, &admin, serde_json::json!({ "approvalEnabled": true })).await;
+    let change = serde_json::json!({ "title": "아직 모르는 제목", "attachments": [] });
+    done(Method::PUT, &at, &member, change).await;
+    done(Method::POST, &at_review, &member, Value::Null).await;
+    let down = done(Method::POST, &format!("{at}/unpublish"), &member, Value::Null).await;
+    assert_eq!((&down["status"], &down["title"]), (&"unpublished".into(), &"아직 모르는 제목".into()));
+    assert_eq!((&down["review"], &down["edit"], &down["attachments"]), (&Value::Null, &Value::Null, &serde_json::json!([])));
+    assert_eq!(reviews("requested").await["total"], 0);
+
+    let db = Database::connect(server.writable_database_url()).await.unwrap();
+    let rows = db
+        .query_all_raw(Statement::from_string(
+            DbBackend::Sqlite,
+            "SELECT name, payload FROM events
+             WHERE name IN ('content.seen_changed', 'content.unpublished', 'content.published')
+                OR name LIKE 'boards.review%' OR name LIKE 'boards.post%' ORDER BY id",
+        ))
+        .await
+        .unwrap();
+    let told: Vec<_> = rows
+        .iter()
+        .map(|row| {
+            let payload: Value = row.try_get("", "payload").unwrap();
+            let content = &payload["content"];
+            let title = if content.is_null() { &payload["title"] } else { &content["title"] };
+            let seen = content["own"]["seenBefore"] == true;
+            let sees = content["own"]["seen"] == true;
+            let name: String = row.try_get("", "name").unwrap();
+            format!("{name} {} {seen} {sees}", title.as_str().unwrap())
+        })
+        .collect();
+    let steps = |name: &str| told.iter().filter(|line| line.starts_with(name)).count();
+    assert_eq!(steps("content.published"), 0, "an approval is told once: {told:?}");
+    assert_eq!((steps("boards.review_requested"), steps("boards.review_cancelled")), (6, 1), "{told:?}");
+    assert_eq!((steps("boards.review_rejected"), steps("boards.review_approved")), (1, 2), "{told:?}");
+    assert_eq!((steps("boards.post_edited"), steps("boards.post_edits_dropped")), (5, 1), "{told:?}");
+    let seen_changes: Vec<_> = told.iter().filter(|line| line.starts_with("content.")).collect();
+    assert_eq!(
+        seen_changes,
+        [
+            "content.seen_changed 채용 공고 false true",
+            "content.seen_changed 마감 연장 true true",
+            "content.seen_changed 마감 연장 true false",
+            "content.seen_changed 마감 연장 false true",
+            "content.unpublished 남길 제목 true false",
+        ]
+    );
+}
+
+#[tokio::test]
 async fn assembled_system_keeps_deleted_things_in_the_trash() {
     use reqwest::{multipart, Method};
 

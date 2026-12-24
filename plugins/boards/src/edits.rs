@@ -8,8 +8,11 @@ use sea_orm::{
 };
 use serde_json::json;
 use yeollin_plugin::{
-    yeollin_core::{copy_entry, drop_copy, find_copies, take_over_copy, ContentCopy, ContentEdit},
-    ContentRecord, ContentRepository, PluginError, PluginResult,
+    yeollin_core::{
+        copy_entry, drop_copy, find_copies, take_over_copy, ContentCopy, ContentEdit,
+        ContentSnapshot,
+    },
+    ContentRecord, ContentRepository, PluginError, PluginResult, Trash,
 };
 
 use crate::{
@@ -84,6 +87,33 @@ impl Edit {
         }
     }
 
+    pub fn choose(&mut self, options: Options, actor: &str) {
+        self.own.category_id = options.category_id;
+        self.own.pinned = options.pinned;
+        self.own.publish_at = options.publish_at;
+        self.own.ends_on = options.ends_on;
+        self.own.options_edit += 1;
+        self.own.options_edited_at = Some(chrono::Utc::now().into());
+        self.own.options_edited_by = Some(actor.to_string());
+    }
+
+    /// Move the changes into the trash, as a part of their post. Answers the IDs of files
+    /// to remove like [`Self::choose_files`].
+    pub async fn discard(
+        self,
+        db: &DatabaseTransaction,
+        copies: &ContentRepository<PostFields>,
+        trash: Trash,
+        actor: &str,
+    ) -> PluginResult<Vec<String>> {
+        let removed = attachments::discard(db, trash, actor, self.added).await?;
+        let own = serde_json::to_value(&self.own).map_err(unreadable)?;
+        let entry = &self.own.entry_id;
+        copies.delete_part_in(db, trash, actor, &self.copy.id, own, entry).await?;
+        post_edits::Entity::delete_by_id(entry).exec(db).await?;
+        Ok(removed)
+    }
+
     pub fn options_edit(&self) -> ContentEdit {
         ContentEdit {
             revision: self.own.options_edit,
@@ -123,7 +153,7 @@ impl Edit {
     }
 }
 
-/// Let the post say what its changes do. Save it afterwards. Answers the IDs of files to
+/// Let the post say what its changes do, and save it afterwards. Answers the IDs of files to
 /// remove like [`Edit::choose_files`].
 pub(crate) async fn take_over(
     db: &DatabaseTransaction,
@@ -161,34 +191,55 @@ pub(crate) async fn forget(
     Ok(removed)
 }
 
-/// Put the changes on the site, all of them at once. Save the post afterwards.
+/// A post after its changes are on the site.
+pub(crate) struct Finished {
+    pub record: ContentRecord<PostFields>,
+    /// For an event.
+    pub content: ContentSnapshot,
+    /// IDs of files to remove like [\`Edit::choose_files\`].
+    pub removed: Vec<String>,
+}
+
+/// Put the changes on the site, all of them at once, and save the post.
 ///
-/// Fails if visitors would see something unfinished. A post that waits for its time gets
-/// the other one, and does not wait any longer if that is over. One that visitors have
-/// seen already keeps the time from which they did.
+/// Whoever calls this has checked that nothing is unfinished. A post that waits for its
+/// time gets the other one, and does not wait any longer if that is over. One that visitors
+/// have seen already keeps the time from which they did.
 pub(crate) async fn finish(
     db: &DatabaseTransaction,
     repository: &ContentRepository<PostFields>,
-    copies: &ContentRepository<PostFields>,
     clock: &Clock,
     actor: &str,
     post: &mut Post,
     status: PostStatus,
-) -> PluginResult<(ContentRecord<PostFields>, Vec<String>)> {
-    if let Some(edit) = &post.edit {
-        copies.check_complete(db, &edit.copy.id).await?;
-    }
+) -> PluginResult<Finished> {
     let planned = post.own.publish_at;
     let removed = take_over(db, post).await?;
     let id = post.own.entry_id.clone();
-    if status != PostStatus::Scheduled {
+    let record = if status != PostStatus::Scheduled {
         post.own.publish_at = planned;
-    } else if post.own.publish_at != planned {
-        let time = post.own.publish_at.map(|time| time.to_utc()).filter(|time| *time > clock.now);
-        post.own.publish_at = post.own.publish_at.filter(|_| time.is_some());
-        let time = time.unwrap_or(clock.now);
-        let (record, _) = repository.publish_from(db, actor, &id, time).await?;
-        return Ok((record, removed));
-    }
-    Ok((repository.get_in(db, &id).await?, removed))
+        repository.get_in(db, &id).await?
+    } else if post.own.publish_at == planned {
+        repository.get_in(db, &id).await?
+    } else {
+        publish(db, repository, clock, actor, post).await?
+    };
+    let seen = post.is_seen(clock.status_of(&post.own, &record));
+    let content = post.tell(repository.snapshot(&record)?, seen);
+    post.save(db).await?;
+    Ok(Finished { record, content, removed })
+}
+
+/// Publish a post at the time that it has, or at once if that is over by now.
+pub(crate) async fn publish(
+    db: &DatabaseTransaction,
+    repository: &ContentRepository<PostFields>,
+    clock: &Clock,
+    actor: &str,
+    post: &mut Post,
+) -> PluginResult<ContentRecord<PostFields>> {
+    post.own.publish_at = post.own.publish_at.filter(|time| time.to_utc() > clock.now);
+    let time = post.own.publish_at.map_or(clock.now, |time| time.to_utc());
+    let (record, _) = repository.publish_from(db, actor, &post.own.entry_id, time).await?;
+    Ok(record)
 }

@@ -64,6 +64,26 @@ impl PostReview {
     }
 }
 
+/// Who has let visitors see a post as it is.
+#[derive(Clone, Debug, Serialize, Schema)]
+pub struct PostApproval {
+    /// Username.
+    pub by: String,
+    pub at: String,
+}
+
+impl PostApproval {
+    pub(crate) fn of(own: &posts::Model) -> Option<Self> {
+        match (&own.review, &own.review_decided_by, own.review_decided_at) {
+            (None, Some(by), Some(at)) => Some(Self {
+                by: by.clone(),
+                at: at.to_rfc3339(),
+            }),
+            _ => None,
+        }
+    }
+}
+
 /// Nobody changes what somebody is about to approve.
 pub(crate) fn check_unlocked(own: &posts::Model) -> PluginResult<()> {
     if ReviewState::of(own) == Some(ReviewState::Requested) {
@@ -78,6 +98,12 @@ pub(crate) fn request(own: &mut posts::Model, actor: &str) {
     own.review = Some(REQUESTED.to_string());
     own.review_requested_by = Some(actor.to_string());
     own.review_requested_at = Some(Utc::now().into());
+}
+
+pub(crate) fn approve(own: &mut posts::Model, actor: &str) {
+    clear(own);
+    own.review_decided_by = Some(actor.to_string());
+    own.review_decided_at = Some(Utc::now().into());
 }
 
 pub(crate) fn reject(own: &mut posts::Model, actor: &str, reason: &str) {

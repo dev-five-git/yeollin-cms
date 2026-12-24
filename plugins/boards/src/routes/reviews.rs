@@ -1,26 +1,27 @@
 //! What waits for an approval, mounted at `/api/boards/reviews`. Everyone who works in the
 //! admin decides, but nobody about their own requests.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use axum::{extract::Query, Extension, Json};
 use sea_orm::{
-    ColumnTrait, DatabaseConnection, EntityTrait, Order, PaginatorTrait, QueryFilter, QueryOrder,
+    ColumnTrait, DatabaseConnection, DatabaseTransaction, EntityTrait, Order, PaginatorTrait,
+    QueryFilter, QueryOrder,
 };
 use serde::{Deserialize, Serialize};
 use vespera::Schema;
 use yeollin_plugin::{
-    yeollin_core::{find_copies, ContentPublished, ContentUpdated, Images},
-    Authorize, ContentStatus, CurrentUser, EventBus, PluginError, PluginResult, RuntimeStorage,
+    yeollin_core::{find_copies, ContentSeenChanged, Images},
+    Authorize, ContentError, ContentRecord, ContentRepository, ContentStatus, CurrentUser,
+    EventBus, PluginError, PluginResult, RuntimeStorage,
 };
 
 use crate::{
     attachments::remove_files,
-    audit::{PostStep, ReviewRejected},
-    edits::finish,
-    models::posts,
-    options::Options,
-    post::{copies, repository, Post, COLLECTION},
+    audit::{PostStep, ReviewApproved, ReviewRejected},
+    edits::{finish, publish, Finished},
+    models::{post_edits, posts},
+    post::{copies, repository, Post, PostFields, COLLECTION},
     review::{self, PostReview, ReviewState},
     visibility::Clock,
 };
@@ -45,7 +46,7 @@ pub struct ListReviewsQuery {
 #[derive(Debug, Serialize, Schema)]
 #[serde(rename_all = "camelCase")]
 pub struct ListReviewsResponse {
-    /// Requests that wait the longest come first, and what was rejected last.
+    /// The latest first.
     pub reviews: Vec<Review>,
     pub total: u64,
     pub page: u64,
@@ -74,6 +75,10 @@ pub struct Review {
     /// As it is after an approval.
     pub title: String,
     pub kind: ReviewKind,
+    /// When an approval publishes it. Nothing for at once.
+    pub publish_at: Option<String>,
+    /// Last day on the site after an approval.
+    pub ends_on: Option<String>,
     pub review: PostReview,
 }
 
@@ -107,6 +112,8 @@ pub struct DecideResponse {
     pub gone: Vec<String>,
     /// Requests of the same person, who cannot decide about them.
     pub own: Vec<String>,
+    /// They lack a text by now, such as after a change of the default language.
+    pub unfinished: Vec<String>,
 }
 
 /// List what waits for an approval, or was rejected.
@@ -132,30 +139,43 @@ pub async fn list_reviews(
         None => in_state,
     };
     let found = match state {
-        ReviewState::Requested => found.order_by(posts::Column::ReviewRequestedAt, Order::Asc),
+        ReviewState::Requested => found.order_by(posts::Column::ReviewRequestedAt, Order::Desc),
         ReviewState::Rejected => found.order_by(posts::Column::ReviewDecidedAt, Order::Desc),
     };
-    let pages = found.order_by(posts::Column::Number, Order::Asc).paginate(&db, page_size);
+    let pages = found.order_by(posts::Column::Number, Order::Desc).paginate(&db, page_size);
     let total = pages.num_items().await?;
     let found = pages.fetch_page(page - 1).await?;
 
     let ids: Vec<_> = found.iter().map(|post| post.entry_id.clone()).collect();
     let copied = find_copies(&db, COLLECTION, &ids).await?;
+    let mut edits: HashMap<_, _> = post_edits::Entity::find()
+        .filter(post_edits::Column::EntryId.is_in(ids))
+        .all(&db)
+        .await?
+        .into_iter()
+        .map(|edit| (edit.entry_id.clone(), edit))
+        .collect();
     let (repository, copies) = (repository(db.clone(), images), copies(db, images));
     let mut reviews = vec![];
     for own in found {
         let Some(review) = PostReview::of(&own) else { continue };
         let copy = copied.iter().find(|copy| copy.of == own.entry_id);
-        let record = match copy {
-            Some(copy) => copies.get(&copy.id).await?,
-            None => repository.get(&own.entry_id).await?,
+        let title = match copy {
+            Some(copy) => copies.get(&copy.id).await?.title,
+            None => repository.get(&own.entry_id).await?.title,
         };
+        let edit = edits.remove(&own.entry_id);
+        let kind = if edit.is_some() { ReviewKind::Edit } else { ReviewKind::New };
+        let (publish_at, ends_on) =
+            edit.map_or((own.publish_at, own.ends_on), |edit| (edit.publish_at, edit.ends_on));
         reviews.push(Review {
             id: own.entry_id,
             number: own.number,
             board_id: own.board_id,
-            title: record.title,
-            kind: if copy.is_some() { ReviewKind::Edit } else { ReviewKind::New },
+            title,
+            kind,
+            publish_at: publish_at.map(|time| time.to_rfc3339()),
+            ends_on: ends_on.map(|day| day.to_string()),
             review,
         });
     }
@@ -184,44 +204,40 @@ pub async fn approve_reviews(
     check_count(&request.reviews)?;
     let (repository, copies) = (repository(db.clone(), images), copies(db, images));
     let mut response = DecideResponse::default();
-    for seen in request.reviews {
+    for asked in request.reviews {
         let mut transaction = events.begin().await?;
         let db = transaction.connection();
         let clock = Clock::read(db).await?;
-        let Some((mut post, record)) = open(db, &repository, &seen, &current, &mut response).await?
-        else {
-            continue;
-        };
-        review::clear(&mut post.own);
-        let mut removed = vec![];
-        if record.status == ContentStatus::Published {
-            let status = clock.status_of(&post.own, &record);
-            let (record, files) =
-                finish(db, &repository, &copies, &clock, &current.sub, &mut post, status).await?;
-            removed = files;
-            let seen = post.is_seen(clock.status_of(&post.own, &record));
-            let content = post.tell_approved(repository.snapshot(&record)?, seen);
-            post.save(db).await?;
-            let actor = current.sub.clone();
-            transaction.emit(&ContentUpdated { actor, content }).await?;
-        } else {
-            let planned = Options::of(&post.own).publish_at.map(|time| time.to_utc());
-            let time = planned.filter(|time| *time > clock.now);
-            if time.is_none() {
-                post.own.publish_at = None;
+        let found = open(db, &repository, &asked, &current, &mut response).await?;
+        let Some((mut post, record)) = found else { continue };
+        match post.check_complete(db, &repository, &copies).await {
+            Err(ContentError::Incomplete(_)) => {
+                response.unfinished.push(asked.id);
+                continue;
             }
-            let time = time.unwrap_or(clock.now);
-            let (record, _) =
-                repository.publish_from(db, &current.sub, &seen.id, time).await?;
-            let seen = post.is_seen(clock.status_of(&post.own, &record));
-            let content = post.tell_approved(repository.snapshot(&record)?, seen);
-            post.save(db).await?;
-            let actor = current.sub.clone();
-            transaction.emit(&ContentPublished { actor, content }).await?;
+            checked => checked?,
         }
+        review::approve(&mut post.own, &current.sub);
+        let title = record.title.clone();
+        let Finished { record, content, removed } = if record.status == ContentStatus::Published {
+            let status = clock.status_of(&post.own, &record);
+            finish(db, &repository, &clock, &current.sub, &mut post, status).await?
+        } else {
+            let record = publish(db, &repository, &clock, &current.sub, &mut post).await?;
+            let seen = post.is_seen(clock.status_of(&post.own, &record));
+            let content = post.tell(repository.snapshot(&record)?, seen);
+            post.save(db).await?;
+            Finished { record, content, removed: vec![] }
+        };
+        let step = PostStep {
+            published_at: record.published_at,
+            ..post.step(&current.sub, title)
+        };
+        transaction.emit(&ReviewApproved(step)).await?;
+        transaction.emit(&ContentSeenChanged { content }).await?;
         transaction.commit().await?;
         remove_files(&storage, removed).await;
-        response.decided.push(seen.id);
+        response.decided.push(asked.id);
     }
     Ok(Json(response))
 }
@@ -246,13 +262,11 @@ pub async fn reject_reviews(
     }
     let repository = repository(db, images);
     let mut response = DecideResponse::default();
-    for seen in request.reviews {
+    for asked in request.reviews {
         let mut transaction = events.begin().await?;
         let db = transaction.connection();
-        let Some((mut post, record)) = open(db, &repository, &seen, &current, &mut response).await?
-        else {
-            continue;
-        };
+        let found = open(db, &repository, &asked, &current, &mut response).await?;
+        let Some((mut post, record)) = found else { continue };
         review::reject(&mut post.own, &current.sub, reason);
         post.save(db).await?;
         let step = PostStep {
@@ -261,7 +275,7 @@ pub async fn reject_reviews(
         };
         transaction.emit(&ReviewRejected(step)).await?;
         transaction.commit().await?;
-        response.decided.push(seen.id);
+        response.decided.push(asked.id);
     }
     Ok(Json(response))
 }
@@ -273,17 +287,15 @@ fn check_count(reviews: &[SeenReview]) -> PluginResult<()> {
     Ok(())
 }
 
-type Open = (Post, yeollin_plugin::ContentRecord<crate::PostFields>);
-
 /// The post of a request that this person can decide about. The others go to the lists of
 /// the response.
 async fn open(
-    db: &sea_orm::DatabaseTransaction,
-    repository: &yeollin_plugin::ContentRepository<crate::PostFields>,
+    db: &DatabaseTransaction,
+    repository: &ContentRepository<PostFields>,
     seen: &SeenReview,
     current: &CurrentUser,
     response: &mut DecideResponse,
-) -> PluginResult<Option<Open>> {
+) -> PluginResult<Option<(Post, ContentRecord<PostFields>)>> {
     let found = posts::Entity::find()
         .filter(posts::Column::EntryId.eq(&seen.id))
         .filter(posts::Column::Review.eq(ReviewState::Requested.stored()))
