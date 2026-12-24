@@ -1164,10 +1164,37 @@ where
         id: &str,
         own: Value,
     ) -> Result<ContentRecord<T>, ContentError> {
+        self.discard_in(db, trash, actor, id, own, None).await
+    }
+
+    /// [`Self::delete_in`] with something larger that is deleted as well, which has the
+    /// ID `parent` in the trash.
+    /// [`restore_content_part`](crate::restore_content_part) brings it back.
+    pub async fn delete_part_in(
+        &self,
+        db: &DatabaseTransaction,
+        trash: Trash,
+        actor: &str,
+        id: &str,
+        own: Value,
+        parent: &str,
+    ) -> Result<ContentRecord<T>, ContentError> {
+        self.discard_in(db, trash, actor, id, own, Some(parent.to_string())).await
+    }
+
+    async fn discard_in(
+        &self,
+        db: &DatabaseTransaction,
+        trash: Trash,
+        actor: &str,
+        id: &str,
+        own: Value,
+        parent: Option<String>,
+    ) -> Result<ContentRecord<T>, ContentError> {
         let model = find_entry(db, self.collection, id).await?;
         let languages = ContentLanguages::load(db).await?;
         let record = decode_record(model.clone(), Attached::default(), &languages)?;
-        discard_entry(db, trash, actor, model, own).await?;
+        discard_entry(db, trash, actor, model, own, parent).await?;
         content_deletions::ActiveModel {
             entry_id: Set(id.to_string()),
             deleted_by: Set(actor.to_string()),

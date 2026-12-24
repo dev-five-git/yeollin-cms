@@ -162,6 +162,18 @@ pub async fn trash_size(db: &impl ConnectionTrait, kind: &str) -> Result<i64, Db
         .unwrap_or(0))
 }
 
+/// What the trash has under an ID, unless it is part of another item.
+pub async fn find_in_trash(
+    db: &impl ConnectionTrait,
+    id: &str,
+) -> Result<Option<TrashItem>, DbErr> {
+    trash::Entity::find_by_id(id)
+        .filter(trash::Column::ParentId.is_null())
+        .into_model::<TrashItem>()
+        .one(db)
+        .await
+}
+
 /// Take an item out of the trash to write it back in the same transaction. Nothing if it
 /// is part of another one. Whoever restores it also takes what [`take_parts`] has.
 pub async fn take_from_trash(

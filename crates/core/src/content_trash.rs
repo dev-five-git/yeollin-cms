@@ -52,6 +52,7 @@ pub(crate) async fn discard_entry(
     actor: &str,
     entry: content_entries::Model,
     own: Value,
+    parent: Option<String>,
 ) -> Result<(), ContentError> {
     let old_slugs = content_old_slugs::Entity::find()
         .filter(content_old_slugs::Column::EntryId.eq(&entry.id))
@@ -83,7 +84,7 @@ pub(crate) async fn discard_entry(
             translations,
             own,
         })?,
-        parent: None,
+        parent,
     };
     trash.discard(db, actor, item).await?;
     Ok(())
@@ -101,30 +102,62 @@ pub async fn restore_content(
     item: &Discarded,
     slug: Option<&str>,
 ) -> Result<(), ContentError> {
-    let EntryInTrash {
-        locale,
-        mut entry,
-        old_slugs,
-        mut translations,
-        ..
-    } = serde_json::from_value(item.data.clone())?;
     let db = transaction.connection();
+    let mut found = unpack(db, collections, item, slug).await?;
+    let entry = &mut found.entry;
+    entry.first_published_at = first_published_at(entry);
+    entry.status = ContentStatus::Draft.as_str().to_string();
+    entry.published_at = None;
+    entry.updated_at = chrono::Utc::now().into();
+    entry.updated_by = Some(actor.to_string());
+    let entry = write_back(db, found).await?;
+    transaction
+        .emit(&ContentRestored {
+            actor: actor.to_string(),
+            content: entry.try_into()?,
+        })
+        .await?;
+    Ok(())
+}
+
+/// Write an entry back that came into the trash as a part of something else, just as it
+/// was. Whoever brings that back tells others.
+pub async fn restore_content_part(
+    db: &impl ConnectionTrait,
+    collections: &ContentCollections,
+    part: &Discarded,
+) -> Result<(), ContentError> {
+    let found = unpack(db, collections, part, None).await?;
+    write_back(db, found).await?;
+    Ok(())
+}
+
+/// An entry of the trash, in the languages that the site has now.
+async fn unpack(
+    db: &impl ConnectionTrait,
+    collections: &ContentCollections,
+    item: &Discarded,
+    slug: Option<&str>,
+) -> Result<EntryInTrash, ContentError> {
+    let mut found: EntryInTrash = serde_json::from_value(item.data.clone())?;
+    let entry = &mut found.entry;
     if let Some(slug) = slug {
         entry.slug = normalize_slug(slug)?;
     }
     ensure_slug_available(db, &entry.collection, &entry.slug, None).await?;
     // The site may have another default language by now.
     let default = ContentLanguages::load(db).await?.default;
-    if locale != default {
+    if found.locale != default {
         let shape = collections.get(&entry.collection).ok_or(ContentError::NotFound)?;
-        relocate(shape, &mut entry, &mut translations, &locale, &default)?;
+        relocate(shape, entry, &mut found.translations, &found.locale, &default)?;
     }
+    Ok(found)
+}
 
-    entry.first_published_at = first_published_at(&entry);
-    entry.status = ContentStatus::Draft.as_str().to_string();
-    entry.published_at = None;
-    entry.updated_at = chrono::Utc::now().into();
-    entry.updated_by = Some(actor.to_string());
+async fn write_back(
+    db: &impl ConnectionTrait,
+    EntryInTrash { entry, old_slugs, translations, .. }: EntryInTrash,
+) -> Result<content_entries::Model, ContentError> {
     content_deletions::Entity::delete_by_id(&entry.id).exec(db).await?;
     let entry = entry.into_active_model().reset_all().insert(db).await?;
     for translation in translations {
@@ -139,13 +172,7 @@ pub async fn restore_content(
             Err(error) => return Err(error),
         }
     }
-    transaction
-        .emit(&ContentRestored {
-            actor: actor.to_string(),
-            content: entry.try_into()?,
-        })
-        .await?;
-    Ok(())
+    Ok(entry)
 }
 
 /// The slug of an item with the first number that nobody uses, such as `about-2`.

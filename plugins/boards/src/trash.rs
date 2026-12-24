@@ -2,14 +2,18 @@
 
 use std::{future::Future, pin::Pin};
 
-use sea_orm::{ActiveModelTrait, EntityTrait, IntoActiveModel};
+use sea_orm::{
+    ActiveModelTrait, ColumnTrait, DatabaseTransaction, EntityTrait, IntoActiveModel, Order,
+    QueryFilter, QueryOrder,
+};
 use yeollin_plugin::{
     yeollin_core::{
-        content_trash_kind, normalize_slug, own_part_in_trash, restore_content,
-        ContentCollections, ContentLanguages, Images,
+        content_trash_kind, find_in_trash, normalize_slug, own_part_in_trash, restore_content,
+        restore_content_part, take_parts, ContentCollections, ContentLanguages,
+        ContentSeenChanged, Images,
     },
-    Discarded, EventTransaction, PluginError, PluginResult, Restored, Restoring, TrashKind,
-    WidgetText,
+    Blocked, ContentRepository, Discarded, EventTransaction, PluginError, PluginResult, Restored,
+    Restoring, Trash, TrashKind, WidgetText,
 };
 
 use crate::{
@@ -18,13 +22,21 @@ use crate::{
     board::{is_slug_free, last_position, suggest_slug, Board},
     models::{boards, categories, posts},
     names::{self, unreadable},
-    post::content,
+    post::{content, Post, PostFields},
 };
 
 const KIND: &str = "boards";
 
 pub(crate) fn boards() -> TrashKind {
     TrashKind::new(KIND, WidgetText::new("Boards", "게시판"), restore)
+        .with_restored_note(WidgetText::new(
+            "Restored the board {name}, which is private. You can make it public in its settings.",
+            "{name} 게시판을 비공개로 복원했습니다. 게시판 설정에서 공개로 바꿀 수 있습니다.",
+        ))
+        .with_slug_note(WidgetText::new(
+            "Another board uses the slug {slug}. With a new one, this board comes back private.",
+            "'{slug}' 주소 이름을 다른 게시판이 쓰고 있습니다. 새 주소 이름으로 복원하면 비공개로 돌아옵니다.",
+        ))
 }
 
 /// The name of the kind is the one that content of this collection has, so that the
@@ -44,6 +56,66 @@ pub(crate) fn discarded(board: &Board, name: &str) -> PluginResult<Discarded> {
         data: serde_json::to_value(board).map_err(unreadable)?,
         parent: None,
     })
+}
+
+/// Delete every post of a board, as parts of it. Answers how many there were, and the
+/// IDs of the files to remove after the transaction.
+pub(crate) async fn discard_posts(
+    transaction: &mut EventTransaction,
+    repository: &ContentRepository<PostFields>,
+    trash: Trash,
+    actor: &str,
+    board: &Board,
+) -> PluginResult<(usize, Vec<String>)> {
+    let found = posts::Entity::find()
+        .filter(posts::Column::BoardId.eq(&board.board.id))
+        .order_by(posts::Column::Number, Order::Asc)
+        .all(transaction.connection())
+        .await?;
+    let count = found.len();
+    let mut removed = vec![];
+    for own in found {
+        let db = transaction.connection();
+        let id = own.entry_id.clone();
+        let files = attachments::of_post(db, &id).await?;
+        removed.extend(attachments::discard(db, trash, actor, files).await?);
+        let kept = serde_json::to_value(&own).map_err(unreadable)?;
+        let parent = &board.board.id;
+        let record = repository.delete_part_in(db, trash, actor, &id, kept, parent).await?;
+        posts::Entity::delete_by_id(own.number).exec(db).await?;
+        // The activity log only has the board. Webhooks tell of what visitors saw.
+        if own.seen {
+            let mut post = Post { own, board: board.clone(), files: vec![] };
+            let content = post.tell(repository.snapshot(&record)?, false);
+            transaction.emit(&ContentSeenChanged { content }).await?;
+        }
+    }
+    Ok((count, removed))
+}
+
+/// Write the posts of a board back as they were, with their numbers and files. Nobody
+/// sees them, because the board is private.
+async fn restore_posts(db: &DatabaseTransaction, board: &str) -> PluginResult<usize> {
+    let collections = collections();
+    let parts = take_parts(db, board).await?;
+    let count = parts.len();
+    for part in parts {
+        let mut own = read_own(&part)?;
+        own.seen = false;
+        restore_content_part(db, &collections, &part).await?;
+        own.into_active_model().reset_all().insert(db).await?;
+        attachments::restore(db, &part.id).await?;
+    }
+    Ok(count)
+}
+
+fn collections() -> ContentCollections {
+    ContentCollections::new([content().shape()], Images::Served)
+}
+
+/// Written up to 30 days ago, so a new column of posts needs a default there.
+fn read_own(item: &Discarded) -> PluginResult<posts::Model> {
+    serde_json::from_value(own_part_in_trash(item)).map_err(unreadable)
 }
 
 /// It comes back behind the other boards. Old slugs that lead to another one by now
@@ -77,6 +149,7 @@ fn restore<'a>(
         board.board.public = false;
         board.board.position = last_position(db).await?;
         board.insert(db).await?;
+        let posts = restore_posts(db, &board.board.id).await?;
         let languages = ContentLanguages::load(db).await?;
         let name = names::shown(&names::read(&board.board.names)?, &languages).to_string();
         transaction
@@ -85,6 +158,7 @@ fn restore<'a>(
                 board_id: board.board.id,
                 name,
                 slug: board.board.slug,
+                posts,
             })
             .await?;
         Ok(Restored::Done)
@@ -97,13 +171,10 @@ fn restore_post<'a>(
     Restoring { item, actor, .. }: Restoring,
 ) -> Pin<Box<dyn Future<Output = PluginResult<Restored>> + Send + 'a>> {
     Box::pin(async move {
-        // Written up to 30 days ago, so a new column of posts needs a default there.
-        let mut own: posts::Model =
-            serde_json::from_value(own_part_in_trash(&item)).map_err(unreadable)?;
+        let mut own = read_own(&item)?;
         let db = transaction.connection();
         if boards::Entity::find_by_id(&own.board_id).one(db).await?.is_none() {
-            return Err(PluginError::conflict("The board of this post is deleted")
-                .with_code("BOARD_DELETED"));
+            return Ok(Restored::Blocked(without_board(db, &own.board_id).await?));
         }
         if let Some(category) = &own.category_id {
             if categories::Entity::find_by_id(category).one(db).await?.is_none() {
@@ -112,11 +183,38 @@ fn restore_post<'a>(
         }
         own.publish_at = None;
         own.seen = false;
-        let collections = ContentCollections::new([content().shape()], Images::Served);
-        restore_content(transaction, &collections, &actor, &item, None).await?;
+        restore_content(transaction, &collections(), &actor, &item, None).await?;
         let db = transaction.connection();
         own.into_active_model().reset_all().insert(db).await?;
         attachments::restore(db, &item.id).await?;
         Ok(Restored::Done)
+    })
+}
+
+/// Why a post cannot come back, whose board is gone.
+async fn without_board(db: &DatabaseTransaction, board: &str) -> PluginResult<Blocked> {
+    let Some(board) = find_in_trash(db, board).await? else {
+        return Ok(Blocked {
+            title: WidgetText::new("This post cannot be restored", "이 글은 복원할 수 없습니다"),
+            note: WidgetText::new(
+                "The board of this post has been deleted for good.",
+                "이 글이 있던 게시판이 영구 삭제되었습니다.",
+            ),
+            first: None,
+        });
+    };
+    Ok(Blocked {
+        title: WidgetText::new("Restore the board first", "게시판을 먼저 복원하세요"),
+        note: WidgetText::new(
+            format!(
+                "The board {} of this post is in the trash as well. Its posts come back with                  it, and it comes back private.",
+                board.name
+            ),
+            format!(
+                "이 글이 있던 '{}' 게시판도 휴지통에 있습니다. 게시판을 복원하면 글도 함께 돌아옵니다.                  게시판은 비공개로 돌아옵니다.",
+                board.name
+            ),
+        ),
+        first: Some((board.id, WidgetText::new("Restore the board", "게시판 복원"))),
     })
 }

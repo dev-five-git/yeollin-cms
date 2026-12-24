@@ -34,6 +34,19 @@ pub enum Restored {
         /// One that is free, such as `about-2`.
         suggestion: String,
     },
+    /// Where it belongs is gone, so the item stays in the trash.
+    Blocked(Blocked),
+}
+
+/// Why an item cannot come back now.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Blocked {
+    /// What to do, in a few words.
+    pub title: WidgetText,
+    pub note: WidgetText,
+    /// ID of the item that has to come back before, and what to call doing so. Nothing
+    /// if this one can never come back.
+    pub first: Option<(String, WidgetText)>,
 }
 
 #[derive(Clone, Debug)]
@@ -41,6 +54,8 @@ pub struct TrashKind {
     name: String,
     title: WidgetText,
     restore: Option<Restore>,
+    restored_note: Option<WidgetText>,
+    slug_note: Option<WidgetText>,
 }
 
 impl TrashKind {
@@ -50,6 +65,8 @@ impl TrashKind {
             name: name.into(),
             title,
             restore: Some(restore),
+            restored_note: None,
+            slug_note: None,
         }
     }
 
@@ -59,11 +76,33 @@ impl TrashKind {
             name: content_trash_kind(collection),
             title,
             restore: None,
+            restored_note: None,
+            slug_note: None,
         }
+    }
+
+    /// What to tell when one is back, with `{name}` for its name.
+    pub fn with_restored_note(mut self, note: WidgetText) -> Self {
+        self.restored_note = Some(note);
+        self
+    }
+
+    /// What to tell when something else has the slug of one, with `{slug}` for it.
+    pub fn with_slug_note(mut self, note: WidgetText) -> Self {
+        self.slug_note = Some(note);
+        self
     }
 
     pub fn name(&self) -> &str {
         &self.name
+    }
+
+    pub fn restored_note(&self) -> Option<&WidgetText> {
+        self.restored_note.as_ref()
+    }
+
+    pub fn slug_note(&self) -> Option<&WidgetText> {
+        self.slug_note.as_ref()
     }
 
     pub fn title(&self) -> &WidgetText {
