@@ -117,6 +117,7 @@ const TEXT = {
       redirects: '리다이렉트',
       search: '콘텐츠 검색',
       site: '사이트',
+      trash: '휴지통',
       webhooks: '웹훅',
     } as Record<string, string>,
     recovered: '임시 비밀번호 발급, 2단계 인증 끔',
@@ -306,8 +307,19 @@ export function describe(
       return on(text.media, string(object(payload.media).originalName), [
         text.altText,
       ])
+    case 'media.restored':
     case 'media.uploaded':
       return on(text.media, string(object(payload.media).originalName))
+    case 'trash.purged': {
+      const kind = string(payload.kind)
+      const collection = kind.replace(/^content\./, '')
+      return on(
+        kind === 'media'
+          ? text.media
+          : (text.collections[collection] ?? collection),
+        string(payload.name),
+      )
+    }
     case 'redirects.changed':
       return on(
         text.redirect,

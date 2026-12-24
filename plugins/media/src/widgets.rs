@@ -1,9 +1,9 @@
 //! What this plugin offers for the dashboard.
 
 use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, QuerySelect};
-use yeollin_plugin::{NumberData, Widget, WidgetText};
+use yeollin_plugin::{yeollin_core::trash_size, NumberData, Widget, WidgetText};
 
-use crate::models::asset;
+use crate::{models::asset, PLUGIN_NAME};
 
 pub(crate) fn usage() -> Widget {
     Widget::number(
@@ -18,7 +18,9 @@ pub(crate) fn usage() -> Widget {
                 .one(&db)
                 .await?
                 .flatten();
-            let (value, unit) = readable(bytes.unwrap_or(0));
+            // Files in the trash take up space until they are gone for good.
+            let discarded = trash_size(&db, PLUGIN_NAME).await?;
+            let (value, unit) = readable(bytes.unwrap_or(0) + discarded);
             Ok(NumberData {
                 value,
                 unit: WidgetText::new(unit, unit),

@@ -17,6 +17,7 @@ use yeollin_plugin::{
 const FORM_SUBMITTED_EVENT: &str = "forms.submitted";
 const MEDIA_UPLOADED_EVENT: &str = "media.uploaded";
 const MEDIA_DELETED_EVENT: &str = "media.deleted";
+const MEDIA_RESTORED_EVENT: &str = "media.restored";
 
 /// Everything that an endpoint can ask for.
 pub(crate) const EVENT_NAMES: [&str; 7] = [
@@ -30,7 +31,7 @@ pub(crate) const EVENT_NAMES: [&str; 7] = [
 ];
 
 /// The events inside the CMS that lead to one of them.
-pub(crate) const SOURCES: [&str; 8] = [
+pub(crate) const SOURCES: [&str; 9] = [
     CONTENT_DELETED_EVENT,
     CONTENT_PUBLISHED_EVENT,
     CONTENT_TRANSLATION_SAVED_EVENT,
@@ -38,6 +39,7 @@ pub(crate) const SOURCES: [&str; 8] = [
     CONTENT_UPDATED_EVENT,
     FORM_SUBMITTED_EVENT,
     MEDIA_DELETED_EVENT,
+    MEDIA_RESTORED_EVENT,
     MEDIA_UPLOADED_EVENT,
 ];
 
@@ -74,13 +76,15 @@ impl Message {
                 is_public(&content).then(|| json!({ "content": gone(content) }))
             }
             FORM_SUBMITTED_EVENT => Some(to_value(from_value::<FormSubmitted>(payload)?)?),
-            MEDIA_UPLOADED_EVENT => Some(to_value(from_value::<MediaUploaded>(payload)?)?),
+            MEDIA_UPLOADED_EVENT | MEDIA_RESTORED_EVENT => Some(to_value(from_value::<MediaUploaded>(payload)?)?),
             MEDIA_DELETED_EVENT => Some(to_value(from_value::<MediaDeleted>(payload)?)?),
             _ => None,
         };
-        // For the site that shows it, a translation is a change of the entry.
+        // For the site that shows it, a translation is a change of the entry, and a
+        // file from the trash is there like a new one.
         let name = match event.name.as_str() {
             CONTENT_TRANSLATION_SAVED_EVENT => CONTENT_UPDATED_EVENT,
+            MEDIA_RESTORED_EVENT => MEDIA_UPLOADED_EVENT,
             name => name,
         };
         Ok(told.map(|payload| Self {
@@ -227,6 +231,9 @@ mod tests {
     #[case::old_slugs("content.old_slugs_changed", json!({ "actor": "haneul", "slug": "about" }), None)]
     #[case::form("forms.submitted", json!({ "formId": "f", "submissionId": "s", "formName": "문의", "number": 3 }), Some(("forms.submitted", json!({ "formName": "문의", "number": 3 }))))]
     #[case::uploaded("media.uploaded", file(Some("haneul")), Some(("media.uploaded", file(None))))]
+    #[case::file_restored("media.restored", file(Some("haneul")), Some(("media.uploaded", file(None))))]
+    #[case::restored_as_a_draft("content.restored", change("draft"), None)]
+    #[case::purged("trash.purged", json!({ "actor": "haneul", "id": "f1", "kind": "media", "name": "본관.png" }), None)]
     #[case::file_deleted("media.deleted", json!({ "id": "f1", "reference": "r1", "originalName": "본관.png", "actor": "haneul" }), Some(("media.deleted", json!({ "id": "f1", "reference": "r1", "originalName": "본관.png" }))))]
     #[case::account("auth.user.created", json!({ "username": "haneul", "role": "user" }), None)]
     #[case::response_read("forms.submission_viewed", json!({ "actor": "haneul" }), None)]

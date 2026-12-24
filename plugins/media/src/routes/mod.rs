@@ -26,7 +26,7 @@ use yeollin_plugin::{
     SettingsStore, StorageError,
 };
 
-use crate::{models::asset, MediaSettings, PLUGIN_NAME};
+use crate::{models::asset, trash::discard, MediaSettings, PLUGIN_NAME};
 
 const DEFAULT_PAGE_SIZE: u64 = 24;
 const MAX_PAGE_SIZE: u64 = 100;
@@ -37,7 +37,7 @@ const MAX_ALT_CHARACTERS: usize = 240;
 const IMAGES: &str = "image/%";
 
 /// One uploaded media object.
-#[derive(Clone, Debug, Serialize, Schema)]
+#[derive(Clone, Debug, Serialize, Deserialize, Schema)]
 #[serde(rename_all = "camelCase")]
 pub struct MediaResponse {
     pub id: String,
@@ -486,11 +486,11 @@ pub async fn update_media(
     Ok(Json(media))
 }
 
-/// Delete media metadata and then reclaim its runtime object.
+/// Move a file into the trash, from where it can come back for 30 days. Its address
+/// finds nothing until then.
 #[vespera::route(delete, path = "/{id}", tags = ["media"])]
 pub async fn delete_media(
     Extension(events): Extension<EventBus>,
-    Extension(storage): Extension<RuntimeStorage>,
     Extension(current): Extension<CurrentUser>,
     axum::extract::Path(id): axum::extract::Path<String>,
 ) -> Result<Json<DeleteMediaResponse>, PluginError> {
@@ -506,24 +506,15 @@ pub async fn delete_media(
     else {
         return Err(PluginError::not_found("Media not found"));
     };
-    asset::Entity::delete_by_id(&id)
-        .exec(transaction.connection())
-        .await?;
-    transaction
-        .emit(&MediaDeleted {
-            actor: current.sub,
-            id: model.id.clone(),
-            reference: model.reference,
-            original_name: model.original_name,
-        })
-        .await?;
+    let deleted = MediaDeleted {
+        actor: current.sub,
+        id: model.id.clone(),
+        reference: model.reference.clone(),
+        original_name: model.original_name.clone(),
+    };
+    discard(transaction.connection(), &deleted.actor, model).await?;
+    transaction.emit(&deleted).await?;
     transaction.commit().await?;
-
-    match storage.remove_file(PLUGIN_NAME, &id).await {
-        Ok(true) => {}
-        Ok(false) => tracing::warn!(%id, "Deleted media metadata had no runtime object"),
-        Err(error) => tracing::warn!(%error, %id, "Could not reclaim deleted media object"),
-    }
 
     Ok(Json(DeleteMediaResponse {
         success: true,

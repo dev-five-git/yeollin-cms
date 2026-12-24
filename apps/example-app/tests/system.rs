@@ -767,13 +767,19 @@ async fn assembled_system_uploads_serves_and_deletes_runtime_media() {
         .await
         .unwrap();
     assert_eq!(deleted.status(), 200);
-    assert!(
-        !object_path.exists(),
-        "delete must reclaim the runtime object"
-    );
-
     let gone = client.get(server.url(url)).send().await.unwrap();
     assert_eq!(gone.status(), 404);
+    assert!(object_path.is_file(), "the file may come back from the trash");
+
+    let purged = client
+        .post(server.url("/api/trash/purge"))
+        .bearer_auth(&token)
+        .json(&serde_json::json!({ "ids": [id] }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(purged.status(), 200);
+    assert!(!object_path.exists(), "purging must reclaim the runtime object");
 }
 
 #[tokio::test]
@@ -4216,6 +4222,116 @@ async fn assembled_system_lets_standard_administrators_do_the_daily_work() {
     ] {
         assert_eq!(status(Method::GET, path, None).await.0, 403, "{path}");
     }
+}
+
+#[tokio::test]
+async fn assembled_system_keeps_deleted_things_in_the_trash() {
+    use reqwest::{multipart, Method};
+
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let (admin, _) = sign_in(&client, &server, ADMIN).await;
+    add_user(&client, &server, &admin, "haneul").await;
+    let (member, _) = sign_in(&client, &server, "haneul").await;
+    let send = async |method: Method, path: &str, token: &str, body: Value| {
+        let request = client.request(method, server.url(path)).bearer_auth(token);
+        let response = request.json(&body).send().await.unwrap();
+        (response.status().as_u16(), response.json::<Value>().await.unwrap_or_default())
+    };
+    let page = async |title: &str| {
+        let fields = serde_json::json!({ "excerpt": "", "body": "본문", "heroImage": null });
+        let page = serde_json::json!({ "title": title, "slug": "about", "fields": fields });
+        let (code, page) = send(Method::POST, "/api/content/pages", &member, page).await;
+        assert_eq!(code, 200, "{page}");
+        page["id"].as_str().unwrap().to_string()
+    };
+    let png = [b"\x89PNG\r\n\x1a\n".as_slice(), &[0; 1016]].concat();
+    let part = multipart::Part::bytes(png).file_name("logo.png").mime_str("image/png").unwrap();
+    let upload = client
+        .post(server.url("/api/media"))
+        .bearer_auth(&member)
+        .multipart(multipart::Form::new().part("file", part));
+    let file: Value = upload.send().await.unwrap().json().await.unwrap();
+    let file_id = file["id"].as_str().unwrap();
+    let opens = async || {
+        let address = server.url(file["url"].as_str().unwrap());
+        client.get(address).send().await.unwrap().status().as_u16()
+    };
+    let usage = async || {
+        let (_, usage) =
+            send(Method::GET, "/api/dashboard/widgets/media.usage", &admin, Value::Null).await;
+        (usage["number"]["value"].as_f64().unwrap(), usage["number"]["unit"]["en"].clone())
+    };
+
+    // Staff may delete, and nobody finds what they deleted.
+    let first = page("소개").await;
+    let entry = format!("/api/content/pages/{first}");
+    let publish = format!("{entry}/publish");
+    assert_eq!(send(Method::POST, &publish, &member, Value::Null).await.0, 200);
+    assert_eq!(opens().await, 200);
+    assert_eq!(send(Method::DELETE, &entry, &member, Value::Null).await.0, 200);
+    let media = format!("/api/media/{file_id}");
+    assert_eq!(send(Method::DELETE, &media, &member, Value::Null).await.0, 200);
+    let public = "/api/content/pages/published?slug=about";
+    assert_eq!(send(Method::GET, public, "", Value::Null).await.0, 404);
+    assert_eq!(opens().await, 404);
+    assert_eq!(usage().await, (1.0, "KB".into()), "the file still takes up space");
+    let (code, gone) = send(Method::GET, &entry, &member, Value::Null).await;
+    assert_eq!((code, &gone["restorable"]), (410, &true.into()));
+
+    // Only administrators see the trash.
+    let trash = "/api/trash";
+    assert_eq!(send(Method::GET, trash, &member, Value::Null).await.0, 403);
+    let both = serde_json::json!({ "ids": [first, file_id] });
+    for path in ["/api/trash/restore", "/api/trash/purge"] {
+        assert_eq!(send(Method::POST, path, &member, both.clone()).await.0, 403);
+    }
+    let (_, listed) = send(Method::GET, trash, &admin, Value::Null).await;
+    assert_eq!(listed["total"], 2);
+    let newest = &listed["items"][0];
+    assert_eq!((&newest["name"], &newest["deletedBy"]), (&"logo.png".into(), &"haneul".into()));
+    let kinds: Vec<_> = listed["kinds"].as_array().unwrap().iter().map(|kind| &kind["name"]).collect();
+    assert_eq!(kinds, ["content.pages", "media"]);
+    for (query, name) in [("kind=content.pages", "소개"), ("search=LOGO", "logo.png"), ("order=asc", "소개")] {
+        let (_, found) = send(Method::GET, &format!("{trash}?{query}"), &admin, Value::Null).await;
+        assert_eq!(found["items"][0]["name"], name, "{query}");
+    }
+
+    // Another page uses the slug by now, so only the file comes back.
+    let second = page("새 소개").await;
+    let (code, answer) = send(Method::POST, "/api/trash/restore", &admin, both.clone()).await;
+    assert_eq!((code, &answer["restored"]), (200, &serde_json::json!([file_id])));
+    let taken = serde_json::json!({ "id": first, "name": "소개", "slug": "about", "suggestion": "about-2" });
+    assert_eq!(answer["taken"], serde_json::json!([taken]));
+    assert_eq!(opens().await, 200, "at the address it had");
+    let renamed = serde_json::json!({ "ids": [first], "slug": "about-2" });
+    let (_, answer) = send(Method::POST, "/api/trash/restore", &admin, renamed.clone()).await;
+    assert_eq!(answer["restored"], serde_json::json!([first]));
+    let (_, restored) = send(Method::GET, &entry, &member, Value::Null).await;
+    assert_eq!((&restored["status"], &restored["slug"]), (&"draft".into(), &"about-2".into()));
+    let (_, found) = send(Method::GET, "/api/search?q=소개", &member, Value::Null).await;
+    assert_eq!(found["total"], 2, "the search finds it again: {found}");
+    // Someone else was faster.
+    let (_, answer) = send(Method::POST, "/api/trash/restore", &admin, renamed).await;
+    assert_eq!(answer, serde_json::json!({ "restored": [], "taken": [] }));
+
+    // Deleted for good, with the file.
+    assert_eq!(send(Method::DELETE, &media, &member, Value::Null).await.0, 200);
+    let second = format!("/api/content/pages/{second}");
+    assert_eq!(send(Method::DELETE, &second, &member, Value::Null).await.0, 200);
+    let ids = serde_json::json!({ "ids": [file_id, second.rsplit('/').next().unwrap(), "unknown"] });
+    let (_, answer) = send(Method::POST, "/api/trash/purge", &admin, ids).await;
+    assert_eq!(answer["purged"], 2);
+    assert_eq!(send(Method::GET, trash, &admin, Value::Null).await.1["total"], 0);
+    assert_eq!(usage().await.0, 0.0);
+    let (code, gone) = send(Method::GET, &second, &member, Value::Null).await;
+    assert_eq!((code, &gone["restorable"]), (410, &Value::Null));
+    let (_, log) = send(Method::GET, "/api/audit-log?kind=change", &admin, Value::Null).await;
+    let done: Vec<_> = log["events"].as_array().unwrap()[..6]
+        .iter()
+        .map(|event| event["action"].as_str().unwrap())
+        .collect();
+    assert_eq!(done, ["purged", "purged", "deleted", "deleted", "restored", "restored"]);
 }
 
 #[tokio::test]

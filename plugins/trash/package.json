@@ -1,0 +1,19 @@
+{
+  "name": "@yeollin-plugin/trash",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "cargo run -p yeollin-cli -- dev",
+    "build": "cargo run -p yeollin-cli -- build",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@devup-ui/react": "^1.1.2",
+    "react": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "typescript": "^7.1.2",
+    "vinext": "^1.4.9"
+  }
+}

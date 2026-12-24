@@ -20,13 +20,13 @@ use std::{path::PathBuf, sync::Arc};
 use vespera::Schema;
 use yeollin_auth::{auth_middleware, AuthConfig, AuthState, SessionUnavailable};
 use yeollin_core::{
-    build_menu, compile_route_manifest, EventBus, ExportEnvelope, MenuConfig, PluginInfo,
+    build_menu, compile_route_manifest, start_trash_expiry, EventBus, ExportEnvelope, MenuConfig, PluginInfo,
     MenuGroup, RouteAccess, RouteEntry, RouteSource, RuntimeStorage, SettingsRegistration, SettingsStore,
     SubscriberRegistration, EXPORT_ENV_VAR, EXPORT_SCHEMA_VERSION,
 };
 use yeollin_plugin::{
-    AdminPages, ClientIp, CommandContext, PluginCommand, PluginMetadata, RedirectResolver, TrustedProxies,
-    WidgetRegistry,
+    AdminPages, ClientIp, CommandContext, PluginCommand, PluginMetadata, RedirectResolver, TrashKind,
+    TrashKinds, TrustedProxies, WidgetRegistry, WidgetText,
 };
 
 /// Shared menus for Extension layer
@@ -219,10 +219,12 @@ impl YeollinApp {
         }
 
         let drainer = event_bus.as_ref().map(EventBus::start_drainer);
+        let expiry =
+            event_bus.map(|events| start_trash_expiry(events, self.runtime_storage.clone()));
         let server = Server::new(self.router, self.state, proxies);
         let result = server.run().await;
-        if let Some(drainer) = drainer {
-            drainer.abort();
+        for task in [drainer, expiry].into_iter().flatten() {
+            task.abort();
         }
         result
     }
@@ -521,6 +523,7 @@ impl YeollinAppBuilder {
         let mut commands = vec![];
         let mut session_lookup = None;
         let mut widgets = vec![];
+        let mut trash_kinds = vec![];
         let mut request_body_limit = None;
         let mut collection_names = std::collections::HashSet::new();
 
@@ -651,6 +654,13 @@ impl YeollinAppBuilder {
                     .map(|widget| (plugin.name, widget)),
             );
 
+            trash_kinds.extend(plugin.content_collections.iter().map(|collection| {
+                let label = collection.label();
+                let title = WidgetText::new(label, collection.label_ko().unwrap_or(label));
+                TrashKind::content(collection.name(), title)
+            }));
+            trash_kinds.extend(plugin.trash_kinds);
+
             commands.extend(
                 plugin
                     .commands
@@ -751,6 +761,7 @@ impl YeollinAppBuilder {
             .layer(Extension(shared_menus))
             .layer(Extension(shared_plugins))
             .layer(Extension(WidgetRegistry::new(widgets)))
+            .layer(Extension(TrashKinds::new(trash_kinds)))
             .layer(Extension(admin_pages.clone()));
 
         // Add database connection if configured

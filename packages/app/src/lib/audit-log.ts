@@ -24,6 +24,8 @@ export const AUDIT_ACTIONS = {
     'published',
     'unpublished',
     'deleted',
+    'restored',
+    'purged',
     'accountCreated',
     'roleChanged',
     'renamed',

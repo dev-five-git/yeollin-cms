@@ -1,0 +1,17 @@
+[package]
+name = "trash"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Deleted content and files of Yeollin CMS that can still come back"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+yeollin-plugin = { workspace = true }
+vespera = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+axum = { workspace = true }
+chrono = { workspace = true }

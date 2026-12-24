@@ -1,0 +1,52 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/model.schema.json",
+  "name": "trash",
+  "description": "What people deleted, for as long as it can come back",
+  "columns": [
+    {
+      "name": "id",
+      "type": "text",
+      "nullable": false,
+      "primary_key": true
+    },
+    {
+      "name": "kind",
+      "type": "text",
+      "nullable": false,
+      "index": true
+    },
+    {
+      "name": "name",
+      "type": "text",
+      "nullable": false
+    },
+    {
+      "name": "deleted_by",
+      "type": "text",
+      "nullable": false
+    },
+    {
+      "name": "deleted_at",
+      "type": "timestamptz",
+      "nullable": false,
+      "default": "NOW()",
+      "index": true
+    },
+    {
+      "name": "storage",
+      "type": "text",
+      "nullable": true
+    },
+    {
+      "name": "size_bytes",
+      "type": "big_int",
+      "nullable": false,
+      "default": 0
+    },
+    {
+      "name": "data",
+      "type": "json",
+      "nullable": false
+    }
+  ]
+}

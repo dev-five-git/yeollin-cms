@@ -4,6 +4,7 @@
 
 mod content;
 mod content_languages;
+mod content_trash;
 mod error;
 mod events;
 mod export;
@@ -16,9 +17,11 @@ mod route;
 mod setting_changes;
 mod settings;
 mod storage;
+mod trash;
 
 pub use content::*;
 pub use content_languages::*;
+pub use content_trash::*;
 pub use error::*;
 pub use events::*;
 pub use export::*;
@@ -30,3 +33,4 @@ pub use route::*;
 pub use setting_changes::*;
 pub use settings::*;
 pub use storage::*;
+pub use trash::*;

@@ -324,6 +324,11 @@ pub struct EventBus {
 }
 
 impl EventBus {
+    /// The database that the events are kept in.
+    pub fn database(&self) -> &DatabaseConnection {
+        &self.inner.db
+    }
+
     pub fn new(
         db: DatabaseConnection,
         subscribers: impl IntoIterator<Item = SubscriberRegistration>,

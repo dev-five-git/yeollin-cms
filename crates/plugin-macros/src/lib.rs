@@ -667,6 +667,7 @@ struct PluginDef {
     commands: Vec<Expr>,
     session_lookup: Option<Expr>,
     widgets: Vec<Expr>,
+    trash: Vec<Expr>,
 }
 
 impl Parse for PluginDef {
@@ -693,6 +694,7 @@ impl Parse for PluginDef {
         let mut commands = vec![];
         let mut session_lookup = None;
         let mut widgets = vec![];
+        let mut trash = vec![];
 
         while !input.is_empty() {
             let key: Ident = input.parse()?;
@@ -791,6 +793,13 @@ impl Parse for PluginDef {
                         .into_iter()
                         .collect();
                 }
+                "trash" => {
+                    let content;
+                    bracketed!(content in input);
+                    trash = Punctuated::<Expr, Token![,]>::parse_terminated(&content)?
+                        .into_iter()
+                        .collect();
+                }
                 "commands" => {
                     let content;
                     bracketed!(content in input);
@@ -837,6 +846,7 @@ impl Parse for PluginDef {
             commands,
             session_lookup,
             widgets,
+            trash,
         })
     }
 }
@@ -1212,6 +1222,9 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
     let widget_setters = def.widgets.iter().map(|widget| {
         quote! { .widget(#widget) }
     });
+    let trash_setters = def.trash.iter().map(|kind| {
+        quote! { .trash_kind(#kind) }
+    });
     let command_setters = def.commands.iter().map(|command| {
         quote! { .command(#command) }
     });
@@ -1267,6 +1280,7 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
                 #(#command_setters)*
                 #session_lookup_setter
                 #(#widget_setters)*
+                #(#trash_setters)*
                 .build()
         }
     };

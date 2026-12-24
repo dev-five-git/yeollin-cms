@@ -2,6 +2,7 @@
 
 pub mod models;
 pub mod routes;
+mod trash;
 mod widgets;
 
 use serde::{de, Deserialize, Deserializer, Serialize};
@@ -116,6 +117,7 @@ yeollin_plugin::yeollin_plugin! {
     runtime_storage: true,
     request_body_limit: REQUEST_BODY_BYTES,
     widgets: [widgets::usage()],
+    trash: [trash::kind()],
 }
 
 #[cfg(test)]

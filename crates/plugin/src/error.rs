@@ -77,6 +77,9 @@ pub struct ErrorBody {
     /// With the code `DELETED`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub deleted_at: Option<String>,
+    /// With the code `DELETED`, if it can come back from the trash.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub restorable: Option<bool>,
 }
 
 /// A failure from a plugin route handler.
@@ -104,6 +107,7 @@ struct ErrorDetails {
     conflicts: Option<Vec<EditConflict>>,
     deleted_by: Option<String>,
     deleted_at: Option<String>,
+    restorable: Option<bool>,
 }
 
 impl PluginError {
@@ -256,6 +260,7 @@ impl IntoResponse for PluginError {
                 conflicts: self.details.conflicts,
                 deleted_by: self.details.deleted_by,
                 deleted_at: self.details.deleted_at,
+                restorable: self.details.restorable,
             }),
         )
             .into_response()
@@ -310,7 +315,11 @@ impl From<yeollin_core::ContentError> for PluginError {
         match error {
             yeollin_core::ContentError::Invalid(message) => Self::bad_request(message),
             yeollin_core::ContentError::NotFound => Self::not_found("Content entry not found"),
-            yeollin_core::ContentError::Deleted { by, at } => Self::deleted(by, at),
+            yeollin_core::ContentError::Deleted { by, at, restorable } => {
+                let mut error = Self::deleted(by, at);
+                error.details.restorable = restorable.then_some(true);
+                error
+            }
             yeollin_core::ContentError::Conflict(conflicts) => {
                 Self::edit_conflict(conflicts.into_iter().map(EditConflict::from).collect())
             }

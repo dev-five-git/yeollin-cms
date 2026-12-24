@@ -9,6 +9,13 @@ import {
   type DemoEntry,
 } from './mock-content'
 import { answerSubmissions, demoForms, demoSubmissions } from './mock-forms'
+import {
+  answerTrash,
+  type DemoTrash,
+  demoTrash,
+  discardedEntry,
+  discardedMedia,
+} from './mock-trash'
 import type { SecuritySettings } from './security'
 import { withChanges } from './settings'
 
@@ -27,6 +34,7 @@ interface DemoState {
   security: SecuritySettings
   settings: Record<string, Record<string, unknown>>
   submissions: Record<string, Array<Record<string, unknown>>>
+  trash: DemoTrash[]
   users: Administrator[]
   webhooks: Array<Record<string, unknown>>
 }
@@ -285,6 +293,7 @@ function createDemoState(): DemoState {
       },
     },
     submissions: demoSubmissions(),
+    trash: demoTrash(),
     users: [
       demoAdministrator(1, 'admin', '김하늘', 'admin', DEMO_NOW),
       {
@@ -802,6 +811,7 @@ function handleMedia(
   if (method === 'PATCH') return json(Object.assign(found, bodyOf(init)))
   if (method !== 'DELETE') return null
   state.media = state.media.filter((entry) => entry !== found)
+  state.trash.unshift(discardedMedia(found))
   return json({ deletedId: found.id, success: true })
 }
 
@@ -922,6 +932,16 @@ function handleContent(
   init: RequestInit | undefined,
   url: URL,
 ) {
+  const named = path.split('/')[4]
+  const entry = state.contentEntries.find(({ id }) => id === named)
+  const gone = state.trash.find(({ id }) => id === named)
+  if (gone && !entry) {
+    const { deletedAt, deletedBy } = gone
+    return json(
+      { code: 'DELETED', deletedAt, deletedBy, restorable: true },
+      410,
+    )
+  }
   const answer = answerContent(
     state.contentEntries,
     path,
@@ -930,7 +950,18 @@ function handleContent(
     url,
     () => id('page'),
   )
+  if (entry && method === 'DELETE') state.trash.unshift(discardedEntry(entry))
   return answer && json(answer.body, answer.status)
+}
+
+function handleTrash(
+  path: string,
+  method: string,
+  init: RequestInit | undefined,
+  url: URL,
+) {
+  const answer = answerTrash(state, path, method, url, bodyOf(init))
+  return answer && json(answer)
 }
 
 function handleMenus(path: string, method: string, init?: RequestInit) {
@@ -966,6 +997,7 @@ function mockResponse(url: URL, method: string, init?: RequestInit): Response {
     handleSearch(path, method, url) ??
     handleWebhooks(path, method, init, url) ??
     handleContent(path, method, init, url) ??
+    handleTrash(path, method, init, url) ??
     handleMenus(path, method, init) ??
     handleSettings(path, method, init) ??
     json(

@@ -231,10 +231,10 @@ async fn a_deleted_entry_says_who_deleted_it() {
         site.translate("kim", "About", 0).await.unwrap_err(),
         site.pages.get(id).await.unwrap_err(),
     ] {
-        let ContentError::Deleted { by, at } = error else {
+        let ContentError::Deleted { by, at, restorable } = error else {
             panic!("expected a deletion, got {error:?}");
         };
-        assert_eq!(by, "lee");
+        assert_eq!((by.as_str(), restorable), ("lee", true));
         assert!(!at.is_empty());
     }
     let unknown = site.pages.get("missing").await.unwrap_err();

@@ -18,6 +18,8 @@ export interface ContentConflict {
 export interface ContentDeletion {
   deletedAt: string
   deletedBy: string
+  /** It is still in the trash. */
+  restorable?: boolean
 }
 
 /** Time of an edit, with the date unless it was today. */

@@ -5,7 +5,9 @@ import { useState } from 'react'
 import { Button } from '@/components/common/Button'
 import { LeaveDialog } from '@/components/common/LeaveDialog'
 import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import { useRestoreNote } from '@/components/trash/restore-note'
 import type { ContentDeletion } from '@/lib/content-edit'
+import { useLocale } from '@/lib/locale'
 
 import { type EditWords, useEditText } from './edit-text'
 import { EditDescription } from './EditDescription'
@@ -40,6 +42,7 @@ export function DeletedNotice({
   text: EditWords
 }) {
   const { time } = useEditText()
+  const { edited } = useRestoreNote(useLocale())
   const [leaving, setLeaving] = useState(false)
   if (leaving) return <LeaveDialog onLeave={onLeave} onStay={onClose} />
   return (
@@ -50,7 +53,11 @@ export function DeletedNotice({
       title={text.deletedTitle}
     >
       <EditDescription id="deleted-description">
-        {text.deleted(deletion.deletedBy, time(deletion.deletedAt))}
+        {text.deleted(
+          deletion.deletedBy,
+          time(deletion.deletedAt),
+          deletion.restorable ? `${edited} ` : '',
+        )}
       </EditDescription>
       <DeletedActions onLeave={() => setLeaving(true)} text={text} />
     </Modal>

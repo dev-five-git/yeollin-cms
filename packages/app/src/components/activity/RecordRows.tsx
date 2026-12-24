@@ -23,6 +23,8 @@ const TONES: Record<AuditAction, BadgeProps['tone']> = {
   addressRefused: 'error',
   created: 'success',
   deleted: 'error',
+  purged: 'error',
+  restored: 'success',
   downloaded: 'warning',
   edited: 'primary',
   locked: 'error',
