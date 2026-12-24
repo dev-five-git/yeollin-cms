@@ -12,8 +12,8 @@ use yeollin_plugin::{
         restore_content_part, take_parts, ContentCollections, ContentLanguages,
         ContentSeenChanged, Images,
     },
-    Blocked, ContentRepository, Discarded, EventTransaction, PluginError, PluginResult, Restored,
-    Restoring, Trash, TrashKind, WidgetText,
+    Blocked, ContentRepository, Discarded, EventTransaction, PluginResult, Restored, Restoring,
+    Trash, TrashKind, WidgetText,
 };
 
 use crate::{
