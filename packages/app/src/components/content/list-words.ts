@@ -23,6 +23,8 @@ export function contentText(locale: Locale, name: string) {
       allLanguages: 'All languages',
       allStatuses: 'All statuses',
       cancel: 'Cancel',
+      check: (left: number, language: string) =>
+        `Check the ${language} ${NEEDED.en} of ${left}.`,
       columns: {
         editor: 'Edited by',
         languages: 'Languages',
@@ -84,6 +86,8 @@ export function contentText(locale: Locale, name: string) {
     allLanguages: '언어 전체',
     allStatuses: '전체 상태',
     cancel: '취소',
+    check: (left: number, language: string) =>
+      `${left}건은 ${language} ${NEEDED.ko} 확인하세요.`,
     columns: {
       editor: '수정한 사람',
       languages: '언어별 작성',
