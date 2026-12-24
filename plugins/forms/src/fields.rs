@@ -369,10 +369,10 @@ mod tests {
 
     #[test]
     fn a_checkbox_stays_in_the_form_that_has_it() {
-        let checkbox = field(json!({ "kind": "checkbox" }));
-        let text = field(json!({ "kind": "text" }));
-        assert!(validate_fields(vec![checkbox.clone()], &[checkbox.clone()]).is_ok());
-        assert!(validate_fields(vec![checkbox], &[text]).is_err());
+        let checkbox = [field(json!({ "kind": "checkbox" }))];
+        let text = [field(json!({ "kind": "text" }))];
+        assert!(validate_fields(checkbox.to_vec(), &checkbox).is_ok());
+        assert!(validate_fields(checkbox.to_vec(), &text).is_err());
     }
 
     #[rstest]
