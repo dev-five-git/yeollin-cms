@@ -23,6 +23,11 @@ export interface Review {
   /** When an approval publishes it. Null for at once. */
   publishAt: string | null
   review: ContentReview
+  /**
+   * When the post appears as it was approved before. Null unless these are changes to one
+   * that still waits for its time.
+   */
+  scheduledAt: string | null
   title: string
 }
 

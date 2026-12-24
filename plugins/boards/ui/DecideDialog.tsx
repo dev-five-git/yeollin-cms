@@ -9,7 +9,7 @@ import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
 import { TextArea } from '@/components/common/TextArea'
 
 import type { ApprovalsText } from './approvals-text'
-import { isLate, isOver } from './review-facts'
+import { factOf } from './review-facts'
 import type { Review } from './reviews-api'
 
 const REASON = 'reject-reason'
@@ -41,12 +41,10 @@ function Names({
       </Text>
     )
   }
-  const markOf = (review: Review) =>
-    isOver(review, timeZone)
-      ? text.over.mark
-      : isLate(review)
-        ? text.late.mark
-        : ''
+  const markOf = (review: Review) => {
+    const fact = factOf(review, timeZone)
+    return fact ? text[fact].mark : ''
+  }
   const sorted = reviews.toSorted(
     (a, b) => Number(Boolean(markOf(b))) - Number(Boolean(markOf(a))),
   )
@@ -88,14 +86,12 @@ export function ApproveDialog({
   ...names
 }: DecideDialogProps & { onConfirm: () => void }) {
   const { reviews, text, timeZone } = names
-  const over = reviews.filter((review) => isOver(review, timeZone))
-  const late = reviews.filter(
-    (review) => isLate(review) && !over.includes(review),
-  )
-  const facts = [
-    late.length > 0 && text.late.bulk(late.length),
-    over.length > 0 && text.over.bulk(over.length),
-  ].filter((fact) => fact !== false)
+  const facts = (['late', 'sooner', 'over'] as const).flatMap((fact) => {
+    const count = reviews.filter(
+      (review) => factOf(review, timeZone) === fact,
+    ).length
+    return count > 0 ? [text[fact].bulk(count)] : []
+  })
   return (
     <Modal
       describedBy="approve-description"

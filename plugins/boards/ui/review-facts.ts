@@ -2,13 +2,25 @@ import { timeAt, todayAt } from '@/lib/days'
 
 import type { Review } from './reviews-api'
 
-/** Its last day is over, so nobody would see it. */
-export const isOver = ({ endsOn }: Review, timeZone: string) =>
-  Boolean(endsOn && endsOn < todayAt(timeZone))
+const isPast = (moment: string) => Date.parse(moment) <= Date.now()
 
-/** Its planned time is over, so an approval publishes it at once. */
-export const isLate = ({ kind, publishAt }: Review) =>
-  kind === 'new' && Boolean(publishAt && Date.parse(publishAt) <= Date.now())
+/** When the approved post appears that these are changes to, if nobody has seen it yet. */
+export const waitsUntil = ({ scheduledAt }: Review) =>
+  scheduledAt && !isPast(scheduledAt) ? scheduledAt : undefined
+
+/**
+ * What people should know before they approve it. The first one that is true:
+ * - `over`: its last day is over, so nobody would see it.
+ * - `late`: its planned time is over, so an approval publishes it at once.
+ * - `sooner`: it does not wait for the time that was approved, but appears at once.
+ */
+export function factOf(review: Review, timeZone: string) {
+  const { endsOn, kind, publishAt } = review
+  if (endsOn && endsOn < todayAt(timeZone)) return 'over'
+  const unseen = kind === 'new' || waitsUntil(review)
+  if (unseen && publishAt && isPast(publishAt)) return 'late'
+  return waitsUntil(review) && !publishAt ? 'sooner' : undefined
+}
 
 /** Without the year, unless it is another one. */
 export function shortTime(value: string, timeZone: string) {

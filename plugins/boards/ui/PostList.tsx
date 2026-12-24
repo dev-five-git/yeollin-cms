@@ -72,6 +72,10 @@ const STATUSES = [
   'unpublished',
 ] as const
 
+/** Of changes that visitors do not see yet. Nothing if there are none. */
+const changeStateOf = ({ edit, review }: Post) =>
+  edit ? (review?.state ?? 'edited') : undefined
+
 /** Everything in a board. Figma: CT-03 (10:28342). */
 export function PostList({
   board,
@@ -138,6 +142,11 @@ export function PostList({
     if (status !== 'ended' || !endsOn) return first
     const sameYear = endsOn.slice(0, 5) === first.slice(0, 5)
     return `${first} ~ ${sameYear ? endsOn.slice(5) : endsOn}`
+  }
+
+  const changesOf = (post: Post) => {
+    const state = changeStateOf(post)
+    return state && review.apart[state]
   }
 
   const addressOf = (id: string) => {
@@ -290,7 +299,9 @@ export function PostList({
           String(post.number),
           titleOf(post),
           ...(board.categoriesEnabled ? [categoryOf(post) ?? ''] : []),
-          text.statuses[post.status],
+          [text.statuses[post.status], changesOf(post)]
+            .filter(Boolean)
+            .join(' · '),
           ...languages.map((code) => {
             const found = post.languages.find((item) => item.locale === code)
             return shared.states[found?.state ?? 'missing']
@@ -328,11 +339,13 @@ export function PostList({
       <EntryLink href={addressOf(post.id)}>{titleOf(post)}</EntryLink>
     </Flex>
   )
-  const badges = ({ edit, review: request, status }: Post) => {
-    const state = edit && (request?.state ?? 'edited')
+  const badges = (post: Post) => {
+    const state = changeStateOf(post)
     return (
       <>
-        <Badge tone={STATUS_TONES[status]}>{text.statuses[status]}</Badge>
+        <Badge tone={STATUS_TONES[post.status]}>
+          {text.statuses[post.status]}
+        </Badge>
         {state && (
           <Badge tone={CHANGE_TONES[state]}>{review.apart[state]}</Badge>
         )}

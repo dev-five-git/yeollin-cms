@@ -9,10 +9,12 @@ import { Button } from '@/components/common/Button'
 import { LanguageMarks } from '@/components/content/LanguageMarks'
 import type { ContentText } from '@/components/content/list-words'
 import { accountNameQuery } from '@/lib/content-edit'
-import { useLocale } from '@/lib/locale'
+import { type Locale, useLocale } from '@/lib/locale'
 
+import { type Board, nameOf } from './api'
 import type { ApprovalsText } from './approvals-text'
-import { isLate, isOver, shortTime } from './review-facts'
+import type { PostsText } from './posts-text'
+import { factOf, shortTime, waitsUntil } from './review-facts'
 import { type Outcome, type Review, reviewedQuery } from './reviews-api'
 import { localTime } from './site-time'
 
@@ -78,10 +80,13 @@ function Handled({
 
 /** About a request, and what to do with it. Figma: 260:80135, 260:81487, 260:81524. */
 export function ApprovalInfo({
+  board,
   boardName,
   buttons,
+  locale,
   mine,
   outcome,
+  owner,
   personOf,
   review,
   shared,
@@ -90,11 +95,15 @@ export function ApprovalInfo({
   warnings,
   words,
 }: {
+  board: Board
   boardName: string
   /** On small screens they are at the bottom instead. */
   buttons: ReactNode
+  locale: Locale
   mine: boolean
   outcome?: Outcome
+  /** Code of the default language. */
+  owner: string
   personOf: (username: string) => string
   review: Review
   shared: ContentText
@@ -102,10 +111,13 @@ export function ApprovalInfo({
   timeZone: string
   /** On small screens they are with the buttons at the bottom. */
   warnings: ReactNode
-  /** For the time of a planned post. */
-  words: { plannedFor: (time: string) => string }
+  /** Words that the editor uses for the same things. */
+  words: PostsText
 }) {
-  const languages = useQuery(reviewedQuery(review)).data?.post.languages
+  const post = useQuery(reviewedQuery(review)).data?.post
+  const languages = post?.languages
+  const category = board.categories.find(({ id }) => id === post?.categoryId)
+  const waits = Boolean(waitsUntil(review))
   const { endsOn, kind, publishAt } = review
   const { decidedAt, decidedBy, reason, requestedAt, requestedBy, state } =
     review.review
@@ -130,7 +142,11 @@ export function ApprovalInfo({
         <Row term={rows.board}>{boardName}</Row>
         {!rejected && (
           <Row term={rows.kind}>
-            {kind === 'edit' ? text.waitingEdit : text.kinds.new}
+            {kind === 'new'
+              ? text.kinds.new
+              : waits
+                ? text.waitingPlanned
+                : text.waitingEdit}
           </Row>
         )}
         <Row term={rows.person}>
@@ -149,13 +165,27 @@ export function ApprovalInfo({
           <>
             <Row term={rows.time}>{localTime(requestedAt, timeZone)}</Row>
             <Row term={rows.method}>
-              {kind === 'edit'
+              {kind === 'edit' && !waits
                 ? text.changedNow
                 : publishAt
                   ? words.plannedFor(localTime(publishAt, timeZone))
                   : text.atOnce}
             </Row>
             {endsOn && <Row term={rows.period}>{text.until(endsOn)}</Row>}
+            {/* Also what is missing, so that people notice it before they approve. */}
+            {board.categoriesEnabled && (
+              <Row term={rows.category}>
+                {post &&
+                  (category
+                    ? nameOf(category.names, locale, owner)
+                    : words.noCategory)}
+              </Row>
+            )}
+            {board.pinningEnabled && (
+              <Row term={rows.pinned}>
+                {post && (post.pinned ? words.pinned : words.notPinned)}
+              </Row>
+            )}
             {languages && languages.length > 1 && (
               <Row term={rows.languages}>
                 <LanguageMarks languages={languages} text={shared} />
@@ -220,10 +250,22 @@ export function warningsOf(
   text: ApprovalsText,
   timeZone: string,
 ) {
+  const fact = factOf(review, timeZone)
   const facts = [
-    again && text.again,
-    isOver(review, timeZone) ? text.over : isLate(review) && text.late,
-  ].filter((fact) => fact !== false)
+    ...(again ? [text.again] : []),
+    ...(fact === 'sooner'
+      ? [
+          {
+            note: text.sooner.note(
+              localTime(waitsUntil(review) ?? '', timeZone),
+            ),
+            title: text.sooner.title,
+          },
+        ]
+      : fact
+        ? [text[fact]]
+        : []),
+  ]
   return facts.length > 0 ? (
     <VStack gap="8px">
       {facts.map(({ note, title }) => (

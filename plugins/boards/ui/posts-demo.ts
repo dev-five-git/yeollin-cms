@@ -684,6 +684,8 @@ export function demoPosts(server: DemoServer, boards: () => Board[]) {
             number: post.number,
             publishAt,
             review: post.review,
+            scheduledAt:
+              statusOf(post, today()) === 'scheduled' ? post.publishedAt : null,
             title,
           }
         }),

@@ -22,15 +22,26 @@ import { ChangesDialog } from './ChangesDialog'
 import { changesOf } from './post-changes'
 import { downloadAttachment } from './posts-api'
 import { postsText } from './posts-text'
+import { waitsUntil } from './review-facts'
 import { reviewText } from './review-text'
 import { type Review, reviewedQuery, reviewedTextQuery } from './reviews-api'
+import { localTime } from './site-time'
 
-function HeroImage({ alt, reference }: { alt: string; reference: string }) {
+function HeroImage({
+  alt,
+  reference,
+  text,
+}: {
+  /** Left out until it is known. */
+  alt?: string
+  reference: string
+  text: ApprovalsText
+}) {
   const info = useImageInfo(reference)
   return (
     <VStack gap="8px">
       <Image
-        alt={alt}
+        alt={alt ?? ''}
         bg="$gray100"
         border="solid 1px $borderLight"
         borderRadius="8px"
@@ -47,6 +58,11 @@ function HeroImage({ alt, reference }: { alt: string; reference: string }) {
           typography="caption"
         >
           {info.originalName} · {fileSize(info.sizeBytes)}
+        </Text>
+      )}
+      {alt !== undefined && (
+        <Text color="$text" overflowWrap="anywhere" typography="body">
+          {alt.trim() ? text.altOf(alt) : text.noAlt}
         </Text>
       )}
     </VStack>
@@ -96,7 +112,13 @@ export function ApprovalPost({
       text: words,
       timeZone,
     })
-  const planned = post?.status === 'scheduled'
+  const until = waitsUntil(review)
+  /** What visitors have until someone decides. */
+  const still = until
+    ? text.stillPlanned(localTime(until, timeZone))
+    : post?.status === 'published' && board.public
+      ? text.stillShown
+      : ''
 
   return (
     <VStack
@@ -129,10 +151,13 @@ export function ApprovalPost({
       {changes && review.review.state === 'requested' && (
         <>
           <Alert
-            description={text.changedFields(
-              changes.map(({ label }) => label).join(', '),
-            )}
-            title={text.editTitle}
+            description={[
+              text.changedFields(changes.map(({ label }) => label).join(', ')),
+              still,
+            ]
+              .filter(Boolean)
+              .join(' ')}
+            title={until ? text.editPlannedTitle : text.editTitle}
             tone="info"
           />
           <Flex>
@@ -179,7 +204,11 @@ export function ApprovalPost({
         </VStack>
       )}
       {image && (
-        <HeroImage alt={shown?.fields.heroAlt ?? ''} reference={image} />
+        <HeroImage
+          alt={shown && (shown.fields.heroAlt ?? '')}
+          reference={image}
+          text={text}
+        />
       )}
       {shown &&
         (shown.fields.body?.html ? (
@@ -245,9 +274,9 @@ export function ApprovalPost({
         <ChangesDialog
           changes={changes}
           edit={post.edit}
-          note={planned ? compare.noteApproved : compare.note}
+          note={until ? compare.noteApproved : compare.note}
           onClose={() => setComparing(false)}
-          planned={planned}
+          planned={Boolean(until)}
           text={compare}
           timeZone={timeZone}
         />

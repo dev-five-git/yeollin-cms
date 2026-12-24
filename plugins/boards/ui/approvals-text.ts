@@ -18,14 +18,15 @@ const TEXT = {
     before: 'Look at these before you approve',
     cancel: 'Cancel',
     cancelled: 'The request was cancelled.',
-    changedFields: (fields: string) =>
-      `Changed: ${fields}. Until an approval, the site shows what was there before.`,
+    altOf: (alt: string) => `Alternative text: ${alt}`,
+    changedFields: (fields: string) => `Changed: ${fields}.`,
     changedNow: 'Changes at once, when approved',
     compare: 'See what has changed',
     decided: {
       approve: (count: number) => `Approved ${count}.`,
       reject: (count: number) => `Rejected ${count}.`,
     },
+    editPlannedTitle: 'This request changes a scheduled post',
     editTitle: 'This request changes a published post',
     empty: {
       rejected: 'Nothing is rejected',
@@ -73,6 +74,7 @@ const TEXT = {
       title: 'Its time on the site is over',
     },
     own: 'Another administrator approves or rejects what I have requested.',
+    noAlt: 'No alternative text',
     ownReason: 'It is my own request.',
     partly: {
       approve: (done: number, left: number) =>
@@ -98,27 +100,40 @@ const TEXT = {
     rejectMany: 'Reject all',
     rows: {
       board: 'Board',
+      category: 'Category',
       kind: 'Kind',
       languages: 'Languages',
       method: 'Publishing',
       period: 'Until',
       person: 'By',
+      pinned: 'Pin',
       rejected: 'Rejected',
       time: 'Requested',
     },
     select: (title: string) => `Select ${title}`,
     selectAll: 'Select all',
+    sooner: {
+      bulk: (count: number) =>
+        `${count} of them no longer ${count === 1 ? 'waits' : 'wait'} for the planned time, so an approval publishes ${count === 1 ? 'it' : 'them'} at once.`,
+      mark: 'no longer scheduled',
+      note: (time: string) => `It does not wait until ${time} any more.`,
+      title: 'An approval publishes it at once',
+    },
     state: 'State',
     states: { rejected: 'Rejected', requested: 'Waiting' },
     sure: {
       approve: (count: number) => `Approve ${count}`,
       reject: (count: number) => `Reject ${count}`,
     },
+    stillPlanned: (time: string) =>
+      `Without an approval, what was approved before still appears at ${time}.`,
+    stillShown: 'Until an approval, the site shows what was there before.',
     title: 'Approvals',
     unfinished:
       'The title, the body, or the alternative text is missing. Reject it to have it written.',
     until: (day: string) => day,
     waitingEdit: 'Change to a published post',
+    waitingPlanned: 'Change to a scheduled post',
   },
   ko: {
     again: {
@@ -136,14 +151,15 @@ const TEXT = {
     before: '승인하기 전에 확인하세요',
     cancel: '취소',
     cancelled: '요청이 취소되었습니다.',
-    changedFields: (fields: string) =>
-      `바뀐 칸: ${fields}. 승인하기 전까지 사이트에는 예전 내용이 보입니다.`,
+    altOf: (alt: string) => `대체 텍스트: ${alt}`,
+    changedFields: (fields: string) => `바뀐 칸: ${fields}.`,
     changedNow: '승인하면 바로 바뀜',
     compare: '바뀐 곳 보기',
     decided: {
       approve: (count: number) => `${count}건을 승인했습니다.`,
       reject: (count: number) => `${count}건을 반려했습니다.`,
     },
+    editPlannedTitle: '예약된 글을 고친 요청입니다',
     editTitle: '게시된 글을 고친 요청입니다',
     empty: {
       rejected: '반려한 글이 없습니다',
@@ -190,6 +206,7 @@ const TEXT = {
       title: '게시 기간이 끝났습니다',
     },
     own: '내가 검토 요청한 글은 다른 관리자가 승인하거나 반려합니다.',
+    noAlt: '대체 텍스트 없음',
     ownReason: '내가 검토 요청한 글입니다.',
     partly: {
       approve: (done: number, left: number) =>
@@ -214,27 +231,40 @@ const TEXT = {
     rejectMany: '일괄 반려',
     rows: {
       board: '게시판',
+      category: '분류',
       kind: '종류',
       languages: '언어',
       method: '게시 방식',
       period: '게시 기간',
       person: '요청자',
+      pinned: '상단 고정',
       rejected: '반려',
       time: '요청일',
     },
     select: (title: string) => `${title} 선택`,
     selectAll: '전체 선택',
+    sooner: {
+      bulk: (count: number) =>
+        `이 중 ${count}건은 예약을 바로 게시로 바꿔 승인하면 바로 게시됩니다.`,
+      mark: '바로 게시로 바꿈',
+      note: (time: string) => `예약된 ${time}까지 기다리지 않습니다.`,
+      title: '승인하면 바로 게시됩니다',
+    },
     state: '상태',
     states: { rejected: '반려', requested: '승인 대기' },
     sure: {
       approve: (count: number) => `${count}건 승인`,
       reject: (count: number) => `${count}건 반려`,
     },
+    stillPlanned: (time: string) =>
+      `승인하지 않으면 승인된 내용이 ${time}에 그대로 올라갑니다.`,
+    stillShown: '승인하기 전까지 사이트에는 예전 내용이 보입니다.',
     title: '승인 관리',
     unfinished:
       '제목이나 본문, 대체 텍스트가 비어 있습니다. 반려해서 채우게 하세요.',
     until: (day: string) => `${day}까지`,
     waitingEdit: '게시된 글 수정',
+    waitingPlanned: '예약된 글 수정',
   },
 }
 

@@ -54,6 +54,8 @@ export function Approvals() {
   )
 }
 
+const keyOf = ({ id, review }: Review) => `${id} ${review.requestedAt}`
+
 function Screen() {
   const locale = useLocale()
   const text = approvalsText(locale)
@@ -83,6 +85,7 @@ function Screen() {
       review.state === 'rejected' || !decided.includes(review.requestedAt),
   )
 
+  /** Requests, not posts: another request may be about something nobody has seen. */
   const [selected, setSelected] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const [asking, setAsking] = useState<{ how: How; reviews: Review[] } | null>(
@@ -123,7 +126,7 @@ function Screen() {
     shown?.review.requestedAt !== viewed?.since
   const mine = ({ review }: Review) => review.requestedBy === me
   const chosen = reviews.filter(
-    (review) => selected.includes(review.id) && !mine(review),
+    (review) => selected.includes(keyOf(review)) && !mine(review),
   )
   const choosable = reviews.filter((review) => !mine(review))
 
@@ -195,7 +198,7 @@ function Screen() {
   const decide = async (how: How, targets: Review[], reason?: string) => {
     if (busy) return
     setBusy(true)
-    const failed: { id: string; reason: string; stays: boolean }[] = []
+    const failed: { id: string; reason: string }[] = []
     try {
       const answer = await decideReviews(how, targets, reason)
       const done = answer.decided.length
@@ -220,7 +223,6 @@ function Screen() {
                 : now.how === 'cancelled'
                   ? text.cancelled
                   : text.handled.reason,
-          stays: now === 'again',
         })
       }
       setAsking(null)
@@ -234,8 +236,11 @@ function Screen() {
       }
       setSelected((current) =>
         targets.length > 1
-          ? failed.filter(({ stays }) => stays).map((left) => left.id)
-          : current.filter((one) => !answer.decided.includes(one)),
+          ? // One that was requested again has to be looked at first.
+            targets
+              .filter(({ id: one }) => failed.some((left) => left.id === one))
+              .map(keyOf)
+          : current.filter((key) => key !== keyOf(targets[0])),
       )
       await reload()
       if (failed.length === 0) showToast(text.decided[how](done))
@@ -439,7 +444,7 @@ function Screen() {
                     disabled={choosable.length === 0}
                     indeterminate={chosen.length > 0 && !all}
                     onChange={(on) =>
-                      setSelected(on ? choosable.map((one) => one.id) : [])
+                      setSelected(on ? choosable.map(keyOf) : [])
                     }
                   >
                     <Text color="$title" typography="body600">
@@ -463,8 +468,8 @@ function Screen() {
               onSelect={(review, on) =>
                 setSelected((current) =>
                   on
-                    ? [...current, review.id]
-                    : current.filter((one) => one !== review.id),
+                    ? [...current, keyOf(review)]
+                    : current.filter((key) => key !== keyOf(review)),
                 )
               }
               open={shown?.id}
@@ -498,10 +503,13 @@ function Screen() {
               </Box>
               <Box display={[opened ? 'block' : 'none', 'block']} minW="0">
                 <ApprovalInfo
+                  board={boardOf(shown)!}
                   boardName={boardName(shown)}
                   buttons={buttons}
+                  locale={locale}
                   mine={mine(shown)}
                   outcome={gone && outcome !== 'again' ? outcome : undefined}
+                  owner={owner}
                   personOf={personOf}
                   review={shown}
                   shared={words.shared}
