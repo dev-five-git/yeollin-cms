@@ -16,10 +16,9 @@ import { PageBody } from '@/components/layout/PageBody'
 import { listText } from '@/components/list/list-text'
 import { ListMessage } from '@/components/list/ListMessage'
 import { SelectionBar } from '@/components/list/SelectionBar'
-import { contentKey } from '@/lib/content'
+import { forgetLists } from '@/lib/content'
 import { accountNameQuery } from '@/lib/content-edit'
 import { useLocale } from '@/lib/locale'
-import { OVERVIEW_KEY } from '@/lib/overview'
 import { useCurrentUser } from '@/lib/session'
 import { siteQuery } from '@/lib/site'
 import { dismissError, showToast } from '@/lib/toast'
@@ -55,6 +54,9 @@ export function Approvals() {
 }
 
 const keyOf = ({ id, review }: Review) => `${id} ${review.requestedAt}`
+const cardOf = (id: string) => `approval-${id}`
+/** Of the tab that is chosen. */
+const TAB = 'approval-tab'
 
 function Screen() {
   const locale = useLocale()
@@ -100,6 +102,16 @@ function Screen() {
   /** Whether going back closes the post, as it was opened from here. */
   const pushed = useRef(false)
   useEffect(() => dismissError, [])
+  /** What gets the focus as soon as it is on the screen. */
+  const focusing = useRef<string | null>(null)
+  useEffect(() => {
+    if (busy || !focusing.current) return
+    const element = document.getElementById(focusing.current)
+    // A small screen shows the list once the post is closed.
+    if (element && !element.offsetParent) return
+    focusing.current = null
+    element?.focus()
+  })
 
   // Another tab starts with its own first one.
   const list = [state, board?.id].join()
@@ -179,19 +191,12 @@ function Screen() {
     if (pushed.current) router.back()
     else go({ post: null })
     pushed.current = false
-    const last = id
-    // Small screens show the list again, so the focus follows.
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() =>
-        document.getElementById(`approval-${last}`)?.focus(),
-      ),
-    )
+    if (id) focusing.current = cardOf(id)
   }
 
   /** Lists, counts, and the dashboard know something else now. */
   const reload = async () => {
-    client.removeQueries({ queryKey: contentKey, type: 'inactive' })
-    client.removeQueries({ queryKey: OVERVIEW_KEY, type: 'inactive' })
+    forgetLists(client)
     await client.invalidateQueries({ queryKey: boardsQuery.queryKey })
   }
 
@@ -226,13 +231,21 @@ function Screen() {
         })
       }
       setAsking(null)
-      if (failed.length < targets.length) {
-        // Goes on with the next one.
-        if (shown && answer.decided.includes(shown.id)) {
-          setLast(null)
-          if (opened) go({ post: null })
-          pushed.current = false
-        }
+      // Goes on with the next one, or with the one before if there is none.
+      const isLeft = ({ id: one }: Review) => !answer.decided.includes(one)
+      const over = shown && !isLeft(shown) ? shown : targets[0]
+      const place = reviews.findIndex(({ id: one }) => one === over.id)
+      const next = isLeft(over)
+        ? over
+        : (reviews.slice(place + 1).find(isLeft) ??
+          reviews.slice(0, Math.max(place, 0)).findLast(isLeft))
+      focusing.current = next ? cardOf(next.id) : TAB
+      if (over === shown && !isLeft(over)) {
+        setLast(
+          next ? { list, review: next, since: next.review.requestedAt } : null,
+        )
+        if (opened) go({ post: null })
+        pushed.current = false
       }
       setSelected((current) =>
         targets.length > 1
@@ -249,6 +262,7 @@ function Screen() {
       }
     } catch {
       setAsking(null)
+      focusing.current = cardOf(targets[0].id)
       showToast(text.failedTo[how], 'error')
     }
     setBusy(false)
@@ -387,6 +401,7 @@ function Screen() {
                 cursor="pointer"
                 flexShrink={0}
                 h="46px"
+                id={active ? TAB : undefined}
                 onClick={() => change({ board: slug })}
                 px="4px"
                 py="0"

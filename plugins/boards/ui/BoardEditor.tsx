@@ -28,6 +28,7 @@ import { SideCard } from '@/components/content/SideCard'
 import { PageBody } from '@/components/layout/PageBody'
 import { ListMessage } from '@/components/list/ListMessage'
 import { pluginText } from '@/components/settings/plugin-text'
+import { forgetLists } from '@/lib/content'
 import { nativeName } from '@/lib/content-edit'
 import { useLocale } from '@/lib/locale'
 import { siteLanguagesQuery, siteQuery } from '@/lib/site'
@@ -208,11 +209,14 @@ function Editor({
     return found
   }
 
-  const reload = () =>
-    client.invalidateQueries({
+  const reload = () => {
+    // Posts have another status without approval, and go with their board.
+    forgetLists(client)
+    return client.invalidateQueries({
       queryKey: boardsQuery.queryKey,
       refetchType: 'all',
     })
+  }
 
   const send = async () => {
     if (sending.current) return

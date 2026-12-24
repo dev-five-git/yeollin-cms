@@ -1,5 +1,6 @@
 import {
   keepPreviousData,
+  type QueryClient,
   queryOptions,
   useQueryClient,
 } from '@tanstack/react-query'
@@ -217,20 +218,22 @@ async function mutate<T>(
 export const contentKey = ['content']
 
 /**
- * Sends a change of an entry. Lists and widgets that are not on the screen are
- * forgotten, as they would show the entry as it was for up to a minute.
+ * Forgets lists and widgets that are not on the screen, as they would show entries as
+ * they were for up to a minute.
  */
+export function forgetLists(client: QueryClient) {
+  client.removeQueries({ queryKey: contentKey, type: 'inactive' })
+  client.removeQueries({ queryKey: OVERVIEW_KEY, type: 'inactive' })
+}
+
+/** Sends a change of an entry. */
 export function useMutate() {
   const client = useQueryClient()
   return async <T>(path: string, method: string, body?: unknown) => {
     try {
       return await mutate<T>(path, method, body)
     } finally {
-      client.removeQueries({ queryKey: contentKey, type: 'inactive' })
-      client.removeQueries({
-        queryKey: OVERVIEW_KEY,
-        type: 'inactive',
-      })
+      forgetLists(client)
     }
   }
 }

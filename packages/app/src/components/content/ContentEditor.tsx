@@ -180,6 +180,14 @@ export function ContentEditor({
   const ownCards = useRef<HTMLDivElement>(null)
   // A second press while the first request is on its way does nothing.
   const sending = useRef(false)
+  /** The button that stays, but loses the focus while nobody can press it. */
+  const pressed = useRef<Element | null>(null)
+  useEffect(() => {
+    const button = pressed.current
+    if (busy || !(button instanceof HTMLElement)) return
+    pressed.current = null
+    if (document.activeElement === document.body) button.focus()
+  }, [busy])
 
   const words = { ...editorWords(locale, name), ...own?.words(entry, values) }
   const approval = own?.approval
@@ -467,6 +475,7 @@ export function ContentEditor({
     setAsking(null)
     setConflict(null)
     setPending(options)
+    if (options.next === 'ask') pressed.current = document.activeElement
     sending.current = true
     setBusy(true)
     // Which language a failure is about.
@@ -711,6 +720,7 @@ export function ContentEditor({
   /** Takes the request back. What was written stays. */
   const cancelRequest = async () => {
     if (!entry || !approval || sending.current) return
+    pressed.current = document.activeElement
     sending.current = true
     setBusy(true)
     try {
