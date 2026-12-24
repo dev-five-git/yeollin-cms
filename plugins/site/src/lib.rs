@@ -129,8 +129,10 @@ fn is_locale(code: &str) -> bool {
 yeollin_plugin::yeollin_plugin! {
     name: "site",
     author: "DevFive",
-    description: "Site name, content language, and time zone",
-    frontend: false,
+    title: "Site",
+    title_ko: "사이트 설정",
+    description: "Sets the name, default language, and time zone of the site.",
+    description_ko: "사이트 이름, 기본 언어, 시간대를 정합니다.",
     settings: SiteSettings,
     settings_check: check,
     public_api_routes: ["/public"],

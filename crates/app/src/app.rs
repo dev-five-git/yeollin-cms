@@ -1,6 +1,7 @@
 //! Yeollin application builder
 
 use crate::dev_proxy::dev_proxy_router;
+use crate::hidden_menus::{get_hidden_menus, show_in_menu};
 use crate::server::{Server, TRUSTED_PROXIES_VAR};
 use crate::state::AppState;
 use crate::static_files::static_router;
@@ -58,11 +59,10 @@ struct RedirectMiddlewareState {
 }
 
 /// Pages that every application gets from the frontend template.
-const TEMPLATE_PAGES: [&str; 7] = [
+const TEMPLATE_PAGES: [&str; 6] = [
     "/",
     "/account",
     "/account/two-step",
-    "/settings",
     "/settings/plugins",
     "/setup",
     "/signin",
@@ -601,7 +601,24 @@ impl YeollinAppBuilder {
                 name: plugin.name.to_string(),
                 version: plugin.version.to_string(),
                 author: plugin.author.map(|s| s.to_string()),
+                title: plugin.title.map(|s| s.to_string()),
+                title_ko: plugin.title_ko.map(|s| s.to_string()),
                 description: plugin.description.map(|s| s.to_string()),
+                description_ko: plugin.description_ko.map(|s| s.to_string()),
+                always_in_menu: plugin.always_in_menu,
+                // Known once the menu is built below.
+                in_menu: false,
+                public_api_routes: plugin
+                    .public_api_routes
+                    .iter()
+                    .map(|route| route.to_string())
+                    .chain(
+                        plugin
+                            .content_collections
+                            .iter()
+                            .map(|collection| collection.public_api_path().to_string()),
+                    )
+                    .collect(),
                 license: plugin.license.map(|s| s.to_string()),
                 frontend_path: plugin.frontend_path.map(|s| s.to_string()),
                 settings: settings_info,
@@ -700,6 +717,9 @@ impl YeollinAppBuilder {
             }
 
             if let Some(menu) = build_menu(&plugin_routes, plugin.name) {
+                if let Some(info) = plugins.last_mut() {
+                    info.in_menu = true;
+                }
                 menus.push(menu);
             }
             page_routes.extend(plugin_routes);
@@ -713,8 +733,7 @@ impl YeollinAppBuilder {
                 .chain(
                     plugins
                         .iter()
-                        .filter_map(|plugin| plugin.settings.as_ref())
-                        .map(|settings| settings.page_path.clone()),
+                        .filter_map(PluginInfo::settings_page),
                 ),
         );
         let state = AppState::new(self.host, self.port);
@@ -726,7 +745,9 @@ impl YeollinAppBuilder {
         router = router
             .route("/health", axum::routing::get(health_check))
             .route("/api/menus", axum::routing::get(get_menus))
+            .route("/api/menus/hidden", axum::routing::get(get_hidden_menus))
             .route("/api/plugins", axum::routing::get(get_plugins))
+            .route("/api/plugins/{name}/menu", axum::routing::put(show_in_menu))
             .layer(Extension(shared_menus))
             .layer(Extension(shared_plugins))
             .layer(Extension(WidgetRegistry::new(widgets)))
@@ -933,15 +954,9 @@ pub async fn get_plugins(Extension(plugins): Extension<SharedPlugins>) -> Json<V
     let public_plugins: Vec<PluginInfo> = plugins
         .0
         .iter()
-        .map(|p| PluginInfo {
-            name: p.name.clone(),
-            version: p.version.clone(),
-            author: p.author.clone(),
-            description: p.description.clone(),
-            license: p.license.clone(),
+        .map(|plugin| PluginInfo {
             frontend_path: None,
-            settings: p.settings.clone(),
-            collections: p.collections.clone(),
+            ..plugin.clone()
         })
         .collect();
     Json(public_plugins)

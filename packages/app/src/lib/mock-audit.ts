@@ -123,6 +123,28 @@ export function demoRecords(): Row[] {
     visit(15, 'locked', 'editor', 'Chrome · macOS', elsewhere),
     visit(15.1, 'signInFailed', 'editor', 'Chrome · macOS', elsewhere),
     visit(15.2, 'signInFailed', null, 'Chrome · macOS', elsewhere),
+    row(18, 'change', 'auth.security.changed', 'settingsChanged', 'admin', {
+      after: {
+        allowedAddresses: [
+          { note: '서울 본사', range: '203.0.113.0/24' },
+          { note: '지사', range: '198.51.100.17' },
+        ],
+        limitAddresses: true,
+        maxFailures: 3,
+      },
+      before: {
+        allowedAddresses: [
+          { note: '본사', range: '203.0.113.0/24' },
+          { note: '옛 사무실', range: '192.0.2.45' },
+        ],
+        limitAddresses: false,
+        maxFailures: 5,
+      },
+    }),
+    row(19, 'change', 'settings.changed', 'settingsChanged', 'admin', {
+      changes: [{ after: false, before: true, key: 'altTextRequired' }],
+      plugin: 'media',
+    }),
     row(
       20,
       'change',

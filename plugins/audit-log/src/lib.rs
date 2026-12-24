@@ -132,7 +132,11 @@ async fn enforce_after_event(_event: EventEnvelope, db: DatabaseConnection) -> a
 yeollin_plugin::yeollin_plugin! {
     name: "audit-log",
     author: "DevFive",
-    description: "Administrator audit history over the transactional event outbox",
+    title: "Activity log",
+    title_ko: "활동 기록",
+    description: "Records who did what and when, and finds it again.",
+    description_ko: "누가 언제 무엇을 했는지 남기고 찾아봅니다.",
+    always_in_menu: true,
     on_init: initialize,
     settings: AuditLogSettings,
     subscribers: [SubscriberRegistration::deferred(

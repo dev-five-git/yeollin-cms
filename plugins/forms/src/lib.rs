@@ -12,7 +12,10 @@ pub(crate) const PLUGIN_NAME: &str = "forms";
 yeollin_plugin::yeollin_plugin! {
     name: "forms",
     author: "DevFive",
-    description: "Public forms and administrator submission inbox",
+    title: "Forms",
+    title_ko: "폼",
+    description: "Takes inquiries and applications from visitors and manages the responses.",
+    description_ko: "방문자에게 문의나 신청을 받고 응답을 관리합니다.",
     public_api_routes: ["/public", "/submit", "/submit-files"],
     runtime_storage: true,
     request_body_limit: uploads::REQUEST_BODY_BYTES,

@@ -252,6 +252,9 @@ impl SettingsStore {
 #[derive(Clone, Debug, Serialize)]
 pub struct SettingsChanged {
     pub plugin: String,
+    /// What people call the plugin, to search for. Not kept in the payload.
+    #[serde(skip)]
+    pub titles: Vec<String>,
     pub by: String,
     pub changes: Vec<SettingChange>,
 }
@@ -268,6 +271,7 @@ impl SettingsChanged {
     /// What a save changed, or `None` if everything stayed as it was.
     pub fn between<T: Serialize>(
         plugin: &str,
+        titles: &[&str],
         by: String,
         before: &T,
         after: &T,
@@ -277,6 +281,7 @@ impl SettingsChanged {
         let changes = SettingChange::all(&before, &after);
         Ok((!changes.is_empty()).then(|| Self {
             plugin: plugin.to_string(),
+            titles: titles.iter().map(|title| (*title).to_string()).collect(),
             by,
             changes,
         }))
@@ -307,7 +312,13 @@ impl Event for SettingsChanged {
     }
 
     fn subject(&self) -> Option<String> {
-        Some(self.plugin.clone())
+        // 미디어 설정, Media settings, and media all find it.
+        let titles = self.titles.iter().flat_map(|title| {
+            let title = title.trim_end_matches(" 설정");
+            [format!("{title} 설정"), format!("{title} settings")]
+        });
+        let words: Vec<_> = titles.chain([self.plugin.clone()]).collect();
+        Some(words.join(" · "))
     }
 }
 
@@ -359,7 +370,9 @@ mod tests {
             label: label.to_string(),
         };
         let between = |before, after| {
-            SettingsChanged::between("example", "haneul".to_string(), &before, &after).unwrap()
+            let titles = ["Example", "예제"];
+            SettingsChanged::between("example", &titles, "haneul".to_string(), &before, &after)
+                .unwrap()
         };
         assert!(between(settings(true, "a"), settings(true, "a")).is_none());
         let changed = between(settings(true, "a"), settings(true, "b")).unwrap();
@@ -369,6 +382,7 @@ mod tests {
             after: "b".into(),
         };
         assert_eq!(changed.changes, [label]);
+        assert!(changed.subject().unwrap().contains("예제 설정"));
     }
 
     fn registration() -> SettingsRegistration {

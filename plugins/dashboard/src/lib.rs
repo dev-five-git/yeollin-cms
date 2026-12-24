@@ -209,7 +209,11 @@ fn arrange<'a>(registry: &'a WidgetRegistry, settings: &DashboardSettings) -> Ve
 yeollin_plugin::yeollin_plugin! {
     name: "dashboard",
     author: "DevFive",
-    description: "First page of the admin with the widgets of installed plugins",
+    title: "Dashboard",
+    title_ko: "대시보드",
+    description: "Shows numbers, charts, and shortcuts on the first page.",
+    description_ko: "첫 화면에 숫자, 그래프, 바로가기를 보여 줍니다.",
+    always_in_menu: true,
     settings: DashboardSettings,
 }
 

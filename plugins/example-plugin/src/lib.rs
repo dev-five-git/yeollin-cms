@@ -19,7 +19,10 @@ pub struct ExampleSettings {
 yeollin_plugin::yeollin_plugin! {
     name: "example-plugin",
     author: "DevFive",
-    description: "Example plugin demonstrating Yeollin CMS plugin architecture",
+    title: "Example",
+    title_ko: "예제",
+    description: "An example for developers that shows how plugins are made.",
+    description_ko: "플러그인을 만드는 방법을 보여 주는 개발자용 예제입니다.",
     settings: ExampleSettings,
 }
 

@@ -87,7 +87,10 @@ yeollin_plugin::yeollin_content_collection! {
 yeollin_plugin::yeollin_plugin! {
     name: "content",
     author: "DevFive",
-    description: "Compile-time typed content collections",
+    title: "Pages",
+    title_ko: "페이지",
+    description: "Writes and publishes the pages of the site in each language.",
+    description_ko: "사이트의 페이지를 언어별로 쓰고 게시합니다.",
     frontend: false,
     collections: [pages::registration()],
     widgets: [widgets::draft_pages()],

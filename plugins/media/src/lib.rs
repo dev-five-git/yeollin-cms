@@ -107,7 +107,10 @@ impl<'de> Deserialize<'de> for MediaSettings {
 yeollin_plugin::yeollin_plugin! {
     name: "media",
     author: "DevFive",
-    description: "Runtime-backed images and documents with stable content references",
+    title: "Media",
+    title_ko: "미디어",
+    description: "Keeps images and documents to use in content.",
+    description_ko: "이미지와 문서를 올려 두고 콘텐츠에 씁니다.",
     settings: MediaSettings,
     public_api_routes: ["/file"],
     runtime_storage: true,

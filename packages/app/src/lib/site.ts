@@ -19,6 +19,32 @@ export const siteQuery = queryOptions({
   queryKey: ['site'],
 })
 
+/** Everything that is set about the site, for administrators. */
+export interface SiteSettings extends Site {
+  languages: { code: string; public: boolean }[]
+}
+
+export const siteSettingsQuery = queryOptions({
+  queryFn: async (): Promise<SiteSettings> => {
+    const response = await fetch('/api/site/settings')
+    if (!response.ok) throw new Error(`settings answered ${response.status}`)
+    return response.json()
+  },
+  queryKey: ['site-settings'],
+})
+
+export async function saveSiteSettings(
+  settings: SiteSettings,
+): Promise<SiteSettings> {
+  const response = await fetch('/api/site/settings', {
+    body: JSON.stringify(settings),
+    headers: { 'Content-Type': 'application/json' },
+    method: 'PUT',
+  })
+  if (!response.ok) throw new Error(`settings answered ${response.status}`)
+  return response.json()
+}
+
 /** Codes of every content language, also those that are not public yet. */
 export const siteLanguagesQuery = queryOptions({
   queryFn: async (): Promise<string[]> => {

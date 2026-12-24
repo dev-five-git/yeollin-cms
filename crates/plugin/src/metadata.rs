@@ -147,8 +147,14 @@ pub struct PluginMetadata {
     pub version: &'static str,
     /// Plugin author
     pub author: Option<&'static str>,
+    /// Name for people. `name` stands in without it.
+    pub title: Option<&'static str>,
+    pub title_ko: Option<&'static str>,
     /// Optional description
     pub description: Option<&'static str>,
+    pub description_ko: Option<&'static str>,
+    /// Whether the menu must always show the plugin, so nobody can hide it.
+    pub always_in_menu: bool,
     /// Plugin license (e.g., "MIT", "Apache-2.0")
     pub license: Option<&'static str>,
     /// Axum router with plugin routes
@@ -188,7 +194,11 @@ impl PluginMetadata {
             name,
             version,
             author: None,
+            title: None,
+            title_ko: None,
             description: None,
+            description_ko: None,
+            always_in_menu: false,
             license: None,
             router: Router::new(),
             frontend: FrontendAssets::empty(),
@@ -213,7 +223,11 @@ pub struct PluginMetadataBuilder {
     name: &'static str,
     version: &'static str,
     author: Option<&'static str>,
+    title: Option<&'static str>,
+    title_ko: Option<&'static str>,
     description: Option<&'static str>,
+    description_ko: Option<&'static str>,
+    always_in_menu: bool,
     license: Option<&'static str>,
     router: Router,
     frontend: FrontendAssets,
@@ -241,6 +255,28 @@ impl PluginMetadataBuilder {
     /// Set plugin description
     pub fn description(mut self, desc: &'static str) -> Self {
         self.description = Some(desc);
+        self
+    }
+
+    /// Set the name that people read, in English and in Korean
+    pub fn title(mut self, title: &'static str) -> Self {
+        self.title = Some(title);
+        self
+    }
+
+    pub fn title_ko(mut self, title: &'static str) -> Self {
+        self.title_ko = Some(title);
+        self
+    }
+
+    pub fn description_ko(mut self, desc: &'static str) -> Self {
+        self.description_ko = Some(desc);
+        self
+    }
+
+    /// Keep the plugin in the menu, whatever an administrator prefers
+    pub fn always_in_menu(mut self) -> Self {
+        self.always_in_menu = true;
         self
     }
 
@@ -375,7 +411,11 @@ impl PluginMetadataBuilder {
             name: self.name,
             version: self.version,
             author: self.author,
+            title: self.title,
+            title_ko: self.title_ko,
             description: self.description,
+            description_ko: self.description_ko,
+            always_in_menu: self.always_in_menu,
             license: self.license,
             router: self.router,
             frontend: self.frontend,

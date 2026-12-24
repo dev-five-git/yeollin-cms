@@ -265,7 +265,27 @@ Prebuild serializes Vespera's schema and `Default` into `plugins.json` and
 generates `/<plugin>/settings`. To own the presentation, add
 `app/settings/page.tsx`; that exact file replaces the generated page while the
 typed API and persistence stay unchanged. Do not place the override under a
-route group.
+route group, and add a `route.meta.json` with `"menu": false`, or the page gets an
+entry of its own in the menu.
+
+## Names and the menu
+
+The list of plugins at `/settings/plugins` reads what the plugin declares:
+
+```rust
+yeollin_plugin::yeollin_plugin! {
+    name: "example-memo-plugin",
+    title: "Memo",
+    title_ko: "메모",
+    description: "Saves short notes.",
+    description_ko: "짧은 메모를 저장합니다.",
+}
+```
+
+Every plugin with an entry in the menu gets a settings page, even without settings
+of its own, because an administrator can hide the entry there. Start a settings
+page of your own with `MenuCard` and `useInMenu` to offer the same. Set
+`always_in_menu: true` for a plugin that people must always find.
 
 ## Typed content collections
 

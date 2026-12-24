@@ -1,277 +1,242 @@
 'use client'
 
-import { Box, Text, VStack } from '@devup-ui/react'
-import { useEffect, useState } from 'react'
+import { Box } from '@devup-ui/react'
+import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
 
+import { Card } from '@/components/common/Card'
 import { FieldError } from '@/components/common/Field'
-import { type Locale, useLocale } from '@/lib/locale'
+import { FormRow, rowHelp } from '@/components/common/FormRow'
+import { InfoTable } from '@/components/common/InfoTable'
+import { SelectField } from '@/components/common/SelectField'
+import { Switch } from '@/components/common/Switch'
+import { TextInput } from '@/components/common/TextField'
+import { useLocale } from '@/lib/locale'
+import { showToast } from '@/lib/toast'
+
+import { MenuCard } from './MenuCard'
+import { pluginText } from './plugin-text'
+import { SettingsBody } from './SettingsBody'
+import { useInMenu } from './use-in-menu'
 
 export interface SettingsSchema {
   description?: string
   enum?: Array<string | number>
-  format?: string
+  maximum?: number
+  minimum?: number
   properties?: Record<string, SettingsSchema>
-  required?: string[]
   title?: string
   type?: string
 }
 
-interface PluginSettingsFormProps {
-  apiPath: string
-  defaultValue: Record<string, unknown>
-  pluginName: string
-  schema: SettingsSchema
+type Values = Record<string, unknown>
+
+const isNumber = ({ type }: SettingsSchema) =>
+  type === 'integer' || type === 'number'
+
+/** The largest number of a type is not a limit that anyone chose. */
+const limits = ({ maximum, minimum }: SettingsSchema) =>
+  minimum !== undefined && maximum !== undefined && maximum < 1_000_000
+    ? ([minimum, maximum] as const)
+    : undefined
+
+function fits(field: SettingsSchema, value: unknown) {
+  if (!isNumber(field)) return true
+  const number = Number(value)
+  if (String(value).trim() === '' || Number.isNaN(number)) return false
+  if (field.type === 'integer' && !Number.isInteger(number)) return false
+  const [least, most] = limits(field) ?? [-Infinity, Infinity]
+  return number >= least && number <= most
 }
 
-/** Refusals that belong to one field, by the code the server gives them. */
-const REFUSALS: Record<
-  string,
-  { field: string; text: Record<Locale, string> }
-> = {
-  DEFAULT_LANGUAGE_IN_USE: {
-    field: 'defaultLocale',
-    text: {
-      en: 'The default language cannot change because there is content.',
-      ko: '콘텐츠가 있어서 기본 언어를 바꿀 수 없습니다.',
-    },
-  },
-}
-
-function fieldLabel(name: string, schema: SettingsSchema) {
-  if (schema.title) return schema.title
-  return name
+const labelOf = (name: string, { title }: SettingsSchema) =>
+  title ??
+  name
     .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
     .replaceAll('_', ' ')
+    .toLowerCase()
     .replace(/^./, (letter) => letter.toUpperCase())
-}
 
+const settingsQuery = (apiPath: string) =>
+  queryOptions({
+    queryFn: async (): Promise<Values> => {
+      const response = await fetch(apiPath)
+      if (!response.ok) throw new Error(`settings answered ${response.status}`)
+      return response.json()
+    },
+    queryKey: ['plugin-settings', apiPath],
+  })
+
+/** Settings made from what a plugin declares, one row each. Figma: SY-02 (10:40302). */
 export function PluginSettingsForm({
   apiPath,
-  defaultValue,
-  pluginName,
+  plugin,
   schema,
-}: PluginSettingsFormProps) {
-  const [value, setValue] = useState<Record<string, unknown>>(defaultValue)
-  const [status, setStatus] = useState('Loading settings…')
-  const [saving, setSaving] = useState(false)
-  const [refusal, setRefusal] = useState('')
+  title,
+  titleKo,
+}: {
+  apiPath: string
+  plugin: string
+  schema: SettingsSchema
+  title: string
+  titleKo: string
+}) {
   const locale = useLocale()
-
-  useEffect(() => {
-    const controller = new AbortController()
-
-    void fetch(apiPath, { signal: controller.signal })
-      .then(async (response) => {
-        if (!response.ok) throw new Error('Could not load settings')
-        setValue(await response.json())
-        setStatus('')
-      })
-      .catch((error: unknown) => {
-        if (error instanceof Error && error.name !== 'AbortError') {
-          setStatus(error.message)
-        }
-      })
-
-    return () => controller.abort()
-  }, [apiPath])
-
-  function update(name: string, nextValue: unknown) {
-    setValue((current) => ({ ...current, [name]: nextValue }))
-  }
-
-  async function save(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    setSaving(true)
-    setStatus('')
-    setRefusal('')
-
-    try {
-      const response = await fetch(apiPath, {
-        body: JSON.stringify(value),
-        headers: { 'Content-Type': 'application/json' },
-        method: 'PUT',
-      })
-      if (!response.ok) {
-        const body = (await response.json().catch(() => null)) as {
-          code?: string
-          error?: string
-        } | null
-        if (body?.code && REFUSALS[body.code]) {
-          setRefusal(body.code)
-          return
-        }
-        throw new Error(body?.error ?? 'Could not save settings')
-      }
-      setValue(await response.json())
-      setStatus('Settings saved')
-    } catch (error) {
-      setStatus(
-        error instanceof Error ? error.message : 'Could not save settings',
-      )
-    } finally {
-      setSaving(false)
-    }
-  }
+  const text = pluginText(locale)
+  const client = useQueryClient()
+  const inMenu = useInMenu(plugin)
+  const query = settingsQuery(apiPath)
+  const { data, error, refetch } = useQuery(query)
+  // Only what someone changed. Numbers are text while someone types them.
+  const [changes, setChanges] = useState<Values>({})
+  const [refused, setRefused] = useState<string[]>([])
+  const [saving, setSaving] = useState(false)
 
   // Lists have pages of their own. Their value goes back as it came.
   const fields = Object.entries(schema.properties ?? {}).filter(
-    ([, field]) => field.type !== 'array' && field.type !== 'object',
+    ([, { type }]) => type !== 'array' && type !== 'object',
   )
+  const draft: Values = { ...data, ...changes }
+  const edited = fields.some(
+    ([name]) => data && String(draft[name]) !== String(data[name]),
+  )
+  const change = (name: string, value: unknown) => {
+    setChanges({ ...changes, [name]: value })
+    setRefused(refused.filter((other) => other !== name))
+  }
+
+  const save = async () => {
+    if (saving || !data) return
+    const wrong = fields
+      .filter(([name, field]) => !fits(field, draft[name]))
+      .map(([name]) => name)
+    setRefused(wrong)
+    if (wrong.length > 0) {
+      showToast(text.check(wrong.length), 'error')
+      document.getElementById(`setting-${wrong[0]}`)?.focus()
+      return
+    }
+    setSaving(true)
+    try {
+      await inMenu.save()
+      if (edited) {
+        const body = { ...draft }
+        for (const [name, field] of fields) {
+          if (isNumber(field)) body[name] = Number(draft[name])
+        }
+        const response = await fetch(apiPath, {
+          body: JSON.stringify(body),
+          headers: { 'Content-Type': 'application/json' },
+          method: 'PUT',
+        })
+        if (!response.ok)
+          throw new Error(`settings answered ${response.status}`)
+        client.setQueryData(query.queryKey, await response.json())
+      }
+      setChanges({})
+      showToast(text.saved)
+    } catch {
+      showToast(text.saveFailed, 'error')
+    }
+    setSaving(false)
+  }
 
   return (
-    <Box p={6}>
-      <VStack alignItems="stretch" gap={6} maxW="720px">
-        <VStack alignItems="flex-start" gap={2}>
-          <Text color="$title" typography="h1">
-            {pluginName} settings
-          </Text>
-          <Text color="$caption" typography="body">
-            {schema.description ?? 'Configure this plugin.'}
-          </Text>
-        </VStack>
-
-        <Box
-          as="form"
-          bg="$containerBackground"
-          border="1px solid $border"
-          borderRadius="12px"
-          onSubmit={save}
-          p={6}
-        >
-          <VStack alignItems="stretch" gap={5}>
+    <SettingsBody
+      changed={edited || inMenu.changed}
+      failed={Boolean((error && !data) || inMenu.error)}
+      onRetry={() => {
+        void refetch()
+        void inMenu.refetch()
+      }}
+      onSave={() => void save()}
+      ready={Boolean(data) && inMenu.shown !== undefined}
+      saving={saving}
+      title={text.settingsOf(locale === 'ko' ? titleKo : title)}
+    >
+      <MenuCard inMenu={inMenu} />
+      {fields.length > 0 && (
+        <Card>
+          <InfoTable>
             {fields.map(([name, field]) => {
               const id = `setting-${name}`
-              const label = fieldLabel(name, field)
-              const current = value[name]
-              const refused = REFUSALS[refusal]
-              const error =
-                refused?.field === name ? refused.text[locale] : undefined
-
-              if (field.type === 'boolean') {
-                return (
-                  <Box
-                    key={name}
-                    alignItems="center"
-                    as="label"
-                    display="flex"
-                    gap={3}
-                  >
-                    <Box
-                      as="input"
-                      checked={Boolean(current)}
-                      id={id}
-                      onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
-                        update(name, event.target.checked)
-                      }
-                      type="checkbox"
-                    />
-                    <Text typography="body">{label}</Text>
-                  </Box>
-                )
-              }
-
+              const label = labelOf(name, field)
+              const range = limits(field)
+              const invalid = refused.includes(name)
+              const help = [
+                field.description,
+                ...(range ? [text.range(...range)] : []),
+              ]
+                .filter(Boolean)
+                .join(' · ')
+              const value = draft[name]
               return (
-                <VStack key={name} alignItems="stretch" gap={2}>
-                  <Text
-                    as="label"
-                    color="$title"
-                    htmlFor={id}
-                    typography="body600"
-                  >
-                    {label}
-                  </Text>
-                  {field.enum ? (
-                    <Box
-                      as="select"
-                      bg="$containerBackground"
-                      border="1px solid $border"
-                      borderRadius="8px"
-                      color="$text"
-                      id={id}
-                      onChange={(event: React.ChangeEvent<HTMLSelectElement>) =>
-                        update(name, event.target.value)
-                      }
-                      p={3}
-                      value={String(current ?? '')}
+                <FormRow
+                  key={name}
+                  group={field.type === 'boolean' ? 'switch' : undefined}
+                  help={help || undefined}
+                  id={id}
+                  label={label}
+                >
+                  {field.type === 'boolean' ? (
+                    <Switch
+                      checked={Boolean(value)}
+                      label={label}
+                      onChange={(checked) => change(name, checked)}
                     >
-                      {field.enum.map((option) => (
-                        <option key={String(option)} value={option}>
-                          {option}
-                        </option>
-                      ))}
+                      {value ? text.on : text.off}
+                    </Switch>
+                  ) : field.enum ? (
+                    <Box maxW="280px">
+                      <SelectField
+                        hideLabel
+                        id={id}
+                        label={label}
+                        onChange={(chosen) =>
+                          change(
+                            name,
+                            field.enum?.find(
+                              (option) => String(option) === chosen,
+                            ),
+                          )
+                        }
+                        options={field.enum.map((option) => ({
+                          label: String(option),
+                          value: String(option),
+                        }))}
+                        value={String(value ?? '')}
+                      />
                     </Box>
                   ) : (
-                    <Box
-                      _focus={{ borderColor: error ? '$error' : '$primary' }}
-                      aria-describedby={error ? `${id}-error` : undefined}
-                      aria-invalid={error ? true : undefined}
-                      as="input"
-                      bg="$containerBackground"
-                      border="1px solid"
-                      borderColor={error ? '$error' : '$border'}
-                      borderRadius="8px"
-                      // Makes the border 2px without moving the text.
-                      boxShadow={error ? 'inset 0 0 0 1px $error' : 'none'}
-                      color="$text"
-                      id={id}
-                      onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
-                        update(
-                          name,
-                          field.type === 'integer' || field.type === 'number'
-                            ? event.target.valueAsNumber
-                            : event.target.value,
-                        )
-                      }
-                      outline="none"
-                      p={3}
-                      required={schema.required?.includes(name)}
-                      type={
-                        field.type === 'integer' || field.type === 'number'
-                          ? 'number'
-                          : 'text'
-                      }
-                      value={String(current ?? '')}
-                    />
+                    <>
+                      <Box maxW={isNumber(field) ? '96px' : '400px'}>
+                        <TextInput
+                          aria-describedby={
+                            invalid ? `${rowHelp(id)} ${id}-error` : rowHelp(id)
+                          }
+                          autoComplete="off"
+                          id={id}
+                          inputMode={isNumber(field) ? 'numeric' : undefined}
+                          invalid={invalid}
+                          onChange={({ currentTarget }) =>
+                            change(name, currentTarget.value)
+                          }
+                          value={String(value ?? '')}
+                        />
+                      </Box>
+                      {invalid && (
+                        <FieldError id={id}>
+                          {range ? text.rangeError(...range) : text.check(1)}
+                        </FieldError>
+                      )}
+                    </>
                   )}
-                  {error ? (
-                    <Box role="alert">
-                      <FieldError id={id}>{error}</FieldError>
-                    </Box>
-                  ) : null}
-                  {field.description ? (
-                    <Text color="$caption" typography="caption">
-                      {field.description}
-                    </Text>
-                  ) : null}
-                </VStack>
+                </FormRow>
               )
             })}
-
-            <Box
-              _hover={{ bg: '$primaryDark' }}
-              as="button"
-              bg="$primary"
-              border="none"
-              borderRadius="8px"
-              color="white"
-              cursor={saving ? 'not-allowed' : 'pointer'}
-              disabled={saving}
-              p={3}
-              type="submit"
-            >
-              {saving ? 'Saving…' : 'Save settings'}
-            </Box>
-            <Text
-              aria-live="polite"
-              color="$caption"
-              minH="21px"
-              typography="body"
-            >
-              {status}
-            </Text>
-          </VStack>
-        </Box>
-      </VStack>
-    </Box>
+          </InfoTable>
+        </Card>
+      )}
+    </SettingsBody>
   )
 }
