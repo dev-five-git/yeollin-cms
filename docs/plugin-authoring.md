@@ -468,13 +468,18 @@ into. An entry carries the default language itself. The others have an endpoint:
   Send back the `sourceRevision` that came with it, so that saving does not clear
   a change nobody has seen.
 
-The default language cannot change while there is content, because an entry is
-always in the default one.
+An entry is always in the default language, so another default language makes the two
+change places in every entry: the old one becomes a translation that is up to date.
+All entries have to be `complete` in the new one for that, also those in the trash, or
+saving the settings fails with `DEFAULT_LANGUAGE_INCOMPLETE`. Every entry gets a
+`content.languages_changed` event, as does every published one that looks different
+since a language became public or private.
 
 The public answer has the title, slug, fields, `publishedAt`, and `updatedAt`. It
 names no accounts. It also has the `locale` of its content and `translated`. Without a
 complete translation, or while the language is not public, the default language
-stands in and `translated` is `false`.
+stands in and `translated` is `false`. A site can choose to send the entry without a
+text instead, with `missingTranslation` in the settings of the `site` plugin.
 
 A collection says what belongs to all languages by implementing more of
 `ContentFields`:

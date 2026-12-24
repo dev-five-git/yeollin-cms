@@ -14,7 +14,7 @@ use vespera::Schema;
 
 use crate::{
     rich_text::{is_media, RichText},
-    content_trash::{discard_entry, has_content_in_trash},
+    content_trash::{discard_entry, count_content_in_trash},
     models::{
         content_deletions, content_entries, content_old_slugs, content_translations, settings,
         trash,
@@ -472,7 +472,7 @@ pub async fn count_content(
 /// from the trash.
 pub async fn has_content(db: &impl ConnectionTrait) -> Result<bool, sea_orm::DbErr> {
     let stored = content_entries::Entity::find().one(db).await?.is_some();
-    Ok(stored || has_content_in_trash(db).await?)
+    Ok(stored || count_content_in_trash(db).await? > 0)
 }
 
 /// Shared CRUD implementation used by concrete generated collection handlers.

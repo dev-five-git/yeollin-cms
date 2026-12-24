@@ -85,7 +85,7 @@ impl Site {
     async fn restore(&self, id: &str, slug: Option<&str>) -> Result<(), ContentError> {
         let mut transaction = self.events.begin().await.unwrap();
         let item = take_from_trash(transaction.connection(), id).await.unwrap().unwrap();
-        restore_content(&mut transaction, "kim", &item, slug).await?;
+        restore_content(&mut transaction, &Default::default(), "kim", &item, slug).await?;
         transaction.commit().await.unwrap();
         Ok(())
     }

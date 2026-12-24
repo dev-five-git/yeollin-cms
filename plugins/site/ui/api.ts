@@ -3,10 +3,14 @@ import { queryOptions } from '@tanstack/react-query'
 import { keptWhileEditing, saveSettings } from '@/lib/settings'
 import type { Site } from '@/lib/site'
 
+import type { MissingTranslation, SiteLanguage } from './language-draft'
+
 /** Everything that is set about the site, for administrators. */
 export interface SiteSettings extends Omit<Site, 'logoDark' | 'logoLight'> {
   adminName: string
-  languages: { code: string; public: boolean }[]
+  /** The default one may be among them, for its place. */
+  languages: SiteLanguage[]
+  missingTranslation: MissingTranslation
 }
 
 async function answerOf<T>(path: string, init?: RequestInit): Promise<T> {
@@ -21,10 +25,49 @@ export const siteSettingsQuery = queryOptions({
   queryKey: ['site-settings'],
 })
 
-export const saveSiteSettings = (
-  opened: SiteSettings,
-  now: Partial<SiteSettings>,
-) => saveSettings('/api/site/settings', opened, now)
+/** `opened` can leave out what a page does not show. */
+export const saveSiteSettings = <Shown extends Partial<SiteSettings>>(
+  opened: Shown,
+  now: Partial<Shown>,
+) =>
+  saveSettings('/api/site/settings', opened, now) as Promise<{
+    others: boolean
+    settings: SiteSettings
+  }>
+
+/** How much of the content there is in one language. */
+export interface LanguageProgress {
+  code: string
+  collections: {
+    /** Finished, also if the default language is newer. */
+    complete: number
+    label: string
+    labelKo: string | null
+    total: number
+  }[]
+  /** Keep it from becoming the default language. */
+  incomplete: number
+  /** More of them that wait in the trash. */
+  incompleteInTrash: number
+  /** Show on the site as soon as the language is public. */
+  published: number
+  /** Have anything written in it. */
+  written: number
+}
+
+export interface LanguagesProgress {
+  /** Whatever language they are in. */
+  entriesInTrash: number
+  /** The default language first, and those taken off the site at the end. */
+  languages: LanguageProgress[]
+}
+
+export const languagesProgressQuery = queryOptions({
+  queryFn: () => answerOf<LanguagesProgress>('/languages/progress'),
+  queryKey: ['site-languages-progress'],
+  // Someone may be translating right now.
+  staleTime: 0,
+})
 
 export const BACKGROUNDS = ['light', 'dark'] as const
 /** What a logo is drawn for. */

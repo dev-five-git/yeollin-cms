@@ -7,12 +7,14 @@ import { css, Flex, Text } from '@devup-ui/react'
 export function Switch({
   checked,
   children,
+  disabled = false,
   label,
   onChange,
 }: {
   checked: boolean
   /** State or name in words, shown next to the switch. */
   children: string
+  disabled?: boolean
   /** What it turns on or off, for people who do not see the row around it. */
   label: string
   onChange: (checked: boolean) => void
@@ -25,14 +27,23 @@ export function Switch({
           // Fingers need more room than the 24px that show.
           _before: { content: '""', inset: '-10px -4px', pos: 'absolute' },
         })}
-        colors={{ bg: 'var(--gray400)', hoverBg: 'var(--gray400)' }}
+        colors={{
+          bg: 'var(--gray400)',
+          disabledBg: 'var(--gray200)',
+          hoverBg: 'var(--gray400)',
+        }}
+        disabled={disabled}
         onChange={onChange}
         // Between the sizes that the library has. The knob keeps 2px around it.
         style={{ height: 24, width: 40 }}
         styles={{ toggle: { height: 20, width: 20 } }}
         value={checked}
       />
-      <Text aria-hidden="true" color="$text" typography="body">
+      <Text
+        aria-hidden="true"
+        color={disabled ? '$gray400' : '$text'}
+        typography="body"
+      >
         {children}
       </Text>
     </Flex>

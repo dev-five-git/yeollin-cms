@@ -453,9 +453,10 @@ function EditorFrame({
             display: 'block',
             maxWidth: '100%',
           },
-          '& .ProseMirror img.ProseMirror-selectednode': {
-            outline: 'solid 2px $primary',
-          },
+          '& .ProseMirror img.ProseMirror-selectednode, & .ProseMirror [data-absent].ProseMirror-selectednode':
+            {
+              outline: 'solid 2px $primary',
+            },
           '& .ProseMirror p': { margin: '0' },
           '& .ProseMirror .tableWrapper': { overflowX: 'auto' },
           '& .ProseMirror table': {

@@ -7,7 +7,13 @@ import type { Locale } from './locale'
 
 /** What every screen knows about the plugins of the build. */
 export interface Plugin {
-  collections?: { label: string; labelKo?: string; name: string }[]
+  collections?: {
+    label: string
+    labelKo?: string
+    name: string
+    /** Address of its list. */
+    pagePath: string
+  }[]
   name: string
   /** Brings back what people delete. */
   restores_trash?: boolean

@@ -16,7 +16,7 @@ use yeollin_plugin::{
     format::safe_file_name,
     sea_orm::DatabaseConnection,
     yeollin_core::{
-        language_progress, ContentCollections, ContentLanguage, ContentLanguages, LanguageProgress,
+        count_content_in_trash, language_progress, ContentCollections, ContentLanguage, ContentLanguages, LanguageProgress,
     },
     Authorize, CurrentUser, EventBus, PluginError, RuntimeStorage, SettingChange, SettingsChanged,
     SettingsStore, StorageError, Trash,
@@ -128,17 +128,32 @@ impl From<Logos> for LogosResponse {
     }
 }
 
-/// How much of the content there is in each language, also in those that were taken
-/// off the site
+#[derive(Debug, Serialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub struct LanguagesProgressResponse {
+    /// The default language first. Has those that were taken off the site as well, if
+    /// something is written in them.
+    pub languages: Vec<LanguageProgress>,
+    /// Entries that can come back from the trash, in whatever language.
+    pub entries_in_trash: u64,
+}
+
+/// How much of the content there is in each language
 #[vespera::route(get, path = "/languages/progress", tags = ["site"])]
 pub async fn progress_of_languages(
     Extension(db): Extension<DatabaseConnection>,
     Extension(collections): Extension<ContentCollections>,
     Extension(trash): Extension<Trash>,
     Extension(current): Extension<CurrentUser>,
-) -> Result<Json<Vec<LanguageProgress>>, PluginError> {
+) -> Result<Json<LanguagesProgressResponse>, PluginError> {
     current.require_role("admin")?;
-    Ok(Json(language_progress(&db, &collections, trash).await?))
+    Ok(Json(LanguagesProgressResponse {
+        languages: language_progress(&db, &collections, trash).await?,
+        entries_in_trash: match trash {
+            Trash::Kept => count_content_in_trash(&db).await?,
+            Trash::Skipped => 0,
+        },
+    }))
 }
 
 /// The logos with their file names, for administrators

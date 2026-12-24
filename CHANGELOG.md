@@ -12,6 +12,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 - **The screens of a plugin live in the plugin now**, in `ui/` beside `app/`. Pages of your own plugins that import something of a built-in plugin from `@/components/<area>` or `@/lib` need its new address, such as `@/plugins/media/api`. Shared components stay where they were. See *Screens in ui/* in [Plugin authoring](docs/plugin-authoring.md).
 - **The `site` plugin needs runtime storage** for the logos. Applications that did not call `with_storage_dir` yet have to.
 - **An application with forms needs the activity log.** `yeollin build` refuses to assemble one that handles personal data of visitors but cannot show who used it. Add `audit_log` to the plugins of `yeollin_app!`.
+- `settings_check` gets a `SettingsChange` with the transaction and the settings before and after. The code `DEFAULT_LANGUAGE_IN_USE` is now `DEFAULT_LANGUAGE_INCOMPLETE`.
 - The load functions of dashboard widgets take one `WidgetContext` with `db`, `days`, and `trash` instead of two arguments.
 - The list of plugins and new dashboards keep the order of the plugins in `yeollin_app!`.
 - **Register the new `trash` plugin** in the list of plugins of the application to be able to restore deleted pages and files. Without it they are deleted at once, as before, and the screens say so. What was deleted before the upgrade is not in the trash.
@@ -43,6 +44,9 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Added
 
+- **A *Languages* page**, at `/site/languages`, to add, hide, and remove languages of the content and to choose what visitors get without a translation. **The default language can change although there is content**, once every entry is finished in the new one, also those in the trash. The texts of both languages change places in the transaction that saves the setting, so either all entries move or none.
+- `missingTranslation` in the settings of the site: `defaultLanguage`, as before, or `empty` for an entry without a text. `GET /api/site/languages/progress` tells how much is finished in each language. Codes can name a script, such as `zh-Hans`.
+- Webhooks get `content.updated` for every published entry that looks different since the languages of the site changed.
 - **A *Branding* page for the logos and the name of the admin**, at `/site/branding`. A logo for light and one for dark backgrounds, as PNG images of up to 2 MB that are at least 80px high, take the place of the first letter in the header and on the sign-in page. One logo stands in for both. `PUT` and `DELETE /api/site/logos/{light,dark}` change them, and `/api/site/public` answers with `adminName`, `logoLight`, and `logoDark`.
 - A plugin without a page at its own address can have entries in the menu.
 - **Deleted pages and files can be restored for 30 days.** A new screen for administrators, `/trash`, lists who deleted what and when it is gone for good, restores items, and deletes them for good, one by one or several at once. Pages come back as drafts with their translations and old slugs, and need another slug if theirs is taken. A file in the trash cannot be opened by its address, has the same address again once it is restored, and counts as used space until it is gone. `GET /api/trash`, `POST /api/trash/restore`, and `POST /api/trash/purge` do the same. Forms and responses are still deleted at once. Restoring and deleting for good are in the activity log.

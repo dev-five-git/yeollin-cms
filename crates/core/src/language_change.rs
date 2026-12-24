@@ -15,7 +15,7 @@ use vespera::Schema;
 
 use crate::{
     content::source_revision,
-    content_trash::entries_in_trash,
+    content_trash::{count_content_in_trash, entries_in_trash},
     models::{content_entries, content_translations},
     ContentCollections, ContentError, ContentLanguages, ContentLanguagesChanged, ContentShape,
     ContentSnapshot, ContentStatus, EventTransaction, LanguageState, MissingTranslation, Trash,
@@ -221,7 +221,7 @@ async fn refuse_incomplete(
             let everything = &progress[0];
             let entries = everything.collections.iter().map(|collection| collection.total).sum();
             let in_trash = match trash {
-                Trash::Kept => entries_in_trash(transaction.connection()).await?.len() as u64,
+                Trash::Kept => count_content_in_trash(transaction.connection()).await?,
                 Trash::Skipped => 0,
             };
             (entries, in_trash)

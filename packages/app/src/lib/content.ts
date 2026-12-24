@@ -187,7 +187,7 @@ async function mutate<T>(
 }
 
 /** Every list of entries starts with this key. */
-const contentKey = ['content']
+export const contentKey = ['content']
 
 /**
  * Sends a change of an entry. Lists and widgets that are not on the screen are

@@ -124,6 +124,16 @@ export function othersChanged<T extends object>(
   })
 }
 
+/** The server did not save them. `code` tells why, if it knows. */
+export class SettingsError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code?: string,
+  ) {
+    super(`settings answered ${status}`)
+  }
+}
+
 /**
  * Save what differs from the settings as they were `opened`. `others` tells that
  * someone else changed something else since, which the answer has as well.
@@ -139,7 +149,10 @@ export async function saveSettings<T extends object>(
     headers: { 'Content-Type': 'application/json' },
     method: 'PATCH',
   })
-  if (!response.ok) throw new Error(`${path} answered ${response.status}`)
+  if (!response.ok) {
+    const { code } = await response.json().catch(() => ({}))
+    throw new SettingsError(response.status, code)
+  }
   const settings: T = await response.json()
   return { others: othersChanged(opened, settings, changes), settings }
 }

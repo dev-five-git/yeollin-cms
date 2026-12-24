@@ -153,6 +153,7 @@ fn every_plugin_route_lives_under_its_declared_namespace() {
             "/api/redirects/{id}",
             "/api/search",
             "/api/site/languages",
+            "/api/site/languages/progress",
             "/api/site/logo",
             "/api/site/logos",
             "/api/site/logos/{background}",

@@ -159,9 +159,9 @@ fn in_trash() -> Select<trash::Entity> {
     trash::Entity::find().filter(trash::Column::Kind.starts_with(KIND_PREFIX))
 }
 
-/// Whether entries wait in the trash, whatever their collection.
-pub(crate) async fn has_content_in_trash(db: &impl ConnectionTrait) -> Result<bool, DbErr> {
-    Ok(in_trash().count(db).await? > 0)
+/// How many entries wait in the trash, whatever their collection.
+pub async fn count_content_in_trash(db: &impl ConnectionTrait) -> Result<u64, DbErr> {
+    in_trash().count(db).await
 }
 
 /// Every entry in the trash with its translations, and the language that was the
