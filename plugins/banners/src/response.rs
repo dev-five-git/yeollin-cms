@@ -5,7 +5,7 @@ use site::Clock;
 use vespera::Schema;
 use yeollin_plugin::{
     yeollin_core::{ContentEdit, LanguageStatus},
-    ContentRecord, Showing,
+    ContentRecord, Showing, Stopped,
 };
 
 use crate::{
@@ -41,16 +41,6 @@ pub struct BannerResponse {
     pub options_edit: ContentEdit,
     /// State of what translations are made from.
     pub source_revision: i32,
-}
-
-#[derive(Clone, Debug, Serialize, Schema)]
-pub struct Stopped {
-    pub at: String,
-    /// Username.
-    pub by: String,
-    /// Whether that was bringing it back from the trash, also if someone had stopped it
-    /// before.
-    pub restored: bool,
 }
 
 impl BannerResponse {
