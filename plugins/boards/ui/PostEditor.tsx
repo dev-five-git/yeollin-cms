@@ -15,6 +15,7 @@ import { Attachments } from './Attachments'
 import { deletionEffect } from './post-effects'
 import {
   attachmentsOf,
+  isOnSite,
   parsePost,
   POSTS_API,
   type PostStatus,
@@ -117,14 +118,20 @@ export function PostEditor({
       pinned: false,
       publishAt: '',
     },
-    notice: ({ own: known }) =>
-      known?.state === 'ended' && (
-        <Alert
-          description={text.endedNote}
-          title={text.endedTitle(String(known.values.endsOn))}
-          tone="info"
-        />
-      ),
+    notice: ({ own: known }) => (
+      <>
+        {!board.public && isOnSite(known?.state) && (
+          <Alert title={text.privateNote} tone="info" />
+        )}
+        {known?.state === 'ended' && (
+          <Alert
+            description={text.endedNote}
+            title={text.endedTitle(String(known.values.endsOn))}
+            tone="info"
+          />
+        )}
+      </>
+    ),
     parse: parsePost,
     place: { boardId: board.id },
     publishable: !board.approvalEnabled,

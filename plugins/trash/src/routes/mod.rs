@@ -11,8 +11,8 @@ use yeollin_plugin::{
         find_in_trash, list_trash, purge_trash, restore_content, suggest_slug, take_from_trash,
         ContentCollections, ContentError, TrashFilter, TrashItem, TRASH_DAYS,
     },
-    Authorize, CurrentUser, EventBus, EventTransaction, PluginError, PluginResult, Restored,
-    Restoring, RuntimeStorage, TrashKinds, WidgetText,
+    Authorize, CurrentUser, EventBus, EventTransaction, PluginError, PluginResult, Purging,
+    Restored, Restoring, RuntimeStorage, TrashKinds, WidgetText,
 };
 
 const DEFAULT_PAGE_SIZE: u64 = 20;
@@ -62,6 +62,8 @@ pub struct TrashKindResponse {
     /// What to tell when one is back, with `{name}` for its name. Nothing if there is
     /// nothing special about it.
     pub restored_note: Option<WidgetText>,
+    /// What to add when some are back together with other items.
+    pub several_note: Option<WidgetText>,
     /// What to tell when something else has its slug, with `{slug}` for it.
     pub slug_note: Option<WidgetText>,
 }
@@ -138,6 +140,11 @@ pub struct PurgeResponse {
     pub purged: usize,
 }
 
+#[derive(Debug, Serialize, Schema)]
+pub struct LossesResponse {
+    pub notes: Vec<WidgetText>,
+}
+
 /// List what was deleted, newest first unless `order` says otherwise.
 #[vespera::route(get, tags = ["trash"])]
 pub async fn list_deleted(
@@ -185,6 +192,7 @@ pub async fn list_deleted(
                 name: kind.name().to_string(),
                 title: kind.title().clone(),
                 restored_note: kind.restored_note().cloned(),
+                several_note: kind.several_note().cloned(),
                 slug_note: kind.slug_note().cloned(),
             })
             .collect(),
@@ -294,6 +302,34 @@ async fn restore_entry(
         }
         Err(error) => Err(error.into()),
     }
+}
+
+/// Tell what else would be gone if items were deleted for good.
+#[vespera::route(post, path = "/losses", tags = ["trash"])]
+pub async fn tell_losses(
+    Extension(events): Extension<EventBus>,
+    Extension(kinds): Extension<TrashKinds>,
+    Extension(current): Extension<CurrentUser>,
+    Json(request): Json<PurgeRequest>,
+) -> Result<Json<LossesResponse>, PluginError> {
+    current.require_role("admin")?;
+    check(&request.ids)?;
+    let db = events.database();
+    let mut found = vec![];
+    for id in &request.ids {
+        found.extend(find_in_trash(db, id).await?);
+    }
+    let mut notes = vec![];
+    for kind in kinds.iter() {
+        let Some(losses) = kind.losses() else { continue };
+        let of_kind = found.iter().filter(|item| item.kind == kind.name());
+        let items: Vec<_> = of_kind.map(|item| item.id.clone()).collect();
+        if !items.is_empty() {
+            let purging = Purging { items: &items, all: &request.ids };
+            notes.extend(losses(db, purging).await?);
+        }
+    }
+    Ok(Json(LossesResponse { notes }))
 }
 
 /// Delete items and their files for good.

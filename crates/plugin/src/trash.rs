@@ -6,6 +6,7 @@
 
 use std::{future::Future, pin::Pin, sync::Arc};
 
+use sea_orm::DatabaseConnection;
 use yeollin_core::{content_trash_kind, Discarded, EventTransaction};
 
 use crate::{PluginError, WidgetText};
@@ -15,6 +16,22 @@ pub type Restore = for<'a> fn(
     &'a mut EventTransaction,
     Restoring,
 ) -> Pin<Box<dyn Future<Output = Result<Restored, PluginError>> + Send + 'a>>;
+
+/// Tells what else is gone with items that are deleted for good. Nothing if their names
+/// say it all.
+pub type Losses = for<'a> fn(
+    &'a DatabaseConnection,
+    Purging<'a>,
+)
+    -> Pin<Box<dyn Future<Output = Result<Option<WidgetText>, PluginError>> + Send + 'a>>;
+
+/// What an administrator is about to delete for good.
+pub struct Purging<'a> {
+    /// IDs of the items of the kind that is asked.
+    pub items: &'a [String],
+    /// IDs of everything.
+    pub all: &'a [String],
+}
 
 /// What an administrator wants back.
 pub struct Restoring {
@@ -55,7 +72,9 @@ pub struct TrashKind {
     title: WidgetText,
     restore: Option<Restore>,
     restored_note: Option<WidgetText>,
+    several_note: Option<WidgetText>,
     slug_note: Option<WidgetText>,
+    losses: Option<Losses>,
 }
 
 impl TrashKind {
@@ -66,7 +85,9 @@ impl TrashKind {
             title,
             restore: Some(restore),
             restored_note: None,
+            several_note: None,
             slug_note: None,
+            losses: None,
         }
     }
 
@@ -77,13 +98,27 @@ impl TrashKind {
             title,
             restore: None,
             restored_note: None,
+            several_note: None,
             slug_note: None,
+            losses: None,
         }
     }
 
     /// What to tell when one is back, with `{name}` for its name.
     pub fn with_restored_note(mut self, note: WidgetText) -> Self {
         self.restored_note = Some(note);
+        self
+    }
+
+    /// What to add when some are back together with other items.
+    pub fn with_several_note(mut self, note: WidgetText) -> Self {
+        self.several_note = Some(note);
+        self
+    }
+
+    /// For kinds that take more with them than people see in the list.
+    pub fn with_losses(mut self, losses: Losses) -> Self {
+        self.losses = Some(losses);
         self
     }
 
@@ -99,6 +134,14 @@ impl TrashKind {
 
     pub fn restored_note(&self) -> Option<&WidgetText> {
         self.restored_note.as_ref()
+    }
+
+    pub fn several_note(&self) -> Option<&WidgetText> {
+        self.several_note.as_ref()
+    }
+
+    pub fn losses(&self) -> Option<Losses> {
+        self.losses
     }
 
     pub fn slug_note(&self) -> Option<&WidgetText> {

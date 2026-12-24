@@ -29,6 +29,7 @@ import {
   type BlockedItem,
   daysUntil,
   isContent,
+  lossesOf,
   purgeItems,
   type Restored,
   restoreItems,
@@ -57,7 +58,10 @@ export function TrashList() {
     search: '',
   })
   const [selected, setSelected] = useState<string[]>([])
-  const [purging, setPurging] = useState<TrashRow[] | null>(null)
+  const [purging, setPurging] = useState<{
+    losses: string[]
+    rows: TrashRow[]
+  } | null>(null)
   const [taken, setTaken] = useState<TakenSlug | null>(null)
   const [blocked, setBlocked] = useState<BlockedItem | null>(null)
   const [busy, setBusy] = useState(false)
@@ -113,8 +117,22 @@ export function TrashList() {
     )
   }
 
+  /** What to add about several that are back, each thing once. */
+  const severalNotes = (rows: TrashRow[], { restored }: Restored) => [
+    ...new Set(
+      rows
+        .filter(({ id }) => restored.includes(id))
+        .map(({ kind }) => kindOf(kind)?.severalNote?.[locale])
+        .filter((note) => note !== undefined),
+    ),
+  ]
+
   /** Why some of several are still here. */
-  const report = (done: number, { blocked, taken }: Restored) => {
+  const report = (
+    done: number,
+    { blocked, taken }: Restored,
+    notes: string[],
+  ) => {
     const named = (left: { name: string }[]) =>
       left.length > 1
         ? `${left[0].name || text.untitled} ${text.more(left.length - 1)}`
@@ -123,6 +141,7 @@ export function TrashList() {
     showToast(
       [
         text.partly(done, blocked.length + taken.length, blocked.length > 0),
+        ...notes,
         ...(taken.length > 0 ? [`${named(taken)}: ${text.chooseSlug}`] : []),
         ...reasons.map((reason) => {
           const same = blocked.filter(({ title }) => title[locale] === reason)
@@ -145,13 +164,15 @@ export function TrashList() {
         setTaken(answer.taken[0] ?? null)
         setBlocked(answer.blocked[0] ?? null)
       } else if (left.length > 0) {
-        report(done, answer)
+        report(done, answer, severalNotes(targets, answer))
       } else if (done === 0) {
         showToast(text.gone, 'info')
       } else if (targets.length === 1) {
         showToast(restoredNote(targets[0].kind, targets[0].name))
       } else {
-        showToast(text.restored(done))
+        showToast(
+          [text.restored(done), ...severalNotes(targets, answer)].join(' '),
+        )
       }
     } catch {
       showToast(text.restoreFailed, 'error')
@@ -196,6 +217,18 @@ export function TrashList() {
     const kind = items.find((item) => item.id === id)?.kind ?? ''
     const note = kindOf(kind)?.slugNote?.[locale]
     return note?.replace('{slug}', () => slug) ?? text.slugNote(slug)
+  }
+
+  /** Asks before, with everything that would be gone. */
+  const askToPurge = async (rows: TrashRow[]) => {
+    setBusy(true)
+    try {
+      const notes = await lossesOf(rows.map(({ id }) => id))
+      setPurging({ losses: notes.map((note) => note[locale]), rows })
+    } catch {
+      showToast(text.purgeFailed, 'error')
+    }
+    setBusy(false)
   }
 
   const purge = async (targets: TrashRow[]) => {
@@ -336,7 +369,7 @@ export function TrashList() {
             <TrashRows
               busy={busy}
               oldestFirst={conditions.order === 'asc'}
-              onPurge={(row) => setPurging([row])}
+              onPurge={(row) => void askToPurge([row])}
               onRestore={(row) => void restore([row])}
               onSelect={(id, on) =>
                 setSelected((current) =>
@@ -380,7 +413,7 @@ export function TrashList() {
             <Button
               disabled={busy}
               icon={<TrashIcon aria-hidden="true" size={20} />}
-              onClick={() => setPurging(chosen)}
+              onClick={() => void askToPurge(chosen)}
               variant="danger"
             >
               {text.purge}
@@ -390,9 +423,10 @@ export function TrashList() {
       </VStack>
       {purging && (
         <PurgeDialog
-          names={purging.map(({ title }) => title)}
+          losses={purging.losses}
+          names={purging.rows.map(({ title }) => title)}
           onClose={() => setPurging(null)}
-          onConfirm={() => void purge(purging)}
+          onConfirm={() => void purge(purging.rows)}
           text={text}
         />
       )}

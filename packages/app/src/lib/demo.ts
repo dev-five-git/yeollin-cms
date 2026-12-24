@@ -10,9 +10,19 @@ export interface TrashKind {
   name: string
   /** What to tell when one is back, with {name} for its name. */
   restoredNote?: Record<Locale, string> | null
+  /** What to add when some are back together with other items. */
+  severalNote?: Record<Locale, string> | null
   /** What to tell when something else has its slug, with {slug} for it. */
   slugNote?: Record<Locale, string> | null
   title: Record<Locale, string>
+}
+
+export interface DemoTrashKind extends TrashKind {
+  /**
+   * What else is gone with `items` of this kind when `all` are deleted for good. Both
+   * are IDs.
+   */
+  losses?: (items: string[], all: string[]) => Record<Locale, string> | null
 }
 
 /** Why something cannot come back now. */
@@ -58,7 +68,7 @@ export interface DemoServer {
   /** By plugin. */
   settings: Record<string, Record<string, unknown>>
   /** What the plugins of the build put into the trash. */
-  trashKinds: () => TrashKind[]
+  trashKinds: () => DemoTrashKind[]
   widgets: () => (DemoWidget & { plugin: string })[]
 }
 

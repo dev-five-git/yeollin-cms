@@ -402,6 +402,7 @@ export function PostList({
           />
         </>
       }
+      badge={!board.public && <Badge tone="neutral">{text.privateBoard}</Badge>}
       title={name}
     >
       <Flex flexDirection="column" gap={['12px', '16px']}>

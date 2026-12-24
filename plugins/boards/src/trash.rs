@@ -3,17 +3,17 @@
 use std::{future::Future, pin::Pin};
 
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, DatabaseTransaction, EntityTrait, IntoActiveModel, Order,
-    QueryFilter, QueryOrder,
+    ActiveModelTrait, ColumnTrait, DatabaseConnection, DatabaseTransaction, EntityTrait,
+    IntoActiveModel, Order, QueryFilter, QueryOrder,
 };
 use yeollin_plugin::{
     yeollin_core::{
-        content_trash_kind, find_in_trash, normalize_slug, own_part_in_trash, restore_content,
-        restore_content_part, take_parts, ContentCollections, ContentLanguages,
-        ContentSeenChanged, Images,
+        content_trash_kind, count_parts, find_in_trash, items_in_trash, normalize_slug,
+        own_part_in_trash, restore_content, restore_content_part, take_parts,
+        ContentCollections, ContentLanguages, ContentSeenChanged, Images,
     },
-    Blocked, ContentRepository, Discarded, EventTransaction, PluginResult, Restored, Restoring,
-    Trash, TrashKind, WidgetText,
+    Blocked, ContentRepository, Discarded, EventTransaction, PluginResult, Purging, Restored,
+    Restoring, Trash, TrashKind, WidgetText,
 };
 
 use crate::{
@@ -34,6 +34,11 @@ pub(crate) fn boards() -> TrashKind {
             "Restored the board {name}, which is private. You can make it public in its settings.",
             "{name} 게시판을 비공개로 복원했습니다. 게시판 설정에서 공개로 바꿀 수 있습니다.",
         ))
+        .with_several_note(WidgetText::new(
+            "Boards came back private. You can make them public in their settings.",
+            "게시판은 비공개로 돌아왔습니다. 게시판 설정에서 공개로 바꿀 수 있습니다.",
+        ))
+        .with_losses(losses)
         .with_slug_note(WidgetText::new(
             "Another board uses the slug {slug}. With a new one, this board comes back private.",
             "'{slug}' 주소 이름을 다른 게시판이 쓰고 있습니다. 새 주소 이름으로 복원하면 비공개로 돌아옵니다.",
@@ -43,8 +48,48 @@ pub(crate) fn boards() -> TrashKind {
 /// The name of the kind is the one that content of this collection has, so that the
 /// languages of the site also count the posts in the trash.
 pub(crate) fn posts() -> TrashKind {
-    let name = content_trash_kind(content().shape().name);
-    TrashKind::new(name, WidgetText::new("Posts", "게시판 글"), restore_post)
+    TrashKind::new(posts_kind(), WidgetText::new("Posts", "게시판 글"), restore_post)
+}
+
+fn posts_kind() -> String {
+    content_trash_kind(content().shape().name)
+}
+
+/// A board takes its posts with it, and leaves those that were deleted before it without
+/// a place to go back to.
+fn losses<'a>(
+    db: &'a DatabaseConnection,
+    Purging { items, all }: Purging<'a>,
+) -> Pin<Box<dyn Future<Output = PluginResult<Option<WidgetText>>> + Send + 'a>> {
+    Box::pin(async move {
+        let kind = posts_kind();
+        let inside = count_parts(db, &kind, items).await?;
+        let mut alone = 0;
+        for post in items_in_trash(db, &kind).await? {
+            if !all.contains(&post.id) && items.contains(&read_own(&post)?.board_id) {
+                alone += 1;
+            }
+        }
+        let posts = |count: u64| if count == 1 { "post" } else { "posts" };
+        let (mut en, mut ko) = (vec![], vec![]);
+        if inside > 0 {
+            en.push(format!(
+                "{inside} {} and the attachments are deleted for good as well.",
+                posts(inside)
+            ));
+            ko.push(format!("글 {inside}건과 첨부 파일도 함께 영구 삭제됩니다."));
+        }
+        if alone > 0 {
+            en.push(format!(
+                "{alone} {} of this board, in the trash apart from it, cannot come back either.",
+                posts(alone)
+            ));
+            ko.push(format!(
+                "휴지통에 따로 있는 이 게시판의 글 {alone}건도 복원할 수 없게 됩니다."
+            ));
+        }
+        Ok((!en.is_empty()).then(|| WidgetText::new(en.join(" "), ko.join(" "))))
+    })
 }
 
 pub(crate) fn discarded(board: &Board, name: &str) -> PluginResult<Discarded> {

@@ -1,6 +1,6 @@
 import type { ComponentType } from 'react'
 
-import type { DemoServer, TrashKind } from './demo'
+import type { DemoServer, DemoTrashKind } from './demo'
 import type { Locale } from './locale'
 import type { LiveLinks } from './menu'
 import type { Plugin } from './plugins'
@@ -151,7 +151,7 @@ export interface DemoAnswers {
   /** The settings to begin with. */
   settings?: Record<string, unknown>
   /** What it puts into the trash. */
-  trashKinds?: TrashKind[]
+  trashKinds?: DemoTrashKind[]
   /** For the dashboard. */
   widgets?: DemoWidget[]
 }

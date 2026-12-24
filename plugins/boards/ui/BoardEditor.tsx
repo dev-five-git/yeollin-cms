@@ -78,13 +78,15 @@ export function BoardEditor(props: BoardEditorProps) {
     ({ data, error }) => error && !data,
   )
   const board = boards.data?.find((one) => one.id === id)
+  // The menu may still have the one from before the last post.
+  const known = boards.isFetchedAfterMount ? boards.data : undefined
 
-  if (boards.data && languages.data && site.data && (board || !id)) {
+  if (known && languages.data && site.data && (board || !id)) {
     return (
       <Editor
         {...props}
         board={board}
-        boards={boards.data}
+        boards={known}
         languages={languages.data}
         timeZone={site.data.timeZone}
       />
@@ -96,7 +98,7 @@ export function BoardEditor(props: BoardEditorProps) {
       narrow
       title={text.title}
     >
-      {failed || boards.data ? (
+      {failed || known ? (
         <Card>
           <ListMessage
             failed
@@ -173,7 +175,8 @@ function Editor({
   const sending = useRef(false)
   const added = useRef(0)
 
-  const { publishedPosts = 0, reviewPosts = 0 } = board ?? {}
+  // Others go on to write posts in the meantime.
+  const { publishedPosts = 0, reviewPosts = 0 } = loaded ?? {}
   const changes = changesOf(draft, board)
   const changed =
     JSON.stringify(changes) !== JSON.stringify(changesOf(draftOf(board), board))
@@ -716,9 +719,9 @@ function Editor({
           </Text>
         </Question>
       )}
-      {deleting && board && (
+      {deleting && loaded && (
         <DeleteBoard
-          board={board}
+          board={loaded}
           busy={saving}
           name={name ?? ''}
           onClose={() => setDeleting(false)}

@@ -174,6 +174,32 @@ pub async fn find_in_trash(
         .await
 }
 
+/// How many items of one kind came with any of the others.
+pub async fn count_parts(
+    db: &impl ConnectionTrait,
+    kind: &str,
+    parents: &[String],
+) -> Result<u64, DbErr> {
+    trash::Entity::find()
+        .filter(trash::Column::Kind.eq(kind))
+        .filter(trash::Column::ParentId.is_in(parents))
+        .count(db)
+        .await
+}
+
+/// Everything of one kind that was deleted by itself.
+pub async fn items_in_trash(
+    db: &impl ConnectionTrait,
+    kind: &str,
+) -> Result<Vec<Discarded>, DbErr> {
+    let found = trash::Entity::find()
+        .filter(trash::Column::Kind.eq(kind))
+        .filter(trash::Column::ParentId.is_null())
+        .all(db)
+        .await?;
+    Ok(found.into_iter().map(Discarded::from).collect())
+}
+
 /// Take an item out of the trash to write it back in the same transaction. Nothing if it
 /// is part of another one. Whoever restores it also takes what [`take_parts`] has.
 pub async fn take_from_trash(

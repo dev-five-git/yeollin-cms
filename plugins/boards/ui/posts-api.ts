@@ -45,6 +45,10 @@ export type PostStatus =
 export const isPublished = (status: unknown) =>
   status === 'published' || status === 'scheduled' || status === 'ended'
 
+/** Those that visitors see, or will, unless the board is private. */
+export const isOnSite = (status: unknown) =>
+  status === 'published' || status === 'scheduled'
+
 export interface Post {
   author: string
   boardId: string
