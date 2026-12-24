@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use std::fmt::Write;
 use std::net::TcpListener;
 use std::process::Stdio;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::{
@@ -37,7 +37,7 @@ const SECRET: &str = "0123456789abcdef0123456789abcdef0123456789abcdef";
 struct Server {
     child: Child,
     base: String,
-    _workdir: TempDir,
+    _workdir: Arc<TempDir>,
 }
 
 #[derive(Debug)]
@@ -143,8 +143,13 @@ async fn start() -> Server {
 }
 
 async fn start_with(environment: &[(&str, &str)]) -> Server {
+    let workdir = TempDir::new().expect("temp working directory");
+    start_in(Arc::new(workdir), environment).await
+}
+
+async fn start_in(workdir: Arc<TempDir>, environment: &[(&str, &str)]) -> Server {
     for _ in 0..3 {
-        if let Some(server) = try_start(environment).await {
+        if let Some(server) = try_start(workdir.clone(), environment).await {
             return server;
         }
     }
@@ -152,10 +157,22 @@ async fn start_with(environment: &[(&str, &str)]) -> Server {
     panic!("server exited before it became ready");
 }
 
+/// Stop a server, change its database, and start it again on the same files.
+async fn restart_after(mut server: Server, statements: &[&str]) -> Server {
+    server.child.kill().await.expect("stop server");
+    let database = Database::connect(server.writable_database_url())
+        .await
+        .unwrap();
+    for statement in statements {
+        database.execute_unprepared(statement).await.unwrap();
+    }
+    database.close().await.unwrap();
+    start_in(server._workdir.clone(), &[]).await
+}
+
 /// Start a server, or return `None` when it exits early, as it does when
 /// something else took its port first.
-async fn try_start(environment: &[(&str, &str)]) -> Option<Server> {
-    let workdir = TempDir::new().expect("temp working directory");
+async fn try_start(workdir: Arc<TempDir>, environment: &[(&str, &str)]) -> Option<Server> {
     let port = free_port();
 
     let child = Command::new(env!("CARGO_BIN_EXE_example-app"))
@@ -447,9 +464,9 @@ async fn assembled_system_validates_and_persists_plugin_settings() {
         .unwrap();
     assert_eq!(persisted, updated);
 
-    add_user(&client, &server, &token, "settings-reader").await;
+    add_user(&client, &server, &token, "settingsreader").await;
 
-    let user_tokens: Value = login_as(&client, &server, "settings-reader", PASSWORD)
+    let user_tokens: Value = login_as(&client, &server, "settingsreader", PASSWORD)
     .await
     .json()
     .await
@@ -560,9 +577,9 @@ async fn assembled_system_exposes_only_audited_events_to_admins() {
         .unwrap();
     assert_eq!(invalid_settings.status(), 422);
 
-    add_user(&client, &server, &token, "audit-reader").await;
+    add_user(&client, &server, &token, "auditreader").await;
 
-    let user_tokens: Value = login_as(&client, &server, "audit-reader", PASSWORD)
+    let user_tokens: Value = login_as(&client, &server, "auditreader", PASSWORD)
         .await
         .json()
         .await
@@ -1129,8 +1146,8 @@ async fn assembled_system_manages_typed_content_publication() {
         .unwrap();
     assert_eq!(hidden_again.status(), 404);
 
-    add_user(&client, &server, &token, "content-reader").await;
-    let user_tokens: Value = login_as(&client, &server, "content-reader", PASSWORD)
+    add_user(&client, &server, &token, "contentreader").await;
+    let user_tokens: Value = login_as(&client, &server, "contentreader", PASSWORD)
     .await
     .json()
     .await
@@ -1417,8 +1434,8 @@ async fn assembled_system_indexes_and_searches_content_on_every_write() {
         .unwrap();
     assert_eq!(draft_only["total"], 0);
 
-    add_user(&client, &server, &token, "search-reader").await;
-    let user_tokens: Value = login_as(&client, &server, "search-reader", PASSWORD)
+    add_user(&client, &server, &token, "searchreader").await;
+    let user_tokens: Value = login_as(&client, &server, "searchreader", PASSWORD)
         .await
         .json()
         .await
@@ -1468,8 +1485,8 @@ async fn assembled_system_configures_signs_and_retries_webhooks() {
     );
 
     let token = admin_token(&client, &server).await;
-    add_user(&client, &server, &token, "webhook-reader").await;
-    let user_tokens: Value = login_as(&client, &server, "webhook-reader", PASSWORD)
+    add_user(&client, &server, &token, "webhookreader").await;
+    let user_tokens: Value = login_as(&client, &server, "webhookreader", PASSWORD)
     .await
     .json()
     .await
@@ -1853,6 +1870,10 @@ async fn assembled_system_manages_accounts() {
     {
         assert_eq!(create(username, name, role).await.0, 400, "{username} {name} {role}");
     }
+    for username in ["abc", "some-one", "some one", "박서준서준"] {
+        let (status, body) = create(username, "박서준", "user").await;
+        assert_eq!((status, &body["code"]), (400, &"USERNAME_INVALID".into()), "{username}");
+    }
 
     let temporary = created["temporaryPassword"].as_str().unwrap();
     let asked: Value = login_as(&client, &server, "editor", temporary).await.json().await.unwrap();
@@ -1920,6 +1941,21 @@ async fn assembled_system_manages_accounts() {
 
     let gone = login_as(&client, &server, "editor", PASSWORD).await;
     assert_eq!(gone.status(), 401, "a deleted account must not sign in");
+    let (status, retired) = create("editor", "박서준", "user").await;
+    assert_eq!((status, &retired["code"]), (409, &"USERNAME_RETIRED".into()));
+
+    // Once every record of the person is gone, the username is free again.
+    let database = Database::connect(server.writable_database_url()).await.unwrap();
+    let long_ago = "UPDATE auth_retired_usernames SET retired_at = '2020-01-01 00:00:00 +00:00'";
+    database.execute_unprepared(long_ago).await.unwrap();
+    assert_eq!(create("someone", "박서준", "user").await.0, 200, "any event will do");
+    for attempt in 0.. {
+        if create("editor", "박서준", "user").await.0 == 200 {
+            break;
+        }
+        assert!(attempt < 100, "the username is still kept");
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
 }
 
 #[tokio::test]
@@ -2275,7 +2311,8 @@ async fn assembled_system_does_not_believe_addresses_from_anyone() {
 #[tokio::test]
 async fn assembled_system_refuses_a_proxy_that_is_not_an_address() {
     let environment = [("YEOLLIN_TRUSTED_PROXIES", "nginx")];
-    assert!(try_start(&environment).await.is_none());
+    let workdir = Arc::new(TempDir::new().unwrap());
+    assert!(try_start(workdir, &environment).await.is_none());
 }
 
 #[tokio::test]
@@ -3069,6 +3106,68 @@ async fn assembled_system_limits_guesses_at_the_current_password() {
     assert_eq!(login(&client, &server, PASSWORD).await.status(), 200);
 }
 
+/// Before the upgrade, only the activity log remembered deleted accounts.
+#[tokio::test]
+async fn assembled_system_retires_accounts_deleted_before_the_upgrade() {
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let token = admin_token(&client, &server).await;
+    let id = add_user(&client, &server, &token, "editor").await;
+    let account = server.url(&format!("/api/auth/users/{id}"));
+    let deleted = client.delete(account).bearer_auth(&token).send().await.unwrap();
+    assert!(deleted.status().is_success());
+
+    let server = restart_after(
+        server,
+        &[
+            "DROP TABLE auth_retired_usernames",
+            "DELETE FROM auth_vespertide_version WHERE version = 8",
+        ],
+    )
+    .await;
+    let token = admin_token(&client, &server).await;
+    for (username, expected) in [("editor", 409), ("someone", 200)] {
+        let body = serde_json::json!({ "username": username, "name": "박서준", "role": "user" });
+        let request = client.post(server.url("/api/auth/users")).bearer_auth(&token).json(&body);
+        assert_eq!(request.send().await.unwrap().status(), expected, "{username}");
+    }
+}
+
+#[tokio::test]
+async fn assembled_system_lets_people_change_their_own_name() {
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let admin = admin_token(&client, &server).await;
+    add_user(&client, &server, &admin, "haneul").await;
+    let (member, _) = sign_in(&client, &server, "haneul").await;
+    let rename = async |name: &str| {
+        let request = client.patch(server.url("/api/auth/me")).bearer_auth(&member);
+        let request = request.json(&serde_json::json!({ "name": name }));
+        let response = request.send().await.unwrap();
+        (response.status().as_u16(), response.json::<Value>().await.unwrap())
+    };
+
+    let (status, renamed) = rename(" 김하늘 ").await;
+    assert_eq!((status, &renamed["name"]), (200, &"김하늘".into()));
+    assert_eq!(renamed["locale"], Value::Null, "the rest stays as it was");
+    assert_eq!(rename("김하늘").await.0, 200, "the same name again changes nothing");
+    for refused in ["  ".to_string(), "가".repeat(51)] {
+        assert_eq!(rename(&refused).await.0, 400);
+    }
+
+    let history = client
+        .get(server.url("/api/audit-log?eventName=auth.user.renamed"))
+        .bearer_auth(&admin)
+        .send()
+        .await;
+    let history: Value = history.unwrap().json().await.unwrap();
+    let payloads: Vec<_> = history["events"].as_array().unwrap().iter().map(|event| &event["payload"]).collect();
+    assert_eq!(
+        payloads,
+        [&serde_json::json!({ "username": "haneul", "from": "haneul", "to": "김하늘" })]
+    );
+}
+
 #[tokio::test]
 async fn assembled_system_remembers_the_interface_language() {
     let server = start().await;
@@ -3110,8 +3209,7 @@ async fn assembled_system_remembers_the_interface_language() {
 
 /// Connect an authenticator app and return its secret and the recovery codes.
 ///
-/// Confirms with the previous step's code, which leaves the current one free
-/// for signing in.
+/// Confirms with the current code, which leaves the next one free for signing in.
 async fn enable_otp(
     client: &reqwest::Client,
     server: &Server,
@@ -3136,7 +3234,7 @@ async fn enable_otp(
         .bearer_auth(token)
         .json(&serde_json::json!({
             "enrollment": started["enrollment"],
-            "code": otp_code(&secret, -1),
+            "code": otp_code(&secret, 0),
         }))
         .send()
         .await
@@ -3148,12 +3246,16 @@ async fn enable_otp(
     (secret, codes)
 }
 
-fn otp_code(secret: &[u8], drift: i64) -> String {
+/// Code of the current step, or of one after it.
+///
+/// Never ask for an earlier one. The step may end before the server looks, and a
+/// code from two steps ago is refused.
+fn otp_code(secret: &[u8], ahead: u8) -> String {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_secs();
-    auth::otp::code_at(secret, auth::otp::step_at(now as i64) + drift)
+    auth::otp::code_at(secret, auth::otp::step_at(now as i64) + i64::from(ahead))
 }
 
 async fn login_with(
@@ -3185,7 +3287,7 @@ async fn assembled_system_asks_for_the_second_step_once_it_is_on() {
     let (status, body) = login_with(&client, &server, ADMIN, serde_json::json!({})).await;
     assert_eq!((status, &body["code"]), (401, &"OTP_REQUIRED".into()));
 
-    let code = serde_json::json!({ "otpCode": otp_code(&secret, 0) });
+    let code = serde_json::json!({ "otpCode": otp_code(&secret, 1) });
     let (status, body) = login_with(&client, &server, ADMIN, code.clone()).await;
     assert_eq!(status, 200);
     assert!(body["access_token"].is_string());
@@ -3241,7 +3343,7 @@ async fn assembled_system_locks_the_second_step_against_parallel_guesses() {
 
     // Neither factor gets through while it is locked, and the form can say so.
     for second_step in [
-        serde_json::json!({ "otpCode": otp_code(&secret, 0) }),
+        serde_json::json!({ "otpCode": otp_code(&secret, 1) }),
         serde_json::json!({ "recoveryCode": codes[0] }),
         serde_json::json!({}),
     ] {
@@ -3465,7 +3567,7 @@ async fn assembled_system_requires_two_step_verification_at_the_next_sign_in() {
     assert_eq!((status, &body["code"]), (401, &"OTP_INVALID".into()));
     let right = serde_json::json!({
         "enrollment": asked["enrollment"],
-        "otpCode": otp_code(&secret, -1),
+        "otpCode": otp_code(&secret, 0),
     });
     let (status, entered) = sign_in(chosen, right).await;
     assert_eq!(status, 200, "{entered}");
@@ -3474,7 +3576,7 @@ async fn assembled_system_requires_two_step_verification_at_the_next_sign_in() {
 
     let (status, body) = sign_in(chosen, serde_json::json!({})).await;
     assert_eq!((status, &body["code"]), (401, &"OTP_REQUIRED".into()));
-    let code = serde_json::json!({ "otpCode": otp_code(&secret, 0) });
+    let code = serde_json::json!({ "otpCode": otp_code(&secret, 1) });
     let (status, body) = sign_in(chosen, code).await;
     assert_eq!(status, 200);
     assert!(body["recovery_codes"].is_null(), "they are shown only once");

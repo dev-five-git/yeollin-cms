@@ -73,6 +73,22 @@ export function useSwitchLocale() {
   }
 }
 
+/** Save the name of the signed-in person, and show it everywhere at once. */
+export function useRename() {
+  const queryClient = useQueryClient()
+  return async (name: string) => {
+    const response = await fetch('/api/auth/me', {
+      body: JSON.stringify({ name }),
+      headers: { 'Content-Type': 'application/json' },
+      method: 'PATCH',
+    })
+    if (!response.ok) throw new Error(`auth/me answered ${response.status}`)
+    queryClient.setQueryData(currentUserQuery.queryKey, (user) =>
+      user ? { ...user, name } : user,
+    )
+  }
+}
+
 export type PasswordChange = 'changed' | 'failed' | 'mismatch' | Lock
 
 export async function changePassword(

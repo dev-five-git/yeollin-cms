@@ -1,0 +1,24 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/model.schema.json",
+  "name": "retired_usernames",
+  "description": "Deleted accounts that the activity log still mentions",
+  "columns": [
+    {
+      "name": "username",
+      "type": "text",
+      "nullable": false,
+      "primary_key": true
+    },
+    {
+      "name": "name",
+      "type": "text",
+      "nullable": true
+    },
+    {
+      "name": "retired_at",
+      "type": "timestamptz",
+      "nullable": false,
+      "default": "NOW()"
+    }
+  ]
+}

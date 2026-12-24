@@ -5,12 +5,16 @@ import type { Refusal } from '@/lib/two-step'
 const ko = {
   info: {
     name: '이름',
-    noName: '등록한 이름이 없습니다',
+    nameEmpty: '이름을 입력하세요.',
+    namePlaceholder: '이름을 입력하세요',
+    renamed: '이름을 바꿨습니다.',
     role: '역할',
     roles: { admin: '최고 관리자', user: '일반 관리자' } as Record<
       string,
       string
     >,
+    save: '저장',
+    saveFailed: '저장하지 못했습니다. 다시 시도해 주세요.',
     title: '내 정보',
     username: '아이디',
   },
@@ -113,9 +117,13 @@ const ko = {
 const en: typeof ko = {
   info: {
     name: 'Name',
-    noName: 'No name yet',
+    nameEmpty: 'Enter a name.',
+    namePlaceholder: 'Enter your name',
+    renamed: 'Your name has been changed.',
     role: 'Role',
     roles: { admin: 'Administrator', user: 'Standard administrator' },
+    save: 'Save',
+    saveFailed: 'Could not save. Try again.',
     title: 'My details',
     username: 'Username',
   },

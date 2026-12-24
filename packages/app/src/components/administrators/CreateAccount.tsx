@@ -17,6 +17,16 @@ import { showToast } from '@/lib/toast'
 
 import type { AdministratorsText } from './administrators-text'
 
+/** The server takes only these, in lowercase. */
+const USERNAME = /^[a-z\d]{4,32}$/i
+
+/** Why the server refuses a username, by its code. */
+const REFUSALS: Record<string, 'invalid' | 'retired' | 'taken'> = {
+  USERNAME_INVALID: 'invalid',
+  USERNAME_RETIRED: 'retired',
+  USERNAME_TAKEN: 'taken',
+}
+
 interface Props {
   onCreated: (created: TemporaryPassword) => void
   text: AdministratorsText
@@ -59,7 +69,11 @@ function AccountForm({ onCreated, text }: Props) {
     if (pending) return
     const found = {
       name: name.trim() ? undefined : words.errors.name,
-      username: username.trim() ? undefined : words.errors.username,
+      username: !username.trim()
+        ? words.errors.username
+        : USERNAME.test(username.trim())
+          ? undefined
+          : words.errors.invalid,
     }
     if (found.name || found.username) return refuse(found)
 
@@ -75,11 +89,10 @@ function AccountForm({ onCreated, text }: Props) {
       )
     } catch (error) {
       setPending(false)
-      if (
-        error instanceof AdministratorError &&
-        error.code === 'USERNAME_TAKEN'
-      ) {
-        refuse({ username: words.errors.taken })
+      const refusal =
+        error instanceof AdministratorError && REFUSALS[error.code ?? '']
+      if (refusal) {
+        refuse({ username: words.errors[refusal] })
       } else {
         showToast(words.failed, 'error')
       }
@@ -93,6 +106,7 @@ function AccountForm({ onCreated, text }: Props) {
           autoCapitalize="none"
           autoComplete="off"
           error={errors.username}
+          help={words.usernameHelp}
           id="account-username"
           label={words.username}
           maxLength={32}

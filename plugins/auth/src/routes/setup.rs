@@ -144,7 +144,7 @@ pub async fn complete_setup(
     issue_tokens(&db, &config, &account, None).await
 }
 
-fn validate_username(username: &str) -> Result<(), String> {
+pub(super) fn validate_username(username: &str) -> Result<(), String> {
     let valid = (MIN_USERNAME_LEN..=MAX_USERNAME_LEN).contains(&username.len())
         && username
             .bytes()

@@ -19,7 +19,7 @@ use yeollin_plugin::{
     Authorize, AuthConfig, ClientIp, CurrentUser, EventBus, PluginError,
 };
 
-use crate::models::{session, user};
+use crate::models::{retired_username, session, user};
 use crate::security::SecuritySettings;
 use crate::{
     audit, live, normalize_username, throttle,
@@ -91,7 +91,8 @@ pub struct UserResponse {
 #[derive(Deserialize, Schema)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateProfileRequest {
-    pub locale: String,
+    pub locale: Option<String>,
+    pub name: Option<String>,
 }
 
 #[derive(Serialize, Schema)]
@@ -414,25 +415,48 @@ pub async fn me(
     Ok(Json(profile(current_account(&db, &current).await?, &settings)))
 }
 
-/// Save the caller's own preferences
+/// Save the caller's own name and preferences. What is left out stays.
 #[vespera::route(patch, path = "/me", tags = ["auth"])]
 pub async fn update_me(
     Extension(db): Extension<DatabaseConnection>,
+    Extension(events): Extension<EventBus>,
     Extension(current): Extension<CurrentUser>,
     Json(body): Json<UpdateProfileRequest>,
 ) -> Result<Json<UserResponse>, PluginError> {
-    if !INTERFACE_LOCALES.contains(&body.locale.as_str()) {
+    let unknown = |locale: &String| !INTERFACE_LOCALES.contains(&locale.as_str());
+    if body.locale.as_ref().is_some_and(unknown) {
         return Err(PluginError::bad_request(format!(
             "Locale must be one of: {}",
             INTERFACE_LOCALES.join(", ")
         )));
     }
+    let name = body
+        .name
+        .map(|name| setup::validate_name(&name).map_err(PluginError::bad_request))
+        .transpose()?;
 
-    let mut changed: user::ActiveModel = current_account(&db, &current).await?.into();
-    changed.locale = Set(Some(body.locale));
+    let account = current_account(&db, &current).await?;
+    let username = account.username.clone();
+    let before = account.name.clone();
+    let mut changed: user::ActiveModel = account.into();
+    if let Some(locale) = body.locale {
+        changed.locale = Set(Some(locale));
+    }
+    let renamed = name.filter(|name| before.as_ref() != Some(name));
+    if let Some(name) = &renamed {
+        changed.name = Set(Some(name.clone()));
+    }
     changed.updated_at = Set(chrono::Utc::now().into());
+
+    let mut transaction = events.begin().await?;
+    let account = changed.update(transaction.connection()).await?;
+    if let Some(to) = renamed {
+        let from = before;
+        transaction.emit(&audit::UserRenamed { username, from, to }).await?;
+    }
+    transaction.commit().await?;
     let settings = SecuritySettings::load(&db).await?;
-    Ok(Json(profile(changed.update(&db).await?, &settings)))
+    Ok(Json(profile(account, &settings)))
 }
 
 async fn current_account(
@@ -594,14 +618,22 @@ pub async fn create_user(
     current.require_role("admin")?;
 
     let username = normalize_username(&body.username);
-    if username.is_empty() {
-        return Err(PluginError::bad_request("Username must not be empty"));
-    }
+    setup::validate_username(&username)
+        .map_err(|error| PluginError::bad_request(error).with_code("USERNAME_INVALID"))?;
     let name = setup::validate_name(&body.name).map_err(PluginError::bad_request)?;
     let role = validate_role(&body.role)?;
     let temporary = temporary_password()?;
 
     let mut transaction = events.begin().await?;
+    let retired = retired_username::Entity::find_by_id(&username)
+        .one(transaction.connection())
+        .await?;
+    if retired.is_some() {
+        return Err(
+            PluginError::conflict("That username belonged to a deleted account")
+                .with_code("USERNAME_RETIRED"),
+        );
+    }
     let now = chrono::Utc::now();
     let created = user::ActiveModel {
         username: Set(username),
@@ -684,7 +716,8 @@ pub async fn update_user_role(
     Ok(Json(summarize(account)))
 }
 
-/// Delete an account and every session it holds. Administrators only.
+/// Delete an account and every session it holds. Nobody else can take its username
+/// while the activity log mentions it. Administrators only.
 #[vespera::route(delete, path = "/users/{id}", tags = ["auth"])]
 pub async fn delete_user(
     Extension(db): Extension<DatabaseConnection>,
@@ -708,6 +741,13 @@ pub async fn delete_user(
     revoke_sessions(connection, account.id).await?;
     otp::delete_recovery_codes(connection, account.id).await?;
     user::Entity::delete_by_id(account.id).exec(connection).await?;
+    retired_username::ActiveModel {
+        username: Set(account.username.clone()),
+        name: Set(account.name),
+        retired_at: Set(chrono::Utc::now().into()),
+    }
+    .insert(connection)
+    .await?;
 
     transaction
         .emit(&audit::UserDeleted {

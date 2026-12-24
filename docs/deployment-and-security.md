@@ -89,8 +89,14 @@ with it within 7 days and has to choose a password of their own before anything 
 opens. Resetting a password works the same way and ends every session of that account.
 Nobody chooses, resets, or sees the password of someone else.
 
-People change their own password at `/account`. Nobody can change their own role or
-delete their own account, and the last administrator stays one.
+New usernames have 4 to 32 lowercase letters or digits. The username of a deleted
+account cannot be taken again while the activity log may mention it. Its username and
+last name are forgotten when the longest retention in the audit log settings is over.
+Accounts from before keep the username they have.
+
+People change their own password at `/account`, and their name with
+`PATCH /api/auth/me`; the activity log keeps both names. Nobody can change their own
+role or delete their own account, and the last administrator stays one.
 
 ### Changing a password
 
