@@ -6,6 +6,7 @@ import { type FormEvent, useId, useState } from 'react'
 import { Button } from '@/components/common/Button'
 import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
 import { TextField } from '@/components/common/TextField'
+import { useKeepsDeleted } from '@/components/layout/build-context'
 import { ContentRequestError } from '@/lib/content'
 import { isSlug } from '@/lib/content-draft'
 import { showToast } from '@/lib/toast'
@@ -119,22 +120,28 @@ export function PositionDialog({
   )
 }
 
-/** Why a position has to stay. Figma: 263:85496. */
+/** Why a position has to stay. Figma: 263:85496, 263:94142. */
 export function KeptPosition({
   onClose,
   onShow,
+  onShowTrash,
+  only,
   position,
   text,
 }: {
   onClose: () => void
   /** Opens its banners. */
   onShow: () => void
+  onShowTrash: () => void
+  /** Whether there is no other position, so that its banners could not move either. */
+  only: boolean
   position: Position
   text: BannersText
 }) {
   const words = text.positions
   const { banners, inTrash, name } = position
-  const used = banners + inTrash
+  // Deleting a banner is not enough while the trash still keeps it.
+  const kept = useKeepsDeleted()
   return (
     <Modal
       describedBy="kept-position"
@@ -144,9 +151,13 @@ export function KeptPosition({
     >
       <VStack gap="16px" id="kept-position">
         <Text color="$text" typography="body" wordBreak="keep-all">
-          {used > 0 ? words.inUse(name, used) : words.last}
+          {only
+            ? words.last
+            : banners > 0
+              ? words.inUse(name, banners, inTrash, kept)
+              : words.onlyInTrash(name, inTrash)}
         </Text>
-        {inTrash > 0 && (
+        {!only && banners > 0 && kept && (
           <Text color="$caption" typography="caption">
             {words.inUseTrash(inTrash)}
           </Text>
@@ -154,7 +165,12 @@ export function KeptPosition({
       </VStack>
       <ModalActions>
         <Cancel>{text.close}</Cancel>
-        {banners > 0 && <Button onClick={onShow}>{words.showBanners}</Button>}
+        {!only &&
+          (banners > 0 ? (
+            <Button onClick={onShow}>{words.showBanners}</Button>
+          ) : (
+            kept && <Button onClick={onShowTrash}>{words.showTrash}</Button>
+          ))}
       </ModalActions>
     </Modal>
   )

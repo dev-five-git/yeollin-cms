@@ -27,6 +27,7 @@ import { cell, head, oneLine } from '@/components/list/table'
 import { MenuCard } from '@/components/settings/MenuCard'
 import { useInMenu } from '@/components/settings/use-in-menu'
 import { ContentRequestError } from '@/lib/content'
+import { beside, focusFirst } from '@/lib/focus'
 import { useLocale } from '@/lib/locale'
 import { hiddenMenusQuery, showInMenu } from '@/lib/plugins'
 import { showToast } from '@/lib/toast'
@@ -96,9 +97,11 @@ export function Positions() {
     if (busy) return
     setBusy(true)
     let next: typeof asking = null
+    let gone = false
     try {
       await request(`/positions/${position.id}`, 'DELETE')
       showToast(words.deleted)
+      gone = true
     } catch (cause) {
       const status = cause instanceof ContentRequestError ? cause.status : 0
       if (status === 409) {
@@ -107,9 +110,13 @@ export function Positions() {
         next = { position: now ?? position, what: 'kept' }
       } else if (status !== 404) showToast(text.deleteFailed, 'error')
     }
+    const after = beside(positions?.map(({ id }) => id) ?? [], position.id)
     await reload()
     setBusy(false)
     setAsking(next)
+    if (gone) {
+      focusFirst([`#position-row-${after}`, `#position-card-${after}`])
+    }
   }
 
   const menu = (position: Position, place: 'card' | 'row', index: number) => {
@@ -171,7 +178,7 @@ export function Positions() {
           {words.add}
         </Button>
       }
-      back={{ href: '/settings/plugins', label: text.backToPlugins }}
+      back={{ href: BANNERS_PATH, label: text.back }}
       title={text.settings}
     >
       <MenuCard
@@ -387,9 +394,11 @@ export function Positions() {
       {asking?.what === 'kept' && (
         <KeptPosition
           onClose={close}
+          only={positions?.length === 1}
           onShow={() =>
             router.push(`${BANNERS_PATH}?position=${asking.position.slug}`)
           }
+          onShowTrash={() => router.push('/trash')}
           position={asking.position}
           text={text}
         />

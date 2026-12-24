@@ -10,11 +10,12 @@ const ko = {
       `이미지를 볼 수 없는 사람에게 화면 낭독기가 읽어 주는 글입니다. ${language}로 쓰세요.`,
     label: '대체 텍스트',
     placeholder: '이미지를 설명하세요',
+    replaced:
+      '이미지를 바꿨습니다. 대체 텍스트가 새 이미지와 맞는지 확인하세요.',
     warning:
       '대체 텍스트가 비어 있어 화면 낭독기가 이 이미지를 건너뜁니다. 이대로 저장할 수 있습니다.',
   },
   back: '배너 목록으로',
-  backToPlugins: '플러그인 목록으로',
   banner: '배너',
   cancel: '취소',
   clear: '조건 지우기',
@@ -22,11 +23,7 @@ const ko = {
   delete: '삭제',
   deleted: '삭제했습니다.',
   deleteFailed: '삭제하지 못했습니다. 다시 시도하세요.',
-  deleteText: {
-    gone: '삭제하면 되돌릴 수 없습니다.',
-    kept: '휴지통에서 30일 동안 복원할 수 있습니다.',
-    shown: '사이트에서도 바로 사라집니다.',
-  },
+  deleteShown: '사이트에서도 바로 사라집니다.',
   deleteTitle: '배너를 삭제할까요?',
   empty: '이 위치에 등록한 배너가 없습니다',
   failed: '배너를 불러오지 못했습니다',
@@ -84,6 +81,7 @@ const ko = {
     error: '끝나는 날이 시작하는 날보다 빠릅니다.',
     label: '노출 기간',
     now: '저장하면 바로 사이트에 보입니다.',
+    past: '이미 지난 날입니다. 끝나는 날을 늘리거나 비우세요.',
     start: '시작하는 날',
     stays: '계속',
   },
@@ -99,17 +97,21 @@ const ko = {
       `사이트가 이 주소 이름(${slug})으로 배너를 가져가고 있으면 그 자리가 비게 됩니다. 되돌릴 수 없습니다.`,
     deleteTitle: '위치를 삭제할까요?',
     help: '배너 목록의 탭이 이 순서대로 보입니다. 사이트는 주소 이름으로 배너를 가져갑니다.',
-    inUse: (name: string, count: number) =>
-      `'${name}'에 배너가 ${count}개 있습니다. 다른 위치로 옮기거나 지운 뒤에 다시 해 주세요.`,
+    inUse: (name: string, count: number, inTrash: number, kept: boolean) =>
+      `'${name}'에 배너가 ${count}개${inTrash > 0 ? `, 휴지통에 ${inTrash}개` : ''} 있습니다. 모두 다른 위치로 ${kept ? '옮긴' : '옮기거나 삭제한'} 뒤에 다시 해 주세요.`,
     inUseTitle: '위치를 지울 수 없습니다',
-    inUseTrash: (count: number) => `휴지통에 있는 ${count}개도 포함됩니다.`,
+    inUseTrash: (inTrash: number) =>
+      `삭제해서 비우려면 휴지통에서도 영구 삭제해야 합니다.${inTrash > 0 ? ' 휴지통에 있는 배너는 복원해야 옮길 수 있습니다.' : ''}`,
     last: '배너를 둘 위치가 하나는 있어야 합니다. 새 위치를 추가한 뒤에 다시 해 주세요.',
+    onlyInTrash: (name: string, count: number) =>
+      `'${name}'의 배너 ${count}개가 휴지통에 있습니다. 영구 삭제하거나, 복원해서 다른 위치로 옮긴 뒤에 다시 해 주세요.`,
     name: '위치 이름',
     nameError: '위치 이름을 입력하세요.',
     namePlaceholder: '예: 메인 하단',
     rename: '이름 바꾸기',
     renamed: '이름을 바꿨습니다.',
     showBanners: '배너 보기',
+    showTrash: '휴지통 보기',
     slug: '주소 이름',
     slugError: '영어 소문자, 숫자, 하이픈(-)만 쓸 수 있습니다.',
     slugHelp:
@@ -121,11 +123,24 @@ const ko = {
   preview: '미리보기',
   retry: '다시 시도',
   save: '저장',
+  saveAndShow: {
+    confirm: '저장하고 다시 노출',
+    done: {
+      now: '저장하고 다시 노출했습니다.',
+      planned: '저장했습니다. 시작하는 날부터 사이트에 보입니다.',
+    },
+    planned: '저장하면 시작하는 날부터 사이트에 보입니다.',
+    title: '저장하고 다시 노출할까요?',
+    unsaved: '고친 내용을 아직 저장하지 않았습니다.',
+  },
   saveFailed: '저장하지 못했습니다. 다시 시도하세요.',
   settings: '배너 설정',
   showAgain: '다시 노출',
   showAgainFailed: '다시 노출하지 못했습니다. 다시 시도하세요.',
-  shownAgain: '다시 노출했습니다.',
+  shownAgain: {
+    now: '다시 노출했습니다.',
+    planned: '시작하는 날부터 사이트에 보입니다.',
+  },
   showing: {
     all: '노출 상태 전체',
     ended: '종료',
@@ -173,11 +188,12 @@ const en: typeof ko = {
       `Screen readers read this to people who cannot see the image. Write it in ${language}.`,
     label: 'Alternative text',
     placeholder: 'Describe the image',
+    replaced:
+      'You changed the image. Check that the alternative text fits the new one.',
     warning:
       'Without an alternative text, screen readers skip this image. You can save it like this.',
   },
   back: 'To the banners',
-  backToPlugins: 'To the plugins',
   banner: 'Banner',
   cancel: 'Cancel',
   clear: 'Clear filter',
@@ -185,11 +201,7 @@ const en: typeof ko = {
   delete: 'Delete',
   deleted: 'Deleted.',
   deleteFailed: 'Could not delete. Try again.',
-  deleteText: {
-    gone: 'It cannot be undone.',
-    kept: 'You can restore it from the trash for 30 days.',
-    shown: 'The site stops showing it at once.',
-  },
+  deleteShown: 'The site stops showing it at once.',
   deleteTitle: 'Delete this banner?',
   empty: 'No banners in this position',
   failed: 'Could not load the banners',
@@ -245,6 +257,7 @@ const en: typeof ko = {
     error: 'The last day is before the first one.',
     label: 'Days on the site',
     now: 'The site shows it as soon as you save.',
+    past: 'This day is over. Choose a later last day, or none.',
     start: 'First day',
     stays: 'No end',
   },
@@ -260,17 +273,21 @@ const en: typeof ko = {
       `If the site asks for "${slug}", that place is empty from now on. It cannot be undone.`,
     deleteTitle: 'Delete this position?',
     help: 'The tabs of the banners are in this order. Sites ask for banners by the slug.',
-    inUse: (name, count) =>
-      `"${name}" has ${count} ${count === 1 ? 'banner' : 'banners'}. Move or delete them first.`,
+    inUse: (name, count, inTrash, kept) =>
+      `"${name}" has ${count} ${count === 1 ? 'banner' : 'banners'}${inTrash > 0 ? ` and ${inTrash} in the trash` : ''}. First move all of them to another position${kept ? '' : ', or delete them'}.`,
     inUseTitle: 'This position cannot be deleted',
-    inUseTrash: (count) => `That includes ${count} in the trash.`,
+    inUseTrash: (inTrash) =>
+      `If you delete them instead, delete them for good in the trash as well.${inTrash > 0 ? ' Those in the trash can only move once you restore them.' : ''}`,
     last: 'Banners need at least one position. Add another one first.',
+    onlyInTrash: (name, count) =>
+      `The trash has ${count} ${count === 1 ? 'banner' : 'banners'} of "${name}". First delete them for good, or restore them and move them to another position.`,
     name: 'Position name',
     nameError: 'Enter a name for the position.',
     namePlaceholder: 'Such as: Main bottom',
     rename: 'Rename',
     renamed: 'Renamed the position.',
     showBanners: 'Show banners',
+    showTrash: 'Open the trash',
     slug: 'Slug',
     slugError: 'Use only small letters, numbers, and hyphens (-).',
     slugHelp:
@@ -282,11 +299,24 @@ const en: typeof ko = {
   preview: 'Preview',
   retry: 'Try again',
   save: 'Save',
+  saveAndShow: {
+    confirm: 'Save and show again',
+    done: {
+      now: 'Saved and showing it again.',
+      planned: 'Saved. The site shows it from its first day.',
+    },
+    planned: 'Once you save, the site shows it from its first day.',
+    title: 'Save and show it again?',
+    unsaved: 'Your changes are not saved yet.',
+  },
   saveFailed: 'Could not save. Try again.',
   settings: 'Banner settings',
   showAgain: 'Show again',
   showAgainFailed: 'Could not show it again. Try again.',
-  shownAgain: 'Showing it again.',
+  shownAgain: {
+    now: 'Showing it again.',
+    planned: 'The site shows it from its first day.',
+  },
   showing: {
     all: 'All states',
     ended: 'Ended',

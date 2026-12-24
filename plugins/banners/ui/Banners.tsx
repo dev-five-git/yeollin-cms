@@ -10,7 +10,7 @@ import { PlusIcon } from '@phosphor-icons/react/dist/ssr/Plus'
 import { WifiSlashIcon } from '@phosphor-icons/react/dist/ssr/WifiSlash'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { Suspense, useEffect, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 
 import { ActionSheet } from '@/components/common/ActionSheet'
 import { Button } from '@/components/common/Button'
@@ -20,6 +20,7 @@ import { ListMessage } from '@/components/list/ListMessage'
 import { ListPages } from '@/components/list/ListPages'
 import { ContentRequestError } from '@/lib/content'
 import { todayAt } from '@/lib/days'
+import { beside, focusFirst } from '@/lib/focus'
 import { useListQuery } from '@/lib/list-query'
 import { useLocale } from '@/lib/locale'
 import { useCurrentUser } from '@/lib/session'
@@ -130,15 +131,15 @@ function BannerList() {
   const send = async (
     banner: Banner,
     [path, method]: [string, string],
-    done: string,
+    done: ((answer: Banner) => string) | null,
     failed: string,
     body?: object,
   ) => {
     if (busy) return
     setBusy(true)
     try {
-      await request(`/${banner.id}${path}`, method, body)
-      if (done) showToast(done)
+      const answer = await request<Banner>(`/${banner.id}${path}`, method, body)
+      if (done) showToast(done(answer))
     } catch (cause) {
       // Someone else was faster. The list tells what is left to do.
       const settled =
@@ -146,13 +147,24 @@ function BannerList() {
         [404, 409, 410].includes(cause.status)
       if (!settled) showToast(failed, 'error')
     }
+    const after = beside(rows?.map(({ id }) => id) ?? [], banner.id)
     await client.invalidateQueries({ queryKey: bannersKey })
     setBusy(false)
     setAsking(null)
+    // Whoever moves a banner goes on with the button that they have pressed.
+    if (path === '/move') return
+    focusFirst([
+      ...[banner.id, after].flatMap((id) => [
+        `#banner-row-${id}`,
+        `#banner-card-${id}`,
+      ]),
+      '[data-add-banner]',
+    ])
   }
 
   const addButton = (
     <Button
+      data-add-banner
       icon={<PlusIcon aria-hidden="true" size={20} />}
       onClick={() => router.push(addressOf('new'))}
     >
@@ -296,7 +308,7 @@ function BannerList() {
             first={first}
             onDelete={(banner) => setAsking({ banner, what: 'delete' })}
             onMove={(banner, by) =>
-              void send(banner, ['/move', 'POST'], '', text.saveFailed, {
+              void send(banner, ['/move', 'POST'], null, text.saveFailed, {
                 up: by < 0,
               })
             }
@@ -304,7 +316,8 @@ function BannerList() {
               void send(
                 banner,
                 ['/show', 'POST'],
-                text.shownAgain,
+                ({ showing }) =>
+                  text.shownAgain[showing === 'planned' ? 'planned' : 'now'],
                 text.showAgainFailed,
               )
             }
@@ -335,7 +348,7 @@ function BannerList() {
             void send(
               asking.banner,
               ['/stop', 'POST'],
-              text.stopped,
+              () => text.stopped,
               text.stopFailed,
             )
           }
@@ -351,7 +364,7 @@ function BannerList() {
             void send(
               asking.banner,
               ['', 'DELETE'],
-              text.deleted,
+              () => text.deleted,
               text.deleteFailed,
             )
           }
@@ -375,8 +388,21 @@ function PositionTabs({
   positions: Position[]
   value?: string
 }) {
+  const row = useRef<HTMLDivElement>(null)
+  // Also for people who come back from a banner, or open the address of a position.
+  useEffect(() => {
+    const tabs = row.current
+    const tab = tabs?.querySelector('[aria-selected=true]')
+    if (!tabs || !tab) return
+    const [all, own] = [tabs, tab].map((one) => one.getBoundingClientRect())
+    if (own.left >= all.left && own.right <= all.right) return
+    // Moves only this row; scrollIntoView could also scroll the page.
+    tabs.scrollLeft += own.left - all.left - (all.width - own.width) / 2
+  }, [positions.length, value])
+
   return (
     <Flex
+      ref={row}
       aria-label={label}
       gap="4px"
       minH="46px"

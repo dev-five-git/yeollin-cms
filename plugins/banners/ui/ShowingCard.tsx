@@ -47,11 +47,20 @@ export function ShowingCard({
   const locked = !onChange
   const change = (next: Partial<Shared>) => onChange?.(next)
   const day = (name: 'endsOn' | 'startsOn', label: string, empty?: string) => (
-    <Box flex={['1', '0 0 150px']} minW="0">
+    <Box
+      flex={['1', '0 0 150px']}
+      id={name === 'endsOn' ? 'banner-lastDay' : undefined}
+      minW="0"
+    >
       <DayField
         disabled={locked}
         empty={empty}
-        invalid={Boolean(errors.endsOn)}
+        invalid={
+          // Only an end before the start is about both days.
+          name === 'endsOn'
+            ? Boolean(errors.endsOn)
+            : errors.endsOn === text.period.error
+        }
         label={label}
         locale={locale}
         onChange={(value) => change({ [name]: value })}

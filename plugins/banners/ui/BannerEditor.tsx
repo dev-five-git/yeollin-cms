@@ -59,7 +59,7 @@ import {
   positionsQuery,
   request,
 } from './api'
-import { DeleteBanner, StopBanner } from './BannerDialogs'
+import { DeleteBanner, SaveAndShow, StopBanner } from './BannerDialogs'
 import { ImageSlot } from './BannerImages'
 import { SHOWING_TONES } from './BannerRows'
 import { bannersText } from './banners-text'
@@ -137,12 +137,16 @@ export function BannerEditor({
   )
   const [openTab, setOpenTab] = useState<string | null>(null)
   const [errors, setErrors] = useState<Record<string, string>>({})
+  /** Languages with another image than the one that their description was for. */
+  const [replaced, setReplaced] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<unknown>(null)
   const [attempt, setAttempt] = useState(0)
   const [menuOpen, setMenuOpen] = useState(false)
-  const [asking, setAsking] = useState<'delete' | 'stop' | null>(null)
+  const [asking, setAsking] = useState<'delete' | 'show' | 'stop' | null>(null)
   const [conflict, setConflict] = useState<{
+    /** Whether to show the banner again once this is saved. */
+    andShow: boolean
     items: ContentConflict[]
     language: string
     latest?: Difference[]
@@ -178,6 +182,20 @@ export function BannerEditor({
     setBanner(loaded)
     setFields(loaded.fields)
     setShared({})
+    setReplaced([])
+  }
+  /** After something that applies at once. What is being written stays on the screen. */
+  const settle = (now: Banner) => {
+    if (!banner) return
+    const known = (['contentEdit', 'optionsEdit'] as const).every(
+      (part) => now[part].revision === banner[part].revision,
+    )
+    if (known) setBanner(now)
+    // Someone else has changed it as well. Saving has to tell, so the edits that the
+    // screen began with stay.
+    else if (dirty) {
+      setBanner({ ...banner, showing: now.showing, stopped: now.stopped })
+    } else show(now)
   }
   const take = (code: string, saved: Saved) =>
     setTranslations((current) => ({
@@ -247,7 +265,10 @@ export function BannerEditor({
     // The tab may have to change first.
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
-        const place = document.getElementById(`banner-${first}`)
+        const place = document.getElementById(
+          // The first day is in the same field, and it is not what is wrong.
+          first === 'endsOn' ? 'banner-lastDay' : `banner-${first}`,
+        )
         const control =
           place instanceof HTMLInputElement
             ? place
@@ -289,11 +310,12 @@ export function BannerEditor({
   }
 
   /** True if a dialog or the fields explain the failure. */
-  const explain = async (cause: unknown, code: string) => {
+  const explain = async (cause: unknown, code: string, andShow = false) => {
     if (!(cause instanceof ContentRequestError)) return false
     const { body } = cause
     if (body.code === 'EDIT_CONFLICT' && Array.isArray(body.conflicts)) {
       setConflict({
+        andShow,
         items: await withNames(body.conflicts as ContentConflict[]),
         language: code,
       })
@@ -330,7 +352,37 @@ export function BannerEditor({
     return false
   }
 
-  const save = async (seen: ContentConflict[] = []) => {
+  /** After the page has changed, for people who cannot see that. */
+  const readNotice = () =>
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const notice = document.getElementById('banner-notice')
+        notice?.focus({ preventScroll: true })
+        notice?.scrollIntoView({ block: 'center' })
+      }),
+    )
+
+  /** Shows again what has just been saved. True if the site has it. */
+  const showSaved = async (saved: Banner) => {
+    try {
+      const { showing } = await request<Banner>(`/${saved.id}/show`, 'POST')
+      showToast(
+        text.saveAndShow.done[showing === 'planned' ? 'planned' : 'now'],
+      )
+      return true
+    } catch (cause) {
+      if (cause instanceof ContentRequestError && cause.status === 409) {
+        // Its last day has ended in the meantime.
+        show(await request<Banner>(`/${saved.id}`))
+        readNotice()
+      } else if (!(await explain(cause, owner))) {
+        showToast(text.showAgainFailed, 'error')
+      }
+      return false
+    }
+  }
+
+  const save = async (seen: ContentConflict[] = [], andShow = false) => {
     if (sending.current || !check()) return
     setConflict(null)
     sending.current = true
@@ -402,12 +454,14 @@ export function BannerEditor({
       if (changedAgain) {
         show(await request<Banner>(`/${current.id}`))
         showToast(words.savedButChanged(nativeName(owner)), 'info')
-      } else {
+      } else if (!andShow) {
         showToast(words.saved)
         onClose()
-      }
+      } else if (await showSaved(current)) onClose()
     } catch (cause) {
-      if (!(await explain(cause, code))) showToast(words.failed, 'error')
+      if (!(await explain(cause, code, andShow))) {
+        showToast(words.failed, 'error')
+      }
     } finally {
       forgetLists(client)
       sending.current = false
@@ -418,7 +472,7 @@ export function BannerEditor({
   /** Applies at once. What is being written stays on the screen. */
   const apply = async (
     [path, method]: [string, string],
-    done: string,
+    done: (answer: Banner) => string,
     failed: string,
   ) => {
     if (!banner || sending.current) return
@@ -426,14 +480,17 @@ export function BannerEditor({
     setBusy(true)
     try {
       const answer = await request<Banner>(`/${banner.id}${path}`, method)
-      showToast(done)
+      showToast(done(answer))
       if (method === 'DELETE') onClose()
-      else setBanner(answer)
+      else settle(answer)
     } catch (cause) {
       if (cause instanceof ContentRequestError && cause.status === 409) {
         // Its days are over since the page was opened, or someone was faster.
         const now = await request<Banner>(`/${banner.id}`).catch(() => null)
-        if (now) setBanner(now)
+        if (now) {
+          settle(now)
+          readNotice()
+        }
       } else if (!(await explain(cause, owner))) showToast(failed, 'error')
     } finally {
       forgetLists(client)
@@ -443,9 +500,27 @@ export function BannerEditor({
     }
   }
 
+  /**
+   * The site gets what was saved last, and that may not be what is on the screen. So
+   * whoever has changed something saves it with the same press.
+   */
+  const showAgain = () => {
+    if (!dirty) {
+      return void apply(
+        ['/show', 'POST'],
+        ({ showing }) =>
+          text.shownAgain[showing === 'planned' ? 'planned' : 'now'],
+        text.showAgainFailed,
+      )
+    }
+    if (values.endsOn && values.endsOn < today) {
+      refuse(owner, { endsOn: text.period.past })
+    } else if (check()) setAsking('show')
+  }
+
   const compare = async () => {
     if (!conflict || !banner) return
-    const { items, language: code } = conflict
+    const { andShow, items, language: code } = conflict
     try {
       const mine = code === owner ? fields : translations[code].fields
       const latest =
@@ -509,6 +584,7 @@ export function BannerEditor({
         part,
       }))
       setConflict({
+        andShow,
         // The comparison names the edits that it shows, not the ones before.
         items: await withNames(edits),
         language: code,
@@ -669,13 +745,7 @@ export function BannerEditor({
     ) : (
       banner &&
       canShowAgain(banner, today) && (
-        <Button
-          disabled={busy}
-          onClick={() =>
-            void apply(['/show', 'POST'], text.shownAgain, text.showAgainFailed)
-          }
-          variant="secondary"
-        >
+        <Button disabled={busy} onClick={showAgain} variant="secondary">
           {text.showAgain}
         </Button>
       )
@@ -760,7 +830,9 @@ export function BannerEditor({
         />
       )}
       {notice && (
-        <Alert description={notice[1]} title={notice[0]} tone="info" />
+        <Box id="banner-notice" outline="none" tabIndex={-1}>
+          <Alert description={notice[1]} title={notice[0]} tone="info" />
+        </Box>
       )}
       {translation?.saved.textChangedAt && (
         <Alert
@@ -774,7 +846,13 @@ export function BannerEditor({
       <Grid
         alignItems="start"
         gap={['16px', '24px']}
-        gridTemplateColumns={['minmax(0, 1fr)', null, 'minmax(0, 1fr) 400px']}
+        // On tablets the buttons of the two images would lie on each other.
+        gridTemplateColumns={[
+          'minmax(0, 1fr)',
+          null,
+          null,
+          'minmax(0, 1fr) 400px',
+        ]}
       >
         <VStack gap={['16px', '24px']}>
           <SideCard
@@ -804,10 +882,18 @@ export function BannerEditor({
                           : text.images.mobileMissing
                     }
                     onChange={(image, alt) => {
+                      const written = shown.alt.trim()
+                      const before =
+                        shown[name] ??
+                        (translation?.saved ?? banner)?.fields[name]
+                      const other = image && before && image !== before
+                      if (other && written && alt !== written) {
+                        setReplaced((current) => [...current, tab])
+                      }
                       write({
                         [name]: image,
                         // What someone has written stays.
-                        ...(!shown.alt.trim() && alt && { alt }),
+                        ...(!written && alt && { alt }),
                       })
                     }}
                     suggestAlt={!translation}
@@ -821,13 +907,20 @@ export function BannerEditor({
                 id="banner-alt"
                 label={text.alt.label}
                 maxLength={240}
-                onChange={(event) => write({ alt: event.target.value })}
+                onChange={(event) => {
+                  setReplaced((current) => current.filter((one) => one !== tab))
+                  write({ alt: event.target.value })
+                }}
                 placeholder={text.alt.placeholder}
                 value={shown.alt}
                 warning={
-                  altRequired || !hasImage(shown) || shown.alt.trim()
-                    ? undefined
-                    : text.alt.warning
+                  shown.alt.trim()
+                    ? replaced.includes(tab)
+                      ? text.alt.replaced
+                      : undefined
+                    : altRequired || !hasImage(shown)
+                      ? undefined
+                      : text.alt.warning
                 }
               />
             </VStack>
@@ -920,8 +1013,19 @@ export function BannerEditor({
           busy={busy}
           onClose={() => setAsking(null)}
           onConfirm={() =>
-            void apply(['/stop', 'POST'], text.stopped, text.stopFailed)
+            void apply(['/stop', 'POST'], () => text.stopped, text.stopFailed)
           }
+          text={text}
+        />
+      )}
+      {asking === 'show' && (
+        <SaveAndShow
+          onClose={() => setAsking(null)}
+          onConfirm={() => {
+            setAsking(null)
+            void save([], true)
+          }}
+          planned={values.startsOn > today}
           text={text}
         />
       )}
@@ -931,7 +1035,7 @@ export function BannerEditor({
           name={banner.name}
           onClose={() => setAsking(null)}
           onConfirm={() =>
-            void apply(['', 'DELETE'], text.deleted, text.deleteFailed)
+            void apply(['', 'DELETE'], () => text.deleted, text.deleteFailed)
           }
           shown={banner.showing === 'shown'}
           text={text}
@@ -941,7 +1045,7 @@ export function BannerEditor({
         <ConflictNotice
           edits={seenEdits}
           onClose={() => setConflict(null)}
-          onSave={() => void save(conflict.items)}
+          onSave={() => void save(conflict.items, conflict.andShow)}
           onShow={() => void compare()}
           text={editText}
         />
@@ -951,7 +1055,7 @@ export function BannerEditor({
           differences={conflict.latest}
           edits={seenEdits}
           onClose={() => setConflict(null)}
-          onSave={() => void save(conflict.items)}
+          onSave={() => void save(conflict.items, conflict.andShow)}
           text={editText}
         />
       )}
