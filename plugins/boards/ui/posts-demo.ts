@@ -326,6 +326,7 @@ export function demoPosts(server: DemoServer, boards: () => Board[]) {
       posts.map((post) => ({
         collection: 'posts',
         id: post.id,
+        label: { en: 'Posts', ko: '게시판 글' },
         languages: answerOf(post, [
           ...new Set([...languages(), ...Object.keys(post.translations)]),
         ]).languages,
@@ -342,6 +343,13 @@ export function demoPosts(server: DemoServer, boards: () => Board[]) {
         title: post.title,
         updatedAt: post.updatedAt,
       })),
+    /** Takes the posts of a board away. Answers with what brings them back. */
+    discardAll: (board: string) => {
+      const own = posts.filter(({ boardId }) => boardId === board)
+      const others = posts.filter(({ boardId }) => boardId !== board)
+      posts.splice(0, posts.length, ...others)
+      return () => void posts.push(...own)
+    },
     /** Posts that had one of the categories have none from now on. */
     forget: (categories: string[]) => {
       for (const post of posts) {

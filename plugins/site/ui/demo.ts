@@ -97,25 +97,34 @@ function progress(codes: string[], server: DemoServer): LanguagesProgress {
   return {
     entriesInTrash: inTrash,
     languages: [...new Set([...codes, ...known])].map((code) => {
-      const states = documents.map(({ languages, status }) => ({
-        state:
-          languages.find(({ locale }) => locale === code)?.state ?? 'missing',
-        status,
-      }))
-      const finished = states.filter(
-        ({ state }) => state === 'complete' || state === 'outdated',
+      const states = documents.map(
+        ({ collection, label, languages, status }) => ({
+          collection,
+          label,
+          state:
+            languages.find(({ locale }) => locale === code)?.state ?? 'missing',
+          status,
+        }),
+      )
+      type State = (typeof states)[number]
+      const isFinished = ({ state }: State) =>
+        state === 'complete' || state === 'outdated'
+      const isIncomplete = ({ state }: State) => state !== 'complete'
+      const finished = states.filter(isFinished)
+      const kinds = Object.entries(
+        Object.groupBy(states, ({ collection }) => collection),
       )
       return {
         code,
-        collections: [
-          {
-            complete: finished.length,
-            label: 'Pages',
-            labelKo: '페이지',
-            total: documents.length,
-          },
-        ],
-        incomplete: states.filter(({ state }) => state !== 'complete').length,
+        collections: kinds.map(([name, own = []]) => ({
+          complete: own.filter(isFinished).length,
+          incomplete: own.filter(isIncomplete).length,
+          label: own[0].label.en,
+          labelKo: own[0].label.ko,
+          name,
+          total: own.length,
+        })),
+        incomplete: states.filter(isIncomplete).length,
         incompleteInTrash: code === 'ko' ? 0 : inTrash,
         published: finished.filter(({ status }) => status === 'published')
           .length,

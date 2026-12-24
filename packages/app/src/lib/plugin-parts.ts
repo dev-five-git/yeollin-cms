@@ -154,6 +154,8 @@ export interface DemoRequest {
 export interface DemoDocument {
   collection: string
   id: string
+  /** What people call the collection. */
+  label: Record<Locale, string>
   /** How far it is in each language, also in those that the site had before. */
   languages: { locale: string; state: string }[]
   /** Everything that it is made of, such as the references of its files. */

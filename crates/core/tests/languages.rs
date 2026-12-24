@@ -255,7 +255,9 @@ async fn a_translation_that_is_older_than_its_source_is_not_finished() {
     // It still shows on the site, so it counts among the finished ones.
     let progress = language_progress(&site.db, &site.collections, Trash::Kept).await.unwrap();
     let english = progress.iter().find(|language| language.code == "en").unwrap();
-    assert_eq!((english.collections[0].complete, english.incomplete), (1, 1));
+    let [pages] = &english.collections[..] else { panic!("one collection") };
+    assert_eq!((pages.name.as_str(), pages.complete, pages.incomplete), ("pages", 1, 1));
+    assert_eq!(english.incomplete, 1);
 }
 
 #[tokio::test]
