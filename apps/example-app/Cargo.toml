@@ -37,6 +37,7 @@ site = { path = "../../plugins/site" }
 dashboard = { path = "../../plugins/dashboard" }
 
 [dev-dependencies]
+chrono = { workspace = true }
 data-encoding = { workspace = true }
 reqwest = { workspace = true, features = ["json", "multipart"] }
 tempfile = { workspace = true }

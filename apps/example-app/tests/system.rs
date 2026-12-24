@@ -4950,6 +4950,123 @@ async fn assembled_system_writes_posts() {
 }
 
 #[tokio::test]
+async fn assembled_system_shows_posts_from_one_time_to_another() {
+    use chrono::{DateTime, Duration, Utc};
+    use reqwest::Method;
+
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let (admin, _) = sign_in(&client, &server, ADMIN).await;
+    let send = async |method: Method, path: &str, body: Value| {
+        let request = client.request(method, server.url(path)).bearer_auth(&admin);
+        let response = request.json(&body).send().await.unwrap();
+        (response.status().as_u16(), response.json::<Value>().await.unwrap_or_default())
+    };
+    let done = async |method: Method, path: &str, body: Value| {
+        let (code, answer) = send(method, path, body).await;
+        assert_eq!(code, 200, "{path}: {answer}");
+        answer
+    };
+    let board = async |slug: &str, periods: bool| {
+        let names = serde_json::json!({ "ko": slug });
+        let board = serde_json::json!({ "slug": slug, "names": names, "periodsEnabled": periods });
+        let board = done(Method::POST, "/api/boards", board).await;
+        board["id"].as_str().unwrap().to_string()
+    };
+    let notice = board("notice", true).await;
+    let posts = "/api/boards/posts";
+    let post = |board: &str, more: Value| {
+        let mut post = serde_json::json!({
+            "boardId": board, "title": "휴관 안내",
+            "fields": { "body": "본문", "heroImage": null },
+        });
+        post.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        post
+    };
+    // The site is in Seoul.
+    let day = |days: i64| (Utc::now() + Duration::hours(9) + Duration::days(days)).date_naive().to_string();
+    let after = |seconds: i64| (Utc::now() + Duration::seconds(seconds)).to_rfc3339();
+    let other = board("press", false).await;
+    for (board, more, code) in [
+        (&notice, serde_json::json!({ "publishAt": after(-60) }), "PAST_TIME"),
+        (&notice, serde_json::json!({ "endsOn": day(-1) }), "END_TOO_EARLY"),
+        (&notice, serde_json::json!({ "endsOn": day(0), "publishAt": after(3 * 86_400) }), "END_TOO_EARLY"),
+        (&notice, serde_json::json!({ "endsOn": "soon" }), "BAD_REQUEST"),
+        (&other, serde_json::json!({ "endsOn": day(1) }), "PERIODS_DISABLED"),
+    ] {
+        let (status, refused) = send(Method::POST, posts, post(board, more.clone())).await;
+        assert_eq!((status, &refused["code"]), (400, &code.into()), "{more}");
+    }
+
+    // A planned post waits for its time, which someone may still change.
+    let planned = post(&notice, serde_json::json!({ "publishAt": after(3600), "endsOn": day(1) }));
+    let planned = done(Method::POST, posts, planned).await;
+    assert_eq!((&planned["status"], &planned["endsOn"]), (&"draft".into(), &day(1).into()));
+    let at = format!("{posts}/{}", planned["id"].as_str().unwrap());
+    let waiting = done(Method::POST, &format!("{at}/publish"), Value::Null).await;
+    assert_eq!((&waiting["status"], &waiting["publishedAt"]), (&"scheduled".into(), &planned["publishAt"]));
+    let soon = after(2);
+    let waiting = done(Method::PUT, &at, serde_json::json!({ "publishAt": soon })).await;
+    let time = |value: &Value| DateTime::parse_from_rfc3339(value.as_str().unwrap()).unwrap();
+    assert_eq!(waiting["status"], "scheduled");
+    assert_eq!(time(&waiting["publishedAt"]), time(&soon.into()));
+    let listed = async |status: &str| {
+        let path = format!("{posts}?board={notice}&status={status}");
+        done(Method::GET, &path, Value::Null).await["total"].as_u64().unwrap()
+    };
+    assert_eq!([listed("scheduled").await, listed("published").await], [1, 0]);
+    let seen = async || done(Method::GET, &format!("/api/boards/{notice}"), Value::Null).await["publishedPosts"].clone();
+    assert_eq!(seen().await, 0);
+    tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+    assert_eq!(done(Method::GET, &at, Value::Null).await["status"], "published");
+    assert_eq!([listed("scheduled").await, listed("published").await], [0, 1]);
+    assert_eq!(seen().await, 1);
+
+    // Webhooks hear of it without anyone doing anything, and once the last day is over.
+    let db = Database::connect(server.writable_database_url()).await.unwrap();
+    let told = async |count: usize| {
+        for _ in 0..60 {
+            let sql = "SELECT payload FROM events WHERE name = 'content.seen_changed' ORDER BY id";
+            let rows = db
+                .query_all_raw(Statement::from_string(DbBackend::Sqlite, sql))
+                .await
+                .unwrap();
+            if rows.len() >= count {
+                let last: Value = rows.last().unwrap().try_get("", "payload").unwrap();
+                let own = &last["content"]["own"];
+                return (own["seenBefore"] == true, own["seen"] == true);
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        }
+        panic!("nobody was told");
+    };
+    assert_eq!(told(1).await, (false, true));
+    db.execute_raw(Statement::from_string(
+        DbBackend::Sqlite,
+        "UPDATE boards_posts SET ends_on = '2026-01-01'",
+    ))
+    .await
+    .unwrap();
+    assert_eq!(done(Method::GET, &at, Value::Null).await["status"], "ended");
+    assert_eq!([listed("ended").await, listed("published").await], [1, 0]);
+    assert_eq!(told(2).await, (true, false));
+    // A later last day brings it back at once.
+    let longer = done(Method::PUT, &at, serde_json::json!({ "endsOn": day(3) })).await;
+    assert_eq!((&longer["status"], seen().await), (&"published".into(), 1.into()));
+
+    // What only was planned has never been published.
+    let planned = post(&notice, serde_json::json!({ "publishAt": after(3600) }));
+    let planned = done(Method::POST, posts, planned).await;
+    let at = format!("{posts}/{}", planned["id"].as_str().unwrap());
+    done(Method::POST, &format!("{at}/publish"), Value::Null).await;
+    let stopped = done(Method::POST, &format!("{at}/unpublish"), Value::Null).await;
+    assert_eq!(
+        (&stopped["status"], &stopped["publishAt"], &stopped["firstPublishedAt"]),
+        (&"draft".into(), &Value::Null, &Value::Null)
+    );
+}
+
+#[tokio::test]
 async fn assembled_system_keeps_deleted_things_in_the_trash() {
     use reqwest::{multipart, Method};
 

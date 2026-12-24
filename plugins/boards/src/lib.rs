@@ -5,9 +5,13 @@ mod audit;
 mod board;
 pub mod models;
 mod names;
+mod options;
 mod post;
 pub mod routes;
 mod trash;
+mod visibility;
+
+use yeollin_plugin::PluginJob;
 
 yeollin_plugin::yeollin_plugin! {
     name: "boards",
@@ -18,7 +22,9 @@ yeollin_plugin::yeollin_plugin! {
     description_ko: "공지사항 같은 게시판을 만들고, 글에 쓸 기능을 정합니다.",
     own_content: [post::content()],
     trash: [trash::boards(), trash::posts()],
+    jobs: [PluginJob::new("visibility", visibility::PAUSE, visibility::watch)],
 }
 
 pub use models::{boards, categories, old_slugs, posts};
 pub use post::PostFields;
+pub use visibility::PostStatus;

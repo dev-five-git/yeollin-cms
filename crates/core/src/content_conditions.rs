@@ -1,7 +1,9 @@
 //! Conditions for plugins that list their [`OwnContent`](crate::OwnContent) by what they
 //! keep about it, to use in [`ContentQuery`](crate::ContentQuery).
 
+use chrono::{DateTime, Utc};
 use sea_orm::{
+    prelude::DateTimeWithTimeZone,
     sea_query::{SelectStatement, SimpleExpr},
     ColumnTrait, Condition,
 };
@@ -26,4 +28,13 @@ pub fn entry_was_published(was: bool) -> SimpleExpr {
         false => times.into_iter().fold(Condition::all(), |all, time| all.add(time.is_null())),
     }
     .into()
+}
+
+/// Published entries whose time has come, or those that are still planned.
+pub fn entry_published_by(now: DateTime<Utc>, has_come: bool) -> SimpleExpr {
+    let now = DateTimeWithTimeZone::from(now);
+    match has_come {
+        true => Column::PublishedAt.lte(now),
+        false => Column::PublishedAt.gt(now),
+    }
 }

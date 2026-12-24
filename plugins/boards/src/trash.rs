@@ -108,6 +108,8 @@ fn restore_post<'a>(
                 own.category_id = None;
             }
         }
+        own.publish_at = None;
+        own.seen = false;
         let collections = ContentCollections::new([content().shape()], Images::Served);
         restore_content(transaction, &collections, &actor, &item, None).await?;
         let db = transaction.connection();

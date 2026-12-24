@@ -10,14 +10,14 @@ use axum::{
     Extension, Json,
 };
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, DatabaseConnection, EntityTrait, IntoActiveModel, NotSet,
+    ActiveModelTrait, ColumnTrait, Condition, DatabaseConnection, EntityTrait, NotSet,
     QueryFilter, Set,
 };
 use serde::{Deserialize, Serialize};
 use vespera::Schema;
 use yeollin_plugin::{
     yeollin_core::{
-        entry_in, entry_title_contains, entry_was_published, ContentCreated, ContentDeleted,
+        entry_in, entry_published_by, entry_title_contains, entry_was_published, ContentCreated, ContentDeleted,
         ContentEdit, ContentPublished, ContentQuery, ContentSort, ContentTranslation,
         ContentUnpublished, ContentUpdated, Images, LanguageState, LanguageStatus, SortOrder,
         TranslationInput,
@@ -31,30 +31,13 @@ use crate::{
     board::{random_id, Board},
     models::posts,
     names::unreadable,
+    options::{OptionChanges, Options},
     post::{entry_ids, find, options_edit, repository, Post, PostFields},
+    visibility::{Clock, PostStatus},
 };
 
 /// What a list calls posts without a category.
 const NO_CATEGORY: &str = "none";
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Schema)]
-#[serde(rename_all = "camelCase")]
-pub enum PostStatus {
-    Draft,
-    Published,
-    /// It was published before.
-    Unpublished,
-}
-
-impl PostStatus {
-    fn of(record: &ContentRecord<PostFields>) -> Self {
-        match (record.status, &record.first_published_at) {
-            (ContentStatus::Published, _) => Self::Published,
-            (ContentStatus::Draft, Some(_)) => Self::Unpublished,
-            (ContentStatus::Draft, None) => Self::Draft,
-        }
-    }
-}
 
 #[derive(Clone, Debug, Serialize, Schema)]
 #[serde(rename_all = "camelCase")]
@@ -68,6 +51,10 @@ pub struct PostResponse {
     pub category_id: Option<String>,
     /// Stays while the board does not pin posts.
     pub pinned: bool,
+    /// When to publish it. Nothing to do so at once.
+    pub publish_at: Option<String>,
+    /// Last day on which visitors can see it, such as `2026-11-09`. Nothing if it stays.
+    pub ends_on: Option<String>,
     pub title: String,
     pub status: PostStatus,
     pub author: String,
@@ -75,6 +62,7 @@ pub struct PostResponse {
     pub created_at: String,
     pub updated_at: String,
     pub updated_by: String,
+    /// Still to come while it is scheduled.
     pub published_at: Option<String>,
     /// Stays when the post is taken down.
     pub first_published_at: Option<String>,
@@ -84,21 +72,23 @@ pub struct PostResponse {
     pub content_edit: ContentEdit,
     /// Last edit of the image.
     pub media_edit: ContentEdit,
-    /// Last edit of the category or the pin.
+    /// Last edit of the category, the pin, or when it is on the site.
     pub options_edit: ContentEdit,
     /// State of the texts and the image that translations are made from.
     pub source_revision: i32,
 }
 
 impl PostResponse {
-    fn new(own: posts::Model, record: ContentRecord<PostFields>) -> Self {
+    fn new(own: posts::Model, record: ContentRecord<PostFields>, clock: &Clock) -> Self {
         Self {
+            status: clock.status_of(&own, &record),
             number: own.number,
             options_edit: options_edit(&own),
             board_id: own.board_id,
             category_id: own.category_id,
             pinned: own.pinned,
-            status: PostStatus::of(&record),
+            publish_at: own.publish_at.map(|time| time.to_rfc3339()),
+            ends_on: own.ends_on.map(|day| day.to_string()),
             id: record.id,
             title: record.title,
             author: record.author,
@@ -155,6 +145,10 @@ pub struct CreatePostRequest {
     pub category_id: Option<String>,
     #[serde(default)]
     pub pinned: bool,
+    /// Such as `2026-12-20T09:00:00+09:00`.
+    pub publish_at: Option<String>,
+    /// Such as `2026-11-09`.
+    pub ends_on: Option<String>,
 }
 
 /// Revisions that were on screen. A part left out is not checked.
@@ -177,6 +171,10 @@ pub struct UpdatePostRequest {
     /// Empty for no category.
     pub category_id: Option<String>,
     pub pinned: Option<bool>,
+    /// When to publish it, empty for at once. A post that is on the site keeps its time.
+    pub publish_at: Option<String>,
+    /// Last day on the site, empty if it stays.
+    pub ends_on: Option<String>,
     /// Saving fails with `EDIT_CONFLICT` if a part that it changes has a newer revision.
     pub base: Option<PostBase>,
 }
@@ -262,31 +260,51 @@ pub async fn list_posts(
     let newest_first = sort == ContentSort::PublishedAt && order == SortOrder::Desc;
     let pinned_first = board.pinning_enabled && everything && newest_first;
 
-    let category = query.category.as_deref().map(|category| match category {
-        NO_CATEGORY => posts::Column::CategoryId.is_null(),
-        id => posts::Column::CategoryId.eq(id),
-    });
-    let mut only = vec![entry_in(entry_ids(&board.id, category))];
+    let clock = Clock::read(&db).await?;
+    let mut own = vec![];
+    match query.category.as_deref() {
+        Some(NO_CATEGORY) => own.push(posts::Column::CategoryId.is_null()),
+        Some(id) => own.push(posts::Column::CategoryId.eq(id)),
+        None => {}
+    }
+    let mut only = vec![];
     only.extend(search.map(entry_title_contains));
-    only.extend(match query.status {
-        Some(PostStatus::Draft) => Some(entry_was_published(false)),
-        Some(PostStatus::Unpublished) => Some(entry_was_published(true)),
-        Some(PostStatus::Published) | None => None,
-    });
+    match query.status {
+        Some(PostStatus::Draft) => only.push(entry_was_published(false)),
+        Some(PostStatus::Unpublished) => only.push(entry_was_published(true)),
+        Some(PostStatus::Scheduled) => only.push(entry_published_by(clock.now, false)),
+        Some(PostStatus::Published) => {
+            only.push(entry_published_by(clock.now, true));
+            own.push(
+                Condition::any()
+                    .add(posts::Column::EndsOn.is_null())
+                    .add(posts::Column::EndsOn.gte(clock.today()))
+                    .into(),
+            );
+        }
+        Some(PostStatus::Ended) => {
+            only.push(entry_published_by(clock.now, true));
+            own.push(posts::Column::EndsOn.lt(clock.today()));
+        }
+        None => {}
+    }
+    only.push(entry_in(entry_ids(&board.id, own)));
     let found = repository(db.clone(), images)
         .list(ContentQuery {
             page: query.page.unwrap_or(1),
             page_size: query.page_size.unwrap_or(DEFAULT_CONTENT_PAGE_SIZE),
             status: query.status.map(|status| match status {
-                PostStatus::Published => ContentStatus::Published,
                 PostStatus::Draft | PostStatus::Unpublished => ContentStatus::Draft,
+                PostStatus::Scheduled | PostStatus::Published | PostStatus::Ended => {
+                    ContentStatus::Published
+                }
             }),
             incomplete: query.incomplete,
             sort,
             order,
             only,
             first: pinned_first
-                .then(|| entry_in(entry_ids(&board.id, Some(posts::Column::Pinned.eq(true))))),
+                .then(|| entry_in(entry_ids(&board.id, vec![posts::Column::Pinned.eq(true)]))),
             search: None,
         })
         .await?;
@@ -304,7 +322,7 @@ pub async fn list_posts(
             .entries
             .into_iter()
             // Nothing if someone has just deleted it.
-            .filter_map(|record| Some(PostResponse::new(own.remove(&record.id)?, record)))
+            .filter_map(|record| Some(PostResponse::new(own.remove(&record.id)?, record, &clock)))
             .collect(),
         total: found.total,
         page: found.page,
@@ -325,8 +343,18 @@ pub async fn create_post(
     let repository = repository(db, images);
     let mut transaction = events.begin().await?;
     let db = transaction.connection();
+    let clock = Clock::read(db).await?;
     let board = Board::find(db, &request.board_id).await?;
-    let category_id = board.category(request.category_id.unwrap_or_default())?;
+    let options = Options::default().change(
+        OptionChanges {
+            category_id: request.category_id,
+            pinned: Some(request.pinned),
+            publish_at: request.publish_at,
+            ends_on: request.ends_on,
+        },
+        &board,
+        &clock,
+    )?;
     let input = NewContent {
         title: request.title,
         // Nobody sees it. Posts have numbers.
@@ -338,23 +366,26 @@ pub async fn create_post(
         number: NotSet,
         entry_id: Set(record.id.clone()),
         board_id: Set(board.board.id.clone()),
-        category_id: Set(category_id),
-        pinned: Set(request.pinned),
+        category_id: Set(options.category_id),
+        pinned: Set(options.pinned),
+        publish_at: Set(options.publish_at),
+        ends_on: Set(options.ends_on),
+        seen: Set(false),
         options_edit: Set(0),
         options_edited_at: Set(None),
         options_edited_by: Set(None),
     }
     .insert(db)
     .await?;
-    let post = Post { own, board };
+    let mut post = Post { own, board };
     transaction
         .emit(&ContentCreated {
             actor: current.sub,
-            content: post.told(repository.snapshot(&record)?, false, false),
+            content: post.tell(repository.snapshot(&record)?, false),
         })
         .await?;
     transaction.commit().await?;
-    Ok(Json(PostResponse::new(post.own, record)))
+    Ok(Json(PostResponse::new(post.own, record, &clock)))
 }
 
 /// Read a post.
@@ -367,7 +398,8 @@ pub async fn get_post(
 ) -> Result<Json<PostResponse>, PluginError> {
     current.require_staff()?;
     let record = repository(db.clone(), images).get(&id).await?;
-    Ok(Json(PostResponse::new(find(&db, &id).await?, record)))
+    let own = find(&db, &id).await?;
+    Ok(Json(PostResponse::new(own, record, &Clock::read(&db).await?)))
 }
 
 /// Change a post in the default language, and what every language shares.
@@ -384,27 +416,35 @@ pub async fn update_post(
     let repository = repository(db, images);
     let mut transaction = events.begin().await?;
     let db = transaction.connection();
+    let clock = Clock::read(db).await?;
     let (mut post, before) = Post::open(db, &repository, &id).await?;
+    let status = clock.status_of(&post.own, &before);
     let base = request.base.unwrap_or_default();
 
     let mut unseen = vec![];
-    let category_id = match request.category_id {
-        Some(category) => post.board.category(category)?,
-        None => post.own.category_id.clone(),
-    };
-    let pinned = request.pinned.unwrap_or(post.own.pinned);
-    if category_id != post.own.category_id || pinned != post.own.pinned {
+    let options = Options::of(&post.own);
+    let mut wanted = options.clone().change(
+        OptionChanges {
+            category_id: request.category_id,
+            pinned: request.pinned,
+            publish_at: request.publish_at,
+            ends_on: request.ends_on,
+        },
+        &post.board,
+        &clock,
+    )?;
+    if matches!(status, PostStatus::Published | PostStatus::Ended) {
+        wanted.publish_at = options.publish_at;
+    }
+    let moved = wanted.publish_at != options.publish_at;
+    if wanted != options {
         if base.options.is_some_and(|seen| seen != post.own.options_edit) {
             unseen.push(EditConflict {
                 part: "options".to_string(),
                 edit: options_edit(&post.own),
             });
         }
-        post.own.category_id = category_id;
-        post.own.pinned = pinned;
-        post.own.options_edit += 1;
-        post.own.options_edited_at = Some(chrono::Utc::now().into());
-        post.own.options_edited_by = Some(current.sub.clone());
+        wanted.put(&mut post.own, &current.sub);
     }
 
     let patch = ContentPatch {
@@ -429,19 +469,20 @@ pub async fn update_post(
         }
         Err(error) => return Err(error.into()),
     };
-    let Some(record) = record.filter(|_| unseen.is_empty()) else {
+    let Some(mut record) = record.filter(|_| unseen.is_empty()) else {
         return Err(PluginError::edit_conflict(unseen));
     };
-    post.own.clone().into_active_model().reset_all().update(db).await?;
-    let seen = post.seen(record.status);
-    transaction
-        .emit(&ContentUpdated {
-            actor: current.sub,
-            content: post.told(repository.snapshot(&record)?, seen, seen),
-        })
-        .await?;
+    if moved && status == PostStatus::Scheduled {
+        // Without a time it does not wait any longer.
+        let time = post.own.publish_at.map_or(clock.now, |time| time.to_utc());
+        (record, _) = repository.publish_from(db, &current.sub, &id, time).await?;
+    }
+    let seen = post.is_seen(clock.status_of(&post.own, &record));
+    let content = post.tell(repository.snapshot(&record)?, seen);
+    post.save(db).await?;
+    transaction.emit(&ContentUpdated { actor: current.sub, content }).await?;
     transaction.commit().await?;
-    Ok(Json(PostResponse::new(post.own, record)))
+    Ok(Json(PostResponse::new(post.own, record, &clock)))
 }
 
 /// Read a post in one of the other languages, empty until someone writes it.
@@ -471,7 +512,8 @@ pub async fn save_post_translation(
     let repository = repository(db, images);
     let mut transaction = events.begin().await?;
     let db = transaction.connection();
-    let (post, record) = Post::open(db, &repository, &id).await?;
+    let clock = Clock::read(db).await?;
+    let (mut post, record) = Post::open(db, &repository, &id).await?;
     let input = TranslationInput {
         title: request.title,
         fields: request.fields,
@@ -484,14 +526,15 @@ pub async fn save_post_translation(
         .await?;
     saved.published = saved
         .published
-        .filter(|_| post.seen(record.status))
-        .map(|content| post.told(content, true, true));
+        .filter(|_| post.is_seen(clock.status_of(&post.own, &record)))
+        .map(|content| post.tell(content, true));
+    post.save(db).await?;
     transaction.emit(&saved).await?;
     transaction.commit().await?;
     Ok(Json(translation.into()))
 }
 
-/// Publish a post.
+/// Publish a post, at once or at the time that it has.
 #[vespera::route(post, path = "/{id}/publish", tags = ["posts"])]
 pub async fn publish_post(
     Extension(db): Extension<DatabaseConnection>,
@@ -504,28 +547,29 @@ pub async fn publish_post(
     let repository = repository(db, images);
     let mut transaction = events.begin().await?;
     let db = transaction.connection();
-    let (post, _) = Post::open(db, &repository, &id).await?;
+    let clock = Clock::read(db).await?;
+    let (mut post, before) = Post::open(db, &repository, &id).await?;
     if post.board.board.approval_enabled {
         return Err(PluginError::conflict("Someone else has to approve posts of this board")
             .with_code("APPROVAL_REQUIRED"));
     }
-    let (record, changed) = repository
-        .transition_in(db, &current.sub, &id, ContentStatus::Published)
-        .await?;
-    if changed {
-        let content = repository.snapshot(&record)?;
-        transaction
-            .emit(&ContentPublished {
-                actor: current.sub,
-                content: post.told(content, false, post.seen(record.status)),
-            })
-            .await?;
-        transaction.commit().await?;
+    if before.status == ContentStatus::Published {
+        return Ok(Json(PostResponse::new(post.own, before, &clock)));
     }
-    Ok(Json(PostResponse::new(post.own, record)))
+    let options = Options::of(&post.own);
+    options.check_start(&clock)?;
+    options.check_end(&clock)?;
+    let time = options.publish_at.map_or(clock.now, |time| time.to_utc());
+    let (record, _) = repository.publish_from(db, &current.sub, &id, time).await?;
+    let seen = post.is_seen(clock.status_of(&post.own, &record));
+    let content = post.tell(repository.snapshot(&record)?, seen);
+    post.save(db).await?;
+    transaction.emit(&ContentPublished { actor: current.sub, content }).await?;
+    transaction.commit().await?;
+    Ok(Json(PostResponse::new(post.own, record, &clock)))
 }
 
-/// Take a post down.
+/// Take a post down. One that is scheduled does not wait any longer.
 #[vespera::route(post, path = "/{id}/unpublish", tags = ["posts"])]
 pub async fn unpublish_post(
     Extension(db): Extension<DatabaseConnection>,
@@ -538,21 +582,19 @@ pub async fn unpublish_post(
     let repository = repository(db, images);
     let mut transaction = events.begin().await?;
     let db = transaction.connection();
-    let (post, before) = Post::open(db, &repository, &id).await?;
+    let clock = Clock::read(db).await?;
+    let (mut post, _) = Post::open(db, &repository, &id).await?;
     let (record, changed) = repository
         .transition_in(db, &current.sub, &id, ContentStatus::Draft)
         .await?;
     if changed {
-        let content = repository.snapshot(&record)?;
-        transaction
-            .emit(&ContentUnpublished {
-                actor: current.sub,
-                content: post.told(content, post.seen(before.status), false),
-            })
-            .await?;
+        post.own.publish_at = None;
+        let content = post.tell(repository.snapshot(&record)?, false);
+        post.save(db).await?;
+        transaction.emit(&ContentUnpublished { actor: current.sub, content }).await?;
         transaction.commit().await?;
     }
-    Ok(Json(PostResponse::new(post.own, record)))
+    Ok(Json(PostResponse::new(post.own, record, &clock)))
 }
 
 /// Delete a post. It can come back from the trash, with the same number.
@@ -569,14 +611,14 @@ pub async fn delete_post(
     let repository = repository(db, images);
     let mut transaction = events.begin().await?;
     let db = transaction.connection();
-    let (post, _) = Post::open(db, &repository, &id).await?;
+    let (mut post, _) = Post::open(db, &repository, &id).await?;
     let own = serde_json::to_value(&post.own).map_err(unreadable)?;
     let record = repository.delete_in(db, trash, &current.sub, &id, own).await?;
     posts::Entity::delete_by_id(post.own.number).exec(db).await?;
     transaction
         .emit(&ContentDeleted {
             actor: current.sub,
-            content: post.told(repository.snapshot(&record)?, post.seen(record.status), false),
+            content: post.tell(repository.snapshot(&record)?, false),
         })
         .await?;
     transaction.commit().await?;
