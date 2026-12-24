@@ -693,6 +693,7 @@ struct PluginDef {
     trash: Vec<Expr>,
     restores_trash: bool,
     serves_images: bool,
+    needs_content: bool,
     personal_data: bool,
     shows_activity: bool,
 }
@@ -724,6 +725,7 @@ impl Parse for PluginDef {
         let mut trash = vec![];
         let mut restores_trash = false;
         let mut serves_images = false;
+        let mut needs_content = false;
         let mut personal_data = false;
         let mut shows_activity = false;
 
@@ -839,6 +841,10 @@ impl Parse for PluginDef {
                     let val: LitBool = input.parse()?;
                     serves_images = val.value();
                 }
+                "needs_content" => {
+                    let val: LitBool = input.parse()?;
+                    needs_content = val.value();
+                }
                 "personal_data" => {
                     let val: LitBool = input.parse()?;
                     personal_data = val.value();
@@ -896,6 +902,7 @@ impl Parse for PluginDef {
             trash,
             restores_trash,
             serves_images,
+            needs_content,
             personal_data,
             shows_activity,
         })
@@ -1317,6 +1324,7 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
     });
     let restores_trash_setter = def.restores_trash.then(|| quote! { .restores_trash() });
     let serves_images_setter = def.serves_images.then(|| quote! { .serves_images() });
+    let needs_content_setter = def.needs_content.then(|| quote! { .needs_content() });
     let personal_data_setter = def.personal_data.then(|| quote! { .personal_data() });
     let shows_activity_setter = def.shows_activity.then(|| quote! { .shows_activity() });
     let always_in_menu_setter = def.always_in_menu.then(|| quote! { .always_in_menu() });
@@ -1357,6 +1365,7 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
                 #(#trash_setters)*
                 #restores_trash_setter
                 #serves_images_setter
+                #needs_content_setter
                 #personal_data_setter
                 #shows_activity_setter
                 .build()

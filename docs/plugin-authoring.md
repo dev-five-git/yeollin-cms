@@ -114,6 +114,7 @@ collected automatically.
 | `widgets` | no | expression list | Offer numbers and charts for the dashboard. See [Dashboard widgets](#dashboard-widgets). |
 | `restores_trash` | no | bool literal | Keep what people delete, because this plugin brings it back. For the `trash` plugin, or one that takes its place. |
 | `serves_images` | no | bool literal | This plugin serves the images that content refers to with `media:`. Without one the public API and webhooks leave images out. For the `media` plugin, or one that takes its place. |
+| `needs_content` | no | bool literal | The pages of the plugin are of no use without content, so they stay out of the menu of an application without content collections. |
 | `personal_data` | no | bool literal | The plugin handles personal data of visitors. An application with it cannot be assembled without a plugin that shows who used the data. |
 | `shows_activity` | no | bool literal | This plugin shows who did what with personal data. For the `audit-log` plugin, or one that takes its place. |
 | `trash` | no | expression list | Kinds of things that the plugin deletes into the trash. See [The trash](#the-trash). |
@@ -549,42 +550,37 @@ Content may store media references such as
 the field type and store that reference, not `/api/media/file?...`, an original
 filename, or a runtime storage path.
 
-### Full-text content search
+### Content search
 
-The `search` plugin provides ranked content search without an external service.
-It requires SQLite with FTS5 enabled, creates its ordinary projection table and
-FTS5 virtual table during plugin initialization, and backfills every existing
-content entry on startup. Content is the first indexed subject; each result
-therefore carries `subject: "content"`, the collection and content ID, status,
-updated time, and the collection editor URL.
+The `search` plugin finds content by what is written in it, in every language of the
+site and without an external service. A new collection needs nothing to be found: the
+plugin looks in the title and in what `ContentFields::text` returns, which is also
+what translators work from. Leave out of `text` what nobody would look for, such as
+references to files.
 
-The searchable document contains the title with a higher ranking weight, plus
-the collection, slug, author, and every scalar value recursively found in the
-typed `fields` JSON. Object keys and null values are not indexed. Draft and
-published entries both belong to the index, so the search handler calls
-`require_staff()` and the frontend handles a bare 403.
+The plugin keeps the texts in small letters in a table of its own, with the version of
+each. Every search first reads the texts that have changed since the last one. No
+event has to tell it about edits, translations, another default language, or the trash,
+and saving content never waits for the index or fails because of it. The table starts
+empty with the server, so the first search takes longer. It needs SQLite.
 
-Create, update, publish, unpublish, delete, and restore are applied by an Inline
-subscriber using the same `DatabaseTransaction` as the content write. If the
-projection or FTS trigger fails, the content write and its event roll back too.
-The startup synchronization repairs a missing initial projection when `search`
-is installed after content already exists.
-
-`GET /api/search` accepts these query parameters:
+`GET /api/search` is for everyone who is signed in, as it also finds drafts:
 
 | Parameter | Meaning |
 |-----------|---------|
-| `q` | Required search text, at most 200 characters and 12 alphanumeric terms. |
-| `page`, `pageSize` | Pagination; page size is clamped to 1–50. |
-| `collection` | Optional exact lowercase kebab-case collection name. |
-| `status` | Optional exact `draft` or `published` filter. |
+| `q` | Words of 2 to 200 letters in all, in capital or small letters. An entry has to have every word in the title or the text of one language. A word can be a part of a longer one, so `축제` finds `문화축제`. |
+| `page`, `pageSize` | 20 on a page, at most 50. |
+| `status` | `draft` or `published`. |
+| `language` | Code of a language of the site, to look in that one only. |
 
-Punctuation in `q` becomes a separator, while word-like FTS operators are quoted
-as literal terms instead of syntax. Every term becomes a quoted prefix and terms
-are combined with `AND`, so `launch check` safely matches documents containing
-prefixes of both words. The API returns title-weighted relevance order and a
-plain-text FTS snippet; clients must still render all returned content as text
-rather than trusted HTML.
+Entries with the words in the title come first, and among them the ones changed last.
+`languages` names every language that has the words, in the order of the site, and
+`title` and `excerpt` are in the first of them. The excerpt is plain text; clients must
+not treat it as HTML. The editor of an entry opens in another language with `lang` in
+its address, such as `/content/pages?edit=0123&lang=en`.
+
+Texts in languages that the site does not have anymore, entries in the trash, and
+entries of plugins that are not part of the application are not found.
 
 ## Typed events and subscribers
 

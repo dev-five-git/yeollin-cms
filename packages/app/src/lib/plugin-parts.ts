@@ -152,18 +152,16 @@ export interface DemoRequest {
 
 export interface DemoDocument {
   collection: string
-  excerpt: string
   id: string
-  /** How far it is in each language, the default one among them. */
+  /** How far it is in each language, also in those that the site had before. */
   languages: { locale: string; state: string }[]
-  status: string
-  /** Everything that is written in it. */
-  text: string
+  /** Everything that it is made of, such as the references of its files. */
+  source: string
+  status: 'draft' | 'published'
+  /** What is written in each language of the site, the default one first. */
+  texts: { locale: string; text: string; title: string }[]
   title: string
-  /** The same in the other languages. */
-  translations: string
   updatedAt: string
-  url: string
 }
 
 export interface DemoRecord extends ActivityRecord {

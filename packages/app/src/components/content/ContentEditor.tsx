@@ -105,6 +105,7 @@ export function ContentEditor({
   id,
   label,
   labelKo,
+  language = null,
   listAddress,
   onClose,
   onCreated,
@@ -116,6 +117,8 @@ export function ContentEditor({
   id: string | null
   label: string
   labelKo?: string
+  /** To begin with, if it is one of the others. */
+  language?: string | null
   listAddress: string
   onClose: () => void
   onCreated: (id: string) => void
@@ -192,12 +195,27 @@ export function ContentEditor({
     setRemovedSlugs([])
   }
 
+  const take = (language: string, saved: ContentTranslation) =>
+    setTranslations((current) => ({
+      ...current,
+      [language]: { complete: saved.complete, draft: draftOf(saved), saved },
+    }))
+
   useEffect(() => {
     if (id === null) return
     let cancelled = false
-    loadEntry(apiPath, id).then(
-      (loaded) => {
-        if (!cancelled) show(loaded)
+    Promise.all([
+      loadEntry(apiPath, id),
+      // Someone may have removed the language, which is no reason to show nothing.
+      language && loadTranslation(apiPath, id, language).catch(() => null),
+    ]).then(
+      ([loaded, translated]) => {
+        if (cancelled) return
+        show(loaded)
+        if (language && translated) {
+          take(language, translated)
+          setOpenTab(language)
+        }
       },
       (cause: unknown) => {
         if (!cancelled) setFailure(cause)
@@ -206,7 +224,7 @@ export function ContentEditor({
     return () => {
       cancelled = true
     }
-  }, [apiPath, attempt, id])
+  }, [apiPath, attempt, id, language])
 
   const time = (value: string) =>
     new Intl.DateTimeFormat('sv-SE', {
@@ -215,12 +233,6 @@ export function ContentEditor({
       timeZone,
     }).format(new Date(value))
   const day = (value: string) => time(value).slice(0, 10)
-
-  const take = (language: string, saved: ContentTranslation) =>
-    setTranslations((current) => ({
-      ...current,
-      [language]: { complete: saved.complete, draft: draftOf(saved), saved },
-    }))
 
   const open = async (language: string) => {
     setErrors({})

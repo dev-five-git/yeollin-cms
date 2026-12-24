@@ -17,6 +17,7 @@ export function ListTools({
   after,
   children,
   filters,
+  forSearch = false,
   onChange,
   onSearch,
   placeholder,
@@ -27,6 +28,8 @@ export function ListTools({
   /** Buttons at the end of the row. */
   children?: ReactNode
   filters: ListFilter[]
+  /** The page is there to search, and tells itself what people look for. */
+  forSearch?: boolean
   onChange: (values: Record<string, string>) => void
   onSearch: (search: string) => void
   placeholder: string
@@ -44,11 +47,12 @@ export function ListTools({
   )
   // Without filters, the box itself shows the only condition.
   const conditions = filters.length
-    ? [...(search ? [`"${search}"`] : []), ...chosen]
+    ? [...(search && !forSearch ? [`"${search}"`] : []), ...chosen]
     : []
   const leads = filters.some(({ leading }) => leading)
   const clearable =
-    Boolean(search) || filters.some(({ leading, value }) => value && !leading)
+    (Boolean(search) && !forSearch) ||
+    filters.some(({ leading, value }) => value && !leading)
 
   const selects = (leading: boolean) =>
     filters
@@ -57,7 +61,7 @@ export function ListTools({
         <Box
           key={id}
           display={['none', 'block']}
-          flex={leading ? '0 1 280px' : '0 0 160px'}
+          flex={leading ? '0 1 280px' : forSearch ? '0 0 140px' : '0 0 160px'}
           minW="0"
         >
           <SelectField
@@ -91,11 +95,15 @@ export function ListTools({
           {selects(true)}
           <Box
             as="search"
-            flex={['1', leads ? '0 1 280px' : '0 1 320px']}
+            flex={[
+              '1',
+              forSearch ? '0 1 480px' : leads ? '0 1 280px' : '0 1 320px',
+            ]}
             minW="0"
           >
             <SearchBox
               key={box}
+              focused={forSearch && !search}
               onSearch={onSearch}
               placeholder={placeholder}
               search={search}
@@ -154,6 +162,10 @@ export function ListTools({
               flexShrink={0}
               m="-12px"
               onClick={() => {
+                if (forSearch) {
+                  onChange(clearedFilters(filters))
+                  return
+                }
                 setBox(box + 1)
                 onChange({ ...clearedFilters(filters), search: '' })
               }}

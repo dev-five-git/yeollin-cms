@@ -3,7 +3,12 @@
 import { Box, Flex, Image, Text, VStack } from '@devup-ui/react'
 
 import { Button } from '@/components/common/Button'
-import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import {
+  Modal,
+  ModalActions,
+  ModalBody,
+  useCloseModal,
+} from '@/components/common/Modal'
 import { imageAddress, useImageInfo } from '@/lib/images'
 
 import { type EditWords, type SeenEdit, useEditText } from './edit-text'
@@ -92,7 +97,7 @@ function BackButton({ children }: { children: string }) {
   )
 }
 
-/** Both versions next to each other, only to copy from. Figma: 225:55736. */
+/** Both versions next to each other, only to copy from. Figma: 225:55736, 225:55897. */
 export function ConflictCompare({
   differences,
   edits,
@@ -114,7 +119,7 @@ export function ConflictCompare({
       title={text.compareTitle}
       wide
     >
-      <VStack gap="16px">
+      <ModalBody>
         <EditDescription id="compare-description">
           {[
             // The time and name of each one are next to its fields.
@@ -159,7 +164,7 @@ export function ConflictCompare({
             </VStack>
           )
         })}
-      </VStack>
+      </ModalBody>
       <ModalActions>
         <BackButton>{text.back}</BackButton>
         <Button onClick={onSave}>{text.save}</Button>

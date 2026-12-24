@@ -528,6 +528,7 @@ impl YeollinAppBuilder {
         let mut shapes = vec![];
         let mut request_body_limit = None;
         let mut collection_names = std::collections::HashSet::new();
+        let has_content = self.plugins.iter().any(|plugin| !plugin.content_collections.is_empty());
 
         if let Some((path, embedded)) = self.app_frontend {
             if std::path::Path::new(path).is_dir() {
@@ -689,6 +690,9 @@ impl YeollinAppBuilder {
             router = router.merge(plugin.router);
 
             let mut plugin_routes = plugin.frontend.routes().to_vec();
+            if plugin.needs_content && !has_content {
+                plugin_routes.iter_mut().for_each(|route| route.menu = false);
+            }
             if !plugin.content_collections.is_empty() {
                 let root_path = format!("/{}", plugin.name);
                 if !plugin_routes.iter().any(|route| route.path == root_path) {

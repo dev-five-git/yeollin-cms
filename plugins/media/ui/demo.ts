@@ -196,9 +196,7 @@ export const demo: PluginDemo = (server) => {
         return json({
           uses: server
             .documents()
-            .filter(({ text, translations }) =>
-              `${text}${translations}`.includes(found.reference),
-            )
+            .filter(({ source }) => source.includes(found.reference))
             .map(({ collection, id, title }) => ({ collection, id, title })),
         })
       }
