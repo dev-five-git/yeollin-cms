@@ -5,6 +5,7 @@ import { DotsSixVerticalIcon } from '@phosphor-icons/react/dist/ssr/DotsSixVerti
 import { PencilSimpleIcon } from '@phosphor-icons/react/dist/ssr/PencilSimple'
 import { PlusIcon } from '@phosphor-icons/react/dist/ssr/Plus'
 import { TrashIcon } from '@phosphor-icons/react/dist/ssr/Trash'
+import { WarningCircleIcon } from '@phosphor-icons/react/dist/ssr/WarningCircle'
 import { XIcon } from '@phosphor-icons/react/dist/ssr/X'
 import type { KeyboardEvent, PointerEvent } from 'react'
 import { flushSync } from 'react-dom'
@@ -44,6 +45,8 @@ interface FieldCardProps {
   onToggle: () => void
   open: boolean
   text: FormText
+  /** Something in the settings has to be corrected. */
+  wrong: boolean
 }
 
 /** One field of a form, with its settings while it is open. Figma: 10:14402. */
@@ -60,6 +63,7 @@ export function FieldCard({
   onToggle,
   open,
   text,
+  wrong,
 }: FieldCardProps) {
   const { id, kind, label, required } = field
   const name = label.trim() || text.unnamed
@@ -69,7 +73,7 @@ export function FieldCard({
     <VStack
       bg="$containerBackground"
       border="solid"
-      borderColor={open ? '$primary' : '$borderLight'}
+      borderColor={open ? '$primary' : wrong ? '$error' : '$borderLight'}
       borderRadius="12px"
       borderWidth={open ? '2px' : '1px'}
       boxShadow={dragged ? '0 4px 16px $shadow' : 'none'}
@@ -143,14 +147,22 @@ export function FieldCard({
             >
               {name}
             </Text>
-            <Text color="$caption" typography="caption">
-              {text.kinds[kind]}
-              {required && (
-                <Text as="span" display={['inline', 'none']}>
-                  {` · ${text.required}`}
-                </Text>
-              )}
-            </Text>
+            {wrong && !open ? (
+              // While it is open, the controls say what is wrong.
+              <Flex alignItems="center" color="$error" gap="4px">
+                <WarningCircleIcon aria-hidden="true" size={16} />
+                <Text typography="caption600">{text.needsCheck}</Text>
+              </Flex>
+            ) : (
+              <Text color="$caption" typography="caption">
+                {text.kinds[kind]}
+                {required && (
+                  <Text as="span" display={['inline', 'none']}>
+                    {` · ${text.required}`}
+                  </Text>
+                )}
+              </Text>
+            )}
           </VStack>
           {required && (
             <Box display={['none', 'block']} flexShrink={0}>
