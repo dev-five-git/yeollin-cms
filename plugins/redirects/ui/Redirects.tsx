@@ -87,7 +87,13 @@ export function Redirects() {
       const answer =
         cause instanceof RedirectError ? cause : new RedirectError(0)
       if (answer.status === 404) showToast(text.gone, 'info')
-      else showToast(refusalOf(answer, text) ?? text.saveFailed, 'error')
+      else {
+        const refusal = refusalOf(answer, text)
+        showToast(
+          refusal ? `${text.notOn} ${refusal}` : text.saveFailed,
+          'error',
+        )
+      }
     }
     await reload()
     setSwitched(({ [id]: _, ...others }) => others)

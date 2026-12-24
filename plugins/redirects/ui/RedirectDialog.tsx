@@ -90,7 +90,9 @@ function RedirectForm({ onGone, onSaved, redirect, text }: Props) {
       else if (!refusal) showToast(text.saveFailed, 'error')
       // The server tells what is wrong with the old address first.
       else if (answer.code.startsWith('SOURCE_')) refuse({ from: refusal, to })
-      else refuse({ to: refusal })
+      else if (answer.code === 'REDIRECT_LOOP') {
+        refuse({ to: `${refusal} ${text.another}` })
+      } else refuse({ to: refusal })
     }
   }
 

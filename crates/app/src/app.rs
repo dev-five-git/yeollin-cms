@@ -8,7 +8,7 @@ use crate::static_files::static_router;
 use anyhow::Context as _;
 use axum::{
     extract::{DefaultBodyLimit, Request, State},
-    http::Method,
+    http::{header, Method},
     middleware::{self, Next},
     response::{IntoResponse, Redirect, Response},
     Extension, Json, Router,
@@ -933,7 +933,12 @@ async fn redirect_middleware(
 
     for resolver in state.resolvers.iter() {
         match resolver(database.clone(), path.clone()).await {
-            Ok(Some(target)) => return Redirect::permanent(target.location()).into_response(),
+            Ok(Some(target)) => {
+                // Browsers remember a permanent redirect for good otherwise, and would
+                // follow it even after an administrator has changed it.
+                let headers = [(header::CACHE_CONTROL, "no-store")];
+                return (headers, Redirect::permanent(target.location())).into_response();
+            }
             Ok(None) => {}
             Err(error) => {
                 tracing::error!(%error, %path, "Plugin redirect lookup failed");

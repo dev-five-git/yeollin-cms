@@ -162,6 +162,8 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 - Redirects work for old addresses with letters outside of ASCII. `/공지` could be saved, but browsers ask for `/%EA%B3%B5%EC%A7%80`, so visitors ended up on the sign-in page. Both ways to write it are the same address now, and it reads `/공지` everywhere. If a site has a rule for each, the one in use stays. A slash at the end of an address makes no difference anymore.
 - An encoded address of the admin, such as `/%73ignin`, cannot be the source of a redirect either.
+- Turning a redirect off, or changing it, applies to everyone at once. Browsers remembered where it had led, so someone could be sent in circles by a rule that was gone. What a browser has remembered from an earlier version stays until it forgets it.
+- An upgrade turns off one redirect of every group that would send visitors in circles, and the server log names it.
 - The buttons to the two-step settings on the account page, and to the account in the menu on mobile, ask before edits that were not saved are lost, as links do. Buttons of plugins can do the same with `useVisit` of `@/lib/leave`.
 - The menu on mobile closes when someone leaves a page with edits. It stayed open on top of the next page.
 - **Without a plugin that serves images, the public API and webhooks leave images out** instead of pointing to files that nothing answers for. Alternative texts are not needed there either, to publish an entry or to complete a translation. What was saved stays, so the images are back with the plugin, and the next change of a page asks for the missing texts. Plugins declare `serves_images`.

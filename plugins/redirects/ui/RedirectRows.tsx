@@ -1,7 +1,7 @@
 'use client'
 
 import { Box, Flex, Text, VStack } from '@devup-ui/react'
-import { ArrowRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowRight'
+import { CaretRightIcon } from '@phosphor-icons/react/dist/ssr/CaretRight'
 import { DotsThreeVerticalIcon } from '@phosphor-icons/react/dist/ssr/DotsThreeVertical'
 import { PencilSimpleIcon } from '@phosphor-icons/react/dist/ssr/PencilSimple'
 import { TrashIcon } from '@phosphor-icons/react/dist/ssr/Trash'
@@ -149,7 +149,7 @@ export function RedirectRows({
                 </Box>
                 <Box {...cell} aria-hidden="true" as="td">
                   <Flex color="$caption">
-                    <ArrowRightIcon size={16} />
+                    <CaretRightIcon size={16} />
                   </Flex>
                 </Box>
                 <Box
@@ -199,12 +199,7 @@ export function RedirectRows({
             p="16px"
           >
             <VStack flex="1" gap="6px" minW="0">
-              <Text
-                {...oneLine}
-                color="$title"
-                title={redirect.sourcePath}
-                typography="body600"
-              >
+              <Text color="$title" overflowWrap="anywhere" typography="body600">
                 {redirect.sourcePath}
               </Text>
               <Text

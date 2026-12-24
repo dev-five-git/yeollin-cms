@@ -26,7 +26,8 @@ outside of ASCII can be entered as they read, such as `/공지`, or as browsers 
 them, such as `/%EA%B3%B5%EC%A7%80`. Both are the same address: rules keep it as it
 reads, and searching finds it either way. Rules of earlier versions are brought into
 this form when the server starts. If two of them turn out to be for one address, the
-one in use stays, and the server log names the other. The site root, API routes, health checks, Vite/framework assets,
+one in use stays, and the server log names the other. If they would send visitors in
+circles, one of them is turned off and stays in the list. The site root, API routes, health checks, Vite/framework assets,
 and the favicon are reserved and cannot be sources. Neither can the pages of the
 admin, such as `/signin` or `/media`; a rule for one from an earlier version stays
 in the list but no longer applies. Destinations are either a
@@ -35,7 +36,8 @@ host. A rule is refused when it, together with the others that are on, would sen
 visitors back to where they came from.
 
 Disabling a rule preserves it for later reuse and falls through to the normal
-application response. Rules are exact matches: `/old-pricing` does not match
+application response. The answer has `Cache-Control: no-store`, so a change also
+applies to browsers that have followed the rule before. Rules are exact matches: `/old-pricing` does not match
 `/old-pricing/archive`.
 
 ## API

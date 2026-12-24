@@ -2978,6 +2978,11 @@ async fn assembled_system_redirects_legacy_pages_before_authentication() {
         "a redirect must run before page authentication"
     );
     assert_eq!(legacy_page.headers()["location"], "/pricing");
+    assert_eq!(
+        legacy_page.headers()["cache-control"],
+        "no-store",
+        "a browser must ask again once the rule has changed"
+    );
 
     let disabled = client
         .post(server.url("/api/redirects"))

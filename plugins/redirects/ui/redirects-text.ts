@@ -21,6 +21,7 @@ const TEXT = {
       save: 'Save',
       use: 'Use right away',
     },
+    another: 'Enter another new address.',
     edit: 'Edit',
     empty: 'There are no redirects yet',
     gone: 'Another administrator has already deleted this redirect.',
@@ -28,6 +29,7 @@ const TEXT = {
     note: 'This only applies to visits to the address of the Yeollin CMS server.',
     noteOnPages:
       'The old addresses of pages on the site are part of editing a page.',
+    notOn: 'Could not turn it on.',
     off: 'Not used',
     on: 'Used',
     refusals: {
@@ -70,6 +72,7 @@ const TEXT = {
       save: '저장',
       use: '바로 사용',
     },
+    another: '다른 새 주소를 입력하세요.',
     edit: '수정',
     empty: '아직 만든 리다이렉트가 없습니다',
     gone: '다른 관리자가 먼저 삭제한 리다이렉트입니다.',
@@ -77,11 +80,12 @@ const TEXT = {
     note: '열린 CMS 서버 주소로 들어온 방문에만 적용됩니다.',
     noteOnPages:
       '사이트에 보이는 페이지의 옛 주소는 페이지 편집에서 관리합니다.',
+    notOn: '켜지 못했습니다.',
     off: '사용 안 함',
     on: '사용',
     refusals: {
       DESTINATION_INVALID: '/로 시작하는 주소나 https 주소를 입력하세요.',
-      REDIRECT_LOOP: '새 주소가 이 옛 주소로 다시 돌아옵니다.',
+      REDIRECT_LOOP: '새 주소로 보내면 이 옛 주소로 다시 돌아옵니다.',
       SAME_ADDRESS: '옛 주소와 새 주소가 같습니다.',
       SOURCE_ADMIN_PAGE: '관리자 화면 주소는 쓸 수 없습니다.',
       SOURCE_HOME: '첫 화면(/)은 쓸 수 없습니다.',

@@ -105,10 +105,11 @@ pub(crate) fn readable(address: &str) -> String {
 
 /// How far encoded letters go at the start of a text.
 fn encoded_length(text: &str) -> usize {
-    let letters = text.as_bytes().chunks_exact(3);
+    let (letters, _) = text.as_bytes().as_chunks();
     3 * letters
-        .take_while(|letter| {
-            letter[0] == b'%' && letter[1..].iter().all(u8::is_ascii_hexdigit)
+        .iter()
+        .take_while(|[sign, high, low]| {
+            *sign == b'%' && high.is_ascii_hexdigit() && low.is_ascii_hexdigit()
         })
         .count()
 }

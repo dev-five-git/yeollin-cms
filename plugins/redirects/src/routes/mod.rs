@@ -287,7 +287,7 @@ async fn check(
         return Err(PluginError::bad_request("Both addresses are the same")
             .with_code("SAME_ADDRESS"));
     }
-    if wanted.enabled && leads_back(db, next, &wanted.source_path).await? {
+    if wanted.enabled && leads_back(db, admin_pages, next, &wanted.source_path).await? {
         return Err(PluginError::conflict("Other redirects lead back to the old address")
             .with_code("REDIRECT_LOOP"));
     }
@@ -297,6 +297,7 @@ async fn check(
 /// Whether the rules that are on send someone from `next` to `source` in the end.
 async fn leads_back(
     db: &impl ConnectionTrait,
+    admin_pages: &AdminPages,
     mut next: Option<String>,
     source: &str,
 ) -> Result<bool, DbErr> {
@@ -304,6 +305,10 @@ async fn leads_back(
     while let Some(path) = next {
         if path == source {
             return Ok(true);
+        }
+        // Whatever a rule for it says, the admin answers with its page.
+        if admin_pages.contains(&path) {
+            break;
         }
         next = rule_for(db, &path)
             .await?
