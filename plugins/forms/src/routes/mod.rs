@@ -1,19 +1,27 @@
 //! Form definitions, public submission, and administrator inbox routes.
 
-use std::collections::{BTreeMap, HashSet};
+pub mod submissions;
+
+use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write;
 
 use axum::{extract::Query, Extension, Json};
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection, EntityTrait, Order,
-    PaginatorTrait, QueryFilter, QueryOrder, Set,
+    sea_query::Expr, ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection,
+    EntityTrait, Order, PaginatorTrait, QueryFilter, QueryOrder, QuerySelect, Set,
 };
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde_json::Value;
 use vespera::Schema;
-use yeollin_plugin::{Authorize, CurrentUser, Event, EventBus, PluginError, PluginResult};
+use yeollin_plugin::{
+    yeollin_core::ContentLanguages, Authorize, CurrentUser, Event, EventBus, PluginError,
+    PluginResult,
+};
 
-use crate::models::{definition, submission};
+use crate::{
+    fields::{bounded_text, validate_answers, validate_fields, FormField},
+    models::{definition, submission},
+};
 
 const DEFAULT_PAGE_SIZE: u64 = 25;
 const MAX_PAGE_SIZE: u64 = 100;
@@ -21,42 +29,8 @@ const ID_BYTES: usize = 16;
 const MAX_FORM_NAME_CHARS: usize = 120;
 const MAX_DESCRIPTION_CHARS: usize = 500;
 const MAX_SUCCESS_MESSAGE_CHARS: usize = 240;
-const MAX_FIELDS: usize = 20;
-const MAX_FIELD_ID_CHARS: usize = 64;
-const MAX_FIELD_LABEL_CHARS: usize = 100;
-const MAX_PLACEHOLDER_CHARS: usize = 160;
-const MAX_OPTIONS: usize = 50;
-const MAX_OPTION_CHARS: usize = 100;
-const MAX_TEXT_VALUE_CHARS: usize = 500;
-const MAX_TEXTAREA_VALUE_CHARS: usize = 5_000;
 const DEFAULT_SUBMISSIONS_PER_HOUR: i32 = 100;
 const MAX_SUBMISSIONS_PER_HOUR: i32 = 10_000;
-
-/// A field that public clients render and the server validates on submission.
-#[derive(Clone, Debug, Deserialize, Serialize, Schema)]
-#[serde(rename_all = "camelCase")]
-pub struct FormField {
-    pub id: String,
-    pub label: String,
-    pub kind: FormFieldKind,
-    #[serde(default)]
-    pub required: bool,
-    #[serde(default)]
-    #[schema(default = "[]")]
-    pub options: Vec<String>,
-    pub placeholder: Option<String>,
-}
-
-/// Supported, intentionally small public field vocabulary.
-#[derive(Clone, Copy, Debug, Deserialize, Serialize, Schema)]
-#[serde(rename_all = "lowercase")]
-pub enum FormFieldKind {
-    Text,
-    Email,
-    Textarea,
-    Checkbox,
-    Select,
-}
 
 #[derive(Clone, Debug, Deserialize, Schema)]
 #[serde(rename_all = "camelCase")]
@@ -65,8 +39,12 @@ pub struct CreateFormRequest {
     #[serde(default)]
     pub description: String,
     pub fields: Vec<FormField>,
+    /// In the default language of the site.
     #[serde(default = "default_success_message")]
     pub success_message: String,
+    /// In the other languages of the site, by code.
+    #[serde(default)]
+    pub success_message_translations: BTreeMap<String, String>,
     #[serde(default = "default_enabled")]
     pub enabled: bool,
     #[serde(default = "default_submissions_per_hour")]
@@ -81,7 +59,11 @@ pub struct UpdateFormRequest {
     #[serde(default)]
     pub description: String,
     pub fields: Vec<FormField>,
+    /// In the default language of the site.
     pub success_message: String,
+    /// In the other languages of the site, by code. Those left out are removed.
+    #[serde(default)]
+    pub success_message_translations: BTreeMap<String, String>,
     pub enabled: bool,
     pub max_submissions_per_hour: i32,
 }
@@ -94,8 +76,11 @@ pub struct FormResponse {
     pub description: String,
     pub fields: Vec<FormField>,
     pub success_message: String,
+    pub success_message_translations: BTreeMap<String, String>,
     pub enabled: bool,
     pub max_submissions_per_hour: i32,
+    /// How many responses there are.
+    pub submission_count: u64,
     pub created_by: String,
     pub created_at: String,
     pub updated_at: String,
@@ -111,6 +96,8 @@ pub struct ListFormsResponse {
 #[serde(rename_all = "camelCase")]
 pub struct PublicFormQuery {
     pub id: String,
+    /// Language of the success message. The default one if it has none.
+    pub locale: Option<String>,
 }
 
 /// Public rendering contract. Rate limits and creator identity never leave the admin API.
@@ -129,6 +116,8 @@ pub struct PublicFormResponse {
 pub struct SubmitFormRequest {
     pub form_id: String,
     pub values: BTreeMap<String, Value>,
+    /// Language of the success message. The default one if it has none.
+    pub locale: Option<String>,
 }
 
 #[derive(Debug, Serialize, Schema)]
@@ -140,7 +129,7 @@ pub struct SubmitFormResponse {
 
 #[derive(Debug, Default, Deserialize, Schema)]
 #[serde(rename_all = "camelCase")]
-pub struct ListSubmissionsQuery {
+pub struct ListFormSubmissionsQuery {
     pub page: Option<u64>,
     pub page_size: Option<u64>,
 }
@@ -158,7 +147,7 @@ pub struct FormSubmissionResponse {
 
 #[derive(Debug, Serialize, Schema)]
 #[serde(rename_all = "camelCase")]
-pub struct ListSubmissionsResponse {
+pub struct ListFormSubmissionsResponse {
     pub submissions: Vec<FormSubmissionResponse>,
     pub total: u64,
     pub page: u64,
@@ -192,6 +181,8 @@ struct FormDeleted {
     actor: String,
     form_id: String,
     name: String,
+    /// How many responses went with it.
+    submissions: u64,
 }
 
 impl Event for FormDeleted {
@@ -219,12 +210,26 @@ pub async fn list_forms(
     Extension(current): Extension<CurrentUser>,
 ) -> Result<Json<ListFormsResponse>, PluginError> {
     current.require_staff()?;
+    let languages = ContentLanguages::load(&db).await?;
+    let counts: HashMap<String, i64> = submission::Entity::find()
+        .select_only()
+        .column(submission::Column::FormId)
+        .column_as(submission::Column::Id.count(), "count")
+        .group_by(submission::Column::FormId)
+        .into_tuple()
+        .all(&db)
+        .await?
+        .into_iter()
+        .collect();
     let forms = definition::Entity::find()
         .order_by(definition::Column::CreatedAt, Order::Desc)
         .all(&db)
         .await?
         .into_iter()
-        .map(FormResponse::try_from)
+        .map(|form| {
+            let count = counts.get(&form.id).copied().unwrap_or_default();
+            FormResponse::new(form, u64::try_from(count).unwrap_or_default(), &languages)
+        })
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Json(ListFormsResponse { forms }))
 }
@@ -237,32 +242,40 @@ pub async fn create_form(
     Json(request): Json<CreateFormRequest>,
 ) -> Result<Json<FormResponse>, PluginError> {
     current.require_staff()?;
-    let values = validate_form_values(
-        request.name,
-        request.description,
-        request.fields,
-        request.success_message,
-        request.enabled,
-        request.max_submissions_per_hour,
-    )?;
     let mut transaction = events.begin().await?;
+    let languages = ContentLanguages::load(transaction.connection()).await?;
+    let values = FormValues::new(
+        UpdateFormRequest {
+            name: request.name,
+            description: request.description,
+            fields: request.fields,
+            success_message: request.success_message,
+            success_message_translations: request.success_message_translations,
+            enabled: request.enabled,
+            max_submissions_per_hour: request.max_submissions_per_hour,
+        },
+        &[],
+        &languages,
+    )?;
     ensure_name_available(transaction.connection(), &values.name, None).await?;
     let now = chrono::Utc::now();
     let model = definition::ActiveModel {
         id: Set(random_id()),
         name: Set(values.name),
         description: Set(values.description),
-        fields: Set(serde_json::to_value(values.fields).map_err(internal_serialize)?),
+        fields: Set(values.fields),
         success_message: Set(values.success_message),
+        success_messages: Set(values.success_messages),
         enabled: Set(values.enabled),
         max_submissions_per_hour: Set(values.max_submissions_per_hour),
+        last_number: Set(0),
         created_by: Set(current.sub.clone()),
         created_at: Set(now.into()),
         updated_at: Set(now.into()),
     }
     .insert(transaction.connection())
     .await?;
-    let response = FormResponse::try_from(model)?;
+    let response = FormResponse::new(model, 0, &languages)?;
     transaction
         .emit(&FormChanged {
             actor: current.sub,
@@ -284,7 +297,9 @@ pub async fn get_form(
 ) -> Result<Json<FormResponse>, PluginError> {
     current.require_staff()?;
     let form = find_form(&db, &id).await?;
-    Ok(Json(FormResponse::try_from(form)?))
+    let languages = ContentLanguages::load(&db).await?;
+    let count = count_submissions(&db, &form.id).await?;
+    Ok(Json(FormResponse::new(form, count, &languages)?))
 }
 
 /// Replace a form definition while preserving submissions with their original field snapshots.
@@ -297,14 +312,6 @@ pub async fn update_form(
 ) -> Result<Json<FormResponse>, PluginError> {
     current.require_staff()?;
     let id = canonical_id(&id).ok_or_else(|| PluginError::not_found("Form not found"))?;
-    let values = validate_form_values(
-        request.name,
-        request.description,
-        request.fields,
-        request.success_message,
-        request.enabled,
-        request.max_submissions_per_hour,
-    )?;
     let mut transaction = events.begin().await?;
     let Some(existing) = definition::Entity::find_by_id(&id)
         .one(transaction.connection())
@@ -312,17 +319,22 @@ pub async fn update_form(
     else {
         return Err(PluginError::not_found("Form not found"));
     };
+    let languages = ContentLanguages::load(transaction.connection()).await?;
+    let before = decode_fields(existing.fields.clone())?;
+    let values = FormValues::new(request, &before, &languages)?;
     ensure_name_available(transaction.connection(), &values.name, Some(&id)).await?;
     let mut active: definition::ActiveModel = existing.into();
     active.name = Set(values.name);
     active.description = Set(values.description);
-    active.fields = Set(serde_json::to_value(values.fields).map_err(internal_serialize)?);
+    active.fields = Set(values.fields);
     active.success_message = Set(values.success_message);
+    active.success_messages = Set(values.success_messages);
     active.enabled = Set(values.enabled);
     active.max_submissions_per_hour = Set(values.max_submissions_per_hour);
     active.updated_at = Set(chrono::Utc::now().into());
     let model = active.update(transaction.connection()).await?;
-    let response = FormResponse::try_from(model)?;
+    let count = count_submissions(transaction.connection(), &id).await?;
+    let response = FormResponse::new(model, count, &languages)?;
     transaction
         .emit(&FormChanged {
             actor: current.sub,
@@ -351,7 +363,7 @@ pub async fn delete_form(
     else {
         return Err(PluginError::not_found("Form not found"));
     };
-    submission::Entity::delete_many()
+    let deleted = submission::Entity::delete_many()
         .filter(submission::Column::FormId.eq(&id))
         .exec(transaction.connection())
         .await?;
@@ -363,6 +375,7 @@ pub async fn delete_form(
             actor: current.sub,
             form_id: id.clone(),
             name: form.name,
+            submissions: deleted.rows_affected,
         })
         .await?;
     transaction.commit().await?;
@@ -382,13 +395,15 @@ pub async fn public_form(
     if !form.enabled {
         return Err(PluginError::not_found("Form not found"));
     }
+    let languages = ContentLanguages::load(&db).await?;
+    let success_message = message_for(&form, &languages, query.locale.as_deref());
     let fields = decode_fields(form.fields)?;
     Ok(Json(PublicFormResponse {
         id: form.id,
         name: form.name,
         description: form.description,
         fields,
-        success_message: form.success_message,
+        success_message,
     }))
 }
 
@@ -411,7 +426,7 @@ pub async fn submit_form(
         return Err(PluginError::not_found("Form not found"));
     }
     let fields = decode_fields(form.fields.clone())?;
-    let values = validate_submission_values(&fields, request.values)?;
+    let values = validate_answers(&fields, &request.values)?;
     let submitted_since = chrono::Utc::now() - chrono::Duration::hours(1);
     let submissions_this_hour = submission::Entity::find()
         .filter(submission::Column::FormId.eq(&form_id))
@@ -424,11 +439,21 @@ pub async fn submit_form(
         ));
     }
 
+    let languages = ContentLanguages::load(transaction.connection()).await?;
+    let success_message = message_for(&form, &languages, request.locale.as_deref());
+    // Nobody else writes until this is done, so no number is given twice.
+    let number = form.last_number + 1;
+    definition::Entity::update_many()
+        .col_expr(definition::Column::LastNumber, Expr::value(number))
+        .filter(definition::Column::Id.eq(&form_id))
+        .exec(transaction.connection())
+        .await?;
     let submission_id = random_id();
     let now = chrono::Utc::now();
     submission::ActiveModel {
         id: Set(submission_id.clone()),
         form_id: Set(form_id.clone()),
+        number: Set(number),
         form_name: Set(form.name),
         form_fields: Set(form.fields),
         values: Set(values),
@@ -442,7 +467,6 @@ pub async fn submit_form(
             submission_id: submission_id.clone(),
         })
         .await?;
-    let success_message = form.success_message;
     transaction.commit().await?;
     Ok(Json(SubmitFormResponse {
         submission_id,
@@ -450,14 +474,15 @@ pub async fn submit_form(
     }))
 }
 
-/// Read preserved submission snapshots for one form.
+/// Read preserved submission snapshots for one form. The current admin screen
+/// uses it until the new inbox takes its place.
 #[vespera::route(get, path = "/{id}/submissions", tags = ["forms"])]
-pub async fn list_submissions(
+pub async fn list_form_submissions(
     Extension(db): Extension<DatabaseConnection>,
     Extension(current): Extension<CurrentUser>,
     axum::extract::Path(id): axum::extract::Path<String>,
-    Query(query): Query<ListSubmissionsQuery>,
-) -> Result<Json<ListSubmissionsResponse>, PluginError> {
+    Query(query): Query<ListFormSubmissionsQuery>,
+) -> Result<Json<ListFormSubmissionsResponse>, PluginError> {
     current.require_staff()?;
     let form = find_form(&db, &id).await?;
     let page = query.page.unwrap_or(1).max(1);
@@ -476,7 +501,7 @@ pub async fn list_submissions(
         .into_iter()
         .map(FormSubmissionResponse::try_from)
         .collect::<Result<Vec<_>, _>>()?;
-    Ok(Json(ListSubmissionsResponse {
+    Ok(Json(ListFormSubmissionsResponse {
         submissions,
         total,
         page,
@@ -484,23 +509,66 @@ pub async fn list_submissions(
     }))
 }
 
-impl TryFrom<definition::Model> for FormResponse {
-    type Error = PluginError;
-
-    fn try_from(model: definition::Model) -> Result<Self, Self::Error> {
+impl FormResponse {
+    fn new(
+        model: definition::Model,
+        submission_count: u64,
+        languages: &ContentLanguages,
+    ) -> PluginResult<Self> {
+        let success_message = message_in(&model, &languages.default);
+        let success_message_translations = languages
+            .codes()
+            .into_iter()
+            .skip(1)
+            .filter_map(|code| {
+                let message = model.success_messages.get(&code)?.as_str()?.to_string();
+                Some((code, message))
+            })
+            .collect();
         Ok(Self {
             id: model.id,
             name: model.name,
             description: model.description,
             fields: decode_fields(model.fields)?,
-            success_message: model.success_message,
+            success_message,
+            success_message_translations,
             enabled: model.enabled,
             max_submissions_per_hour: model.max_submissions_per_hour,
+            submission_count,
             created_by: model.created_by,
             created_at: model.created_at.to_rfc3339(),
             updated_at: model.updated_at.to_rfc3339(),
         })
     }
+}
+
+/// The message in this language, or the one that the form was saved with.
+fn message_in(form: &definition::Model, code: &str) -> String {
+    form.success_messages
+        .get(code)
+        .and_then(Value::as_str)
+        .unwrap_or(&form.success_message)
+        .to_string()
+}
+
+/// The message for visitors. Languages that are not public yet do not count.
+fn message_for(
+    form: &definition::Model,
+    languages: &ContentLanguages,
+    asked: Option<&str>,
+) -> String {
+    let code = asked
+        .and_then(|code| languages.other(code))
+        .filter(|language| language.public && form.success_messages.get(&language.code).is_some())
+        .map_or(&languages.default, |language| &language.code);
+    message_in(form, code)
+}
+
+async fn count_submissions(connection: &impl ConnectionTrait, form_id: &str) -> PluginResult<u64> {
+    Ok(submission::Entity::find()
+        .filter(submission::Column::FormId.eq(form_id))
+        .count(connection)
+        .await?)
 }
 
 impl TryFrom<submission::Model> for FormSubmissionResponse {
@@ -518,209 +586,62 @@ impl TryFrom<submission::Model> for FormSubmissionResponse {
     }
 }
 
-struct ValidatedFormValues {
+/// What a form is saved with.
+struct FormValues {
     name: String,
     description: String,
-    fields: Vec<FormField>,
+    fields: Value,
     success_message: String,
+    success_messages: Value,
     enabled: bool,
     max_submissions_per_hour: i32,
 }
 
-fn validate_form_values(
-    name: String,
-    description: String,
-    fields: Vec<FormField>,
-    success_message: String,
-    enabled: bool,
-    max_submissions_per_hour: i32,
-) -> PluginResult<ValidatedFormValues> {
-    let name = bounded_text(name, "Name", 1, MAX_FORM_NAME_CHARS)?;
-    let description = bounded_text(description, "Description", 0, MAX_DESCRIPTION_CHARS)?;
-    let success_message = bounded_text(
-        success_message,
-        "Success message",
-        1,
-        MAX_SUCCESS_MESSAGE_CHARS,
-    )?;
-    if !(1..=MAX_FIELDS).contains(&fields.len()) {
-        return Err(PluginError::bad_request(format!(
-            "A form must contain 1 to {MAX_FIELDS} fields",
-        )));
-    }
-    if !(1..=MAX_SUBMISSIONS_PER_HOUR).contains(&max_submissions_per_hour) {
-        return Err(PluginError::bad_request(format!(
-            "maxSubmissionsPerHour must be between 1 and {MAX_SUBMISSIONS_PER_HOUR}",
-        )));
-    }
-
-    let mut field_ids = HashSet::new();
-    let fields = fields
-        .into_iter()
-        .map(|field| validate_field(field, &mut field_ids))
-        .collect::<Result<Vec<_>, _>>()?;
-    Ok(ValidatedFormValues {
-        name,
-        description,
-        fields,
-        success_message,
-        enabled,
-        max_submissions_per_hour,
-    })
-}
-
-fn validate_field(field: FormField, field_ids: &mut HashSet<String>) -> PluginResult<FormField> {
-    let id = field.id.trim().to_string();
-    if !is_field_id(&id) {
-        return Err(PluginError::bad_request(format!(
-            "Field id `{id}` must be lowercase kebab-case",
-        )));
-    }
-    if !field_ids.insert(id.clone()) {
-        return Err(PluginError::bad_request(format!(
-            "Field id `{id}` is duplicated",
-        )));
-    }
-    let label = bounded_text(field.label, "Field label", 1, MAX_FIELD_LABEL_CHARS)?;
-    let placeholder = field
-        .placeholder
-        .map(|value| bounded_text(value, "Placeholder", 0, MAX_PLACEHOLDER_CHARS))
-        .transpose()?
-        .filter(|value| !value.is_empty());
-    let mut option_values = HashSet::new();
-    let options = field
-        .options
-        .into_iter()
-        .map(|option| bounded_text(option, "Select option", 1, MAX_OPTION_CHARS))
-        .collect::<Result<Vec<_>, _>>()?;
-    if options.len() > MAX_OPTIONS {
-        return Err(PluginError::bad_request(format!(
-            "A select field may contain at most {MAX_OPTIONS} options",
-        )));
-    }
-    for option in &options {
-        if !option_values.insert(option.clone()) {
-            return Err(PluginError::bad_request(
-                "Select options must be unique after trimming",
-            ));
-        }
-    }
-    if matches!(field.kind, FormFieldKind::Select) {
-        if options.is_empty() {
-            return Err(PluginError::bad_request(
-                "A select field needs at least one option",
-            ));
-        }
-    } else if !options.is_empty() {
-        return Err(PluginError::bad_request(
-            "Only select fields may define options",
-        ));
-    }
-    Ok(FormField {
-        id,
-        label,
-        kind: field.kind,
-        required: field.required,
-        options,
-        placeholder,
-    })
-}
-
-fn validate_submission_values(
-    fields: &[FormField],
-    values: BTreeMap<String, Value>,
-) -> PluginResult<Value> {
-    let field_ids = fields
-        .iter()
-        .map(|field| field.id.as_str())
-        .collect::<HashSet<_>>();
-    if let Some(unknown) = values.keys().find(|id| !field_ids.contains(id.as_str())) {
-        return Err(PluginError::bad_request(format!(
-            "Unknown form field `{unknown}`",
-        )));
-    }
-
-    let mut normalized = Map::new();
-    for field in fields {
-        let raw = values.get(&field.id);
-        match field.kind {
-            FormFieldKind::Text | FormFieldKind::Email | FormFieldKind::Textarea => {
-                let Some(Value::String(value)) = raw else {
-                    if field.required {
-                        return Err(required_field_error(field));
-                    }
-                    if raw.is_some() {
-                        return Err(string_field_error(field));
-                    }
-                    continue;
-                };
-                let value = value.trim();
-                if value.is_empty() {
-                    if field.required {
-                        return Err(required_field_error(field));
-                    }
-                    continue;
-                }
-                let max = if matches!(field.kind, FormFieldKind::Textarea) {
-                    MAX_TEXTAREA_VALUE_CHARS
-                } else {
-                    MAX_TEXT_VALUE_CHARS
-                };
-                if value.chars().count() > max {
-                    return Err(PluginError::bad_request(format!(
-                        "{} must be at most {max} characters",
-                        field.label
-                    )));
-                }
-                if matches!(field.kind, FormFieldKind::Email) && !is_email(value) {
-                    return Err(PluginError::bad_request(format!(
-                        "{} must be a valid email address",
-                        field.label
-                    )));
-                }
-                normalized.insert(field.id.clone(), Value::String(value.to_string()));
+impl FormValues {
+    /// `before` are the fields that the form had.
+    fn new(
+        request: UpdateFormRequest,
+        before: &[FormField],
+        languages: &ContentLanguages,
+    ) -> PluginResult<Self> {
+        let message = |text: &str, min: usize| {
+            bounded_text(text, "Success message", min, MAX_SUCCESS_MESSAGE_CHARS)
+        };
+        let success_message = message(&request.success_message, 1)?;
+        let mut success_messages =
+            BTreeMap::from([(languages.default.clone(), success_message.clone())]);
+        for (code, text) in request.success_message_translations {
+            if languages.other(&code).is_none() {
+                return Err(PluginError::bad_request(format!(
+                    "`{code}` is not another language of the site",
+                )));
             }
-            FormFieldKind::Checkbox => {
-                let checked = match raw {
-                    None => false,
-                    Some(Value::Bool(value)) => *value,
-                    Some(_) => {
-                        return Err(PluginError::bad_request(format!(
-                            "{} must be a true or false value",
-                            field.label
-                        )));
-                    }
-                };
-                if field.required && !checked {
-                    return Err(required_field_error(field));
-                }
-                normalized.insert(field.id.clone(), Value::Bool(checked));
-            }
-            FormFieldKind::Select => {
-                let Some(Value::String(value)) = raw else {
-                    if field.required {
-                        return Err(required_field_error(field));
-                    }
-                    if raw.is_some() {
-                        return Err(string_field_error(field));
-                    }
-                    continue;
-                };
-                let value = value.trim();
-                if value.is_empty() && !field.required {
-                    continue;
-                }
-                if !field.options.iter().any(|option| option == value) {
-                    return Err(PluginError::bad_request(format!(
-                        "{} has an invalid selected option",
-                        field.label
-                    )));
-                }
-                normalized.insert(field.id.clone(), Value::String(value.to_string()));
+            let text = message(&text, 0)?;
+            if !text.is_empty() {
+                success_messages.insert(code, text);
             }
         }
+        if !(1..=MAX_SUBMISSIONS_PER_HOUR).contains(&request.max_submissions_per_hour) {
+            return Err(PluginError::bad_request(format!(
+                "maxSubmissionsPerHour must be between 1 and {MAX_SUBMISSIONS_PER_HOUR}",
+            )));
+        }
+        let fields = validate_fields(request.fields, before)?;
+        Ok(Self {
+            name: bounded_text(&request.name, "Name", 1, MAX_FORM_NAME_CHARS)?,
+            description: bounded_text(
+                &request.description,
+                "Description",
+                0,
+                MAX_DESCRIPTION_CHARS,
+            )?,
+            fields: serde_json::to_value(fields).map_err(internal_serialize)?,
+            success_message,
+            success_messages: serde_json::json!(success_messages),
+            enabled: request.enabled,
+            max_submissions_per_hour: request.max_submissions_per_hour,
+        })
     }
-    Ok(Value::Object(normalized))
 }
 
 async fn ensure_name_available<C>(
@@ -736,9 +657,10 @@ where
         find = find.filter(definition::Column::Id.ne(id));
     }
     if find.one(connection).await?.is_some() {
-        return Err(PluginError::conflict(
-            "A form with that name already exists",
-        ));
+        return Err(
+            PluginError::conflict("A form with that name already exists")
+                .with_code("FORM_NAME_IN_USE"),
+        );
     }
     Ok(())
 }
@@ -763,28 +685,6 @@ fn internal_serialize(error: serde_json::Error) -> PluginError {
     PluginError::internal()
 }
 
-fn bounded_text(value: String, label: &str, min: usize, max: usize) -> PluginResult<String> {
-    let value = value.trim().to_string();
-    let length = value.chars().count();
-    if !(min..=max).contains(&length) {
-        return Err(PluginError::bad_request(format!(
-            "{label} must contain {min} to {max} characters",
-        )));
-    }
-    Ok(value)
-}
-
-fn is_field_id(value: &str) -> bool {
-    value.chars().count() <= MAX_FIELD_ID_CHARS
-        && !value.is_empty()
-        && !value.starts_with('-')
-        && !value.ends_with('-')
-        && !value.contains("--")
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
-}
-
 fn canonical_id(value: &str) -> Option<String> {
     let value = value.trim();
     (value.len() == ID_BYTES * 2
@@ -804,27 +704,6 @@ fn random_id() -> String {
     )
 }
 
-fn required_field_error(field: &FormField) -> PluginError {
-    PluginError::bad_request(format!("{} is required", field.label))
-}
-
-fn string_field_error(field: &FormField) -> PluginError {
-    PluginError::bad_request(format!("{} must be a text value", field.label))
-}
-
-fn is_email(value: &str) -> bool {
-    let Some((local, domain)) = value.rsplit_once('@') else {
-        return false;
-    };
-    !local.is_empty()
-        && !domain.is_empty()
-        && !domain.starts_with('.')
-        && !domain.ends_with('.')
-        && domain.contains('.')
-        && value.chars().count() <= 320
-        && value.chars().all(|character| !character.is_whitespace())
-}
-
 fn default_success_message() -> String {
     "Thanks - we received your response.".to_string()
 }
@@ -839,75 +718,94 @@ const fn default_submissions_per_hour() -> i32 {
 
 #[cfg(test)]
 mod tests {
+    use rstest::rstest;
+    use serde_json::json;
+
     use super::*;
 
-    fn text_field(id: &str, required: bool) -> FormField {
-        FormField {
-            id: id.to_string(),
-            label: "Your name".to_string(),
-            kind: FormFieldKind::Text,
-            required,
-            options: vec![],
-            placeholder: None,
+    fn languages() -> ContentLanguages {
+        serde_json::from_value(json!({
+            "defaultLocale": "ko",
+            "languages": [
+                { "code": "en", "public": true },
+                { "code": "ja", "public": false },
+            ],
+        }))
+        .unwrap()
+    }
+
+    fn request(changes: Value) -> UpdateFormRequest {
+        let mut request = json!({
+            "name": " 문의 ",
+            "fields": [{ "id": "email", "label": "이메일", "kind": "email" }],
+            "successMessage": " 접수했습니다. ",
+            "enabled": true,
+            "maxSubmissionsPerHour": 100,
+        });
+        request
+            .as_object_mut()
+            .unwrap()
+            .extend(changes.as_object().unwrap().clone());
+        serde_json::from_value(request).unwrap()
+    }
+
+    #[rstest]
+    #[case::as_it_is(json!({}), true)]
+    #[case::blank_name(json!({ "name": " " }), false)]
+    #[case::blank_message(json!({ "successMessage": " " }), false)]
+    #[case::translated(json!({ "successMessageTranslations": { "en": "Thanks." } }), true)]
+    #[case::blank_translation(json!({ "successMessageTranslations": { "en": " " } }), true)]
+    #[case::unknown_language(json!({ "successMessageTranslations": { "fr": "Merci." } }), false)]
+    #[case::default_language_twice(json!({ "successMessageTranslations": { "ko": "감사합니다." } }), false)]
+    #[case::no_responses(json!({ "maxSubmissionsPerHour": 0 }), false)]
+    #[case::no_fields(json!({ "fields": [] }), false)]
+    fn forms_are_checked_when_they_are_saved(#[case] changes: Value, #[case] accepted: bool) {
+        let values = FormValues::new(request(changes), &[], &languages());
+        assert_eq!(values.is_ok(), accepted);
+    }
+
+    fn form(success_messages: Value) -> definition::Model {
+        let now = chrono::Utc::now().fixed_offset();
+        definition::Model {
+            id: random_id(),
+            name: String::new(),
+            description: String::new(),
+            fields: json!([]),
+            success_message: "접수했습니다.".to_string(),
+            success_messages,
+            enabled: true,
+            max_submissions_per_hour: 100,
+            last_number: 0,
+            created_by: String::new(),
+            created_at: now,
+            updated_at: now,
         }
     }
 
-    #[test]
-    fn field_definitions_are_bounded_typed_and_canonical() {
-        assert!(validate_form_values(
-            "Contact".to_string(),
-            String::new(),
-            vec![text_field("your-name", true)],
-            default_success_message(),
-            true,
-            100,
-        )
-        .is_ok());
-        assert!(validate_form_values(
-            "Contact".to_string(),
-            String::new(),
-            vec![text_field("Not canonical", true)],
-            default_success_message(),
-            true,
-            100,
-        )
-        .is_err());
-        let mut text_with_options = text_field("name", true);
-        text_with_options.options.push("unexpected".to_string());
-        assert!(validate_form_values(
-            "Contact".to_string(),
-            String::new(),
-            vec![text_with_options],
-            default_success_message(),
-            true,
-            100,
-        )
-        .is_err());
+    #[rstest]
+    #[case::default_language(None, "접수했습니다.")]
+    #[case::translated(Some("en"), "Thanks.")]
+    #[case::not_public_yet(Some("ja"), "접수했습니다.")]
+    #[case::unknown(Some("fr"), "접수했습니다.")]
+    fn visitors_read_the_message_in_their_language(
+        #[case] asked: Option<&str>,
+        #[case] expected: &str,
+    ) {
+        let translated =
+            json!({ "ko": "접수했습니다.", "en": "Thanks.", "ja": "受け付けました。" });
+        let message = message_for(&form(translated), &languages(), asked);
+        assert_eq!(message, expected);
     }
 
     #[test]
-    fn submission_values_reject_unknown_fields_and_validate_required_values() {
-        let fields = vec![
-            text_field("name", true),
-            FormField {
-                id: "terms".to_string(),
-                label: "Terms".to_string(),
-                kind: FormFieldKind::Checkbox,
-                required: true,
-                options: vec![],
-                placeholder: None,
-            },
-        ];
-        assert!(validate_submission_values(&fields, BTreeMap::new()).is_err());
-        let unknown = BTreeMap::from([("unknown".to_string(), Value::String("x".to_string()))]);
-        assert!(validate_submission_values(&fields, unknown).is_err());
-        let valid = BTreeMap::from([
-            ("name".to_string(), Value::String(" Ada ".to_string())),
-            ("terms".to_string(), Value::Bool(true)),
-        ]);
+    fn a_form_from_before_there_were_languages_keeps_its_message() {
+        let old = FormResponse::new(form(json!({})), 3, &languages()).unwrap();
+        assert_eq!(old.success_message, "접수했습니다.");
+        assert!(old.success_message_translations.is_empty());
+        assert_eq!(old.submission_count, 3);
         assert_eq!(
-            validate_submission_values(&fields, valid).unwrap(),
-            serde_json::json!({ "name": "Ada", "terms": true })
+            message_for(&form(json!({})), &languages(), Some("en")),
+            "접수했습니다."
         );
     }
 

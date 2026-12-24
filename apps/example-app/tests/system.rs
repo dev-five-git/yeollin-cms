@@ -2021,10 +2021,9 @@ async fn assembled_system_validates_private_form_submissions() {
                 {
                     "id": "terms",
                     "label": "Accept terms",
-                    "kind": "checkbox",
+                    "kind": "consent",
                     "required": true,
-                    "options": [],
-                    "placeholder": null,
+                    "details": "We keep your address until we have answered.",
                 }
             ],
             "successMessage": "Thank you for getting in touch.",
@@ -2133,6 +2132,154 @@ async fn assembled_system_validates_private_form_submissions() {
         "event payload must omit values"
     );
     assert_eq!(payload["formId"], form_id);
+}
+
+#[tokio::test]
+async fn assembled_system_keeps_an_inbox_of_form_responses() {
+    use serde_json::json;
+
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let token = admin_token(&client, &server).await;
+    let send = |method: reqwest::Method, path: String, body: Option<Value>| {
+        let mut request = client.request(method, server.url(&path)).bearer_auth(&token);
+        if let Some(body) = body {
+            request = request.json(&body);
+        }
+        async move {
+            let response = request.send().await.unwrap();
+            let status = response.status().as_u16();
+            (status, response.json::<Value>().await.unwrap_or_default())
+        }
+    };
+    let get = |path: String| send(reqwest::Method::GET, path, None);
+    let post = |path: &str, body: Value| send(reqwest::Method::POST, path.to_string(), Some(body));
+
+    let event = json!({
+        "name": "행사 참가 신청",
+        "fields": [
+            { "id": "name", "label": "이름", "kind": "text", "required": true },
+            { "id": "days", "label": "참가 일자", "kind": "multiselect", "options": ["토", "일"] },
+            { "id": "news", "label": "소식을 받습니다.", "kind": "consent", "details": "행사가 끝나면 지웁니다." },
+        ],
+        "successMessage": "접수했습니다.",
+    });
+    let (status, form) = post("/api/forms", event.clone()).await;
+    assert_eq!((status, &form["submissionCount"]), (200, &json!(0)), "{form}");
+    let id = form["id"].as_str().unwrap();
+    let (status, taken) = post("/api/forms", event.clone()).await;
+    assert_eq!((status, &taken["code"]), (409, &json!("FORM_NAME_IN_USE")));
+    let (status, _) = post(
+        "/api/forms",
+        json!({ "name": "예전", "fields": [{ "id": "ok", "label": "확인", "kind": "checkbox" }] }),
+    )
+    .await;
+    assert_eq!(status, 400, "checkboxes make way for consent");
+    let (_, letters) = post(
+        "/api/forms",
+        json!({ "name": "뉴스레터", "fields": [{ "id": "email", "label": "이메일", "kind": "email" }] }),
+    )
+    .await;
+
+    for (form, values) in [
+        (id, json!({ "name": "김하늘", "days": ["일", "토"], "news": true })),
+        (id, json!({ "name": "이도윤" })),
+        (letters["id"].as_str().unwrap(), json!({ "email": "Sky@example.com" })),
+    ] {
+        let body = json!({ "formId": form, "values": values });
+        let (status, answer) = post("/api/forms/submit", body).await;
+        assert_eq!(status, 200, "{answer}");
+    }
+
+    // Every form counts for itself, and a row has only the first answers.
+    let (_, all) = get("/api/forms/submissions?days=1".into()).await;
+    let rows = all["submissions"].as_array().unwrap();
+    let shown: Vec<_> = rows
+        .iter()
+        .map(|row| (row["formName"].as_str().unwrap(), row["number"].as_i64().unwrap()))
+        .collect();
+    assert_eq!(
+        shown,
+        [("뉴스레터", 1), ("행사 참가 신청", 2), ("행사 참가 신청", 1)]
+    );
+    assert_eq!(rows[1]["answers"], json!([{ "kind": "text", "value": "이도윤" }]));
+    assert!(!all.to_string().contains("news"));
+
+    let (_, one) = get(format!("/api/forms/submissions?formId={id}")).await;
+    assert_eq!(one["columns"][1]["label"], "참가 일자");
+    assert_eq!(one["submissions"][1]["answers"][1]["value"], json!(["토", "일"]));
+    assert_eq!(one["submissions"][0]["answers"][1]["value"], Value::Null);
+
+    for (search, count) in [("하늘", 1), ("sky@", 1), ("토", 1), ("email", 0), ("%", 0)] {
+        let search = search.replace('%', "%25");
+        let (_, found) = get(format!("/api/forms/submissions?search={search}")).await;
+        assert_eq!(found["total"], count, "{search}");
+    }
+    for (period, status) in [
+        ("from=2020-01-01&to=2020-01-31", 200),
+        ("from=2020-01-31&to=2020-01-01", 400),
+        ("days=0", 400),
+    ] {
+        let (answered, found) = get(format!("/api/forms/submissions?{period}")).await;
+        assert_eq!(answered, status, "{period}");
+        assert_ne!(found["total"], 3, "{period}");
+    }
+
+    // Reading, exporting, and deleting leave a record without the answers.
+    let second = one["submissions"][0]["id"].as_str().unwrap();
+    let path = format!("/api/forms/submissions/{second}");
+    let (status, whole) = get(path.clone()).await;
+    assert_eq!((status, &whole["values"]["news"]), (200, &json!(false)));
+    assert_eq!(whole["fields"][2]["details"], "행사가 끝나면 지웁니다.");
+
+    let export = |body: Value| post("/api/forms/submissions/export", body);
+    for (reason, detail, status) in [
+        ("other", "", 400),
+        ("fun", "", 422),
+        ("other", "축제 명단", 200),
+        ("work", "", 200),
+    ] {
+        let body = json!({ "formId": id, "reason": reason, "reasonDetail": detail, "search": "하늘" });
+        let (answered, file) = export(body).await;
+        assert_eq!(answered, status, "{reason} {detail}: {file}");
+        if status == 200 {
+            assert_eq!(file["columns"].as_array().unwrap().len(), 3);
+            assert_eq!(file["submissions"].as_array().unwrap().len(), 1);
+        }
+    }
+
+    let (status, _) = send(reqwest::Method::DELETE, path.clone(), None).await;
+    assert_eq!(status, 200);
+    assert_eq!(get(path).await.0, 404);
+    post("/api/forms/submit", json!({ "formId": id, "values": { "name": "박서준" } })).await;
+    let (_, one) = get(format!("/api/forms/submissions?formId={id}")).await;
+    assert_eq!(one["submissions"][0]["number"], 3, "2 stays unused");
+    let (_, form) = get(format!("/api/forms/{id}")).await;
+    assert_eq!(form["submissionCount"], 2);
+
+    let (_, log) = get("/api/audit-log?pageSize=100".into()).await;
+    let recorded = |name: &str| {
+        let events = log["events"].as_array().unwrap();
+        let of_name = events.iter().filter(|event| event["name"] == name);
+        of_name.cloned().collect::<Vec<_>>()
+    };
+    assert_eq!(recorded("forms.submission-viewed").len(), 1);
+    assert_eq!(recorded("forms.submission-deleted").len(), 1);
+    let exported = recorded("forms.submissions-exported");
+    assert_eq!(exported.len(), 2, "refused exports are not on record");
+    let latest = exported[0].to_string();
+    assert!(latest.contains(r#""reason":"work""#) && latest.contains(r#""count":1"#), "{latest}");
+    assert!(latest.contains(r#""searched":true"#) && latest.contains(r#""numbers":"1""#));
+    for private in ["하늘", "도윤", "Sky"] {
+        assert!(!log.to_string().contains(private), "{private} is in the log");
+    }
+
+    let (status, _) = send(reqwest::Method::DELETE, format!("/api/forms/{id}"), None).await;
+    assert_eq!(status, 200);
+    let (_, left) = get("/api/forms/submissions".into()).await;
+    assert_eq!(left["total"], 1);
+    let anonymous = client.get(server.url("/api/forms/submissions")).send().await.unwrap();
+    assert_eq!(anonymous.status(), 401);
 }
 
 #[tokio::test]

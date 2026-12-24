@@ -9,6 +9,9 @@ pub struct Model {
     pub id: String,
     #[sea_orm(indexed)]
     pub form_id: String,
+    /// Counts the responses of the form from 1.
+    #[sea_orm(default_value = 0)]
+    pub number: i32,
     pub form_name: String,
     pub form_fields: Json,
     pub values: Json,

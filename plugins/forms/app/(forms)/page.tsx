@@ -619,7 +619,9 @@ export default function FormsPage() {
                               <option value="text">Short text</option>
                               <option value="email">Email</option>
                               <option value="textarea">Long text</option>
-                              <option value="checkbox">Checkbox</option>
+                              {field.kind === 'checkbox' && (
+                                <option value="checkbox">Checkbox</option>
+                              )}
                               <option value="select">Select</option>
                             </Select>
                           </Field>

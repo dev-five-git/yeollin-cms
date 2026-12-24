@@ -19,6 +19,8 @@
 
 mod admin_pages;
 mod authorize;
+/// Calendar days of the site, for periods in lists and charts.
+pub mod days;
 mod error;
 mod frontend;
 mod metadata;

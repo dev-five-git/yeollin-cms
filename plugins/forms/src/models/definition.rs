@@ -12,10 +12,16 @@ pub struct Model {
     pub description: String,
     pub fields: Json,
     pub success_message: String,
+    /// By language. Empty in forms from before there were several.
+    #[sea_orm(default_value = "{}")]
+    pub success_messages: Json,
     #[sea_orm(indexed, default_value = true)]
     pub enabled: bool,
     #[sea_orm(default_value = 100)]
     pub max_submissions_per_hour: i32,
+    /// Number of the newest response, even if it is deleted.
+    #[sea_orm(default_value = 0)]
+    pub last_number: i32,
     pub created_by: String,
     #[sea_orm(indexed, default_value = "NOW()")]
     pub created_at: DateTimeWithTimeZone,

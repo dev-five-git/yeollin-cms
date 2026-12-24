@@ -1,6 +1,5 @@
 //! First page of the admin, arranged from the widgets of installed plugins.
 
-mod days;
 mod routes;
 
 use serde::{de, Deserialize, Deserializer, Serialize};
