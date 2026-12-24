@@ -5,7 +5,7 @@ import { Text, VStack } from '@devup-ui/react'
 import { Button } from '@/components/common/Button'
 import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
 import { NameList } from '@/components/common/NameList'
-import { useRestoreNote } from '@/components/trash/restore-note'
+import { useRestoreNote } from '@/components/common/restore-note'
 import type { ContentEntry } from '@/lib/content'
 import { useLocale } from '@/lib/locale'
 
@@ -49,7 +49,7 @@ export function ConfirmEntries({
   onConfirm: () => void
   text: ContentText
 }) {
-  const { restorable } = useRestoreNote(useLocale())
+  const { kept, warning } = useRestoreNote(useLocale())
   const removing = action === 'delete'
   const live = entries.filter(({ status }) => status === 'published')
   const named = removing ? entries : live
@@ -75,7 +75,8 @@ export function ConfirmEntries({
         />
         <Text color="$text" typography="body" wordBreak="keep-all">
           {removing
-            ? restorable +
+            ? warning +
+              (kept ? '' : text.deleteAll) +
               (live.length === 0
                 ? ''
                 : entries.length === 1

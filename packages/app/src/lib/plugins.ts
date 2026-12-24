@@ -11,6 +11,8 @@ export interface Plugin {
   name: string
   /** Such as `GET /api/media/file`. */
   public_apis: string[]
+  /** Brings back what people delete. */
+  restores_trash: boolean
   settings_page: string | null
   title?: string
   title_ko?: string

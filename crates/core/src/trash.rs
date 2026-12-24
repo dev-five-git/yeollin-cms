@@ -20,6 +20,33 @@ pub const TRASH_DAYS: i64 = 30;
 /// How often the server looks for what has been there for longer.
 const EXPIRY_INTERVAL: Duration = Duration::from_secs(60 * 60);
 
+/// What happens to something that people delete.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Trash {
+    /// It can come back for a while.
+    Kept,
+    /// It is gone at once, because no installed plugin could bring it back.
+    Skipped,
+}
+
+impl Trash {
+    /// Keep the item, in the transaction that deletes it, or drop it.
+    ///
+    /// Whoever drops one with a file removes the file once the transaction is
+    /// committed.
+    pub async fn discard(
+        self,
+        db: &impl ConnectionTrait,
+        actor: &str,
+        item: Discarded,
+    ) -> Result<(), DbErr> {
+        match self {
+            Self::Kept => item.store(db, actor).await,
+            Self::Skipped => Ok(()),
+        }
+    }
+}
+
 /// Something that a plugin deletes.
 #[derive(Clone, Debug)]
 pub struct Discarded {
@@ -37,7 +64,7 @@ pub struct Discarded {
 }
 
 impl Discarded {
-    /// Put it into the trash, in the transaction that deletes it.
+    /// Put it into the trash. Plugins call [`Trash::discard`] instead.
     pub async fn store(self, db: &impl ConnectionTrait, actor: &str) -> Result<(), DbErr> {
         trash::ActiveModel {
             id: Set(self.id),

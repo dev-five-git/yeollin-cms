@@ -11,4 +11,5 @@ yeollin_plugin::yeollin_plugin! {
     description: "Keeps deleted pages and media for 30 days and restores them.",
     description_ko: "지운 페이지와 미디어를 30일 동안 보관하고 복원합니다.",
     runtime_storage: true,
+    restores_trash: true,
 }

@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { Button } from '@/components/common/Button'
 import { LeaveDialog } from '@/components/common/LeaveDialog'
 import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
-import { useRestoreNote } from '@/components/trash/restore-note'
+import { useRestoreNote } from '@/components/common/restore-note'
 import type { ContentDeletion } from '@/lib/content-edit'
 import { useLocale } from '@/lib/locale'
 

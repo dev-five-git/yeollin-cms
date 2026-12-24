@@ -18,6 +18,7 @@ import {
 import { useHiddenMenus } from '@/lib/plugins'
 import { currentUserQuery } from '@/lib/session'
 
+import { KeepsDeletedProvider } from './build-context'
 import { Header } from './Header'
 import { MenuProvider } from './menu-context'
 import { SessionKeeper } from './SessionKeeper'
@@ -28,9 +29,12 @@ import { TopMenu } from './TopMenu'
 /** Header and menu around every signed-in page. */
 export function AppShell({
   children,
+  keepsDeleted = false,
   menu: fullMenu,
 }: {
   children: ReactNode
+  /** Whether a plugin brings back what people delete. */
+  keepsDeleted?: boolean
   menu: Menu
 }) {
   const locale = useLocale()
@@ -94,7 +98,9 @@ export function AppShell({
           overflow="auto"
           tabIndex={-1}
         >
-          <MenuProvider value={fullMenu}>{page}</MenuProvider>
+          <KeepsDeletedProvider value={keepsDeleted}>
+            <MenuProvider value={fullMenu}>{page}</MenuProvider>
+          </KeepsDeletedProvider>
         </Box>
       </Flex>
       <Toaster />

@@ -25,7 +25,7 @@ use yeollin_core::{
     SubscriberRegistration, EXPORT_ENV_VAR, EXPORT_SCHEMA_VERSION,
 };
 use yeollin_plugin::{
-    AdminPages, ClientIp, CommandContext, PluginCommand, PluginMetadata, RedirectResolver, TrashKind,
+    AdminPages, ClientIp, CommandContext, PluginCommand, PluginMetadata, RedirectResolver, Trash, TrashKind,
     TrashKinds, TrustedProxies, WidgetRegistry, WidgetText,
 };
 
@@ -609,6 +609,7 @@ impl YeollinAppBuilder {
                 description: plugin.description.map(|s| s.to_string()),
                 description_ko: plugin.description_ko.map(|s| s.to_string()),
                 always_in_menu: plugin.always_in_menu,
+                restores_trash: plugin.restores_trash,
                 // Known once the menu is built below.
                 in_menu: false,
                 public_api_routes: plugin
@@ -746,6 +747,10 @@ impl YeollinAppBuilder {
                         .filter_map(PluginInfo::settings_page),
                 ),
         );
+        let trash = match plugins.iter().any(|plugin| plugin.restores_trash) {
+            true => Trash::Kept,
+            false => Trash::Skipped,
+        };
         let state = AppState::new(self.host, self.port);
         let shared_menus = SharedMenus(Arc::new(menus.clone()));
         let shared_plugins = SharedPlugins(Arc::new(plugins.clone()));
@@ -762,6 +767,7 @@ impl YeollinAppBuilder {
             .layer(Extension(shared_plugins))
             .layer(Extension(WidgetRegistry::new(widgets)))
             .layer(Extension(TrashKinds::new(trash_kinds)))
+            .layer(Extension(trash))
             .layer(Extension(admin_pages.clone()));
 
         // Add database connection if configured

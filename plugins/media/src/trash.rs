@@ -5,7 +5,7 @@ use std::{future::Future, pin::Pin};
 use sea_orm::{ActiveModelTrait, ConnectionTrait, EntityTrait, Set};
 use serde::Serialize;
 use yeollin_plugin::{
-    Discarded, Event, EventTransaction, PluginError, PluginResult, TrashKind, WidgetText,
+    Discarded, Event, EventTransaction, PluginError, PluginResult, Trash, TrashKind, WidgetText,
 };
 
 use crate::{models::asset, routes::MediaResponse, PLUGIN_NAME};
@@ -14,24 +14,25 @@ pub(crate) fn kind() -> TrashKind {
     TrashKind::new(PLUGIN_NAME, WidgetText::new("Media", "미디어"), restore)
 }
 
-/// The address of the file finds nothing from now on. The file itself stays.
+/// The address of the file finds nothing from now on. The file itself stays if the
+/// trash keeps it.
 pub(crate) async fn discard(
     db: &impl ConnectionTrait,
+    trash: Trash,
     actor: &str,
     file: asset::Model,
 ) -> PluginResult<()> {
     asset::Entity::delete_by_id(&file.id).exec(db).await?;
     let file = MediaResponse::from(file);
-    Discarded {
+    let item = Discarded {
         id: file.id.clone(),
         kind: PLUGIN_NAME.to_string(),
         name: file.original_name.clone(),
         storage: Some(PLUGIN_NAME.to_string()),
         size_bytes: file.size_bytes,
         data: serde_json::to_value(file).map_err(unreadable)?,
-    }
-    .store(db, actor)
-    .await?;
+    };
+    trash.discard(db, actor, item).await?;
     Ok(())
 }
 

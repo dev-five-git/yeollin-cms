@@ -10,7 +10,7 @@ use crate::{
     content::{ensure_slug_available, first_published_at},
     models::{content_deletions, content_entries, content_old_slugs, content_translations, trash},
     normalize_slug, ContentError, ContentLanguages, ContentRestored, ContentStatus, Discarded,
-    EventTransaction,
+    EventTransaction, Trash,
 };
 
 /// Sets collections apart from the kinds that plugins name themselves.
@@ -37,6 +37,7 @@ struct EntryInTrash {
 /// Move an entry into the trash. Others may use its slugs from now on.
 pub(crate) async fn discard_entry(
     db: &impl ConnectionTrait,
+    trash: Trash,
     actor: &str,
     entry: content_entries::Model,
 ) -> Result<(), ContentError> {
@@ -57,7 +58,7 @@ pub(crate) async fn discard_entry(
         .exec(db)
         .await?;
     entry.clone().delete(db).await?;
-    Discarded {
+    let item = Discarded {
         id: entry.id.clone(),
         kind: content_trash_kind(&entry.collection),
         name: entry.title.clone(),
@@ -69,9 +70,8 @@ pub(crate) async fn discard_entry(
             old_slugs,
             translations,
         })?,
-    }
-    .store(db, actor)
-    .await?;
+    };
+    trash.discard(db, actor, item).await?;
     Ok(())
 }
 

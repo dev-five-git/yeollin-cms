@@ -19,6 +19,7 @@ use crate::{
         trash,
     },
     ContentCollectionInfo, ContentLanguage, ContentLanguages, Event, EventBus, LanguageState, LanguageStatus,
+    Trash,
 };
 
 pub const DEFAULT_CONTENT_PAGE_SIZE: u64 = 20;
@@ -921,10 +922,11 @@ where
         Ok(record)
     }
 
-    /// Move an entry into the trash, from where it can come back for a while.
+    /// Delete an entry. If the trash keeps it, it can come back for a while.
     pub async fn delete(
         &self,
         events: &EventBus,
+        trash: Trash,
         actor: &str,
         id: &str,
     ) -> Result<String, ContentError> {
@@ -933,7 +935,7 @@ where
         let languages = ContentLanguages::load(transaction.connection()).await?;
         let record: ContentRecord<T> =
             decode_record(model.clone(), Attached::default(), &languages)?;
-        discard_entry(transaction.connection(), actor, model).await?;
+        discard_entry(transaction.connection(), trash, actor, model).await?;
         content_deletions::ActiveModel {
             entry_id: Set(id.to_string()),
             deleted_by: Set(actor.to_string()),
@@ -1847,7 +1849,7 @@ mod tests {
         assert!(repository.published("renamed", None).await.is_err());
 
         repository
-            .delete(&events, "admin", &created.id)
+            .delete(&events, Trash::Kept, "admin", &created.id)
             .await
             .unwrap();
         assert!(repository.get(&created.id).await.is_err());
@@ -2012,7 +2014,7 @@ mod tests {
             .await
             .unwrap();
         repository
-            .delete(&events, "admin", &second.id)
+            .delete(&events, Trash::Kept, "admin", &second.id)
             .await
             .unwrap();
         article(&repository, &events, "about").await.unwrap();

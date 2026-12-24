@@ -8,7 +8,7 @@ use yeollin_core::{
     has_content, list_trash, migrate_core, purge_expired_trash, restore_content, suggest_slug,
     take_from_trash, trash_size, ContentBase, ContentError, ContentFields, ContentPatch,
     ContentRecord, ContentRepository, ContentStatus, Discarded, EventBus, FieldsToSave, NewContent,
-    RuntimeStorage, TranslationInput, TrashFilter,
+    RuntimeStorage, TranslationInput, Trash, TrashFilter,
 };
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -79,7 +79,7 @@ impl Site {
     }
 
     async fn delete(&self, id: &str) {
-        self.pages.delete(&self.events, "kim", id).await.unwrap();
+        self.pages.delete(&self.events, Trash::Kept, "kim", id).await.unwrap();
     }
 
     async fn restore(&self, id: &str, slug: Option<&str>) -> Result<(), ContentError> {
@@ -148,6 +148,18 @@ async fn an_entry_comes_back_as_a_draft_with_everything_it_had() {
     assert_eq!(after.content_edit, before.content_edit);
     site.delete(id).await;
     assert_eq!(site.names().await, ["소개"]);
+}
+
+#[tokio::test]
+async fn nothing_waits_where_no_plugin_could_bring_it_back() {
+    let site = Site::new().await;
+    let id = site.write("소개", "about").await.id;
+    site.pages.delete(&site.events, Trash::Skipped, "kim", &id).await.unwrap();
+
+    assert!(site.names().await.is_empty());
+    assert!(!has_content(&site.db).await.unwrap());
+    let gone = site.pages.get(&id).await.unwrap_err();
+    assert!(matches!(gone, ContentError::Deleted { restorable: false, .. }), "{gone:?}");
 }
 
 #[rstest]

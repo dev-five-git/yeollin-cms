@@ -112,6 +112,7 @@ collected automatically.
 | `subscribers` | no | expression list | Register observe-only Inline or Deferred event subscribers. |
 | `session_lookup` | no | function | Check every access token against the session it was issued for and the address (`ClientIp`) it is used from. For the one plugin that issues tokens. |
 | `widgets` | no | expression list | Offer numbers and charts for the dashboard. See [Dashboard widgets](#dashboard-widgets). |
+| `restores_trash` | no | bool literal | Keep what people delete, because this plugin brings it back. For the `trash` plugin, or one that takes its place. |
 | `trash` | no | expression list | Kinds of things that the plugin deletes into the trash. See [The trash](#the-trash). |
 | `commands` | no | expression list | Register tasks an operator runs on the server. See [Server commands](#server-commands). |
 | `public_api_routes` | no | string-literal list | Exact, fixed suffixes below this plugin's API namespace that do not require authentication. |
@@ -858,26 +859,27 @@ collection go to the trash by themselves, with their translations and old slugs.
 entry comes back as a draft, without the old slugs that lead somewhere else by then.
 If its own slug is taken, whoever restores it chooses another one.
 
-The framework keeps the items and deletes them for good after 30 days, also without
-the `trash` plugin. That plugin adds the screen `/trash` and the API `/api/trash`, both
-for administrators only, so register it in every application.
+The `trash` plugin adds the screen `/trash` and the API `/api/trash`, both for
+administrators only. **An application without it deletes at once**, and the screens say
+that this cannot be undone. The framework keeps the items for the plugin and deletes
+them for good after 30 days.
 
-To send something else there, take it out of your own tables and store it in the same
+To send something else there, take it out of your own tables and discard it in the same
 transaction. Then no list, public API, or address of a file shows it by mistake:
 
 ```rust
-use yeollin_plugin::Discarded;
+use yeollin_plugin::{Discarded, Trash};
 
-Discarded {
+// From the handler: Extension(trash): Extension<Trash>
+let item = Discarded {
     id: order.id.clone(),
     kind: "orders".to_string(),
     name: order.title.clone(),
     storage: None,
     size_bytes: 0,
     data: serde_json::to_value(&order)?,
-}
-.store(transaction.connection(), &current.sub)
-.await?;
+};
+trash.discard(transaction.connection(), &current.sub, item).await?;
 ```
 
 Declare the kind with a function that writes an item back:
@@ -895,6 +897,7 @@ yeollin_plugin::yeollin_plugin! {
   version before has stored can still be read.
 - For a file in the runtime storage, set `storage` to its namespace and use its key as
   the `id`. It stays until the item is deleted for good, and the framework removes it.
+  If `trash` is `Trash::Skipped`, remove the file yourself after the commit.
 - Do not send personal data there that people expect to be gone at once. Responses to
   forms are deleted right away.
 

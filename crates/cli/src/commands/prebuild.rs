@@ -1298,6 +1298,7 @@ mod assembly_tests {
             description: None,
             description_ko: None,
             always_in_menu: false,
+            restores_trash: false,
             in_menu: false,
             public_api_routes: vec![],
             license: None,

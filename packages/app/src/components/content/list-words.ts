@@ -23,6 +23,7 @@ export function contentText(locale: Locale, name: string) {
         updated: 'Updated',
       },
       delete: 'Delete',
+      deleteAll: ' Translations and old slugs are deleted too.',
       deleteLive: (count: number) =>
         ` The site stops showing the ${count} published.`,
       deleteMany: (count: number) => `Delete ${count} from ${name}?`,
@@ -84,6 +85,7 @@ export function contentText(locale: Locale, name: string) {
       updated: '수정일',
     },
     delete: '삭제',
+    deleteAll: ' 번역과 옛 주소도 함께 지워집니다.',
     deleteLive: (count: number) =>
       ` 게시 중인 ${count}개는 사이트에서도 바로 사라집니다.`,
     deleteMany: (count: number) => `${name} ${count}개를 삭제할까요?`,
