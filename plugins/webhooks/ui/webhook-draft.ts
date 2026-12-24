@@ -5,6 +5,7 @@ export type Problem = keyof WebhooksText['errors']
 
 /** Where the problem shows. */
 export const FIELDS: Record<Problem, string> = {
+  ADDRESS_HAS_EXTRAS: 'webhook-address',
   ADDRESS_INVALID: 'webhook-address',
   EVENTS_REQUIRED: 'webhook-events',
   NAME_INVALID: 'webhook-name',
@@ -48,6 +49,9 @@ export function problemsOf(
     !draft.name.trim() && 'NAME_INVALID',
     !address && 'ADDRESS_INVALID',
     address &&
+      (address.username || address.password || address.hash) &&
+      'ADDRESS_HAS_EXTRAS',
+    address &&
       !draft.allowPrivateNetworks &&
       isPrivate(address.hostname) &&
       'PRIVATE_ADDRESS',
@@ -61,8 +65,7 @@ export function problemsOf(
 function parsed(address: string) {
   try {
     const url = new URL(address.trim())
-    const plain = !url.username && !url.password && !url.hash
-    return plain && /^https?:$/.test(url.protocol) ? url : null
+    return /^https?:$/.test(url.protocol) ? url : null
   } catch {
     return null
   }

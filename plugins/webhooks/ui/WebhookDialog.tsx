@@ -189,6 +189,7 @@ function WebhookForm({
             onChange={({ currentTarget }) =>
               change(
                 { url: currentTarget.value },
+                'ADDRESS_HAS_EXTRAS',
                 'ADDRESS_INVALID',
                 'PRIVATE_ADDRESS',
               )

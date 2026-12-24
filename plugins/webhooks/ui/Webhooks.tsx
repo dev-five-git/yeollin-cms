@@ -129,7 +129,7 @@ export function Webhooks() {
 
   return (
     <PageBody action={addButton} title={text.title}>
-      <VStack gap="16px" mt={['0', '-8px']}>
+      <VStack gap={['16px', '24px']}>
         {message ? (
           <Box
             bg="$containerBackground"

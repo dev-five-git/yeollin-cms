@@ -66,6 +66,8 @@ const TEXT = {
     edit: 'Edit',
     empty: 'There are no webhooks yet',
     errors: {
+      ADDRESS_HAS_EXTRAS:
+        'The address cannot have a #, a username, or a password.',
       ADDRESS_INVALID: 'Enter an address that starts with http:// or https://.',
       EVENTS_REQUIRED: 'Choose at least one event.',
       NAME_INVALID: 'Enter a name.',
@@ -184,6 +186,7 @@ const TEXT = {
     edit: '수정',
     empty: '아직 만든 웹훅이 없습니다',
     errors: {
+      ADDRESS_HAS_EXTRAS: '주소에 #, 아이디, 비밀번호는 넣을 수 없습니다.',
       ADDRESS_INVALID: 'http://나 https://로 시작하는 주소를 입력하세요.',
       EVENTS_REQUIRED: '보낼 이벤트를 하나 이상 고르세요.',
       NAME_INVALID: '이름을 입력하세요.',

@@ -5,6 +5,11 @@
       "description": "Texts of failures had the address of the receiver, which is as good as a password",
       "sql": "UPDATE webhook_deliveries SET last_error = CASE WHEN last_error LIKE 'Endpoint returned HTTP %' THEN 'status' WHEN last_error = 'This event is no longer sent to webhooks' THEN 'not_sent' WHEN last_error LIKE 'Could not resolve %' OR last_error = 'Webhook host resolved to no addresses' THEN 'unknown_host' WHEN last_error LIKE '%private, loopback, or link-local%' THEN 'private_address' WHEN last_error LIKE 'error sending request%' THEN 'unreachable' ELSE 'failed' END WHERE last_error IS NOT NULL",
       "type": "data_migration"
+    },
+    {
+      "description": "Receivers are noted when something happens from now on, so note them for what has not been sent at all",
+      "sql": "INSERT OR IGNORE INTO webhook_deliveries (id, webhook_id, event_id, event_name, status, attempts, created_at, updated_at) SELECT lower(hex(randomblob(16))), endpoint.id, event.id, event.told, 'pending', 0, event.created_at, event.created_at FROM (SELECT id, name, payload, created_at, CASE name WHEN 'content.translation_saved' THEN 'content.updated' WHEN 'content.languages_changed' THEN 'content.updated' WHEN 'media.restored' THEN 'media.uploaded' ELSE name END AS told FROM events WHERE processed_at IS NULL AND delivery_attempts = 0) event JOIN webhook_endpoints endpoint ON endpoint.enabled AND EXISTS (SELECT 1 FROM json_each(endpoint.event_names) WHERE value = event.told) WHERE event.told NOT LIKE 'content.%' OR event.name = 'content.unpublished' OR json_extract(event.payload, '$.content.status') = 'published' OR json_extract(event.payload, '$.published') IS NOT NULL",
+      "type": "data_migration"
     }
   ],
   "comment": "keep only the kind of a failure",

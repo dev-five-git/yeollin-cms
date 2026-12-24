@@ -49,7 +49,7 @@ export function Modal({
   medium?: boolean
   /** Called once the closing animation is over, to unmount the modal. */
   onClose: () => void
-  /** Room for two short choices next to each other. */
+  /** Room for two short choices next to each other. The whole screen on mobile. */
   pairs?: boolean
   /** For a dialog that interrupts and needs an answer. */
   role?: 'alertdialog'
@@ -90,10 +90,11 @@ export function Modal({
       as="dialog"
       bg="$containerBackground"
       border="none"
-      borderRadius="16px"
+      borderRadius={[pairs ? '0' : '16px', '16px']}
       boxShadow="0 12px 32px $shadow"
-      m="auto"
-      maxH="calc(100dvh - 32px)"
+      h={[pairs ? '100dvh' : 'fit-content', 'fit-content']}
+      m={[pairs ? '0' : 'auto', 'auto']}
+      maxH={[pairs ? '100dvh' : 'calc(100dvh - 32px)', 'calc(100dvh - 32px)']}
       maxW={
         wide
           ? '880px'
@@ -114,7 +115,7 @@ export function Modal({
       }}
       p="24px"
       role={role}
-      w="calc(100% - 32px)"
+      w={[pairs ? '100%' : 'calc(100% - 32px)', 'calc(100% - 32px)']}
     >
       <VStack gap="24px">
         <Flex alignItems="center" gap="12px">

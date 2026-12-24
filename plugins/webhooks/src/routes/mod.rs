@@ -7,6 +7,7 @@ use sea_orm::{
     ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection, EntityTrait, Order,
     PaginatorTrait, QueryFilter, QueryOrder, Set,
 };
+use reqwest::Url;
 use serde::{Deserialize, Serialize};
 use vespera::Schema;
 use yeollin_plugin::{Authorize, CurrentUser, EventBus, PluginError};
@@ -530,6 +531,15 @@ fn checked_url(url: &str, allow_private: bool) -> Result<String, PluginError> {
     if url.chars().count() > MAX_URL_CHARS {
         return Err(invalid("Webhook URL is too long".to_string()));
     }
+    let extras = Url::parse(url.trim()).is_ok_and(|url| {
+        !url.username().is_empty() || url.password().is_some() || url.fragment().is_some()
+    });
+    if extras {
+        return Err(
+            PluginError::bad_request("The URL must not have a fragment or credentials")
+                .with_code("ADDRESS_HAS_EXTRAS"),
+        );
+    }
     let url = validate_url(url).map_err(invalid)?;
     if is_private(&url) && !allow_private {
         return Err(
@@ -649,6 +659,8 @@ mod tests {
     #[case::private("http://192.168.0.10/hook", false, Err("PRIVATE_ADDRESS"))]
     #[case::private_and_allowed("http://192.168.0.10/hook", true, Ok(()))]
     #[case::not_absolute("example.com/hook", true, Err("ADDRESS_INVALID"))]
+    #[case::fragment("https://example.com/hook#top", true, Err("ADDRESS_HAS_EXTRAS"))]
+    #[case::credentials("https://me:pw@example.com/hook", true, Err("ADDRESS_HAS_EXTRAS"))]
     fn addresses_are_public_unless_allowed(
         #[case] url: &str,
         #[case] allow_private: bool,

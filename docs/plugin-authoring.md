@@ -758,7 +758,10 @@ supplied and calculated digests in constant time. Do not calculate the digest
 over re-serialized JSON, because whitespace and object-key ordering can change
 the byte sequence.
 
-A successful endpoint is not sent again when another endpoint needs a retry.
+Who hears of an event is decided in the transaction that it happens in. An endpoint
+that is added, turned on, or asks for the event later does not get it, not even when
+someone sends it again to another one. A successful endpoint is not sent again when
+another endpoint needs a retry.
 Failures retry through the core outbox with delays of 1, 2, 4, 8 seconds and so
 on, capped at five minutes. Each endpoint stops after five attempts and enters `dead_letter`.
 A delivery that waits ends as well once its endpoint is turned off or no longer asks

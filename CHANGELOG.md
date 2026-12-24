@@ -167,6 +167,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 - Deliveries that wait for another attempt end when their webhook is turned off or no longer asks for the event. They stayed pending for good. Those from earlier versions end when the server starts.
 - Webhooks can have the number of an IPv6 host as their address.
+- Sending a delivery again only reaches its own webhook. It also told every webhook that had been added, turned on, or set to that event in the meantime, and so did automatic attempts.
 - The server log has what plugins warn about. The default level left out everything but the framework and `auth`. Applications with a `main.rs` of their own should take over the filter of the example application, or set `RUST_LOG=info,sqlx=warn`.
 - Redirects work for old addresses with letters outside of ASCII. `/공지` could be saved, but browsers ask for `/%EA%B3%B5%EC%A7%80`, so visitors ended up on the sign-in page. Both ways to write it are the same address now, and it reads `/공지` everywhere. If a site has a rule for each, the one in use stays. A slash at the end of an address makes no difference anymore.
 - An encoded address of the admin, such as `/%73ignin`, cannot be the source of a redirect either.

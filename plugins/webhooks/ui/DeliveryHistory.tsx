@@ -1,6 +1,5 @@
 'use client'
 
-import { Tooltip } from '@devup-ui/components'
 import { Box, Flex, Text, VStack } from '@devup-ui/react'
 import { ArrowCounterClockwiseIcon } from '@phosphor-icons/react/dist/ssr/ArrowCounterClockwise'
 import { FolderIcon } from '@phosphor-icons/react/dist/ssr/Folder'
@@ -28,6 +27,7 @@ import {
   WebhookError,
   webhookKey,
 } from './api'
+import { CannotSendAgain } from './CannotSendAgain'
 import { DeliveryRows } from './DeliveryRows'
 import { eventName } from './webhook-events'
 import type { WebhooksText } from './webhooks-text'
@@ -105,25 +105,29 @@ export function DeliveryHistory({
       : selected.eventNames.includes(delivery.eventName)
         ? undefined
         : text.sendNotChosen
-    const button = (
-      <Box>
-        <Button
-          aria-busy={sending === delivery.id}
-          disabled={Boolean(reason ?? sending)}
-          icon={
-            <Flex color={reason ? undefined : '$caption'}>
-              <ArrowCounterClockwiseIcon aria-hidden="true" size={16} />
-            </Flex>
-          }
-          onClick={() => void again(delivery)}
-          size="sm"
-          variant="secondary"
-        >
+    if (reason) {
+      return (
+        <CannotSendAgain id={`cannot-send-${delivery.id}`} reason={reason}>
           {text.sendAgain}
-        </Button>
-      </Box>
+        </CannotSendAgain>
+      )
+    }
+    return (
+      <Button
+        aria-busy={sending === delivery.id}
+        disabled={Boolean(sending)}
+        icon={
+          <Flex color="$caption">
+            <ArrowCounterClockwiseIcon aria-hidden="true" size={16} />
+          </Flex>
+        }
+        onClick={() => void again(delivery)}
+        size="sm"
+        variant="secondary"
+      >
+        {text.sendAgain}
+      </Button>
     )
-    return reason ? <Tooltip content={reason}>{button}</Tooltip> : button
   }
 
   const message =
