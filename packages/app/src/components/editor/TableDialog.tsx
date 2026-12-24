@@ -1,10 +1,10 @@
 'use client'
 
-import { Checkbox } from '@devup-ui/components'
 import { Flex, VStack } from '@devup-ui/react'
 import { useState } from 'react'
 
 import { Button } from '@/components/common/Button'
+import { LabeledCheckbox } from '@/components/common/LabeledCheckbox'
 import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
 import { TextField } from '@/components/common/TextField'
 
@@ -80,9 +80,9 @@ export function TableDialog({
               ))}
             </Flex>
             <Flex>
-              <Checkbox checked={withHeaderRow} onChange={setHeaderRow}>
+              <LabeledCheckbox checked={withHeaderRow} onChange={setHeaderRow}>
                 {text.headerRow}
-              </Checkbox>
+              </LabeledCheckbox>
             </Flex>
           </VStack>
           <ModalActions>

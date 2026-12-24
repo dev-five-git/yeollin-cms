@@ -1,6 +1,5 @@
 'use client'
 
-import { Checkbox } from '@devup-ui/components'
 import { Box, Flex, Text, VStack } from '@devup-ui/react'
 import { ArrowCounterClockwiseIcon } from '@phosphor-icons/react/dist/ssr/ArrowCounterClockwise'
 import { useQuery } from '@tanstack/react-query'
@@ -8,6 +7,7 @@ import { type FormEvent, useState } from 'react'
 
 import { Button } from '@/components/common/Button'
 import { Field, FieldError } from '@/components/common/Field'
+import { LabeledCheckbox } from '@/components/common/LabeledCheckbox'
 import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
 import { Skeleton } from '@/components/common/Skeleton'
 import { TextField, TextInput } from '@/components/common/TextField'
@@ -246,7 +246,7 @@ function WebhookForm({
           >
             {EVENTS.map(({ name, when }) => (
               <Flex key={name} alignItems="center" minH={['44px', '0']}>
-                <Checkbox
+                <LabeledCheckbox
                   checked={draft.eventNames.includes(name)}
                   onChange={(chosen) =>
                     change(
@@ -261,7 +261,7 @@ function WebhookForm({
                   }
                 >
                   {when[locale]}
-                </Checkbox>
+                </LabeledCheckbox>
               </Flex>
             ))}
           </Box>
@@ -313,14 +313,14 @@ function WebhookForm({
           </Flex>
         </Field>
         <Flex>
-          <Checkbox
+          <LabeledCheckbox
             checked={draft.allowPrivateNetworks}
             onChange={(allowPrivateNetworks) =>
               change({ allowPrivateNetworks }, 'PRIVATE_ADDRESS')
             }
           >
             {words.allowPrivate}
-          </Checkbox>
+          </LabeledCheckbox>
         </Flex>
       </VStack>
       <ModalActions>

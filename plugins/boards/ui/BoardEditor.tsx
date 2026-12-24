@@ -1,6 +1,5 @@
 'use client'
 
-import { Checkbox } from '@devup-ui/components'
 import { Box, Flex, Text, VStack } from '@devup-ui/react'
 import { ArrowCounterClockwiseIcon } from '@phosphor-icons/react/dist/ssr/ArrowCounterClockwise'
 import { PlusIcon } from '@phosphor-icons/react/dist/ssr/Plus'
@@ -19,6 +18,7 @@ import { FieldError } from '@/components/common/Field'
 import { FormRow, rowHelp } from '@/components/common/FormRow'
 import { IconButton } from '@/components/common/IconButton'
 import { InfoTable } from '@/components/common/InfoTable'
+import { LabeledCheckbox } from '@/components/common/LabeledCheckbox'
 import { LeaveGuard } from '@/components/common/LeaveGuard'
 import { Skeleton } from '@/components/common/Skeleton'
 import { Switch } from '@/components/common/Switch'
@@ -685,9 +685,9 @@ function Editor({
           </VStack>
           <VStack gap="8px">
             <Flex>
-              <Checkbox checked={remember} onChange={setRemember}>
+              <LabeledCheckbox checked={remember} onChange={setRemember}>
                 {text.slug.remember}
-              </Checkbox>
+              </LabeledCheckbox>
             </Flex>
             <Text color="$caption" typography="caption" wordBreak="keep-all">
               {text.slug.rememberHelp}
