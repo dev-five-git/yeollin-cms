@@ -4,14 +4,15 @@ use std::fmt::Write;
 
 use axum::{extract::Query, Extension, Json};
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, DatabaseConnection, EntityTrait, Order, PaginatorTrait,
-    QueryFilter, QueryOrder, Set, TransactionTrait,
+    ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection, EntityTrait, Order,
+    PaginatorTrait, QueryFilter, QueryOrder, Set,
 };
 use serde::{Deserialize, Serialize};
 use vespera::Schema;
 use yeollin_plugin::{Authorize, CurrentUser, EventBus, PluginError};
 
 use crate::{
+    audit::{Configured, WebhookCreated, WebhookDeleted, WebhookUpdated},
     delivery::{
         validate_url, MAX_ATTEMPTS, NOT_SENT, STATUS_DEAD_LETTER, STATUS_DELIVERED, STATUS_PENDING,
     },
@@ -191,6 +192,7 @@ pub async fn list_webhooks(
 #[vespera::route(post, tags = ["webhooks"])]
 pub async fn create_webhook(
     Extension(db): Extension<DatabaseConnection>,
+    Extension(events): Extension<EventBus>,
     Extension(current): Extension<CurrentUser>,
     Json(request): Json<CreateWebhookRequest>,
 ) -> Result<Json<WebhookResponse>, PluginError> {
@@ -204,6 +206,7 @@ pub async fn create_webhook(
     let secret = validate_secret(request.secret)?;
     ensure_name_available(&db, &values.name, None).await?;
     let now = chrono::Utc::now();
+    let mut transaction = events.begin().await?;
     let model = endpoints::ActiveModel {
         id: Set(random_id()),
         name: Set(values.name),
@@ -216,8 +219,15 @@ pub async fn create_webhook(
         created_at: Set(now.into()),
         updated_at: Set(now.into()),
     }
-    .insert(&db)
+    .insert(transaction.connection())
     .await?;
+    transaction
+        .emit(&WebhookCreated {
+            actor: current.sub,
+            webhook: Configured::from(&model),
+        })
+        .await?;
+    transaction.commit().await?;
     Ok(Json(WebhookResponse::try_from(model)?))
 }
 
@@ -225,14 +235,12 @@ pub async fn create_webhook(
 #[vespera::route(put, path = "/{id}", tags = ["webhooks"])]
 pub async fn update_webhook(
     Extension(db): Extension<DatabaseConnection>,
+    Extension(events): Extension<EventBus>,
     Extension(current): Extension<CurrentUser>,
     axum::extract::Path(id): axum::extract::Path<String>,
     Json(request): Json<UpdateWebhookRequest>,
 ) -> Result<Json<WebhookResponse>, PluginError> {
     current.require_role("admin")?;
-    let Some(existing) = endpoints::Entity::find_by_id(&id).one(&db).await? else {
-        return Err(PluginError::not_found("Webhook not found"));
-    };
     let values = validate_values(
         request.name,
         request.url,
@@ -241,7 +249,9 @@ pub async fn update_webhook(
     )?;
     ensure_name_available(&db, &values.name, Some(&id)).await?;
     let secret = request.secret.map(validate_secret).transpose()?;
-    let mut active: endpoints::ActiveModel = existing.into();
+    let mut transaction = events.begin().await?;
+    let existing = find_webhook(transaction.connection(), &id).await?;
+    let mut active: endpoints::ActiveModel = existing.clone().into();
     active.name = Set(values.name);
     active.url = Set(values.url);
     if let Some(secret) = secret {
@@ -252,28 +262,40 @@ pub async fn update_webhook(
     active.timeout_seconds = Set(values.timeout_seconds);
     active.enabled = Set(request.enabled);
     active.updated_at = Set(chrono::Utc::now().into());
-    let model = active.update(&db).await?;
+    let model = active.update(transaction.connection()).await?;
+    let updated = WebhookUpdated::between(current.sub, &existing, &model).map_err(|error| {
+        tracing::error!(%error, "webhook changes could not be compared");
+        PluginError::internal()
+    })?;
+    if let Some(updated) = updated {
+        transaction.emit(&updated).await?;
+    }
+    transaction.commit().await?;
     Ok(Json(WebhookResponse::try_from(model)?))
 }
 
 /// Delete an endpoint and its per-delivery history.
 #[vespera::route(delete, path = "/{id}", tags = ["webhooks"])]
 pub async fn delete_webhook(
-    Extension(db): Extension<DatabaseConnection>,
+    Extension(events): Extension<EventBus>,
     Extension(current): Extension<CurrentUser>,
     axum::extract::Path(id): axum::extract::Path<String>,
 ) -> Result<Json<DeleteWebhookResponse>, PluginError> {
     current.require_role("admin")?;
-    if endpoints::Entity::find_by_id(&id).one(&db).await?.is_none() {
-        return Err(PluginError::not_found("Webhook not found"));
-    }
-    let transaction = db.begin().await?;
+    let mut transaction = events.begin().await?;
+    let existing = find_webhook(transaction.connection(), &id).await?;
     deliveries::Entity::delete_many()
         .filter(deliveries::Column::WebhookId.eq(&id))
-        .exec(&transaction)
+        .exec(transaction.connection())
         .await?;
     endpoints::Entity::delete_by_id(&id)
-        .exec(&transaction)
+        .exec(transaction.connection())
+        .await?;
+    transaction
+        .emit(&WebhookDeleted {
+            actor: current.sub,
+            webhook: Configured::from(&existing),
+        })
         .await?;
     transaction.commit().await?;
     Ok(Json(DeleteWebhookResponse {
@@ -467,6 +489,16 @@ fn validate_secret(secret: String) -> Result<String, PluginError> {
         )));
     }
     Ok(secret)
+}
+
+async fn find_webhook(
+    connection: &impl ConnectionTrait,
+    id: &str,
+) -> Result<endpoints::Model, PluginError> {
+    endpoints::Entity::find_by_id(id)
+        .one(connection)
+        .await?
+        .ok_or_else(|| PluginError::not_found("Webhook not found"))
 }
 
 async fn ensure_name_available(

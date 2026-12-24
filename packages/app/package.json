@@ -12,7 +12,7 @@
   "dependencies": {
     "@devup-api/fetch": "^0.1.28",
     "@devup-api/react-query": "^0.1.22",
-    "@devup-ui/components": "^1.2.4",
+    "@devup-ui/components": "^1.2.6",
     "@devup-ui/react": "^1.1.2",
     "@devup-ui/reset-css": "^1.1.2",
     "@phosphor-icons/react": "^2.1.10",
@@ -39,6 +39,6 @@
     "@vitejs/plugin-rsc": "^0.5.41",
     "oxc-transform-react": "^0.164.0",
     "typescript": "^7.1.2",
-    "vite": "^8.4.5"
+    "vite": "^8.4.6"
   }
 }

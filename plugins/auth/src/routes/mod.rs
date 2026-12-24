@@ -240,11 +240,7 @@ pub async fn login(
         username: known.map(|account| account.username),
         browser: visits::browser(&headers),
     };
-    let refusal = visits::Refusal {
-        bucket: throttle::key(&body.username, &source.to_string()),
-        minutes: settings.lock_minutes,
-    };
-    visits::record_sign_in(&events, visit, &outcome, refusal).await;
+    visits::record_sign_in(&events, visit, source, &outcome).await;
     outcome
 }
 

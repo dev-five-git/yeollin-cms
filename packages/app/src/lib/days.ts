@@ -10,6 +10,14 @@ export const timeAt = (value: string, timeZone: string) =>
     timeZone,
   }).format(new Date(value))
 
+/** Date and time at the site to the second, such as 2026-10-26 13:20:41. */
+export const momentAt = (value: string, timeZone: string) =>
+  new Intl.DateTimeFormat('sv-SE', {
+    dateStyle: 'short',
+    timeStyle: 'medium',
+    timeZone,
+  }).format(new Date(value))
+
 /** Today at the site. */
 export const todayAt = (timeZone: string) =>
   new Intl.DateTimeFormat('sv-SE', { dateStyle: 'short', timeZone }).format(

@@ -274,7 +274,7 @@ impl SettingsChanged {
     ) -> Result<Option<Self>, SettingsError> {
         let before = serde_json::to_value(before).map_err(SettingsError::Serialize)?;
         let after = serde_json::to_value(after).map_err(SettingsError::Serialize)?;
-        let changes = changes(&before, &after);
+        let changes = SettingChange::all(&before, &after);
         Ok((!changes.is_empty()).then(|| Self {
             plugin: plugin.to_string(),
             by,
@@ -283,16 +283,19 @@ impl SettingsChanged {
     }
 }
 
-fn changes(before: &Value, after: &Value) -> Vec<SettingChange> {
-    let value = |settings: &Value, key: &str| settings.get(key).cloned().unwrap_or_default();
-    let keys = after.as_object().into_iter().flatten().map(|(key, _)| key);
-    keys.map(|key| SettingChange {
-        key: key.clone(),
-        before: value(before, key),
-        after: value(after, key),
-    })
-    .filter(|change| change.before != change.after)
-    .collect()
+impl SettingChange {
+    /// Every key of an object that has another value than before.
+    pub fn all(before: &Value, after: &Value) -> Vec<Self> {
+        let value = |settings: &Value, key: &str| settings.get(key).cloned().unwrap_or_default();
+        let keys = after.as_object().into_iter().flatten().map(|(key, _)| key);
+        keys.map(|key| Self {
+            key: key.clone(),
+            before: value(before, key),
+            after: value(after, key),
+        })
+        .filter(|change| change.before != change.after)
+        .collect()
+    }
 }
 
 impl Event for SettingsChanged {

@@ -1,5 +1,7 @@
 //! Keeps who signed in, who tried to, and who signed out.
 
+use std::net::IpAddr;
+
 use axum::http::{header, HeaderMap};
 use yeollin_plugin::{Event, EventBus, EventError, PluginError};
 
@@ -8,47 +10,48 @@ use crate::{
     throttle,
 };
 
+/// Someone who gets nowhere may go on trying as often as they like, with a new
+/// username each time. One record in five minutes tells enough. The time is the same
+/// on every site, because the activity log says it with the record.
+const ONCE: throttle::Limit = throttle::Limit {
+    failures: 1,
+    minutes: 5,
+};
+
+/// Whether this did not happen in the last five minutes.
+fn is_new(what: &str, who: &str, address: IpAddr) -> bool {
+    // Usernames are in small letters, so none of them makes a key like this.
+    throttle::take(&format!("ONCE|{what}|{who}|{address}"), ONCE).is_some()
+}
+
 /// Keep how a sign-in ended. Questions on the way, such as the one for a code, are
 /// not an end.
 pub(crate) async fn record_sign_in<T>(
     events: &EventBus,
     visit: Visit,
+    address: IpAddr,
     outcome: &Result<T, PluginError>,
-    refusal: Refusal,
 ) {
     let code = match outcome {
         Ok(_) => return record(events, &SignedIn(visit)).await,
         Err(error) => error.code(),
     };
+    // Records of nobody known are all the same, as they do not tell what was typed.
+    let who = visit.username.clone().unwrap_or_default();
     match code {
-        "INVALID_CREDENTIALS" | "TEMPORARY_PASSWORD_EXPIRED" => {
+        "INVALID_CREDENTIALS" | "TEMPORARY_PASSWORD_EXPIRED"
+            if !who.is_empty() || is_new("failed", "", address) =>
+        {
             record(events, &SignInFailed(visit)).await;
         }
         "OTP_INVALID" => record(events, &SecondStepFailed(visit)).await,
-        "TOO_MANY_ATTEMPTS" | "OTP_LOCKED" if refusal.is_new() => {
+        "TOO_MANY_ATTEMPTS" | "OTP_LOCKED" if is_new("locked", &who, address) => {
             record(events, &SignInLocked(visit)).await;
         }
-        "ADDRESS_NOT_ALLOWED" if refusal.is_new() => {
+        "ADDRESS_NOT_ALLOWED" if is_new("refused", "", address) => {
             record(events, &AddressRefused(visit)).await;
         }
         _ => {}
-    }
-}
-
-/// Someone who is shut out may go on trying as often as they like. One record for
-/// each time they are shut out tells enough.
-pub(crate) struct Refusal {
-    pub(crate) bucket: String,
-    pub(crate) minutes: u32,
-}
-
-impl Refusal {
-    fn is_new(&self) -> bool {
-        let once = throttle::Limit {
-            failures: 1,
-            minutes: self.minutes,
-        };
-        throttle::take(&format!("{}|refused", self.bucket), once).is_some()
     }
 }
 
@@ -116,13 +119,12 @@ mod tests {
     }
 
     #[test]
-    fn a_refusal_is_new_once() {
-        let refusal = |bucket: &str| Refusal {
-            bucket: bucket.to_string(),
-            minutes: 5,
-        };
-        assert!(refusal("a visitor").is_new());
-        assert!(!refusal("a visitor").is_new());
-        assert!(refusal("another visitor").is_new());
+    fn the_same_is_new_once_for_each_address() {
+        let [office, home] = ["203.0.113.24", "198.51.100.17"].map(|ip| ip.parse().unwrap());
+        assert!(is_new("locked", "haneul", office));
+        assert!(!is_new("locked", "haneul", office));
+        assert!(is_new("locked", "haneul", home));
+        assert!(is_new("locked", "doyun", office));
+        assert!(is_new("refused", "haneul", office));
     }
 }

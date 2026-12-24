@@ -457,8 +457,9 @@ audit rows; pending outbox work and non-audit events are preserved.
 Every sign-in, failed attempt, lock, refused address, and sign-out is recorded
 with the IP address and the browser. A username that does not exist is not
 written down, because people type their password there by mistake. Someone who
-keeps trying while locked out or from an address that is not allowed gets one
-record for each lock time. Set `YEOLLIN_TRUSTED_PROXIES` behind a reverse proxy,
+keeps trying is recorded once in five minutes: for each account and address while
+locked out, and for each address that is not allowed or tries usernames that do
+not exist. Set `YEOLLIN_TRUSTED_PROXIES` behind a reverse proxy,
 or every record shows the address of the proxy.
 
 ## Known limitations

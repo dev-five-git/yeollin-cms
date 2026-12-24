@@ -1,5 +1,6 @@
 import { rangeKey } from './address-range'
 import type { Administrator, Role } from './administrators'
+import { answerAudit, demoRecords } from './mock-audit'
 import {
   answerContent,
   DEMO_LANGUAGES,
@@ -10,7 +11,7 @@ import { answerSubmissions, demoForms, demoSubmissions } from './mock-forms'
 import type { SecuritySettings } from './security'
 
 interface DemoState {
-  auditEvents: Array<Record<string, unknown>>
+  auditEvents: ReturnType<typeof demoRecords>
   contentEntries: DemoEntry[]
   deliveries: Array<Record<string, unknown>>
   forms: Array<Record<string, unknown>>
@@ -174,26 +175,7 @@ function demoAdministrators() {
 
 function createDemoState(): DemoState {
   return {
-    auditEvents: [
-      {
-        createdAt: '2026-09-01T04:18:00.000Z',
-        id: 14,
-        name: 'content.pages.published',
-        payload: { actor: 'admin', slug: 'about' },
-      },
-      {
-        createdAt: '2026-09-01T03:42:00.000Z',
-        id: 13,
-        name: 'auth.user.role_changed',
-        payload: { actor: 'admin', role: 'user', username: 'editor' },
-      },
-      {
-        createdAt: '2026-08-31T23:10:00.000Z',
-        id: 12,
-        name: 'media.asset.created',
-        payload: { mimeType: 'image/svg+xml', originalName: 'open-cms.svg' },
-      },
-    ],
+    auditEvents: demoRecords(),
     contentEntries: demoEntries(),
     deliveries: [
       {
@@ -280,6 +262,7 @@ function createDemoState(): DemoState {
       requireOtp: false,
     },
     settings: {
+      '/api/audit-log/settings': { accessYears: 1, changeYears: 3 },
       '/api/example-plugin/settings': {
         homepageMessage: 'Welcome to the Yeollin CMS demo',
         maintenanceMode: false,
@@ -806,22 +789,17 @@ function handleMedia(
   return json({ deletedId: found.id, success: true })
 }
 
-function handleAudit(path: string, method: string, url: URL) {
-  if (path !== '/api/audit-log' || method !== 'GET') return null
-  const eventName = url.searchParams.get('eventName') ?? ''
-  const filtered =
-    eventName === ''
-      ? state.auditEvents
-      : state.auditEvents.filter((event) => event.name === eventName)
-  const page = pageOf(filtered, url, 20)
-  return json({
-    events: page.items,
-    page: page.page,
-    pageSize: page.pageSize,
-    accessYears: 1,
-    changeYears: 3,
-    total: filtered.length,
-  })
+function handleAudit(method: string, url: URL, init?: RequestInit) {
+  const names = state.users.map(({ name, username }) => [username, name])
+  return answerAudit(
+    state.auditEvents,
+    { ...Object.fromEntries(names), 'old-editor': null },
+    state.settings['/api/audit-log/settings'] as {
+      accessYears: number
+      changeYears: number
+    },
+    { body: bodyOf(init), method, url },
+  )
 }
 
 function handleSearch(path: string, method: string, url: URL) {
@@ -959,7 +937,7 @@ function mockResponse(url: URL, method: string, init?: RequestInit): Response {
     handleRedirects(path, method, init) ??
     handleForms(path, method, init, url) ??
     handleMedia(path, method, init, url) ??
-    handleAudit(path, method, url) ??
+    handleAudit(method, url, init) ??
     handleSearch(path, method, url) ??
     handleWebhooks(path, method, init, url) ??
     handleContent(path, method, init, url) ??

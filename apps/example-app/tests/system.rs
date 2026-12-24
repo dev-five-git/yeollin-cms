@@ -1676,6 +1676,20 @@ async fn assembled_system_configures_signs_and_retries_webhooks() {
     let replaced: Value = replaced.json().await.unwrap();
     assert_eq!(replaced["hasSecret"], true, "omission retains the secret");
     assert_eq!(replaced["enabled"], false);
+    let new_secret = "fedcba9876543210fedcba9876543210";
+    for _ in 0..2 {
+        let same = serde_json::json!({
+            "name": "Local receiver",
+            "url": receiver.url,
+            "secret": new_secret,
+            "eventNames": ["content.deleted"],
+            "allowPrivateNetworks": true,
+            "timeoutSeconds": 3,
+            "enabled": false,
+        });
+        let request = client.put(server.url(&format!("/api/webhooks/{webhook_id}")));
+        assert_eq!(request.bearer_auth(&token).json(&same).send().await.unwrap().status(), 200);
+    }
 
     let deleted = client
         .delete(server.url(&format!("/api/webhooks/{webhook_id}")))
@@ -1694,6 +1708,37 @@ async fn assembled_system_configures_signs_and_retries_webhooks() {
         .await
         .unwrap();
     assert_eq!(after_delete["total"], 0, "delete removes delivery history");
+
+    let log = client.get(server.url("/api/audit-log?kind=change&search=receiver"));
+    let log: Value = log.bearer_auth(&token).send().await.unwrap().json().await.unwrap();
+    let told: Vec<_> = log["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|event| (event["action"].as_str().unwrap(), &event["payload"]["changes"]))
+        .collect();
+    let secret = serde_json::json!([{ "key": "secret", "before": null, "after": null }]);
+    let changes = serde_json::json!([
+        { "key": "enabled", "before": true, "after": false },
+        { "key": "eventNames", "before": ["content.published"], "after": ["content.deleted"] },
+        { "key": "timeoutSeconds", "before": 2, "after": 3 },
+    ]);
+    assert_eq!(
+        told,
+        [
+            ("deleted", &Value::Null),
+            // Saving the same again changes nothing.
+            ("edited", &secret),
+            ("edited", &changes),
+            ("created", &Value::Null),
+        ]
+    );
+    let host = receiver.url.strip_prefix("http://").unwrap().strip_suffix("hook").unwrap();
+    let short = format!("{host}…");
+    assert_eq!(log["events"][3]["payload"]["webhook"]["url"], short);
+    for hidden in [signing_secret, new_secret, receiver.url.as_str()] {
+        assert!(!log.to_string().contains(hidden), "{log}");
+    }
 }
 
 /// Everything that the CMS does passes by the webhooks. What leaves must be public
@@ -2223,7 +2268,7 @@ async fn assembled_system_limits_the_admin_to_allowed_addresses() {
             format!("auth.security.changed {OFFICE}"),
             format!("auth.address_refused {HOME}"),
             format!("auth.security.changed {OFFICE}"),
-            // Once, although the second try came after the command.
+            // Once in five minutes, although the second try came after the command.
             format!("auth.address_refused {OFFICE}"),
             "auth.admin.recovered server".to_string(),
             "auth.address_limit.turned_off server".to_string(),
@@ -3131,6 +3176,10 @@ async fn assembled_system_keeps_who_came_from_where() {
     for _ in 0..8 {
         enter(slip, "").await;
     }
+    // Another name each time does not fill the log either.
+    for name in ["root", "administrator", "test"] {
+        assert_eq!(enter(name, "").await.0, 401);
+    }
     assert_eq!(enter(ADMIN, "a-wrong-guess").await.0, 401);
     let (status, tokens) = enter(ADMIN, PASSWORD).await;
     assert_eq!(status, 200);
@@ -3155,25 +3204,25 @@ async fn assembled_system_keeps_who_came_from_where() {
     let on = |action: &str, actor: &str| {
         (action.to_string(), actor.to_string(), "Chrome · Windows".to_string())
     };
-    let mut expected = vec![
+    let expected = [
         ("signedIn".to_string(), ADMIN.to_string(), "-".to_string()),
         on("signedOut", ADMIN),
         on("signedIn", ADMIN),
         on("signInFailed", ADMIN),
-        // Trying on and on while locked out adds nothing.
+        // One each for all that nobody known tried from this address.
         on("locked", "-"),
+        on("signInFailed", "-"),
     ];
-    expected.extend(vec![on("signInFailed", "-"); 5]);
     assert_eq!(actual, expected);
     assert!(!visits.to_string().contains(slip), "{visits}");
     assert_eq!(visits["events"][0]["address"], "127.0.0.1");
     assert_eq!(visits["people"][ADMIN], Value::Null);
 
     for (conditions, total) in [
-        ("&action=signInFailed", 6),
+        ("&action=signInFailed", 2),
         ("&action=signInFailed&actor=admin", 1),
         ("&from=2020-01-01&to=2020-12-31", 0),
-        ("&from=2020-01-01", 10),
+        ("&from=2020-01-01", 6),
     ] {
         let (_, found) = get(&format!("/api/audit-log?kind=access{conditions}")).await;
         assert_eq!(found["total"], total, "{conditions}");
@@ -3201,7 +3250,7 @@ async fn assembled_system_keeps_who_came_from_where() {
     let aged = "UPDATE events SET created_at = datetime('now', '-730 days') || ' +00:00' \
                 WHERE audit_kind = 'access'";
     database.execute_unprepared(aged).await.unwrap();
-    for (years, records) in [(1, 10), (3, 0)] {
+    for (years, records) in [(1, 6), (3, 0)] {
         let path = format!("/api/audit-log/expiring?accessYears={years}&changeYears=3");
         assert_eq!(get(&path).await.1["records"], records);
     }

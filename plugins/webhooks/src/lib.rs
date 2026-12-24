@@ -1,5 +1,6 @@
 //! Signed event webhooks with SSRF-safe delivery.
 
+mod audit;
 mod delivery;
 pub mod models;
 mod outgoing;
