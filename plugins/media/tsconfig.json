@@ -6,6 +6,10 @@
     },
     "noEmit": true
   },
-  "include": ["app/**/*.ts", "app/**/*.tsx"],
+  "include": [
+    "../../packages/app/vite-env.d.ts",
+    "app/**/*.ts",
+    "app/**/*.tsx"
+  ],
   "exclude": ["node_modules"]
 }

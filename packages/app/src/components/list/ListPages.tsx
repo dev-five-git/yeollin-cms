@@ -14,12 +14,15 @@ import { listText } from './list-text'
 
 /** How many rows there are, and the way to the others. */
 export function ListPages({
+  hideTotal = false,
   onChange,
   onPageSize,
   page,
   pageSize,
   total,
 }: {
+  /** The total is already on the page. */
+  hideTotal?: boolean
   onChange: (page: number) => void
   /** Left out where the size is fixed. */
   onPageSize?: (pageSize: number) => void
@@ -39,7 +42,7 @@ export function ListPages({
       minH="32px"
     >
       <Text color="$caption" display={['none', 'block']} typography="body">
-        {text.total(total)}
+        {!hideTotal && text.total(total)}
       </Text>
       <Box>
         {pages > 1 && (

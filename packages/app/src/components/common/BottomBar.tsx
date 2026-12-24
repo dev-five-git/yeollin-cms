@@ -8,7 +8,7 @@ import { useAboveBar } from '@/lib/above-bar'
 /** Buttons that stay at the bottom of the screen on mobile. */
 export function BottomBar({ children }: { children: ReactNode }) {
   const bar = useRef<HTMLDivElement>(null)
-  useAboveBar(bar, 8)
+  useAboveBar(bar, 16)
   return (
     <>
       {/* Lets the last card scroll out from behind the bar. */}

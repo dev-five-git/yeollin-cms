@@ -49,6 +49,69 @@ function imageData(label: string, start: string, end: string): string {
   return `data:image/svg+xml,${encodeURIComponent(svg)}`
 }
 
+function demoMedia() {
+  const file = (
+    digit: string,
+    originalName: string,
+    mimeType: string,
+    sizeBytes: number,
+    createdAt: string,
+    picture?: string,
+    altText = '',
+  ) => ({
+    altText,
+    createdAt,
+    id: digit.repeat(32),
+    mimeType,
+    originalName,
+    reference: `media:${digit.repeat(32)}`,
+    sizeBytes,
+    uploadedBy: digit === '2' ? 'editor' : 'admin',
+    url: picture ?? '',
+  })
+  return [
+    file(
+      '1',
+      '본관 전경.jpg',
+      'image/jpeg',
+      1_258_291,
+      '2026-08-31T23:10:00.000Z',
+      imageData('OPEN CMS', '#0070f3', '#7c3aed'),
+      '한빛문화재단 본관 건물 정면',
+    ),
+    file(
+      '2',
+      '전시실 2층.jpg',
+      'image/jpeg',
+      1_003_520,
+      '2026-08-30T07:40:00.000Z',
+      imageData('GALLERY', '#0f766e', '#06b6d4'),
+    ),
+    file(
+      '3',
+      '2026 사업계획서.pdf',
+      'application/pdf',
+      3_565_158,
+      '2026-08-28T02:00:00.000Z',
+    ),
+    file(
+      '4',
+      '방문 신청서.hwp',
+      'application/vnd.hancom.hwp',
+      98_304,
+      '2026-08-27T02:00:00.000Z',
+    ),
+    file(
+      '5',
+      '행사 포스터.png',
+      'image/png',
+      2_726_297,
+      '2026-08-25T02:00:00.000Z',
+      imageData('FESTIVAL', '#b45309', '#db2777'),
+    ),
+  ]
+}
+
 function createDemoState(): DemoState {
   const formFields = [
     {
@@ -135,28 +198,7 @@ function createDemoState(): DemoState {
         updatedAt: '2026-08-31T11:25:00.000Z',
       },
     ],
-    media: [
-      {
-        createdAt: '2026-08-31T23:10:00.000Z',
-        id: '11111111111111111111111111111111',
-        mimeType: 'image/svg+xml',
-        originalName: 'open-cms.svg',
-        reference: 'media:11111111111111111111111111111111',
-        sizeBytes: 18432,
-        uploadedBy: 'admin',
-        url: imageData('OPEN CMS', '#0070f3', '#7c3aed'),
-      },
-      {
-        createdAt: '2026-08-30T07:40:00.000Z',
-        id: '22222222222222222222222222222222',
-        mimeType: 'image/svg+xml',
-        originalName: 'plugin-workspace.svg',
-        reference: 'media:22222222222222222222222222222222',
-        sizeBytes: 22104,
-        uploadedBy: 'editor',
-        url: imageData('PLUGIN WORKSPACE', '#0f766e', '#06b6d4'),
-      },
-    ],
+    media: demoMedia(),
     memos: [
       {
         content:
@@ -600,8 +642,11 @@ function handleMedia(
   }
   if (path === '/api/media' && method === 'GET') {
     const search = (url.searchParams.get('search') ?? '').toLowerCase()
-    const found = state.media.filter((item) =>
-      String(item.originalName).toLowerCase().includes(search),
+    const kind = url.searchParams.get('kind')
+    const found = state.media.filter(
+      ({ mimeType, originalName }) =>
+        String(originalName).toLowerCase().includes(search) &&
+        (!kind || String(mimeType).startsWith('image/') === (kind === 'image')),
     )
     const page = pageOf(found, url, 24)
     return json({
@@ -610,36 +655,49 @@ function handleMedia(
       page: page.page,
       pageSize: page.pageSize,
       total: found.length,
+      totalBytes: found.reduce((sum, item) => sum + Number(item.sizeBytes), 0),
     })
   }
   if (path === '/api/media' && method === 'POST') {
     const file = init?.body instanceof FormData ? init.body.get('file') : null
+    if (!(file instanceof File)) return json({ error: 'No file.' }, 400)
     const mediaId = String(sequence + 1).padStart(32, '0')
     sequence += 1
     const media = {
-      createdAt: DEMO_NOW,
+      altText: '',
+      createdAt: new Date().toISOString(),
       id: mediaId,
-      mimeType: file instanceof File ? file.type : 'image/svg+xml',
-      originalName: file instanceof File ? file.name : 'demo-upload.svg',
+      // Few computers know the type of this one.
+      mimeType: file.type || 'application/vnd.hancom.hwp',
+      originalName: file.name,
       reference: `media:${mediaId}`,
-      sizeBytes: file instanceof File ? file.size : 1024,
-      uploadedBy: 'demo-admin',
-      url:
-        file instanceof File
-          ? URL.createObjectURL(file)
-          : imageData('DEMO UPLOAD', '#9333ea', '#db2777'),
+      sizeBytes: file.size,
+      uploadedBy: 'admin',
+      url: URL.createObjectURL(file),
     }
     state.media.unshift(media)
-    return json(media, 201)
+    return json(media)
   }
-  const match = path.match(/^\/api\/media\/([^/]+)$/)
-  if (match && method === 'GET') {
-    const found = state.media.find((entry) => entry.id === match[1])
-    return found ? json(found) : json({ error: 'Media not found.' }, 404)
+  const match = path.match(/^\/api\/media\/([^/]+)(\/uses)?$/)
+  const found = match && state.media.find((entry) => entry.id === match[1])
+  if (!match) return null
+  if (!found) return json({ error: 'Media not found.' }, 404)
+  if (match[2]) {
+    return json({
+      uses: state.contentEntries
+        .filter((entry) =>
+          JSON.stringify([entry.fields, entry.translations]).includes(
+            String(found.reference),
+          ),
+        )
+        .map(({ collection, id, title }) => ({ collection, id, title })),
+    })
   }
-  if (!match || method !== 'DELETE') return null
-  state.media = state.media.filter((entry) => entry.id !== match[1])
-  return json({ ok: true })
+  if (method === 'GET') return json(found)
+  if (method === 'PATCH') return json(Object.assign(found, bodyOf(init)))
+  if (method !== 'DELETE') return null
+  state.media = state.media.filter((entry) => entry !== found)
+  return json({ deletedId: found.id, success: true })
 }
 
 function handleAudit(path: string, method: string, url: URL) {

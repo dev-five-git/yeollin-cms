@@ -5,7 +5,13 @@ import { useEffect, useState } from 'react'
 
 import { Button } from '@/components/common/Button'
 import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
-import { endedSince, lastRenewed, lastUsed, markUsed } from '@/lib/activity'
+import {
+  endedSince,
+  isUploading,
+  lastRenewed,
+  lastUsed,
+  markUsed,
+} from '@/lib/activity'
 import { type Locale, useLocale } from '@/lib/locale'
 import {
   goToSignIn,
@@ -57,7 +63,6 @@ export function SessionKeeper({ idleSeconds }: { idleSeconds: number }) {
     const openedAt = Date.now()
     let leaving = false
     let triedAt = 0
-    let uploads = 0
 
     const leave = () => {
       if (leaving) return
@@ -83,7 +88,7 @@ export function SessionKeeper({ idleSeconds }: { idleSeconds: number }) {
         return goToSignIn(ending)
       }
 
-      if (uploads) markUsed()
+      if (isUploading()) markUsed()
       const rest = limit - idle()
       if (rest <= 0) return leave()
       if (rest <= WARNING_MS) return setLeft(Math.ceil(rest / 1000))
@@ -114,17 +119,10 @@ export function SessionKeeper({ idleSeconds }: { idleSeconds: number }) {
     // The server says so when a session has ended, whoever ended it.
     const request = window.fetch
     window.fetch = async (...args) => {
-      // Sending a large file is use, even while nobody touches the page.
-      const upload = args[1]?.body instanceof FormData ? 1 : 0
-      uploads += upload
-      try {
-        const response = await request(...args)
-        if (response.status === 401 && response.headers.has('WWW-Authenticate'))
-          leave()
-        return response
-      } finally {
-        uploads -= upload
-      }
+      const response = await request(...args)
+      if (response.status === 401 && response.headers.has('WWW-Authenticate'))
+        leave()
+      return response
     }
 
     return () => {

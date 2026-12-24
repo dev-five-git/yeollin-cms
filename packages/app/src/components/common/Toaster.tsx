@@ -70,7 +70,16 @@ export function Toaster() {
           >
             <ToastIcon tone={toast.tone} />
           </Flex>
-          <Text color="$text" flex="1" typography="body" wordBreak="keep-all">
+          <Text
+            color="$text"
+            flex="1"
+            minW="0"
+            overflowWrap="anywhere"
+            typography="body"
+            // Some say more on lines of their own.
+            whiteSpace="pre-line"
+            wordBreak="keep-all"
+          >
             {toast.message}
           </Text>
           <Button
