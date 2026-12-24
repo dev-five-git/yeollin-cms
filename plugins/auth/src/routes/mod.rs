@@ -3,13 +3,9 @@
 pub mod otp;
 pub mod setup;
 
-use std::net::SocketAddr;
 use std::sync::Arc;
 
-use axum::{
-    extract::{ConnectInfo, Path},
-    Extension, Json,
-};
+use axum::{extract::Path, Extension, Json};
 use sea_orm::{
     sea_query::Expr,
     ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection, EntityTrait,
@@ -19,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use vespera::Schema;
 use yeollin_plugin::{
     yeollin_auth::{generate_access_token, hash_password, verify_password},
-    Authorize, AuthConfig, CurrentUser, EventBus, PluginError,
+    Authorize, AuthConfig, ClientIp, CurrentUser, EventBus, PluginError,
 };
 
 use crate::models::{session, user};
@@ -202,13 +198,13 @@ async fn issue_tokens(
 pub async fn login(
     Extension(db): Extension<DatabaseConnection>,
     Extension(config): Extension<Arc<AuthConfig>>,
-    ConnectInfo(source): ConnectInfo<SocketAddr>,
+    Extension(ClientIp(source)): Extension<ClientIp>,
     Json(body): Json<LoginRequest>,
 ) -> Result<Json<TokenResponse>, PluginError> {
-    let bucket = throttle::key(&body.username, &source.ip().to_string());
+    let bucket = throttle::key(&body.username, &source.to_string());
 
     if throttle::is_locked(&bucket) {
-        tracing::warn!(source = %source.ip(), "sign-in throttled");
+        tracing::warn!(%source, "sign-in throttled");
         return Err(PluginError::too_many_requests(
             "Too many attempts. Try again later.",
         ));

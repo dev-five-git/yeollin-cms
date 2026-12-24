@@ -19,6 +19,7 @@
 
 mod admin_pages;
 mod authorize;
+mod client_ip;
 /// Calendar days of the site, for periods in lists and charts.
 pub mod days;
 mod error;
@@ -30,6 +31,7 @@ mod widget;
 
 pub use admin_pages::*;
 pub use authorize::*;
+pub use client_ip::*;
 pub use error::*;
 pub use frontend::*;
 pub use metadata::*;

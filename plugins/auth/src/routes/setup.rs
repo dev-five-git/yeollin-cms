@@ -1,13 +1,13 @@
 //! First-run setup, reachable only while no administrator exists.
 
-use std::net::SocketAddr;
+use std::net::IpAddr;
 use std::sync::Arc;
 
-use axum::{extract::ConnectInfo, Extension, Json};
+use axum::{Extension, Json};
 use sea_orm::{ActiveModelTrait, DatabaseConnection, Set};
 use serde::{Deserialize, Serialize};
 use vespera::Schema;
-use yeollin_plugin::{yeollin_auth::hash_password, AuthConfig, PluginError};
+use yeollin_plugin::{yeollin_auth::hash_password, AuthConfig, ClientIp, PluginError};
 
 use super::{issue_tokens, TokenResponse};
 use crate::models::user;
@@ -54,10 +54,10 @@ fn closed() -> PluginError {
 }
 
 /// Count a wrong key against the address, and refuse once it ran out.
-fn throttle_key(source: SocketAddr) -> Result<String, PluginError> {
-    let bucket = throttle::key("setup-key", &source.ip().to_string());
+fn throttle_key(source: IpAddr) -> Result<String, PluginError> {
+    let bucket = throttle::key("setup-key", &source.to_string());
     if throttle::is_locked(&bucket) {
-        tracing::warn!(source = %source.ip(), "setup key attempts throttled");
+        tracing::warn!(%source, "setup key attempts throttled");
         return Err(PluginError::too_many_requests(
             "Too many attempts. Try again later.",
         ));
@@ -75,7 +75,7 @@ pub async fn setup_status() -> Json<SetupStatusResponse> {
 /// Check the key before asking for anything else
 #[vespera::route(post, path = "/verify", tags = ["auth"])]
 pub async fn verify_setup_key(
-    ConnectInfo(source): ConnectInfo<SocketAddr>,
+    Extension(ClientIp(source)): Extension<ClientIp>,
     Json(body): Json<VerifySetupKeyRequest>,
 ) -> Result<Json<VerifySetupKeyResponse>, PluginError> {
     if !setup::is_open() {
@@ -98,7 +98,7 @@ pub async fn verify_setup_key(
 pub async fn complete_setup(
     Extension(db): Extension<DatabaseConnection>,
     Extension(config): Extension<Arc<AuthConfig>>,
-    ConnectInfo(source): ConnectInfo<SocketAddr>,
+    Extension(ClientIp(source)): Extension<ClientIp>,
     Json(body): Json<CompleteSetupRequest>,
 ) -> Result<Json<TokenResponse>, PluginError> {
     if !setup::is_open() {
