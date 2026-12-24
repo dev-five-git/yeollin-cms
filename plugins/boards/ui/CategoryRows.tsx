@@ -10,11 +10,11 @@ import { TrashIcon } from '@phosphor-icons/react/dist/ssr/Trash'
 import { ActionMenu } from '@/components/common/ActionMenu'
 import { Button } from '@/components/common/Button'
 import { IconButton } from '@/components/common/IconButton'
+import { OrderButtons } from '@/components/list/OrderButtons'
+import { cell, head, oneLine } from '@/components/list/table'
 
 import type { CategoryDraft } from './board-draft'
 import type { BoardsText } from './boards-text'
-import { OrderButtons } from './OrderButtons'
-import { cell, head, oneLine } from './table'
 
 /** What `focusCategory` looks for. */
 const ROW = 'data-category'

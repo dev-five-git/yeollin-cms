@@ -36,12 +36,12 @@ export function Question({
 }) {
   return (
     <Modal
-      describedBy="board-question"
+      describedBy="question"
       onClose={onClose}
       role="alertdialog"
       title={title}
     >
-      <VStack gap="16px" id="board-question">
+      <VStack gap="16px" id="question">
         {children}
       </VStack>
       <ModalActions>

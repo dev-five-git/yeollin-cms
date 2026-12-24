@@ -2,11 +2,11 @@
 
 import { Text, VStack } from '@devup-ui/react'
 
+import { Question } from '@/components/common/Question'
 import { useKeepsDeleted } from '@/components/layout/build-context'
 
 import type { Board } from './api'
 import type { BoardsText } from './boards-text'
-import { Question } from './Question'
 
 /** Figma: 10:28000. */
 export function DeleteBoard({
