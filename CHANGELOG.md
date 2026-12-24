@@ -50,6 +50,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Added
 
+- Every page of the admin has a title of its own in the tab of the browser, with the name of the site and in the language of the admin. Search engines are asked to leave the admin out.
 - **The *Webhooks* page follows the design**, in Korean and English: what each webhook asks for, its latest delivery, a switch that applies at once, and the deliveries of the one that is chosen. The page can make up a signing secret. Events of plugins that an application leaves out do not show, and stay chosen in case they come back.
 - **The *Redirects* page follows the design**, in Korean and English: search in both addresses, pages, a switch that applies at once, and a reason at the field when an address is refused. New addresses can have a query string.
 - A redirect that would send visitors in circles together with others is refused.

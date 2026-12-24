@@ -5,6 +5,7 @@ import { Flex, Text, VStack } from '@devup-ui/react'
 import { AuthCard } from '@/components/auth/AuthCard'
 import { Button } from '@/components/common/Button'
 import { useLocale } from '@/lib/locale'
+import { usePageTitle } from '@/lib/page-title'
 
 import { ERROR_CODES, type ErrorKind, errorText, retryPage } from './error-text'
 import { ErrorIcon } from './ErrorIcon'
@@ -14,6 +15,7 @@ export function ErrorCard({ kind }: { kind: ErrorKind }) {
   const locale = useLocale()
   const text = errorText(locale)
   const failed = kind === 'failed'
+  usePageTitle(text.titles[kind])
 
   return (
     <AuthCard centered dense locale={locale}>

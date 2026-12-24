@@ -8,6 +8,7 @@ import { useRouter } from 'next/navigation'
 import { Button } from '@/components/common/Button'
 import { toHome } from '@/lib/home'
 import { useLocale } from '@/lib/locale'
+import { usePageTitle } from '@/lib/page-title'
 
 import { ERROR_CODES, type ErrorKind, errorText, retryPage } from './error-text'
 import { ErrorIcon } from './ErrorIcon'
@@ -17,6 +18,7 @@ export function ErrorPage({ kind }: { kind: ErrorKind }) {
   const locale = useLocale()
   const router = useRouter()
   const text = errorText(locale)
+  usePageTitle(text.titles[kind])
 
   return (
     <VStack

@@ -24,6 +24,8 @@ const needsStaticExportRscTransport =
 export const metadata: Metadata = {
   title: 'Yeollin CMS',
   description: 'Open, extensible CMS framework',
+  // Nothing here is for visitors of the site, not even the way in.
+  robots: { follow: false, index: false },
 }
 
 resetCss()

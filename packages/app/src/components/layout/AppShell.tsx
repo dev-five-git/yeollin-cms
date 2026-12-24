@@ -15,6 +15,7 @@ import {
   visibleTo,
   withoutPlugins,
 } from '@/lib/menu'
+import { useDefaultTitle } from '@/lib/page-title'
 import { type Plugin, useHiddenMenus } from '@/lib/plugins'
 import { currentUserQuery } from '@/lib/session'
 
@@ -46,6 +47,10 @@ export function AppShell({
     user ? user.role !== 'user' : !isPending,
   )
   const active = activePath(fullMenu, pathname)
+  const link = [...fullMenu.main, ...fullMenu.settings, ...fullMenu.pinned]
+    .flatMap(({ links }) => links)
+    .find(({ path }) => path === active)
+  useDefaultTitle(link?.label[locale])
   const props = { active, locale, menu }
 
   // Wait for the role rather than flash a page the person may not open.
