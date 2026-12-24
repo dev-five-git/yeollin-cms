@@ -231,7 +231,7 @@ export function AccessSecurity() {
                 label={text.failures.label}
               >
                 <Flex alignItems="center" gap="8px">
-                  <Box flex={['1', 'none']} minW="0" w={['auto', '96px']}>
+                  <Box flexShrink={0} w="96px">
                     <TextInput
                       aria-describedby={
                         failuresRefused
