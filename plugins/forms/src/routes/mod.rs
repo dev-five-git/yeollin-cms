@@ -18,13 +18,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use vespera::Schema;
 use yeollin_plugin::{
-    yeollin_core::ContentLanguages, Authorize, CurrentUser, Event, EventBus, PluginError,
-    PluginResult, RuntimeStorage,
+    yeollin_core::ContentLanguages, Authorize, ContentEdit, CurrentUser, EditConflict, Event,
+    EventBus, PluginError, PluginResult, RuntimeStorage,
 };
 
 use crate::{
     fields::{bounded_text, validate_fields, FormField},
-    models::{definition, file, submission},
+    models::{definition, deletion, file, submission},
     submit::{delete_files, open_form, save, save_with_files},
     uploads::{read_answers, read_files},
 };
@@ -56,20 +56,24 @@ pub struct CreateFormRequest {
     pub max_submissions_per_hour: i32,
 }
 
-#[derive(Clone, Debug, Deserialize, Schema)]
+/// What to change. Everything that is left out stays as it is.
+#[derive(Clone, Debug, Default, Deserialize, Schema)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateFormRequest {
-    pub name: String,
-    #[serde(default)]
-    pub description: String,
-    pub fields: Vec<FormField>,
+    pub name: Option<String>,
+    pub description: Option<String>,
+    pub fields: Option<Vec<FormField>>,
     /// In the default language of the site.
-    pub success_message: String,
-    /// In the other languages of the site, by code. Those left out are removed.
+    pub success_message: Option<String>,
+    /// In the other languages of the site, by code. An empty one is removed.
     #[serde(default)]
     pub success_message_translations: BTreeMap<String, String>,
-    pub enabled: bool,
-    pub max_submissions_per_hour: i32,
+    pub enabled: Option<bool>,
+    pub max_submissions_per_hour: Option<i32>,
+    /// Revisions of the `edits` that the caller had on screen, by part. A part
+    /// that is left out is not checked.
+    #[serde(default)]
+    pub base: BTreeMap<String, i32>,
 }
 
 #[derive(Clone, Debug, Serialize, Schema)]
@@ -85,6 +89,10 @@ pub struct FormResponse {
     pub max_submissions_per_hour: i32,
     /// How many responses there are.
     pub submission_count: u64,
+    /// Last edit of each part that someone changed: `name`, `description`,
+    /// `fields`, `enabled`, `maxSubmissionsPerHour`, and `successMessage` with a
+    /// language, such as `successMessage.ko`.
+    pub edits: BTreeMap<String, ContentEdit>,
     pub created_by: String,
     pub created_at: String,
     pub updated_at: String,
@@ -208,19 +216,7 @@ pub async fn create_form(
     current.require_staff()?;
     let mut transaction = events.begin().await?;
     let languages = ContentLanguages::load(transaction.connection()).await?;
-    let values = FormValues::new(
-        UpdateFormRequest {
-            name: request.name,
-            description: request.description,
-            fields: request.fields,
-            success_message: request.success_message,
-            success_message_translations: request.success_message_translations,
-            enabled: request.enabled,
-            max_submissions_per_hour: request.max_submissions_per_hour,
-        },
-        &[],
-        &languages,
-    )?;
+    let values = FormValues::new(request, &[], &languages)?;
     ensure_name_available(transaction.connection(), &values.name, None).await?;
     let now = chrono::Utc::now();
     let model = definition::ActiveModel {
@@ -233,6 +229,7 @@ pub async fn create_form(
         enabled: Set(values.enabled),
         max_submissions_per_hour: Set(values.max_submissions_per_hour),
         last_number: Set(0),
+        edits: Set(serde_json::json!({})),
         created_by: Set(current.sub.clone()),
         created_at: Set(now.into()),
         updated_at: Set(now.into()),
@@ -260,13 +257,16 @@ pub async fn get_form(
     axum::extract::Path(id): axum::extract::Path<String>,
 ) -> Result<Json<FormResponse>, PluginError> {
     current.require_staff()?;
-    let form = find_form(&db, &id).await?;
+    let form = open_or_deleted(&db, &id).await?;
     let languages = ContentLanguages::load(&db).await?;
     let count = count_submissions(&db, &form.id).await?;
     Ok(Json(FormResponse::new(form, count, &languages)?))
 }
 
-/// Replace a form definition while preserving submissions with their original field snapshots.
+/// Change a form. Responses keep the fields that they were sent with.
+///
+/// Answers `EDIT_CONFLICT` if someone else has changed one of the same parts since
+/// the revision in `base`. Changes of other parts are both kept.
 #[vespera::route(put, path = "/{id}", tags = ["forms"])]
 pub async fn update_form(
     Extension(events): Extension<EventBus>,
@@ -275,18 +275,45 @@ pub async fn update_form(
     Json(request): Json<UpdateFormRequest>,
 ) -> Result<Json<FormResponse>, PluginError> {
     current.require_staff()?;
-    let id = canonical_id(&id).ok_or_else(|| PluginError::not_found("Form not found"))?;
     let mut transaction = events.begin().await?;
-    let Some(existing) = definition::Entity::find_by_id(&id)
-        .one(transaction.connection())
-        .await?
-    else {
-        return Err(PluginError::not_found("Form not found"));
-    };
+    let existing = open_or_deleted(transaction.connection(), &id).await?;
+    let id = existing.id.clone();
     let languages = ContentLanguages::load(transaction.connection()).await?;
-    let before = decode_fields(existing.fields.clone())?;
-    let values = FormValues::new(request, &before, &languages)?;
+    let count = count_submissions(transaction.connection(), &id).await?;
+    let before = FormResponse::new(existing.clone(), count, &languages)?;
+    let base = request.base.clone();
+    let values = FormValues::new(request.onto(&before), &before.fields, &languages)?;
+
+    let changed = values.changed_from(&before, &languages)?;
+    if changed.is_empty() {
+        transaction.rollback().await?;
+        return Ok(Json(before));
+    }
+    let mut edits = before.edits;
+    let unseen: Vec<_> = changed
+        .iter()
+        .filter_map(|part| {
+            let edit = edits.get(part).cloned().unwrap_or_default();
+            let seen = base.get(part).is_none_or(|seen| *seen == edit.revision);
+            (!seen).then(|| EditConflict {
+                part: part.clone(),
+                edit,
+            })
+        })
+        .collect();
+    if !unseen.is_empty() {
+        transaction.rollback().await?;
+        return Err(PluginError::edit_conflict(unseen));
+    }
     ensure_name_available(transaction.connection(), &values.name, Some(&id)).await?;
+
+    let now = chrono::Utc::now();
+    for part in changed {
+        let edit = edits.entry(part).or_default();
+        edit.revision += 1;
+        edit.edited_at = Some(now.to_rfc3339());
+        edit.edited_by = Some(current.sub.clone());
+    }
     let mut active: definition::ActiveModel = existing.into();
     active.name = Set(values.name);
     active.description = Set(values.description);
@@ -295,9 +322,9 @@ pub async fn update_form(
     active.success_messages = Set(values.success_messages);
     active.enabled = Set(values.enabled);
     active.max_submissions_per_hour = Set(values.max_submissions_per_hour);
-    active.updated_at = Set(chrono::Utc::now().into());
+    active.edits = Set(serde_json::to_value(&edits).map_err(internal_serialize)?);
+    active.updated_at = Set(now.into());
     let model = active.update(transaction.connection()).await?;
-    let count = count_submissions(transaction.connection(), &id).await?;
     let response = FormResponse::new(model, count, &languages)?;
     transaction
         .emit(&FormChanged {
@@ -320,14 +347,9 @@ pub async fn delete_form(
     axum::extract::Path(id): axum::extract::Path<String>,
 ) -> Result<Json<DeleteFormResponse>, PluginError> {
     current.require_staff()?;
-    let id = canonical_id(&id).ok_or_else(|| PluginError::not_found("Form not found"))?;
     let mut transaction = events.begin().await?;
-    let Some(form) = definition::Entity::find_by_id(&id)
-        .one(transaction.connection())
-        .await?
-    else {
-        return Err(PluginError::not_found("Form not found"));
-    };
+    let form = open_or_deleted(transaction.connection(), &id).await?;
+    let id = form.id.clone();
     let of_form = Condition::all().add(file::Column::FormId.eq(&id));
     delete_files(transaction.connection(), &storage, of_form).await?;
     let deleted = submission::Entity::delete_many()
@@ -337,6 +359,13 @@ pub async fn delete_form(
     definition::Entity::delete_by_id(&id)
         .exec(transaction.connection())
         .await?;
+    deletion::ActiveModel {
+        form_id: Set(id.clone()),
+        deleted_by: Set(current.sub.clone()),
+        deleted_at: Set(chrono::Utc::now().into()),
+    }
+    .insert(transaction.connection())
+    .await?;
     transaction
         .emit(&FormDeleted {
             actor: current.sub,
@@ -427,6 +456,10 @@ impl FormResponse {
             enabled: model.enabled,
             max_submissions_per_hour: model.max_submissions_per_hour,
             submission_count,
+            edits: serde_json::from_value(model.edits).map_err(|error| {
+                tracing::error!(%error, "Stored edits of a form are invalid");
+                PluginError::internal()
+            })?,
             created_by: model.created_by,
             created_at: model.created_at.to_rfc3339(),
             updated_at: model.updated_at.to_rfc3339(),
@@ -463,6 +496,29 @@ async fn count_submissions(connection: &impl ConnectionTrait, form_id: &str) -> 
         .await?)
 }
 
+impl UpdateFormRequest {
+    /// The whole form as it would be after the change.
+    fn onto(self, before: &FormResponse) -> CreateFormRequest {
+        let mut success_message_translations = before.success_message_translations.clone();
+        success_message_translations.extend(self.success_message_translations);
+        CreateFormRequest {
+            name: self.name.unwrap_or_else(|| before.name.clone()),
+            description: self
+                .description
+                .unwrap_or_else(|| before.description.clone()),
+            fields: self.fields.unwrap_or_else(|| before.fields.clone()),
+            success_message: self
+                .success_message
+                .unwrap_or_else(|| before.success_message.clone()),
+            success_message_translations,
+            enabled: self.enabled.unwrap_or(before.enabled),
+            max_submissions_per_hour: self
+                .max_submissions_per_hour
+                .unwrap_or(before.max_submissions_per_hour),
+        }
+    }
+}
+
 /// What a form is saved with.
 struct FormValues {
     name: String,
@@ -477,7 +533,7 @@ struct FormValues {
 impl FormValues {
     /// `before` are the fields that the form had.
     fn new(
-        request: UpdateFormRequest,
+        request: CreateFormRequest,
         before: &[FormField],
         languages: &ContentLanguages,
     ) -> PluginResult<Self> {
@@ -519,6 +575,39 @@ impl FormValues {
             max_submissions_per_hour: request.max_submissions_per_hour,
         })
     }
+
+    /// Names of the parts that are not the same as before.
+    fn changed_from(
+        &self,
+        before: &FormResponse,
+        languages: &ContentLanguages,
+    ) -> PluginResult<Vec<String>> {
+        let fields = serde_json::to_value(&before.fields).map_err(internal_serialize)?;
+        let parts = [
+            ("name", self.name != before.name),
+            ("description", self.description != before.description),
+            ("fields", self.fields != fields),
+            ("enabled", self.enabled != before.enabled),
+            (
+                "maxSubmissionsPerHour",
+                self.max_submissions_per_hour != before.max_submissions_per_hour,
+            ),
+        ];
+        let messages = languages.codes().into_iter().filter(|code| {
+            let known = if *code == languages.default {
+                Some(&before.success_message)
+            } else {
+                before.success_message_translations.get(code)
+            };
+            self.success_messages.get(code).and_then(Value::as_str) != known.map(String::as_str)
+        });
+        Ok(parts
+            .into_iter()
+            .filter(|(_, changed)| *changed)
+            .map(|(part, _)| part.to_string())
+            .chain(messages.map(|code| format!("successMessage.{code}")))
+            .collect())
+    }
 }
 
 async fn ensure_name_available<C>(
@@ -540,6 +629,22 @@ where
         );
     }
     Ok(())
+}
+
+/// The form, or who deleted it and when. Only for administrators.
+async fn open_or_deleted(
+    connection: &impl ConnectionTrait,
+    id: &str,
+) -> PluginResult<definition::Model> {
+    let missing = || PluginError::not_found("Form not found");
+    let id = canonical_id(id).ok_or_else(missing)?;
+    if let Some(form) = definition::Entity::find_by_id(&id).one(connection).await? {
+        return Ok(form);
+    }
+    let deletion = deletion::Entity::find_by_id(&id).one(connection).await?;
+    Err(deletion.map_or_else(missing, |deletion| {
+        PluginError::deleted(deletion.deleted_by, deletion.deleted_at.to_rfc3339())
+    }))
 }
 
 async fn find_form(db: &DatabaseConnection, id: &str) -> PluginResult<definition::Model> {
@@ -611,7 +716,7 @@ mod tests {
         .unwrap()
     }
 
-    fn request(changes: Value) -> UpdateFormRequest {
+    fn request(changes: Value) -> CreateFormRequest {
         let mut request = json!({
             "name": " 문의 ",
             "fields": [{ "id": "email", "label": "이메일", "kind": "email" }],
@@ -653,6 +758,7 @@ mod tests {
             enabled: true,
             max_submissions_per_hour: 100,
             last_number: 0,
+            edits: json!({}),
             created_by: String::new(),
             created_at: now,
             updated_at: now,
@@ -672,6 +778,30 @@ mod tests {
             json!({ "ko": "접수했습니다.", "en": "Thanks.", "ja": "受け付けました。" });
         let message = message_for(&form(translated), &languages(), asked);
         assert_eq!(message, expected);
+    }
+
+    fn saved() -> FormResponse {
+        let mut form = form(json!({ "ko": "접수했습니다.", "en": "Thanks." }));
+        form.name = "문의".to_string();
+        form.fields = json!([{ "id": "email", "label": "이메일", "kind": "email" }]);
+        FormResponse::new(form, 0, &languages()).unwrap()
+    }
+
+    #[rstest]
+    #[case::nothing(json!({}), &[])]
+    #[case::the_same_again(json!({ "name": " 문의 ", "successMessage": "접수했습니다." }), &[])]
+    #[case::the_same_fields(json!({ "fields": [{ "id": "email", "label": "이메일 ", "kind": "email" }] }), &[])]
+    #[case::settings(json!({ "name": "문의하기", "description": "답을 드립니다.", "enabled": false, "maxSubmissionsPerHour": 5 }), &["name", "description", "enabled", "maxSubmissionsPerHour"])]
+    #[case::fields(json!({ "fields": [{ "id": "email", "label": "이메일", "kind": "email", "required": true }] }), &["fields"])]
+    #[case::one_language(json!({ "successMessageTranslations": { "en": "Thank you." } }), &["successMessage.en"])]
+    #[case::a_new_language(json!({ "successMessageTranslations": { "ja": "受け付けました。" } }), &["successMessage.ja"])]
+    #[case::a_language_removed(json!({ "successMessageTranslations": { "en": "" } }), &["successMessage.en"])]
+    #[case::default_language(json!({ "successMessage": "고맙습니다." }), &["successMessage.ko"])]
+    fn only_what_differs_counts_as_changed(#[case] request: Value, #[case] parts: &[&str]) {
+        let request: UpdateFormRequest = serde_json::from_value(request).unwrap();
+        let before = saved();
+        let values = FormValues::new(request.onto(&before), &before.fields, &languages()).unwrap();
+        assert_eq!(values.changed_from(&before, &languages()).unwrap(), parts);
     }
 
     #[test]

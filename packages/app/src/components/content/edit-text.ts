@@ -74,6 +74,36 @@ const TEXT = {
   },
 }
 
+export type EditText = (typeof TEXT)['ko']
+
+/** What was edited, for a dialog that says something else than about pages. */
+export type EditWords = Omit<EditText, 'changedPart' | 'savedPart'>
+
+/** An edit that someone else made in the meantime, in words. */
+export interface SeenEdit {
+  at: string
+  by: string
+  /** Fits "… changed {this}". */
+  changed: string
+  part: string
+  /** Fits "… differs from {this} that … saved". */
+  saved: string
+}
+
+/** The parts of a page. One of its languages was being saved. */
+export const pageEdits = (
+  conflicts: ContentConflict[],
+  language: string,
+  text: EditText,
+): SeenEdit[] =>
+  conflicts.map(({ edit, part }) => ({
+    at: edit.editedAt ?? '',
+    by: edit.editedBy ?? '',
+    changed: text.changedPart[part](language),
+    part,
+    saved: text.savedPart[part](language),
+  }))
+
 export function useEditText() {
   const locale = useLocale()
   const timeZone = useQuery(siteQuery).data?.timeZone ?? 'Asia/Seoul'
@@ -83,5 +113,3 @@ export function useEditText() {
     time: (value: string) => editTime(value, timeZone),
   }
 }
-
-export const who = ({ edit }: ContentConflict) => edit.editedBy ?? ''

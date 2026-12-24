@@ -1,0 +1,10 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/model.schema.json",
+  "name": "deletions",
+  "description": "Who deleted a form, for people who still have it open",
+  "columns": [
+    { "name": "form_id", "type": "text", "nullable": false, "primary_key": true },
+    { "name": "deleted_by", "type": "text", "nullable": false },
+    { "name": "deleted_at", "type": "timestamptz", "nullable": false, "default": "NOW()" }
+  ]
+}

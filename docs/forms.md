@@ -39,6 +39,15 @@ without a required consent is refused.
 The success message is written in the default language of the site
 (`successMessage`) and in the others (`successMessageTranslations`, by code).
 
+`PUT /api/forms/{id}` changes what it is given and leaves the rest as it is. A form
+answers `edits`: who last changed each part, when, and its `revision`. Send the
+revisions that were on screen back as `base`. If someone else has changed one of
+the same parts since, nothing is saved and the answer is `409 EDIT_CONFLICT` with
+their edits. Changes of different parts are both kept. The parts are `name`,
+`description`, `fields`, `enabled`, `maxSubmissionsPerHour`, and the success message
+of each language, such as `successMessage.ko`. A form that someone deleted answers
+`410 DELETED` with who did it and when; visitors only learn that there is none.
+
 The submission inbox stores the exact field definition that accepted every
 submission. Editing a form therefore never changes the labels or interpretation
 of a historic response. Deleting a form deliberately deletes its submission

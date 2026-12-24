@@ -54,7 +54,9 @@ export async function accountName(username: string) {
 }
 
 /** Puts names in place of the usernames that the server knows people by. */
-export const withNames = (conflicts: ContentConflict[]) =>
+export const withNames = <Part extends string>(
+  conflicts: { edit: ContentEdit; part: Part }[],
+) =>
   Promise.all(
     conflicts.map(async ({ edit, part }) => ({
       edit: {

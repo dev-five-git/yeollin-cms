@@ -10,6 +10,29 @@ use axum::response::{IntoResponse, Response};
 use serde::Serialize;
 use vespera::Schema;
 
+/// An edit of one part of what is being saved, which the caller had not seen.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub struct EditConflict {
+    /// `content`, `slug`, or `media` of content. Other plugins name their own.
+    pub part: String,
+    pub edit: yeollin_core::ContentEdit,
+}
+
+impl From<yeollin_core::ContentConflict> for EditConflict {
+    fn from(conflict: yeollin_core::ContentConflict) -> Self {
+        let part = match conflict.part {
+            yeollin_core::ContentPart::Content => "content",
+            yeollin_core::ContentPart::Slug => "slug",
+            yeollin_core::ContentPart::Media => "media",
+        };
+        Self {
+            part: part.to_string(),
+            edit: conflict.edit,
+        }
+    }
+}
+
 /// Body of a failed plugin request.
 #[derive(Debug, Serialize, Schema)]
 #[serde(rename_all = "camelCase")]
@@ -36,7 +59,7 @@ pub struct ErrorBody {
     pub missing: Option<Vec<String>>,
     /// Edits that the caller had not seen, with the code `EDIT_CONFLICT`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub conflicts: Option<Vec<yeollin_core::ContentConflict>>,
+    pub conflicts: Option<Vec<EditConflict>>,
     /// With the code `DELETED`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub deleted_by: Option<String>,
@@ -64,7 +87,7 @@ struct ErrorDetails {
     moved_to: Option<String>,
     used_by: Option<String>,
     missing: Option<Vec<String>>,
-    conflicts: Option<Vec<yeollin_core::ContentConflict>>,
+    conflicts: Option<Vec<EditConflict>>,
     deleted_by: Option<String>,
     deleted_at: Option<String>,
 }
@@ -103,6 +126,22 @@ impl PluginError {
     pub fn moved(slug: impl Into<String>) -> Self {
         let mut error = Self::new(StatusCode::GONE, "MOVED", "This content has a new slug");
         error.details.moved_to = Some(slug.into());
+        error
+    }
+
+    /// Someone else changed the same parts since the caller read them.
+    pub fn edit_conflict(conflicts: Vec<EditConflict>) -> Self {
+        let mut error = Self::conflict("Someone else changed this content in the meantime")
+            .with_code("EDIT_CONFLICT");
+        error.details.conflicts = Some(conflicts);
+        error
+    }
+
+    /// Someone deleted it, at this time.
+    pub fn deleted(by: String, at: String) -> Self {
+        let mut error = Self::new(StatusCode::GONE, "DELETED", "This content was deleted");
+        error.details.deleted_by = Some(by);
+        error.details.deleted_at = Some(at);
         error
     }
 
@@ -239,17 +278,9 @@ impl From<yeollin_core::ContentError> for PluginError {
         match error {
             yeollin_core::ContentError::Invalid(message) => Self::bad_request(message),
             yeollin_core::ContentError::NotFound => Self::not_found("Content entry not found"),
-            yeollin_core::ContentError::Deleted { by, at } => {
-                let mut error = Self::new(StatusCode::GONE, "DELETED", "This content was deleted");
-                error.details.deleted_by = Some(by);
-                error.details.deleted_at = Some(at);
-                error
-            }
+            yeollin_core::ContentError::Deleted { by, at } => Self::deleted(by, at),
             yeollin_core::ContentError::Conflict(conflicts) => {
-                let mut error = Self::conflict("Someone else changed this content in the meantime")
-                    .with_code("EDIT_CONFLICT");
-                error.details.conflicts = Some(conflicts);
-                error
+                Self::edit_conflict(conflicts.into_iter().map(EditConflict::from).collect())
             }
             yeollin_core::ContentError::DuplicateSlug(slug) => {
                 Self::conflict(format!("Slug `{slug}` is already in use"))

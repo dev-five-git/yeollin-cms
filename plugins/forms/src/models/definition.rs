@@ -22,6 +22,9 @@ pub struct Model {
     /// Number of the newest response, even if it is deleted.
     #[sea_orm(default_value = 0)]
     pub last_number: i32,
+    /// Last edit of every part that someone changed, by its name.
+    #[sea_orm(default_value = "{}")]
+    pub edits: Json,
     pub created_by: String,
     #[sea_orm(indexed, default_value = "NOW()")]
     pub created_at: DateTimeWithTimeZone,

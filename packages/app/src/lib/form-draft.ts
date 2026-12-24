@@ -134,6 +134,62 @@ export const changesOf = (
   }
 }
 
+/** Parts that are compared on their own, by the names that the server uses. */
+const partsOf = (
+  { successMessage, successMessageTranslations, ...rest }: FormChanges,
+  [owner, ...others]: string[],
+): Record<string, unknown> => ({
+  ...rest,
+  [messagePart(owner)]: successMessage,
+  ...Object.fromEntries(
+    others.map((code) => [
+      messagePart(code),
+      successMessageTranslations[code] ?? '',
+    ]),
+  ),
+})
+
+export const messagePart = (code: string) => `successMessage.${code}`
+
+export function changedParts(
+  before: FormChanges,
+  after: FormChanges,
+  languages: string[],
+) {
+  const known = partsOf(before, languages)
+  return Object.entries(partsOf(after, languages))
+    .filter(([part, value]) => {
+      return JSON.stringify(value) !== JSON.stringify(known[part])
+    })
+    .map(([part]) => part)
+}
+
+/** Only these parts of the form, for the server to change. */
+export function onlyParts(
+  { successMessage, successMessageTranslations, ...rest }: FormChanges,
+  parts: string[],
+  [owner, ...others]: string[],
+): Partial<FormChanges> {
+  const translations = others.filter((code) =>
+    parts.includes(messagePart(code)),
+  )
+  return {
+    ...Object.fromEntries(
+      Object.entries(rest).filter(([part]) => parts.includes(part)),
+    ),
+    ...(parts.includes(messagePart(owner)) && { successMessage }),
+    ...(translations.length > 0 && {
+      successMessageTranslations: Object.fromEntries(
+        // An empty text removes the message.
+        translations.map((code) => [
+          code,
+          successMessageTranslations[code] ?? '',
+        ]),
+      ),
+    }),
+  }
+}
+
 /** Labels of what tells about a person, if nobody is asked to agree to it. */
 export const withoutConsent = (fields: FormField[]) =>
   fields.some(({ kind }) => kind === 'consent')

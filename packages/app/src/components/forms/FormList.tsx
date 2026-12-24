@@ -92,7 +92,7 @@ export function FormList({
     try {
       await deleteForm(deleting.id).catch((cause: unknown) => {
         // Someone else was faster.
-        if (!(cause instanceof FormRequestError && cause.status === 404)) {
+        if (!(cause instanceof FormRequestError && cause.missing)) {
           throw cause
         }
       })

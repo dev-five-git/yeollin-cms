@@ -71,6 +71,7 @@ const form = (
   createdAt: new Date(Date.now() - 60 * DAY).toISOString(),
   createdBy: 'admin',
   description,
+  edits: {},
   enabled: true,
   fields,
   id,

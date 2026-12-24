@@ -6,10 +6,9 @@ import { useQuery } from '@tanstack/react-query'
 import { Button } from '@/components/common/Button'
 import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
 import { mediaUrl } from '@/components/editor/extensions'
-import { type ContentConflict, languageName } from '@/lib/content-edit'
 import { mediaInfoQuery } from '@/lib/media'
 
-import { useEditText, who } from './edit-text'
+import { type EditWords, type SeenEdit, useEditText } from './edit-text'
 import { EditDescription } from './EditDescription'
 
 export interface Difference {
@@ -18,7 +17,8 @@ export interface Difference {
   label: string
   latest: string
   mine: string
-  part: ContentConflict['part']
+  /** The edit that `latest` comes from. */
+  part: string
 }
 
 function ImageVersion({ reference }: { reference: string }) {
@@ -96,19 +96,19 @@ function BackButton({ children }: { children: string }) {
 
 /** Both versions next to each other, only to copy from. Figma: 225:55736. */
 export function ConflictCompare({
-  conflicts,
   differences,
-  language,
+  edits,
   onClose,
   onSave,
+  text,
 }: {
-  conflicts: ContentConflict[]
   differences: Difference[]
-  language: string
+  edits: SeenEdit[]
   onClose: () => void
   onSave: () => void
+  text: EditWords
 }) {
-  const { locale, text, time } = useEditText()
+  const { time } = useEditText()
   return (
     <Modal
       describedBy="compare-description"
@@ -120,16 +120,10 @@ export function ConflictCompare({
         <EditDescription id="compare-description">
           {[
             // The time and name of each one are next to its fields.
-            ...(conflicts.length > 1
+            ...(edits.length > 1
               ? [text.compareAll]
-              : conflicts.map((conflict) =>
-                  text.compare(
-                    who(conflict),
-                    time(conflict.edit.editedAt ?? ''),
-                    text.savedPart[conflict.part](
-                      languageName(language, locale),
-                    ),
-                  ),
+              : edits.map(({ at, by, saved }) =>
+                  text.compare(by, time(at), saved),
                 )),
             text.copy,
           ].join(' ')}
@@ -139,10 +133,11 @@ export function ConflictCompare({
             {text.same}
           </Text>
         )}
-        {differences.map(({ image, label, latest, mine, part }) => {
-          const edit = conflicts.find((conflict) => conflict.part === part)
+        {differences.map(({ image, label, latest, mine, part }, index) => {
+          const edit = edits.find((seen) => seen.part === part)
           return (
-            <VStack key={label} gap="8px">
+            // Two of them may have the same name.
+            <VStack key={index} gap="8px">
               <Text color="$text" typography="body600">
                 {label}
               </Text>
@@ -155,7 +150,7 @@ export function ConflictCompare({
                   image={image}
                   label={
                     edit
-                      ? `${text.latest} · ${who(edit)} ${time(edit.edit.editedAt ?? '')}`
+                      ? `${text.latest} · ${edit.by} ${time(edit.at)}`
                       : text.latest
                   }
                   latest

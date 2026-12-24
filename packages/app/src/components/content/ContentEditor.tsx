@@ -47,6 +47,7 @@ import {
   accountNameQuery,
   type ContentConflict,
   type ContentDeletion,
+  languageName,
   nativeName,
   withNames,
 } from '@/lib/content-edit'
@@ -60,6 +61,7 @@ import { ConfirmEntries } from './ConfirmEntries'
 import { ConflictCompare, type Difference } from './ConflictCompare'
 import { ConflictNotice } from './ConflictNotice'
 import { DeletedNotice } from './DeletedNotice'
+import { pageEdits, useEditText } from './edit-text'
 import { editorWords } from './editor-words'
 import {
   asText,
@@ -124,6 +126,7 @@ export function ContentEditor({
   const name = locale === 'ko' ? (labelKo ?? label) : label
   const words = editorWords(locale, name)
   const listWords = contentText(locale, name)
+  const { text: editText } = useEditText()
   const roles = rolesOf(defaultValue)
   const site = useQuery(siteQuery).data
   const timeZone = site?.timeZone ?? 'Asia/Seoul'
@@ -649,6 +652,13 @@ export function ContentEditor({
     )
   }
 
+  const seenEdits = conflict
+    ? pageEdits(
+        conflict.items,
+        languageName(conflict.language, locale),
+        editText,
+      )
+    : []
   const live = entry?.status === 'published'
   const states = Object.fromEntries(
     entry?.languages.map((item) => [item.locale, item.state]) ?? [],
@@ -1075,20 +1085,20 @@ export function ContentEditor({
       )}
       {conflict && !conflict.latest && (
         <ConflictNotice
-          conflicts={conflict.items}
-          language={conflict.language}
+          edits={seenEdits}
           onClose={() => setConflict(null)}
           onSave={saveAnyway}
           onShow={() => void compare()}
+          text={editText}
         />
       )}
       {conflict?.latest && (
         <ConflictCompare
-          conflicts={conflict.items}
           differences={conflict.latest}
-          language={conflict.language}
+          edits={seenEdits}
           onClose={() => setConflict(null)}
           onSave={saveAnyway}
+          text={editText}
         />
       )}
       {deletion && (
@@ -1096,6 +1106,7 @@ export function ContentEditor({
           deletion={deletion}
           onClose={() => setDeletion(null)}
           onLeave={onClose}
+          text={editText}
         />
       )}
     </PageBody>

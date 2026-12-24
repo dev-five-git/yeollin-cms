@@ -102,7 +102,7 @@ impl FromStr for ContentStatus {
 
 /// The last edit of one part of an entry. Send `revision` back when saving, so
 /// nobody overwrites an edit that they have not seen.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Schema)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Schema)]
 #[serde(rename_all = "camelCase")]
 pub struct ContentEdit {
     pub revision: i32,
