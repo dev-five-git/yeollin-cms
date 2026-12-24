@@ -1,0 +1,232 @@
+//! Deleted items, mounted at `/api/trash`. Administrators only.
+
+use axum::{extract::Query, Extension, Json};
+use chrono::TimeDelta;
+use serde::{Deserialize, Serialize};
+use vespera::Schema;
+use yeollin_plugin::{
+    yeollin_core::{
+        list_trash, purge_trash, restore_content, suggest_slug, take_from_trash, ContentError,
+        TrashFilter, TRASH_DAYS,
+    },
+    Authorize, CurrentUser, EventBus, PluginError, RuntimeStorage, TrashKinds, WidgetText,
+};
+
+const DEFAULT_PAGE_SIZE: u64 = 20;
+const MAX_PAGE_SIZE: u64 = 100;
+/// The most that one request restores or purges, which is a page of the list.
+const MAX_ITEMS: usize = 100;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Schema)]
+#[serde(rename_all = "lowercase")]
+pub enum TrashOrder {
+    /// What was deleted first.
+    Asc,
+    #[default]
+    Desc,
+}
+
+#[derive(Debug, Default, Deserialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub struct ListTrashQuery {
+    pub page: Option<u64>,
+    pub page_size: Option<u64>,
+    /// Part of the name.
+    pub search: Option<String>,
+    /// Name of one of the `kinds`.
+    pub kind: Option<String>,
+    pub order: Option<TrashOrder>,
+}
+
+#[derive(Debug, Serialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub struct TrashItemResponse {
+    pub id: String,
+    pub kind: String,
+    /// Empty for a draft without a title.
+    pub name: String,
+    pub deleted_by: String,
+    pub deleted_at: String,
+    /// When it is deleted for good.
+    pub expires_at: String,
+}
+
+#[derive(Debug, Serialize, Schema)]
+pub struct TrashKindResponse {
+    pub name: String,
+    pub title: WidgetText,
+}
+
+#[derive(Debug, Serialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub struct ListTrashResponse {
+    pub items: Vec<TrashItemResponse>,
+    pub total: u64,
+    pub page: u64,
+    pub page_size: u64,
+    /// Everything that the installed plugins delete into the trash.
+    pub kinds: Vec<TrashKindResponse>,
+}
+
+#[derive(Debug, Deserialize, Schema)]
+pub struct RestoreRequest {
+    pub ids: Vec<String>,
+    /// Another slug, for a single entry whose own one is taken.
+    #[serde(default)]
+    pub slug: Option<String>,
+}
+
+/// An entry whose slug leads somewhere else by now.
+#[derive(Debug, Serialize, Schema)]
+pub struct TakenSlug {
+    pub id: String,
+    pub name: String,
+    pub slug: String,
+    /// One that is free, such as `about-2`.
+    pub suggestion: String,
+}
+
+/// Items that are in neither list are not in the trash anymore.
+#[derive(Debug, Default, Serialize, Schema)]
+pub struct RestoreResponse {
+    pub restored: Vec<String>,
+    /// Still in the trash.
+    pub taken: Vec<TakenSlug>,
+}
+
+#[derive(Debug, Deserialize, Schema)]
+pub struct PurgeRequest {
+    pub ids: Vec<String>,
+}
+
+#[derive(Debug, Serialize, Schema)]
+pub struct PurgeResponse {
+    /// How many were still there.
+    pub purged: usize,
+}
+
+/// List what was deleted, newest first unless `order` says otherwise.
+#[vespera::route(get, tags = ["trash"])]
+pub async fn list_deleted(
+    Extension(events): Extension<EventBus>,
+    Extension(kinds): Extension<TrashKinds>,
+    Extension(current): Extension<CurrentUser>,
+    Query(query): Query<ListTrashQuery>,
+) -> Result<Json<ListTrashResponse>, PluginError> {
+    current.require_role("admin")?;
+    let page = query.page.unwrap_or(1).max(1);
+    let page_size = query
+        .page_size
+        .unwrap_or(DEFAULT_PAGE_SIZE)
+        .clamp(1, MAX_PAGE_SIZE);
+    let wanted = query.kind.filter(|kind| !kind.is_empty());
+    let filter = TrashFilter {
+        kinds: kinds
+            .iter()
+            .map(|kind| kind.name().to_string())
+            .filter(|name| wanted.as_ref().is_none_or(|wanted| wanted == name))
+            .collect(),
+        search: query.search.unwrap_or_default().trim().to_string(),
+        oldest_first: query.order.unwrap_or_default() == TrashOrder::Asc,
+    };
+    let (items, total) = list_trash(events.database(), &filter, page, page_size).await?;
+
+    Ok(Json(ListTrashResponse {
+        items: items
+            .into_iter()
+            .map(|item| TrashItemResponse {
+                expires_at: (item.deleted_at + TimeDelta::days(TRASH_DAYS)).to_rfc3339(),
+                id: item.id,
+                kind: item.kind,
+                name: item.name,
+                deleted_by: item.deleted_by,
+                deleted_at: item.deleted_at.to_rfc3339(),
+            })
+            .collect(),
+        total,
+        page,
+        page_size,
+        kinds: kinds
+            .iter()
+            .map(|kind| TrashKindResponse {
+                name: kind.name().to_string(),
+                title: kind.title().clone(),
+            })
+            .collect(),
+    }))
+}
+
+/// Bring items back. Content comes back as a draft.
+///
+/// Entries whose slug is taken stay in the trash and are listed with a free one,
+/// to send again as `slug`.
+#[vespera::route(post, path = "/restore", tags = ["trash"])]
+pub async fn restore_deleted(
+    Extension(events): Extension<EventBus>,
+    Extension(kinds): Extension<TrashKinds>,
+    Extension(current): Extension<CurrentUser>,
+    Json(request): Json<RestoreRequest>,
+) -> Result<Json<RestoreResponse>, PluginError> {
+    current.require_role("admin")?;
+    check(&request.ids)?;
+    if request.slug.is_some() && request.ids.len() != 1 {
+        return Err(PluginError::bad_request("A slug is for one entry"));
+    }
+
+    let mut response = RestoreResponse::default();
+    for id in request.ids {
+        let mut transaction = events.begin().await?;
+        let Some(item) = take_from_trash(transaction.connection(), &id).await? else {
+            continue;
+        };
+        let kind = kinds.get(&item.kind).ok_or_else(|| {
+            PluginError::conflict(format!("No plugin restores `{}`", item.kind))
+        })?;
+        if let Some(restore) = kind.restore() {
+            restore(&mut transaction, item, current.sub.clone()).await?;
+        } else {
+            let slug = request.slug.as_deref();
+            match restore_content(&mut transaction, &current.sub, &item, slug).await {
+                Ok(()) => {}
+                Err(ContentError::DuplicateSlug(slug) | ContentError::OldSlug { slug, .. }) => {
+                    let suggestion = suggest_slug(&transaction, &item).await?;
+                    transaction.rollback().await?;
+                    response.taken.push(TakenSlug {
+                        id,
+                        name: item.name,
+                        slug,
+                        suggestion,
+                    });
+                    continue;
+                }
+                Err(error) => return Err(error.into()),
+            }
+        }
+        transaction.commit().await?;
+        response.restored.push(id);
+    }
+    Ok(Json(response))
+}
+
+/// Delete items and their files for good.
+#[vespera::route(post, path = "/purge", tags = ["trash"])]
+pub async fn purge_deleted(
+    Extension(events): Extension<EventBus>,
+    Extension(storage): Extension<RuntimeStorage>,
+    Extension(current): Extension<CurrentUser>,
+    Json(request): Json<PurgeRequest>,
+) -> Result<Json<PurgeResponse>, PluginError> {
+    current.require_role("admin")?;
+    check(&request.ids)?;
+    let purged = purge_trash(&events, Some(&storage), Some(&current.sub), &request.ids).await?;
+    Ok(Json(PurgeResponse { purged }))
+}
+
+fn check(ids: &[String]) -> Result<(), PluginError> {
+    if ids.is_empty() || ids.len() > MAX_ITEMS {
+        return Err(PluginError::bad_request(format!(
+            "Name 1 to {MAX_ITEMS} items"
+        )));
+    }
+    Ok(())
+}

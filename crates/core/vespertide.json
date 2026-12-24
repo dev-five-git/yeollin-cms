@@ -11,7 +11,10 @@
     "extraEnumDerives": [
       "vespera::Schema"
     ],
-    "extraModelDerives": [],
+    "extraModelDerives": [
+      "serde::Serialize",
+      "serde::Deserialize"
+    ],
     "enumNamingCase": "camel",
     "vesperaSchemaType": false
   },

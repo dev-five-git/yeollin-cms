@@ -28,6 +28,7 @@ mod export_reason;
 pub mod format;
 mod frontend;
 mod metadata;
+mod trash;
 mod widget;
 
 pub use admin_pages::*;
@@ -37,6 +38,7 @@ pub use error::*;
 pub use export_reason::*;
 pub use frontend::*;
 pub use metadata::*;
+pub use trash::*;
 pub use widget::*;
 
 // Re-export plugin declaration macros.
@@ -53,9 +55,9 @@ pub use yeollin_core;
 pub use yeollin_core::{
     change_settings, count_content,
     ContentBase, ContentCollectionRegistration, ContentConflict, ContentEdit, ContentError, ContentFields, ContentPage, ContentPart, ContentPatch, FieldsToSave,
-    ContentRecord, ContentRepository, ContentStatus, AuditFilter, AuditKind, AuditRecord, Event, EventBus, EventEnvelope, EventError,
+    ContentRecord, ContentRepository, ContentStatus, Discarded, AuditFilter, AuditKind, AuditRecord, Event, EventBus, EventEnvelope, EventError,
     EventTransaction, InlineSubscriberFuture, NewContent, RuntimeStorage, SettingsError,
-    SettingChange, SettingsChanged, SettingsRegistration, SettingsStore, StorageError, SubscriberMode, SubscriberRegistration,
+    SettingChange, SettingsChanged, SettingsRegistration, SettingsStore, StorageError, SubscriberMode, SubscriberRegistration, Trash,
     DEFAULT_CONTENT_PAGE_SIZE,
 };
 

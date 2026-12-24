@@ -89,12 +89,13 @@ ON CONFLICT (subject, subject_id) DO UPDATE SET
     updated_at = excluded.updated_at
 "#;
 
-const CONTENT_EVENTS: [&str; 5] = [
+const CONTENT_EVENTS: [&str; 6] = [
     yeollin_plugin::yeollin_core::CONTENT_CREATED_EVENT,
     yeollin_plugin::yeollin_core::CONTENT_UPDATED_EVENT,
     yeollin_plugin::yeollin_core::CONTENT_PUBLISHED_EVENT,
     yeollin_plugin::yeollin_core::CONTENT_UNPUBLISHED_EVENT,
     yeollin_plugin::yeollin_core::CONTENT_DELETED_EVENT,
+    yeollin_plugin::yeollin_core::CONTENT_RESTORED_EVENT,
 ];
 
 #[derive(Deserialize)]
@@ -257,7 +258,7 @@ mod tests {
     use sea_orm::{ConnectionTrait, Database, DatabaseBackend, Statement};
     use serde::{Deserialize, Serialize};
     use vespera::Schema;
-    use yeollin_plugin::{ContentFields, ContentBase, FieldsToSave, ContentPatch, ContentRepository, EventBus, NewContent};
+    use yeollin_plugin::{ContentFields, ContentBase, FieldsToSave, ContentPatch, ContentRepository, EventBus, NewContent, Trash};
 
     use super::*;
 
@@ -368,7 +369,7 @@ mod tests {
         assert_eq!(matches.as_slice(), std::slice::from_ref(&created.id));
 
         repository
-            .delete(&events, "admin", &created.id)
+            .delete(&events, Trash::Kept, "admin", &created.id)
             .await
             .unwrap();
         assert!(matching_ids(&db, "\"observability\"")

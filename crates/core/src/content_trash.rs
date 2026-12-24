@@ -1,0 +1,154 @@
+//! Content entries on their way into the trash and back.
+
+use sea_orm::{
+    ActiveModelTrait, ColumnTrait, ConnectionTrait, DbErr, EntityTrait, IntoActiveModel,
+    ModelTrait, PaginatorTrait, QueryFilter,
+};
+use serde::{Deserialize, Serialize};
+
+use crate::{
+    content::{ensure_slug_available, first_published_at},
+    models::{content_deletions, content_entries, content_old_slugs, content_translations, trash},
+    normalize_slug, ContentError, ContentLanguages, ContentRestored, ContentStatus, Discarded,
+    EventTransaction, Trash,
+};
+
+/// Sets collections apart from the kinds that plugins name themselves.
+const KIND_PREFIX: &str = "content.";
+
+/// What the trash calls the entries of a collection.
+pub fn content_trash_kind(collection: &str) -> String {
+    format!("{KIND_PREFIX}{collection}")
+}
+
+/// Everything that belongs to an entry.
+///
+/// Items wait here for up to 30 days, so an upgrade may find what the version
+/// before it has written. A new column of these tables must have a default here.
+#[derive(Serialize, Deserialize)]
+struct EntryInTrash {
+    /// Language of the entry itself, which was the default one.
+    locale: String,
+    entry: content_entries::Model,
+    old_slugs: Vec<content_old_slugs::Model>,
+    translations: Vec<content_translations::Model>,
+}
+
+/// Move an entry into the trash. Others may use its slugs from now on.
+pub(crate) async fn discard_entry(
+    db: &impl ConnectionTrait,
+    trash: Trash,
+    actor: &str,
+    entry: content_entries::Model,
+) -> Result<(), ContentError> {
+    let old_slugs = content_old_slugs::Entity::find()
+        .filter(content_old_slugs::Column::EntryId.eq(&entry.id))
+        .all(db)
+        .await?;
+    let translations = content_translations::Entity::find()
+        .filter(content_translations::Column::EntryId.eq(&entry.id))
+        .all(db)
+        .await?;
+    content_old_slugs::Entity::delete_many()
+        .filter(content_old_slugs::Column::EntryId.eq(&entry.id))
+        .exec(db)
+        .await?;
+    content_translations::Entity::delete_many()
+        .filter(content_translations::Column::EntryId.eq(&entry.id))
+        .exec(db)
+        .await?;
+    entry.clone().delete(db).await?;
+    let item = Discarded {
+        id: entry.id.clone(),
+        kind: content_trash_kind(&entry.collection),
+        name: entry.title.clone(),
+        storage: None,
+        size_bytes: 0,
+        data: serde_json::to_value(EntryInTrash {
+            locale: ContentLanguages::load(db).await?.default,
+            entry,
+            old_slugs,
+            translations,
+        })?,
+    };
+    trash.discard(db, actor, item).await?;
+    Ok(())
+}
+
+/// Write an entry back as a draft, under another `slug` if someone chose one.
+///
+/// Old slugs that lead to another entry by now stay with that one. Fails with
+/// [`ContentError::DuplicateSlug`] or [`ContentError::OldSlug`] if the slug of the
+/// entry itself is taken.
+pub async fn restore_content(
+    transaction: &mut EventTransaction,
+    actor: &str,
+    item: &Discarded,
+    slug: Option<&str>,
+) -> Result<(), ContentError> {
+    let EntryInTrash {
+        mut entry,
+        old_slugs,
+        translations,
+        ..
+    } = serde_json::from_value(item.data.clone())?;
+    let db = transaction.connection();
+    if let Some(slug) = slug {
+        entry.slug = normalize_slug(slug)?;
+    }
+    ensure_slug_available(db, &entry.collection, &entry.slug, None).await?;
+
+    entry.first_published_at = first_published_at(&entry);
+    entry.status = ContentStatus::Draft.as_str().to_string();
+    entry.published_at = None;
+    entry.updated_at = chrono::Utc::now().into();
+    entry.updated_by = Some(actor.to_string());
+    content_deletions::Entity::delete_by_id(&entry.id).exec(db).await?;
+    let entry = entry.into_active_model().reset_all().insert(db).await?;
+    for translation in translations {
+        translation.into_active_model().reset_all().insert(db).await?;
+    }
+    for old in old_slugs {
+        match ensure_slug_available(db, &old.collection, &old.slug, None).await {
+            Ok(()) => {
+                old.into_active_model().reset_all().insert(db).await?;
+            }
+            Err(ContentError::DuplicateSlug(_) | ContentError::OldSlug { .. }) => {}
+            Err(error) => return Err(error),
+        }
+    }
+    transaction
+        .emit(&ContentRestored {
+            actor: actor.to_string(),
+            content: entry.try_into()?,
+        })
+        .await?;
+    Ok(())
+}
+
+/// The slug of an item with the first number that nobody uses, such as `about-2`.
+pub async fn suggest_slug(
+    transaction: &EventTransaction,
+    item: &Discarded,
+) -> Result<String, ContentError> {
+    let EntryInTrash { entry, .. } = serde_json::from_value(item.data.clone())?;
+    for number in 2.. {
+        // A slug has at most 100 letters.
+        let end = format!("-{number}");
+        let kept = entry.slug.len().min(100 - end.len());
+        let slug = format!("{}{end}", entry.slug[..kept].trim_end_matches('-'));
+        match ensure_slug_available(transaction.connection(), &entry.collection, &slug, None).await
+        {
+            Ok(()) => return Ok(slug),
+            Err(ContentError::DuplicateSlug(_) | ContentError::OldSlug { .. }) => {}
+            Err(error) => return Err(error),
+        }
+    }
+    unreachable!("there are more numbers than entries")
+}
+
+/// Whether entries wait in the trash, whatever their collection.
+pub(crate) async fn has_content_in_trash(db: &impl ConnectionTrait) -> Result<bool, DbErr> {
+    let entries = trash::Entity::find().filter(trash::Column::Kind.starts_with(KIND_PREFIX));
+    Ok(entries.count(db).await? > 0)
+}

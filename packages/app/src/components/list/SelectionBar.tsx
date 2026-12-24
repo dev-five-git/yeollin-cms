@@ -15,7 +15,7 @@ export function SelectionBar({
   count,
   onClear,
 }: {
-  /** Buttons. The last one has a row of its own on mobile. */
+  /** Buttons, two in a row on mobile. An odd one has the last row to itself. */
   children: ReactNode
   count: number
   onClear: () => void
@@ -68,7 +68,9 @@ export function SelectionBar({
           gap="8px"
           gridTemplateColumns="1fr 1fr"
           selectors={{
-            '& > button:last-of-type': { gridColumn: '1 / -1' },
+            '& > button:last-of-type:nth-of-type(odd)': {
+              gridColumn: '1 / -1',
+            },
           }}
         >
           <Box display={['none', 'block']}>

@@ -354,6 +354,7 @@ export function ContentEditor({
       setDeletion({
         deletedAt: String(body.deletedAt),
         deletedBy: await accountName(String(body.deletedBy)),
+        restorable: body.restorable === true,
       })
       return true
     }

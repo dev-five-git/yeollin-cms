@@ -112,6 +112,8 @@ collected automatically.
 | `subscribers` | no | expression list | Register observe-only Inline or Deferred event subscribers. |
 | `session_lookup` | no | function | Check every access token against the session it was issued for and the address (`ClientIp`) it is used from. For the one plugin that issues tokens. |
 | `widgets` | no | expression list | Offer numbers and charts for the dashboard. See [Dashboard widgets](#dashboard-widgets). |
+| `restores_trash` | no | bool literal | Keep what people delete, because this plugin brings it back. For the `trash` plugin, or one that takes its place. |
+| `trash` | no | expression list | Kinds of things that the plugin deletes into the trash. See [The trash](#the-trash). |
 | `commands` | no | expression list | Register tasks an operator runs on the server. See [Server commands](#server-commands). |
 | `public_api_routes` | no | string-literal list | Exact, fixed suffixes below this plugin's API namespace that do not require authentication. |
 | `runtime_storage` | no | bool literal | Require the host to configure a writable `RuntimeStorage` extension. |
@@ -439,7 +441,7 @@ store nothing but the image.
 A translation has one `revision`, which goes back in the same way.
 
 An entry that was deleted answers `410` with the code `DELETED`, `deletedBy`, and
-`deletedAt`.
+`deletedAt`, and with `restorable` while it is in [the trash](#the-trash).
 
 ### Languages
 
@@ -545,7 +547,7 @@ typed `fields` JSON. Object keys and null values are not indexed. Draft and
 published entries both belong to the index, so the search handler calls
 `require_staff()` and the frontend handles a bare 403.
 
-Create, update, publish, unpublish, and delete are applied by an Inline
+Create, update, publish, unpublish, delete, and restore are applied by an Inline
 subscriber using the same `DatabaseTransaction` as the content write. If the
 projection or FTS trigger fails, the content write and its event roll back too.
 The startup synchronization repairs a missing initial projection when `search`
@@ -699,7 +701,7 @@ name, and an empty choice.
 | `content.unpublished` | An entry is taken down. | `content` without `fields` and times |
 | `content.deleted` | A published entry is deleted. | `content` without `fields` and times |
 | `forms.submitted` | A form gets a response. | `formName`, `number` |
-| `media.uploaded` | A file is uploaded. | `media` |
+| `media.uploaded` | A file is uploaded, or comes back from the trash. | `media` |
 | `media.deleted` | A file is deleted. | `id`, `reference`, `originalName` |
 
 `content` is the entry in the default language: `id`, `collection`, `title`,
@@ -849,6 +851,55 @@ yeollin_plugin::yeollin_plugin! {
 - Everyone who can sign in sees a widget. Add `.admin_only()` when its numbers
   belong to a menu for administrators.
 - Every widget loads by itself, so a slow or failing one does not hold up the rest.
+
+## The trash
+
+What people delete can come back for 30 days. The entries of every content
+collection go to the trash by themselves, with their translations and old slugs. An
+entry comes back as a draft, without the old slugs that lead somewhere else by then.
+If its own slug is taken, whoever restores it chooses another one.
+
+The `trash` plugin adds the screen `/trash` and the API `/api/trash`, both for
+administrators only. **An application without it deletes at once**, and the screens say
+that this cannot be undone. The framework keeps the items for the plugin and deletes
+them for good after 30 days.
+
+To send something else there, take it out of your own tables and discard it in the same
+transaction. Then no list, public API, or address of a file shows it by mistake:
+
+```rust
+use yeollin_plugin::{Discarded, Trash};
+
+// From the handler: Extension(trash): Extension<Trash>
+let item = Discarded {
+    id: order.id.clone(),
+    kind: "orders".to_string(),
+    name: order.title.clone(),
+    storage: None,
+    size_bytes: 0,
+    data: serde_json::to_value(&order)?,
+};
+trash.discard(transaction.connection(), &current.sub, item).await?;
+```
+
+Declare the kind with a function that writes an item back:
+
+```rust
+use yeollin_plugin::{TrashKind, WidgetText};
+
+yeollin_plugin::yeollin_plugin! {
+    name: "orders",
+    trash: [TrashKind::new("orders", WidgetText::new("Orders", "주문"), restore)],
+}
+```
+
+- `data` may wait through an upgrade. Give new properties a default, so that what the
+  version before has stored can still be read.
+- For a file in the runtime storage, set `storage` to its namespace and use its key as
+  the `id`. It stays until the item is deleted for good, and the framework removes it.
+  If `trash` is `Trash::Skipped`, remove the file yourself after the commit.
+- Do not send personal data there that people expect to be gone at once. Responses to
+  forms are deleted right away.
 
 ## API routes: how URLs are derived
 

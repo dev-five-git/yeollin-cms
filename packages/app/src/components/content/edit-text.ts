@@ -21,8 +21,8 @@ const TEXT = {
       media: () => 'the main image of this page',
       slug: () => 'the address of this page',
     },
-    deleted: (who: string, time: string) =>
-      `${who} deleted this page at ${time}, so it cannot be saved. What you wrote is still on the screen. Copy the parts you need.`,
+    deleted: (who: string, time: string, restore: string) =>
+      `${who} deleted this page at ${time}, so it cannot be saved. ${restore}What you wrote is still on the screen. Copy the parts you need.`,
     deletedTitle: 'This page was deleted',
     kept: (who: string) =>
       `What you wrote is still here. "Save anyway" replaces the changes of ${who} with yours.`,
@@ -54,8 +54,8 @@ const TEXT = {
       media: () => '이 페이지의 대표 이미지를',
       slug: () => '이 페이지의 주소를',
     },
-    deleted: (who: string, time: string) =>
-      `${who} 관리자가 ${time}에 이 페이지를 삭제해서 저장할 수 없습니다. 내가 쓴 내용은 아직 화면에 있으니 필요한 부분을 복사해 두세요.`,
+    deleted: (who: string, time: string, restore: string) =>
+      `${who} 관리자가 ${time}에 이 페이지를 삭제해서 저장할 수 없습니다. ${restore}내가 쓴 내용은 아직 화면에 있으니 필요한 부분을 복사해 두세요.`,
     deletedTitle: '이 페이지가 삭제되었습니다',
     kept: (who: string) =>
       `내가 쓴 내용은 그대로 있습니다. [그래도 저장]을 누르면 ${who} 관리자가 고친 내용이 내 내용으로 바뀝니다.`,

@@ -607,6 +607,8 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
                     yeollin_plugin::vespera::axum::Extension<yeollin_plugin::DatabaseConnection>,
                 yeollin_plugin::vespera::axum::Extension(events):
                     yeollin_plugin::vespera::axum::Extension<yeollin_plugin::EventBus>,
+                yeollin_plugin::vespera::axum::Extension(trash):
+                    yeollin_plugin::vespera::axum::Extension<yeollin_plugin::Trash>,
                 yeollin_plugin::vespera::axum::Extension(current):
                     yeollin_plugin::vespera::axum::Extension<yeollin_plugin::CurrentUser>,
                 yeollin_plugin::vespera::axum::extract::Path(id):
@@ -614,7 +616,7 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
             ) -> Result<yeollin_plugin::vespera::axum::Json<#delete_response>, yeollin_plugin::PluginError> {
                 yeollin_plugin::Authorize::require_staff(&current)?;
                 let deleted_id = yeollin_plugin::ContentRepository::<#fields>::new(db, #name)
-                    .delete(&events, &current.sub, &id)
+                    .delete(&events, trash, &current.sub, &id)
                     .await?;
                 Ok(yeollin_plugin::vespera::axum::Json(#delete_response {
                     success: true,
@@ -667,6 +669,8 @@ struct PluginDef {
     commands: Vec<Expr>,
     session_lookup: Option<Expr>,
     widgets: Vec<Expr>,
+    trash: Vec<Expr>,
+    restores_trash: bool,
 }
 
 impl Parse for PluginDef {
@@ -693,6 +697,8 @@ impl Parse for PluginDef {
         let mut commands = vec![];
         let mut session_lookup = None;
         let mut widgets = vec![];
+        let mut trash = vec![];
+        let mut restores_trash = false;
 
         while !input.is_empty() {
             let key: Ident = input.parse()?;
@@ -791,6 +797,17 @@ impl Parse for PluginDef {
                         .into_iter()
                         .collect();
                 }
+                "trash" => {
+                    let content;
+                    bracketed!(content in input);
+                    trash = Punctuated::<Expr, Token![,]>::parse_terminated(&content)?
+                        .into_iter()
+                        .collect();
+                }
+                "restores_trash" => {
+                    let val: LitBool = input.parse()?;
+                    restores_trash = val.value();
+                }
                 "commands" => {
                     let content;
                     bracketed!(content in input);
@@ -837,6 +854,8 @@ impl Parse for PluginDef {
             commands,
             session_lookup,
             widgets,
+            trash,
+            restores_trash,
         })
     }
 }
@@ -1212,6 +1231,9 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
     let widget_setters = def.widgets.iter().map(|widget| {
         quote! { .widget(#widget) }
     });
+    let trash_setters = def.trash.iter().map(|kind| {
+        quote! { .trash_kind(#kind) }
+    });
     let command_setters = def.commands.iter().map(|command| {
         quote! { .command(#command) }
     });
@@ -1232,6 +1254,7 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
         let setter = format_ident!("{setter}");
         text.as_ref().map(|text| quote! { .#setter(#text) })
     });
+    let restores_trash_setter = def.restores_trash.then(|| quote! { .restores_trash() });
     let always_in_menu_setter = def.always_in_menu.then(|| quote! { .always_in_menu() });
 
     let expanded = quote! {
@@ -1267,6 +1290,8 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
                 #(#command_setters)*
                 #session_lookup_setter
                 #(#widget_setters)*
+                #(#trash_setters)*
+                #restores_trash_setter
                 .build()
         }
     };

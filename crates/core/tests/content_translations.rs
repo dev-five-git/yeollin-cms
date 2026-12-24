@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use yeollin_core::{
     media_uses, migrate_core, AuditFilter, ContentError, ContentFields, ContentBase, FieldsToSave, ContentPatch, ContentRepository, EventBus,
-    LanguageState, NewContent, TranslationInput,
+    LanguageState, NewContent, TranslationInput, Trash,
 };
 use LanguageState::{Complete, Draft, Missing, Outdated};
 
@@ -362,7 +362,7 @@ async fn an_entry_knows_who_changed_it_and_who_published_it_first() {
     assert_eq!(again.first_published_by.as_deref(), Some("admin"));
     assert_eq!(again.first_published_at, first.first_published_at);
 
-    site.pages.delete(&site.events, "admin", &site.id).await.unwrap();
+    site.pages.delete(&site.events, Trash::Kept, "admin", &site.id).await.unwrap();
     let left = site
         .db
         .query_all_raw(Statement::from_string(

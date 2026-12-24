@@ -2,7 +2,7 @@ use sea_orm::entity::prelude::*;
 
 /// Content entries in the languages other than the default one, which the entry itself holds
 #[sea_orm::model]
-#[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel)]
+#[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel, serde::Serialize, serde::Deserialize)]
 #[sea_orm(table_name = "content_translations")]
 pub struct Model {
     #[sea_orm(primary_key, auto_increment = false)]

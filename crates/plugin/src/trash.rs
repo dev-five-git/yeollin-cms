@@ -1,0 +1,87 @@
+//! Kinds of things that plugins delete into the trash.
+//!
+//! The entries of every content collection go there by themselves. A plugin with
+//! tables of its own stores a [`Discarded`] when it deletes something and declares
+//! a [`TrashKind`] that writes it back.
+
+use std::{future::Future, pin::Pin, sync::Arc};
+
+use yeollin_core::{content_trash_kind, Discarded, EventTransaction};
+
+use crate::{PluginError, WidgetText};
+
+/// Writes an item back that has just left the trash, for the administrator with
+/// this username.
+pub type Restore = for<'a> fn(
+    &'a mut EventTransaction,
+    Discarded,
+    String,
+) -> Pin<Box<dyn Future<Output = Result<(), PluginError>> + Send + 'a>>;
+
+#[derive(Clone, Debug)]
+pub struct TrashKind {
+    name: String,
+    title: WidgetText,
+    restore: Option<Restore>,
+}
+
+impl TrashKind {
+    /// `name` is what the plugin stores as [`Discarded::kind`].
+    pub fn new(name: impl Into<String>, title: WidgetText, restore: Restore) -> Self {
+        Self {
+            name: name.into(),
+            title,
+            restore: Some(restore),
+        }
+    }
+
+    /// Entries of a content collection, which the framework writes back.
+    pub fn content(collection: &str, title: WidgetText) -> Self {
+        Self {
+            name: content_trash_kind(collection),
+            title,
+            restore: None,
+        }
+    }
+
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    pub fn title(&self) -> &WidgetText {
+        &self.title
+    }
+
+    /// Nothing for content.
+    pub fn restore(&self) -> Option<Restore> {
+        self.restore
+    }
+}
+
+/// Every kind of the installed plugins, in the order they were registered.
+#[derive(Clone, Default)]
+pub struct TrashKinds(Arc<Vec<TrashKind>>);
+
+impl TrashKinds {
+    /// # Panics
+    ///
+    /// When two plugins declare the same name.
+    pub fn new(kinds: Vec<TrashKind>) -> Self {
+        for (index, kind) in kinds.iter().enumerate() {
+            assert!(
+                kinds[..index].iter().all(|other| other.name != kind.name),
+                "the kind `{}` of the trash is declared twice",
+                kind.name
+            );
+        }
+        Self(Arc::new(kinds))
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &TrashKind> {
+        self.0.iter()
+    }
+
+    pub fn get(&self, name: &str) -> Option<&TrashKind> {
+        self.iter().find(|kind| kind.name == name)
+    }
+}

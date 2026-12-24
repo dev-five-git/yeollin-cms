@@ -78,6 +78,9 @@ pub struct PluginInfo {
     /// Whether nobody can hide the plugin from the menu.
     #[serde(default)]
     pub always_in_menu: bool,
+    /// Whether people can bring deleted things back with the plugin.
+    #[serde(default)]
+    pub restores_trash: bool,
     /// Whether it adds anything to the menu.
     #[serde(default)]
     pub in_menu: bool,

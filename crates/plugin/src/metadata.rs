@@ -1,6 +1,6 @@
 //! Plugin metadata definitions
 
-use crate::{ClientIp, FrontendAssets, Widget};
+use crate::{ClientIp, FrontendAssets, TrashKind, Widget};
 use axum::Router;
 use sea_orm::DatabaseConnection;
 use std::future::Future;
@@ -185,6 +185,10 @@ pub struct PluginMetadata {
     pub session_lookup: Option<SessionLookup>,
     /// What the plugin offers to show on the dashboard.
     pub widgets: Vec<Widget>,
+    /// What the plugin deletes into the trash, apart from content.
+    pub trash_kinds: Vec<TrashKind>,
+    /// Whether people can bring deleted things back with this plugin.
+    pub restores_trash: bool,
 }
 
 impl PluginMetadata {
@@ -214,6 +218,8 @@ impl PluginMetadata {
             commands: vec![],
             session_lookup: None,
             widgets: vec![],
+            trash_kinds: vec![],
+            restores_trash: false,
         }
     }
 }
@@ -243,6 +249,8 @@ pub struct PluginMetadataBuilder {
     commands: Vec<PluginCommand>,
     session_lookup: Option<SessionLookup>,
     widgets: Vec<Widget>,
+    trash_kinds: Vec<TrashKind>,
+    restores_trash: bool,
 }
 
 impl PluginMetadataBuilder {
@@ -405,6 +413,18 @@ impl PluginMetadataBuilder {
         self
     }
 
+    /// Bring something back from the trash that the plugin deletes into it.
+    pub fn trash_kind(mut self, kind: TrashKind) -> Self {
+        self.trash_kinds.push(kind);
+        self
+    }
+
+    /// Keep what people delete, because this plugin brings it back.
+    pub fn restores_trash(mut self) -> Self {
+        self.restores_trash = true;
+        self
+    }
+
     /// Build the plugin metadata
     pub fn build(self) -> PluginMetadata {
         PluginMetadata {
@@ -431,6 +451,8 @@ impl PluginMetadataBuilder {
             commands: self.commands,
             session_lookup: self.session_lookup,
             widgets: self.widgets,
+            trash_kinds: self.trash_kinds,
+            restores_trash: self.restores_trash,
         }
     }
 }

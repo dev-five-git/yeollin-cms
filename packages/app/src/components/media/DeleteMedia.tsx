@@ -6,6 +6,7 @@ import { useQuery } from '@tanstack/react-query'
 
 import { Button } from '@/components/common/Button'
 import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import { useRestoreNote } from '@/components/common/restore-note'
 import { Skeleton } from '@/components/common/Skeleton'
 import { useLocale } from '@/lib/locale'
 import { isImage, type MediaItem, mediaUsesQuery } from '@/lib/media'
@@ -51,6 +52,7 @@ export function DeleteMedia({
   text: MediaText
 }) {
   const locale = useLocale()
+  const { kept, warning } = useRestoreNote(locale)
   const { data, isError, isFetching, refetch } = useQuery(
     mediaUsesQuery(item.id),
   )
@@ -134,7 +136,7 @@ export function DeleteMedia({
           )
         )}
         <Text color="$caption" typography="caption">
-          {text.deleteNote}
+          {warning + (kept ? text.deleteNote : '')}
         </Text>
       </VStack>
       <Actions

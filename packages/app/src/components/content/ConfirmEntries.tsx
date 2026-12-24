@@ -4,11 +4,12 @@ import { Text, VStack } from '@devup-ui/react'
 
 import { Button } from '@/components/common/Button'
 import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import { NameList } from '@/components/common/NameList'
+import { useRestoreNote } from '@/components/common/restore-note'
 import type { ContentEntry } from '@/lib/content'
+import { useLocale } from '@/lib/locale'
 
 import type { ContentText } from './list-words'
-
-const NAMED = 3
 
 function Actions({
   danger,
@@ -48,11 +49,11 @@ export function ConfirmEntries({
   onConfirm: () => void
   text: ContentText
 }) {
+  const { kept, warning } = useRestoreNote(useLocale())
   const removing = action === 'delete'
   const live = entries.filter(({ status }) => status === 'published')
   const named = removing ? entries : live
   const drafts = entries.length - live.length
-  const rest = named.length - NAMED
 
   return (
     <Modal
@@ -68,26 +69,14 @@ export function ConfirmEntries({
       }
     >
       <VStack gap="16px" id="confirm-entries">
-        <VStack bg="$gray100" borderRadius="8px" px="16px" py="12px">
-          {named.slice(0, NAMED).map(({ id, title }) => (
-            <Text
-              key={id}
-              color="$title"
-              overflowWrap="anywhere"
-              typography="body600"
-            >
-              {title || text.untitled}
-            </Text>
-          ))}
-          {rest > 0 && (
-            <Text color="$title" typography="body600">
-              {text.more(rest)}
-            </Text>
-          )}
-        </VStack>
+        <NameList
+          more={text.more}
+          names={named.map(({ title }) => title || text.untitled)}
+        />
         <Text color="$text" typography="body" wordBreak="keep-all">
           {removing
-            ? text.deleteNote +
+            ? warning +
+              (kept ? '' : text.deleteAll) +
               (live.length === 0
                 ? ''
                 : entries.length === 1

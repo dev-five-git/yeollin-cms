@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use yeollin_core::{
     migrate_core, ContentBase, ContentConflict, ContentError, ContentFields, ContentPart,
     ContentPatch, ContentRecord, ContentRepository, EventBus, FieldsToSave, NewContent,
-    TranslationInput,
+    TranslationInput, Trash,
 };
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -221,7 +221,7 @@ async fn saving_what_is_already_there_is_no_conflict() {
 async fn a_deleted_entry_says_who_deleted_it() {
     let site = Site::new().await;
     let id = &site.opened.id;
-    site.pages.delete(&site.events, "lee", id).await.unwrap();
+    site.pages.delete(&site.events, Trash::Kept, "lee", id).await.unwrap();
     let rename = ContentPatch {
         title: Some("회사 소개".to_string()),
         ..nothing()
@@ -231,10 +231,10 @@ async fn a_deleted_entry_says_who_deleted_it() {
         site.translate("kim", "About", 0).await.unwrap_err(),
         site.pages.get(id).await.unwrap_err(),
     ] {
-        let ContentError::Deleted { by, at } = error else {
+        let ContentError::Deleted { by, at, restorable } = error else {
             panic!("expected a deletion, got {error:?}");
         };
-        assert_eq!(by, "lee");
+        assert_eq!((by.as_str(), restorable), ("lee", true));
         assert!(!at.is_empty());
     }
     let unknown = site.pages.get("missing").await.unwrap_err();

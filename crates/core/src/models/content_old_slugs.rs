@@ -2,7 +2,7 @@ use sea_orm::entity::prelude::*;
 
 /// Slugs that content entries had before, so the public API can tell where they went
 #[sea_orm::model]
-#[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel)]
+#[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel, serde::Serialize, serde::Deserialize)]
 #[sea_orm(table_name = "content_old_slugs")]
 pub struct Model {
     #[sea_orm(primary_key, auto_increment = false)]

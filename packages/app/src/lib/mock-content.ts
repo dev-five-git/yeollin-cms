@@ -62,14 +62,19 @@ const edited = (edit: ContentEdit, at: string): ContentEdit => ({
   revision: edit.revision + 1,
 })
 
-const written = (excerpt: string, html: string, image = '', alt = '') => ({
+export const written = (
+  excerpt: string,
+  html: string,
+  image = '',
+  alt = '',
+) => ({
   body: { html },
   excerpt,
   heroAlt: alt,
   heroImage: image || null,
 })
 
-function newEntry(
+export function newEntry(
   id: string,
   title: string,
   slug: string,

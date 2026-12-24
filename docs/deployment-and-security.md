@@ -362,7 +362,9 @@ exact public serving path; neighbouring paths remain protected. Responses use
 the detected MIME, `nosniff`, and an ETag derived from the never-reused ID.
 Browsers and proxies may keep a copy but ask the server every time they show it
 (`no-cache`), so a deleted file can no longer be opened. An unchanged file
-answers `304` without its content. Do not let a proxy or CDN override this. Browsers show images and PDF files and save other documents,
+answers `304` without its content. Do not let a proxy or CDN override this. A deleted
+file stays below the storage root for 30 days, in case someone restores it from the
+trash, and counts as used space until then. Browsers show images and PDF files and save other documents,
 under a name whose extension fits the detected MIME.
 
 In production, set `YEOLLIN_STORAGE_DIR` to a dedicated persistent volume and

@@ -6,17 +6,20 @@ use sea_orm::{
     prelude::DateTimeWithTimeZone,
     sea_query::{Expr, Func, LikeExpr, SimpleExpr},
     Condition, ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection, EntityTrait,
-    IntoActiveModel, ModelTrait, Order, PaginatorTrait, QueryFilter, QueryOrder, Set,
+    IntoActiveModel, Order, PaginatorTrait, QueryFilter, QueryOrder, Set,
 };
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::Value;
 use vespera::Schema;
 
 use crate::{
+    content_trash::{discard_entry, has_content_in_trash},
     models::{
         content_deletions, content_entries, content_old_slugs, content_translations, settings,
+        trash,
     },
     ContentCollectionInfo, ContentLanguage, ContentLanguages, Event, EventBus, LanguageState, LanguageStatus,
+    Trash,
 };
 
 pub const DEFAULT_CONTENT_PAGE_SIZE: u64 = 20;
@@ -26,6 +29,7 @@ pub const CONTENT_UPDATED_EVENT: &str = "content.updated";
 pub const CONTENT_PUBLISHED_EVENT: &str = "content.published";
 pub const CONTENT_UNPUBLISHED_EVENT: &str = "content.unpublished";
 pub const CONTENT_DELETED_EVENT: &str = "content.deleted";
+pub const CONTENT_RESTORED_EVENT: &str = "content.restored";
 pub const CONTENT_OLD_SLUGS_CHANGED_EVENT: &str = "content.old_slugs_changed";
 pub const CONTENT_TRANSLATION_SAVED_EVENT: &str = "content.translation_saved";
 
@@ -437,9 +441,11 @@ pub async fn count_content(
         .await
 }
 
-/// Whether any collection has an entry, published or not.
+/// Whether any collection has an entry, published or not, or one that can come back
+/// from the trash.
 pub async fn has_content(db: &impl ConnectionTrait) -> Result<bool, sea_orm::DbErr> {
-    Ok(content_entries::Entity::find().one(db).await?.is_some())
+    let stored = content_entries::Entity::find().one(db).await?.is_some();
+    Ok(stored || has_content_in_trash(db).await?)
 }
 
 /// Shared CRUD implementation used by concrete generated collection handlers.
@@ -916,9 +922,11 @@ where
         Ok(record)
     }
 
+    /// Delete an entry. If the trash keeps it, it can come back for a while.
     pub async fn delete(
         &self,
         events: &EventBus,
+        trash: Trash,
         actor: &str,
         id: &str,
     ) -> Result<String, ContentError> {
@@ -927,16 +935,7 @@ where
         let languages = ContentLanguages::load(transaction.connection()).await?;
         let record: ContentRecord<T> =
             decode_record(model.clone(), Attached::default(), &languages)?;
-        model.delete(transaction.connection()).await?;
-        // Other entries may use them from now on.
-        content_old_slugs::Entity::delete_many()
-            .filter(content_old_slugs::Column::EntryId.eq(id))
-            .exec(transaction.connection())
-            .await?;
-        content_translations::Entity::delete_many()
-            .filter(content_translations::Column::EntryId.eq(id))
-            .exec(transaction.connection())
-            .await?;
+        discard_entry(transaction.connection(), trash, actor, model).await?;
         content_deletions::ActiveModel {
             entry_id: Set(id.to_string()),
             deleted_by: Set(actor.to_string()),
@@ -1099,13 +1098,14 @@ async fn find_entry(
     {
         return Ok(entry);
     }
-    Err(content_deletions::Entity::find_by_id(id)
-        .one(db)
-        .await?
-        .map_or(ContentError::NotFound, |deletion| ContentError::Deleted {
-            by: deletion.deleted_by,
-            at: deletion.deleted_at.to_rfc3339(),
-        }))
+    let Some(deletion) = content_deletions::Entity::find_by_id(id).one(db).await? else {
+        return Err(ContentError::NotFound);
+    };
+    Err(ContentError::Deleted {
+        by: deletion.deleted_by,
+        at: deletion.deleted_at.to_rfc3339(),
+        restorable: trash::Entity::find_by_id(id).count(db).await? > 0,
+    })
 }
 
 fn content_edit(entry: &content_entries::Model) -> ContentEdit {
@@ -1181,7 +1181,7 @@ fn source_revision(entry: &content_entries::Model) -> i32 {
     entry.text_revision.max(entry.media_revision)
 }
 
-fn first_published_at(entry: &content_entries::Model) -> Option<DateTimeWithTimeZone> {
+pub(crate) fn first_published_at(entry: &content_entries::Model) -> Option<DateTimeWithTimeZone> {
     entry.first_published_at.or(entry.published_at)
 }
 
@@ -1341,7 +1341,7 @@ impl Attached {
     }
 }
 
-async fn ensure_slug_available(
+pub(crate) async fn ensure_slug_available(
     db: &sea_orm::DatabaseTransaction,
     collection: &str,
     slug: &str,
@@ -1627,6 +1627,7 @@ content_event!(ContentUpdated, CONTENT_UPDATED_EVENT);
 content_event!(ContentPublished, CONTENT_PUBLISHED_EVENT);
 content_event!(ContentUnpublished, CONTENT_UNPUBLISHED_EVENT);
 content_event!(ContentDeleted, CONTENT_DELETED_EVENT);
+content_event!(ContentRestored, CONTENT_RESTORED_EVENT);
 
 /// Someone saved an entry in one of the other languages.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -1690,7 +1691,12 @@ pub enum ContentError {
     #[error("content entry was not found")]
     NotFound,
     #[error("content entry was deleted by `{by}` at {at}")]
-    Deleted { by: String, at: String },
+    Deleted {
+        by: String,
+        at: String,
+        /// Whether it is still in the trash.
+        restorable: bool,
+    },
     /// Carries the edits that the caller had not seen.
     #[error("content was changed by someone else in the meantime")]
     Conflict(Vec<ContentConflict>),
@@ -1843,7 +1849,7 @@ mod tests {
         assert!(repository.published("renamed", None).await.is_err());
 
         repository
-            .delete(&events, "admin", &created.id)
+            .delete(&events, Trash::Kept, "admin", &created.id)
             .await
             .unwrap();
         assert!(repository.get(&created.id).await.is_err());
@@ -2008,7 +2014,7 @@ mod tests {
             .await
             .unwrap();
         repository
-            .delete(&events, "admin", &second.id)
+            .delete(&events, Trash::Kept, "admin", &second.id)
             .await
             .unwrap();
         article(&repository, &events, "about").await.unwrap();

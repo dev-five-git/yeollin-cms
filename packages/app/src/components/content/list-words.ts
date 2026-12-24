@@ -23,12 +23,11 @@ export function contentText(locale: Locale, name: string) {
         updated: 'Updated',
       },
       delete: 'Delete',
+      deleteAll: ' Translations and old slugs are deleted too.',
       deleteLive: (count: number) =>
         ` The site stops showing the ${count} published.`,
       deleteMany: (count: number) => `Delete ${count} from ${name}?`,
-      deleteNote:
-        'This cannot be undone. Translations and old slugs are deleted too.',
-      deleteLiveOne: ' It is published, so the site stops showing it too.',
+      deleteLiveOne: ' The site stops showing it at once.',
       deleteOne: 'Delete this entry?',
       deleted: (count: number) => `Deleted ${count}.`,
       deleteRow: (title: string) => `Delete ${title}`,
@@ -86,12 +85,11 @@ export function contentText(locale: Locale, name: string) {
       updated: '수정일',
     },
     delete: '삭제',
+    deleteAll: ' 번역과 옛 주소도 함께 지워집니다.',
     deleteLive: (count: number) =>
       ` 게시 중인 ${count}개는 사이트에서도 바로 사라집니다.`,
     deleteMany: (count: number) => `${name} ${count}개를 삭제할까요?`,
-    deleteNote:
-      '삭제하면 되돌릴 수 없습니다. 번역과 옛 주소도 함께 지워집니다.',
-    deleteLiveOne: ` 게시 중인 ${particle(name, '이라', '라')} 사이트에서도 바로 사라집니다.`,
+    deleteLiveOne: ' 사이트에서도 바로 사라집니다.',
     deleteOne: `${particle(name, '을', '를')} 삭제할까요?`,
     deleted: (count: number) => `${count}건을 삭제했습니다.`,
     deleteRow: (title: string) => `${title} 삭제`,
