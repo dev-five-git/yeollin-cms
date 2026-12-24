@@ -397,7 +397,7 @@ function handleUsers(path: string, method: string, init?: RequestInit) {
   if (path === '/api/auth/me' && method === 'GET') {
     return json({
       locale: null,
-      name: '김하늘',
+      name: state.users[0].name,
       otpEnabledAt: state.otpEnabledAt,
       otpRequired: state.security.requireOtp,
       role: 'admin',
@@ -422,8 +422,11 @@ function handleUsers(path: string, method: string, init?: RequestInit) {
     return json({ role: 'admin', username: 'admin' })
   }
   if (path === '/api/auth/me' && method === 'PATCH') {
+    const body = bodyOf(init)
+    if (typeof body.name === 'string') state.users[0].name = body.name
     return json({
-      ...bodyOf(init),
+      ...body,
+      name: state.users[0].name,
       otpEnabledAt: state.otpEnabledAt,
       role: 'admin',
       username: 'admin',

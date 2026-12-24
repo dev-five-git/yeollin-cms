@@ -92,8 +92,13 @@ impl<'de> Deserialize<'de> for AuditLogSettings {
 async fn enforce_retention(db: &DatabaseConnection) -> anyhow::Result<()> {
     let settings = SettingsStore::read_persisted::<AuditLogSettings>(db, PLUGIN_NAME).await?;
     let mut deleted = 0;
-    for (kind, cutoff) in settings.cutoffs() {
+    let cutoffs = settings.cutoffs();
+    for (kind, cutoff) in cutoffs {
         deleted += purge_audited_events_before(db, kind, cutoff).await?;
+    }
+    // As long as any kind of record may still mention them.
+    if let Some(earliest) = cutoffs.iter().map(|(_, cutoff)| *cutoff).min() {
+        auth::forget_deleted_accounts(db, earliest).await?;
     }
     if deleted > 0 {
         tracing::info!(deleted, "Pruned expired audit events");

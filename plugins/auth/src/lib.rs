@@ -21,7 +21,7 @@ use sea_orm::{
 };
 use yeollin_plugin::yeollin_auth::hash_password;
 
-use crate::models::{session, user};
+use crate::models::{retired_username, session, user};
 
 const ADMIN_USERNAME_VAR: &str = "YEOLLIN_ADMIN_USERNAME";
 const ADMIN_PASSWORD_VAR: &str = "YEOLLIN_ADMIN_PASSWORD";
@@ -98,6 +98,19 @@ pub async fn prune_expired_sessions(db: &DatabaseConnection) -> anyhow::Result<u
         .await?;
 
     Ok(outcome.rows_affected)
+}
+
+/// Forget the usernames and names of accounts that were deleted before this moment.
+/// Call it once no record mentions them; the usernames can be taken again then.
+pub async fn forget_deleted_accounts(
+    db: &DatabaseConnection,
+    before: chrono::DateTime<chrono::FixedOffset>,
+) -> Result<u64, sea_orm::DbErr> {
+    Ok(retired_username::Entity::delete_many()
+        .filter(retired_username::Column::RetiredAt.lt(before))
+        .exec(db)
+        .await?
+        .rows_affected)
 }
 
 fn spawn_session_pruner(db: DatabaseConnection) {

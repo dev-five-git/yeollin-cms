@@ -10,6 +10,11 @@
           "type": "text"
         },
         {
+          "name": "name",
+          "nullable": true,
+          "type": "text"
+        },
+        {
           "default": "NOW()",
           "name": "retired_at",
           "nullable": false,

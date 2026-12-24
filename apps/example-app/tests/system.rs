@@ -1926,6 +1926,19 @@ async fn assembled_system_manages_accounts() {
     assert_eq!(gone.status(), 401, "a deleted account must not sign in");
     let (status, retired) = create("editor", "박서준", "user").await;
     assert_eq!((status, &retired["code"]), (409, &"USERNAME_RETIRED".into()));
+
+    // Once every record of the person is gone, the username is free again.
+    let database = Database::connect(server.writable_database_url()).await.unwrap();
+    let long_ago = "UPDATE auth_retired_usernames SET retired_at = '2020-01-01 00:00:00 +00:00'";
+    database.execute_unprepared(long_ago).await.unwrap();
+    assert_eq!(create("someone", "박서준", "user").await.0, 200, "any event will do");
+    for attempt in 0.. {
+        if create("editor", "박서준", "user").await.0 == 200 {
+            break;
+        }
+        assert!(attempt < 100, "the username is still kept");
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
 }
 
 #[tokio::test]

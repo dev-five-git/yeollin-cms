@@ -432,6 +432,7 @@ name = "audit-log"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "auth",
  "axum",
  "chrono",
  "rstest",

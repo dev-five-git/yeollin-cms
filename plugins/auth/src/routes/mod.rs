@@ -716,8 +716,8 @@ pub async fn update_user_role(
     Ok(Json(summarize(account)))
 }
 
-/// Delete an account and every session it holds. Nobody else can take its username.
-/// Administrators only.
+/// Delete an account and every session it holds. Nobody else can take its username
+/// while the activity log mentions it. Administrators only.
 #[vespera::route(delete, path = "/users/{id}", tags = ["auth"])]
 pub async fn delete_user(
     Extension(db): Extension<DatabaseConnection>,
@@ -743,6 +743,7 @@ pub async fn delete_user(
     user::Entity::delete_by_id(account.id).exec(connection).await?;
     retired_username::ActiveModel {
         username: Set(account.username.clone()),
+        name: Set(account.name),
         retired_at: Set(chrono::Utc::now().into()),
     }
     .insert(connection)

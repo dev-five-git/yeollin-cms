@@ -134,7 +134,7 @@ const TEXT = {
       submit: '만들기',
       title: '관리자 계정 만들기',
       username: '아이디',
-      usernameHelp: '영문 소문자와 숫자 4~32자',
+      usernameHelp: '영문 소문자·숫자 4~32자',
     },
     delete: {
       confirm: '삭제',

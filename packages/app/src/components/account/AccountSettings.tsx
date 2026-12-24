@@ -11,6 +11,7 @@ import { LOCALES, useLocale } from '@/lib/locale'
 import { useCurrentUser, useSwitchLocale } from '@/lib/session'
 
 import { accountText } from './account-text'
+import { NameRow } from './NameRow'
 import { PasswordCard } from './PasswordCard'
 import { TwoStepCard } from './TwoStepCard'
 
@@ -30,15 +31,7 @@ export function AccountSettings() {
               {user?.username}
             </Text>
           </InfoRow>
-          <InfoRow label={text.info.name}>
-            <Text
-              color={user?.name ? '$title' : '$caption'}
-              overflowWrap="anywhere"
-              typography={user?.name ? 'body600' : 'body'}
-            >
-              {user && (user.name || text.info.noName)}
-            </Text>
-          </InfoRow>
+          <NameRow name={user?.name ?? ''} text={text.info} />
           <InfoRow label={text.info.role}>
             {user && (
               <Badge tone="primary">

@@ -9,6 +9,7 @@ description = "Administrator audit history for Yeollin CMS events"
 path = "src/lib.rs"
 
 [dependencies]
+auth = { path = "../auth" }
 yeollin-plugin = { workspace = true }
 vespera = { workspace = true }
 serde = { workspace = true }
