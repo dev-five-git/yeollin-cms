@@ -89,16 +89,13 @@ impl<'de> Deserialize<'de> for AuditLogSettings {
     }
 }
 
-async fn enforce_retention(db: &DatabaseConnection) -> anyhow::Result<()> {
-    let settings = SettingsStore::read_persisted::<AuditLogSettings>(db, PLUGIN_NAME).await?;
+async fn enforce_retention(
+    db: &DatabaseConnection,
+    settings: &AuditLogSettings,
+) -> anyhow::Result<()> {
     let mut deleted = 0;
-    let cutoffs = settings.cutoffs();
-    for (kind, cutoff) in cutoffs {
+    for (kind, cutoff) in settings.cutoffs() {
         deleted += purge_audited_events_before(db, kind, cutoff).await?;
-    }
-    // As long as any kind of record may still mention them.
-    if let Some(earliest) = cutoffs.iter().map(|(_, cutoff)| *cutoff).min() {
-        auth::forget_deleted_accounts(db, earliest).await?;
     }
     if deleted > 0 {
         tracing::info!(deleted, "Pruned expired audit events");
@@ -106,12 +103,22 @@ async fn enforce_retention(db: &DatabaseConnection) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Only touches the core tables. Plugins start one after another, and those of
+/// `auth` may not have been migrated yet.
 async fn initialize(db: DatabaseConnection) -> anyhow::Result<()> {
-    enforce_retention(&db).await
+    let settings = SettingsStore::read_persisted::<AuditLogSettings>(&db, PLUGIN_NAME).await?;
+    enforce_retention(&db, &settings).await
 }
 
 async fn enforce_after_event(_event: EventEnvelope, db: DatabaseConnection) -> anyhow::Result<()> {
-    enforce_retention(&db).await
+    let settings = SettingsStore::read_persisted::<AuditLogSettings>(&db, PLUGIN_NAME).await?;
+    enforce_retention(&db, &settings).await?;
+    // As long as any kind of record may still mention them.
+    let cutoffs = settings.cutoffs().map(|(_, cutoff)| cutoff);
+    if let Some(earliest) = cutoffs.into_iter().min() {
+        auth::forget_deleted_accounts(&db, earliest).await?;
+    }
+    Ok(())
 }
 
 yeollin_plugin::yeollin_plugin! {
