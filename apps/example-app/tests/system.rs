@@ -5166,7 +5166,8 @@ async fn assembled_system_answers_sites_about_posts() {
     let beside = |post: &Value| [post["previous"].clone(), post["next"].clone()];
     let none = Value::Null;
     assert_eq!(beside(&post), [none.clone(), none.clone()], "only this one is in English");
-    let last = write("설날 행사", serde_json::json!({ "fields": { "body": "<p>떡국 <strong>나눔</strong> 잔치</p>", "heroImage": null } })).await;
+    let body = serde_json::json!({ "html": "<p>떡국 <strong>나눔</strong> 잔치</p>" });
+    let last = write("설날 행사", serde_json::json!({ "fields": { "body": body, "heroImage": null } })).await;
     done(Method::POST, &format!("{last}/publish"), Value::Null).await;
     let (_, middle) = ask("/post?number=2").await;
     let at = |number: i32, title: &str| serde_json::json!({ "number": number, "title": title });
