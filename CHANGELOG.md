@@ -13,6 +13,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Security
 
+- **A deleted media file can no longer be opened from a kept copy.** Files were served with permission to keep them for a year without asking again. Browsers and proxies now ask every time, which answers `304` for a file that is still there. Copies that were kept before the upgrade may stay for up to a year; clear the cache of a proxy or CDN in front of the server.
 - **The public content API no longer tells who wrote an entry.** `/published` answered anyone with `author`, which is the sign-in name of an administrator. The answer now has only `title`, `slug`, `fields`, `publishedAt`, `updatedAt`, `locale`, and `translated`. **Breaking** for sites that read `id`, `collection`, `status`, `author`, `createdAt`, or `oldSlugs` from it.
 - **Standard administrators can now read form responses.** Forms, media, pages, and content search used to refuse them although their menus were visible. Existing accounts with the `user` role get this access with the upgrade, and responses often hold personal data, so check those accounts first. Plugin settings, accounts, webhooks, redirects, and the audit log stay with administrators.
 - Full-text search needs a signed-in administrator because its index includes drafts. User input is converted to bounded, quoted alphanumeric prefix terms instead of being passed through as raw FTS5 syntax.

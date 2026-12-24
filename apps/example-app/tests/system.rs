@@ -862,6 +862,25 @@ async fn assembled_system_keeps_documents_and_tells_where_files_are_used() {
         .unwrap();
     let disposition = served.headers()["content-disposition"].to_str().unwrap();
     assert!(disposition.starts_with("inline; filename*=UTF-8''%EC%82%AC"), "{disposition}");
+    assert_eq!(served.headers()["cache-control"], "public, no-cache");
+
+    // A kept copy is asked about every time, and is worth nothing once the file
+    // is deleted.
+    let (_, short) = upload("잠깐.pdf", "application/pdf", pdf).await;
+    let open = async |tag: Option<&str>| {
+        let mut request = client.get(server.url(short["url"].as_str().unwrap()));
+        if let Some(tag) = tag {
+            request = request.header("if-none-match", tag);
+        }
+        request.send().await.unwrap()
+    };
+    let tag = open(None).await.headers()["etag"].to_str().unwrap().to_string();
+    let kept = open(Some(&tag)).await;
+    assert_eq!((kept.status().as_u16(), &kept.headers()["etag"]), (304, &tag.parse().unwrap()));
+    assert!(kept.bytes().await.unwrap().is_empty());
+    let address = format!("/api/media/{}", short["id"].as_str().unwrap());
+    assert_eq!(answer(client.delete(server.url(&address))).await.0, 200);
+    assert_eq!(open(Some(&tag)).await.status(), 404);
 
     let path = |file: &Value| server.url(&format!("/api/media/{}", file["id"].as_str().unwrap()));
     let describe = async |file: &Value, text: &str| {
