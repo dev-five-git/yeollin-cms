@@ -504,8 +504,7 @@ pub async fn update_post(
         post.edit(db).await?;
     }
     let texts = if post.edit.is_some() { &copies } else { &repository };
-    let shown = post.changed(db, &copies).await?.unwrap_or_else(|| before.clone());
-    let change = change(db, texts, &clock, &actor, &mut post, shown, status, request).await?;
+    let change = change(db, texts, &clock, &actor, &mut post, status, request).await?;
     let mut removed = change.removed;
     let response = if post.edit.is_some() && post.board.board.approval_enabled {
         if !had_changes && !change.anything {
@@ -550,18 +549,18 @@ struct Change {
     removed: Vec<String>,
 }
 
-/// `before` is what the people who sent the request have worked on.
-#[allow(clippy::too_many_arguments)]
+/// Change what people work on, which `texts` has.
 async fn change(
     db: &DatabaseTransaction,
     texts: &ContentRepository<PostFields>,
     clock: &Clock,
     actor: &str,
     post: &mut Post,
-    before: ContentRecord<PostFields>,
     status: PostStatus,
     request: UpdatePostRequest,
 ) -> PluginResult<Change> {
+    let id = post.edit.as_ref().map_or(&post.own.entry_id, |edit| &edit.copy.id).clone();
+    let before = texts.get_in(db, &id).await?;
     let base = request.base.unwrap_or_default();
     let (options, last, files) = match &post.edit {
         Some(edit) => (edit.options(), edit.options_edit(), edit.file_ids()?),
@@ -609,7 +608,7 @@ async fn change(
             media: base.media,
         },
     };
-    let record = match texts.update_in(db, actor, &before.id, patch).await {
+    let record = match texts.update_in(db, actor, &id, patch).await {
         Ok(update) => Some(update.record),
         Err(ContentError::Conflict(others)) => {
             unseen.extend(others.into_iter().map(EditConflict::from));
