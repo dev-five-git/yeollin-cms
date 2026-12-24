@@ -21,6 +21,7 @@ import { SideCard } from './SideCard'
 export function ImageCard({
   alt,
   altError,
+  altRequired,
   clears,
   image,
   onAlt,
@@ -30,6 +31,7 @@ export function ImageCard({
 }: {
   alt: string
   altError?: string
+  altRequired: boolean
   /** Saving empties the descriptions in the other languages. */
   clears: boolean
   /** Reference in the media library, or empty. */
@@ -135,6 +137,7 @@ export function ImageCard({
           onChange={(event) => onAlt(event.target.value)}
           placeholder={words.altPlaceholder}
           value={alt}
+          warning={altRequired || alt.trim() ? undefined : words.altWarning}
         />
       )}
       {picking && onImage && (

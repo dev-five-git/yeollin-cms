@@ -24,8 +24,9 @@ export function SelectField({
   onChange,
   options,
   value,
+  warning,
 }: SelectFieldProps) {
-  const field = { error, help, hideLabel, id, label }
+  const field = { error, help, hideLabel, id, label, warning }
   return (
     <Field {...field}>
       <ControlBox

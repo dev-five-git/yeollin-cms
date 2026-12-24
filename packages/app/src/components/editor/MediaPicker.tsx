@@ -23,6 +23,7 @@ import {
   type MediaItem,
   mediaListKey,
   mediaQuery,
+  mediaRulesQuery,
   uploadMedia,
 } from '@/lib/media'
 
@@ -58,6 +59,7 @@ export function MediaPicker({
   const [failed, setFailed] = useState(false)
   const file = useRef<HTMLInputElement>(null)
   const queryClient = useQueryClient()
+  const altRequired = useQuery(mediaRulesQuery).data?.altTextRequired ?? true
   const { data, error, refetch } = useQuery(
     mediaQuery({
       kind: 'image',
@@ -276,13 +278,16 @@ export function MediaPicker({
             label={text.alt}
             onChange={(event) => setAlt(event.target.value)}
             value={alt}
+            warning={
+              altRequired || alt.trim() ? undefined : text.altMissing.insert
+            }
           />
         )}
       </VStack>
       <ModalActions>
         <CancelButton>{text.cancel}</CancelButton>
         <Button
-          disabled={!chosen || !alt.trim()}
+          disabled={!chosen || (altRequired && !alt.trim())}
           onClick={() =>
             chosen && onPick({ alt: alt.trim(), src: chosen.reference })
           }

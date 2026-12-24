@@ -51,6 +51,7 @@ import {
   withNames,
 } from '@/lib/content-edit'
 import { useLocale } from '@/lib/locale'
+import { mediaRulesQuery } from '@/lib/media'
 import type { RichText } from '@/lib/rich-text'
 import { siteLanguagesQuery, siteQuery } from '@/lib/site'
 import { showToast } from '@/lib/toast'
@@ -127,6 +128,8 @@ export function ContentEditor({
   const site = useQuery(siteQuery).data
   const timeZone = site?.timeZone ?? 'Asia/Seoul'
   const codes = useQuery(siteLanguagesQuery).data
+  const altRequired = useQuery(mediaRulesQuery).data?.altTextRequired ?? true
+  const needed = altRequired ? roles : { ...roles, alt: undefined }
 
   const blank: Draft = { fields: defaultValue, title: '' }
   const [entry, setEntry] = useState<ContentEntry | null>(null)
@@ -299,7 +302,7 @@ export function ContentEditor({
   const check = (publish: boolean) => {
     const found: Record<string, string> = {}
     if (publish || entry?.status === 'published') {
-      Object.assign(found, missingErrors(missingIn(draft, roles)))
+      Object.assign(found, missingErrors(missingIn(draft, needed)))
     }
     if (!isSlug(slug)) found.slug = words.slugError
     if (Object.keys(found).length > 0) {
@@ -310,7 +313,7 @@ export function ContentEditor({
       translations,
     )) {
       const missing = complete
-        ? missingIn(withImage(written, sharedImage), roles)
+        ? missingIn(withImage(written, sharedImage), needed)
         : []
       if (missing.length > 0) {
         refuse(
@@ -671,7 +674,7 @@ export function ContentEditor({
       : (saved?.textChangedAt ?? saved?.mediaChangedAt)
   const canComplete =
     translation !== undefined &&
-    missingIn(withImage(translation.draft, sharedImage), roles).length === 0
+    missingIn(withImage(translation.draft, sharedImage), needed).length === 0
 
   const translationCard = translation && (
     <SideCard title={words.translation(nativeName(tab))}>
@@ -693,7 +696,7 @@ export function ContentEditor({
         <Text color="$caption" typography="caption" wordBreak="keep-all">
           {translation.complete || canComplete
             ? words.completeHelp
-            : words.completeLocked(Boolean(sharedImage))}
+            : words.completeLocked(altRequired && Boolean(sharedImage))}
         </Text>
       </VStack>
     </SideCard>
@@ -1008,6 +1011,7 @@ export function ContentEditor({
               key={tab}
               alt={String(shown.fields[roles.alt] ?? '')}
               altError={errors[roles.alt]}
+              altRequired={altRequired}
               clears={
                 tab === owner &&
                 languages.length > 1 &&

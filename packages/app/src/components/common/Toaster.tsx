@@ -5,9 +5,16 @@ import { CheckCircleIcon } from '@phosphor-icons/react/dist/ssr/CheckCircle'
 import { InfoIcon } from '@phosphor-icons/react/dist/ssr/Info'
 import { WarningCircleIcon } from '@phosphor-icons/react/dist/ssr/WarningCircle'
 import { XIcon } from '@phosphor-icons/react/dist/ssr/X'
+import { usePathname } from 'next/navigation'
+import { useEffect } from 'react'
 
 import { useLocale } from '@/lib/locale'
-import { dismissToast, type ToastMessage, useToast } from '@/lib/toast'
+import {
+  dismissError,
+  dismissToast,
+  type ToastMessage,
+  useToast,
+} from '@/lib/toast'
 
 const ICONS = {
   error: WarningCircleIcon,
@@ -28,6 +35,8 @@ const rise = keyframes({
 export function Toaster() {
   const toast = useToast()
   const locale = useLocale()
+  const pathname = usePathname()
+  useEffect(() => dismissError, [pathname])
 
   return (
     // Always present, so screen readers announce what appears inside it.

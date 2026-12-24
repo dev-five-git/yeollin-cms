@@ -91,11 +91,15 @@ impl Site {
             .map(|(code, public)| json!({ "code": code, "public": public }))
             .collect();
         let value = json!({ "defaultLocale": default, "languages": languages, "name": "" });
+        self.set("site", value).await;
+    }
+
+    async fn set(&self, plugin: &str, value: serde_json::Value) {
         self.db
             .execute_raw(Statement::from_sql_and_values(
                 DbBackend::Sqlite,
-                "INSERT OR REPLACE INTO settings (plugin_name, value) VALUES ('site', ?)",
-                [value.into()],
+                "INSERT OR REPLACE INTO settings (plugin_name, value) VALUES (?, ?)",
+                [plugin.into(), value.into()],
             ))
             .await
             .unwrap();
@@ -235,6 +239,27 @@ async fn a_translator_who_has_not_seen_the_new_source_does_not_clear_the_mark() 
         .await
         .unwrap();
     assert_eq!(saved.state, Outdated);
+}
+
+#[tokio::test]
+async fn descriptions_of_images_are_optional_if_the_site_says_so() {
+    let site = Site::new(page("본문", Some("media:a"), "본관")).await;
+    let without = || page("본문", Some("media:a"), "");
+    let refused = site.write(None, Some(without())).await.unwrap_err();
+    assert!(matches!(&refused, ContentError::Incomplete(missing) if missing == &["alt"]));
+
+    site.set("media", json!({ "altTextRequired": false })).await;
+    site.write(None, Some(without())).await.unwrap();
+    let state = site.translate("en", page("Body", None, ""), true).await.unwrap();
+    assert_eq!(state, Complete);
+    let refused = site.write(None, Some(page("", Some("media:a"), ""))).await.unwrap_err();
+    assert!(
+        matches!(&refused, ContentError::Incomplete(missing) if missing == &["body"]),
+        "the text itself is still required"
+    );
+
+    site.set("media", json!({ "altTextRequired": true })).await;
+    assert!(site.write(None, Some(without())).await.is_err());
 }
 
 #[tokio::test]

@@ -25,9 +25,15 @@ export function dismissToast() {
   publish(null)
 }
 
+/** Close an error with the screen that it is about. */
+export function dismissError() {
+  if (current?.tone === 'error') dismissToast()
+}
+
 /**
  * Confirm a finished action. A newer message replaces the one on screen. Errors
- * stay until someone closes them, as they may take longer to read.
+ * stay until someone closes them or leaves the screen, as they may take longer
+ * to read.
  */
 export function showToast(
   message: string,

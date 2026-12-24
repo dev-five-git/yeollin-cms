@@ -18,7 +18,7 @@ const DEFAULT_DOCUMENT_MEGABYTES: u32 = 20;
 const MAX_DOCUMENT_MEGABYTES: u32 = 50;
 const REQUEST_BODY_BYTES: usize = MAX_DOCUMENT_MEGABYTES as usize * 1024 * 1024 + 64 * 1024;
 
-/// How large files may be. Documents hold many pictures, so they get more room.
+/// What is asked of files. Documents hold many pictures, so they get more room.
 #[derive(Clone, Debug, Serialize, Schema)]
 #[serde(rename_all = "camelCase")]
 pub struct MediaSettings {
@@ -26,6 +26,9 @@ pub struct MediaSettings {
     pub max_upload_megabytes: u32,
     /// Largest document in megabytes, from 1 to 50
     pub max_document_megabytes: u32,
+    /// Whether the main image needs an alternative text before content is public.
+    /// Without one, screen readers skip the image
+    pub alt_text_required: bool,
 }
 
 impl MediaSettings {
@@ -42,6 +45,7 @@ impl Default for MediaSettings {
         Self {
             max_upload_megabytes: DEFAULT_IMAGE_MEGABYTES,
             max_document_megabytes: DEFAULT_DOCUMENT_MEGABYTES,
+            alt_text_required: true,
         }
     }
 }
@@ -53,10 +57,16 @@ struct RawMediaSettings {
     /// Absent in settings from before documents had a limit of their own.
     #[serde(default = "default_document_megabytes")]
     max_document_megabytes: u32,
+    #[serde(default = "required")]
+    alt_text_required: bool,
 }
 
 const fn default_document_megabytes() -> u32 {
     DEFAULT_DOCUMENT_MEGABYTES
+}
+
+const fn required() -> bool {
+    true
 }
 
 impl<'de> Deserialize<'de> for MediaSettings {
@@ -67,6 +77,7 @@ impl<'de> Deserialize<'de> for MediaSettings {
         let RawMediaSettings {
             max_upload_megabytes,
             max_document_megabytes,
+            alt_text_required,
         } = RawMediaSettings::deserialize(deserializer)?;
         for (name, value, most) in [
             (
@@ -89,6 +100,7 @@ impl<'de> Deserialize<'de> for MediaSettings {
         Ok(Self {
             max_upload_megabytes,
             max_document_megabytes,
+            alt_text_required,
         })
     }
 }

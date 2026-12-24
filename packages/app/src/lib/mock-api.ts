@@ -656,8 +656,12 @@ function handleMedia(
   init: RequestInit | undefined,
   url: URL,
 ) {
-  if (path === '/api/media/settings' && method === 'GET') {
-    return json({ maxDocumentMegabytes: 20, maxUploadMegabytes: 5 })
+  if (/^\/api\/media\/(rules|settings)$/.test(path) && method === 'GET') {
+    return json({
+      altTextRequired: true,
+      maxDocumentMegabytes: 20,
+      maxUploadMegabytes: 5,
+    })
   }
   if (path === '/api/media' && method === 'GET') {
     const search = (url.searchParams.get('search') ?? '').toLowerCase()

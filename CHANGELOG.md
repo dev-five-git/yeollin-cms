@@ -25,6 +25,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Added
 
+- The media settings can make the alternative text of images optional with `altTextRequired`. It is required by default, as accessibility rules ask for it. If it is optional, the editor warns about an empty one, and saving, publishing, and completing a translation go on. `GET /api/media/rules` tells the settings to standard administrators.
 - Putting an image into content of the default language starts with the alternative text that the media library has for it. Other languages start without one, as it is in the default language.
 - A new media library: files show in a grid, several can be uploaded at once or dropped on the page, with the progress of each and a way to cancel, and one that is refused says why. The details of a file show its size, where it is used, its reference, and its alternative text. Deleting names the content that loses the file.
 - The media library takes documents: PDF, HWP, HWPX, DOCX, XLSX, and PPTX. They are told by their content like images, and Office documents with macros are refused. Documents have a limit of their own, `maxDocumentMegabytes`: 20 MB, or up to 50 MB in the settings. **A reverse proxy has to let requests of that size through.** `GET /api/media` takes `kind=image` or `kind=document` and answers `totalBytes`. Files are served with their name, and documents other than PDF are saved instead of shown.
@@ -105,6 +106,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Fixed
 
+- An error message closes when someone goes to another screen instead of following them there.
 - Paragraphs, headings, and lists in the editor for formatted text have space between them, as they were meant to.
 - The page editor follows the design more closely: spacing, the delete button, the marks on the language tabs, and on mobile one row of tools that scrolls sideways instead of three.
 - On mobile, messages appear 16 pixels above the buttons at the bottom of the page editor instead of over them.

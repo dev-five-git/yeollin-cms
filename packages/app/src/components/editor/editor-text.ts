@@ -6,6 +6,11 @@ const TEXT = {
     addressError: 'Enter an address that starts with https:// or /.',
     alt: 'Alternative text',
     altHelp: 'Read out to people who cannot see the image.',
+    altMissing: {
+      insert:
+        'Without an alternative text, screen readers skip this image. You can insert it like this.',
+      save: 'Without an alternative text, screen readers skip this image. You can save it like this.',
+    },
     blockquote: 'Quote',
     bold: 'Bold',
     bulletList: 'Bulleted list',
@@ -62,6 +67,11 @@ const TEXT = {
     addressError: 'https:// 또는 /로 시작하는 주소를 입력하세요.',
     alt: '대체 텍스트',
     altHelp: '이미지를 볼 수 없는 사용자에게 읽어 줍니다.',
+    altMissing: {
+      insert:
+        '대체 텍스트가 비어 있어 화면 낭독기가 이 이미지를 건너뜁니다. 이대로 넣을 수 있습니다.',
+      save: '대체 텍스트가 비어 있어 화면 낭독기가 이 이미지를 건너뜁니다. 이대로 저장할 수 있습니다.',
+    },
     blockquote: '인용',
     bold: '굵게',
     bulletList: '글머리 목록',
