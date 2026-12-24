@@ -94,6 +94,9 @@ const en = {
     title: 'Menu',
   },
   menuOf: (name: string) => `${name}: actions`,
+  postList: 'Posts',
+  postsOf: (name: string, count: number) =>
+    `${name}: ${count} ${count === 1 ? 'post' : 'posts'}`,
   moveFailed: 'Could not save. Try again.',
   name: {
     label: 'Name of the board',
@@ -254,6 +257,8 @@ const ko: BoardsText = {
     title: '메뉴',
   },
   menuOf: (name) => `${name} 작업`,
+  postList: '글 목록',
+  postsOf: (name, count) => `${name} 글 ${count}건`,
   moveFailed: '저장하지 못했습니다. 다시 시도해 주세요.',
   name: {
     label: '게시판 이름',

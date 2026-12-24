@@ -15,12 +15,14 @@ import {
   visibleTo,
   withoutPlugins,
 } from '@/lib/menu'
+import { usePlaceInMenu } from '@/lib/menu-place'
 import { useDefaultTitle } from '@/lib/page-title'
 import { type Plugin, useHiddenMenus } from '@/lib/plugins'
 import { currentUserQuery } from '@/lib/session'
 
 import { BuildProvider } from './build-context'
 import { Header } from './Header'
+import { useLiveMenu } from './live-menu'
 import { MenuProvider } from './menu-context'
 import { SessionKeeper } from './SessionKeeper'
 import { shellText } from './shell-text'
@@ -30,7 +32,7 @@ import { TopMenu } from './TopMenu'
 /** Header and menu around every signed-in page. */
 export function AppShell({
   children,
-  menu: fullMenu,
+  menu: builtMenu,
   plugins = [],
 }: {
   children: ReactNode
@@ -40,13 +42,14 @@ export function AppShell({
 }) {
   const locale = useLocale()
   const pathname = usePathname()
+  const fullMenu = useLiveMenu(builtMenu)
   const { data: user, isPending } = useQuery(currentUserQuery)
   // Until the role is known, show only what everyone may open.
   const menu = visibleTo(
     withoutPlugins(fullMenu, useHiddenMenus()),
     user ? user.role !== 'user' : !isPending,
   )
-  const active = activePath(fullMenu, pathname)
+  const active = activePath(fullMenu, pathname, usePlaceInMenu())
   const link = [...fullMenu.main, ...fullMenu.settings, ...fullMenu.pinned]
     .flatMap(({ links }) => links)
     .find(({ path }) => path === active)
@@ -104,7 +107,7 @@ export function AppShell({
           tabIndex={-1}
         >
           <BuildProvider value={plugins}>
-            <MenuProvider value={fullMenu}>{page}</MenuProvider>
+            <MenuProvider value={builtMenu}>{page}</MenuProvider>
           </BuildProvider>
         </Box>
       </Flex>

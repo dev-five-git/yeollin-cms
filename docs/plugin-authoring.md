@@ -1204,6 +1204,22 @@ export const menu: PluginMenu = {
 }
 ```
 
+If the links of the menu depend on what is in the database, such as one for every board,
+`live` in the same file gives them in place of the page of the plugin. The menu asks
+while it is on screen, and follows as soon as something changes the same query. A page
+that several of these links lead to names its own with `useMenuPlace`.
+
+```ts
+live: liveLinks({
+  ...boardsQuery,
+  select: (boards) =>
+    boards.map(({ names, slug }) => ({
+      label: { en: names.en, ko: names.ko },
+      path: `/boards?board=${slug}`,
+    })),
+}),
+```
+
 One plugin at most may bring the first page. Without one, `/` leads to the first entry
 of the menu.
 

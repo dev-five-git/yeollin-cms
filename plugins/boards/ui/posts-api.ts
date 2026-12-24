@@ -1,0 +1,74 @@
+import { keepPreviousData, queryOptions } from '@tanstack/react-query'
+
+import {
+  contentKey,
+  ContentRequestError,
+  type LanguageState,
+  type ListQuery,
+  requestError,
+} from '@/lib/content'
+
+export const POSTS_API = '/api/boards/posts'
+
+export type PostStatus = 'draft' | 'published' | 'unpublished'
+
+export interface Post {
+  author: string
+  boardId: string
+  /** Null if it has none. */
+  categoryId: string | null
+  createdAt: string
+  /** Stays when the post is taken down. */
+  firstPublishedAt: string | null
+  id: string
+  languages: { locale: string; state: LanguageState }[]
+  /** How the site finds it. */
+  number: number
+  pinned: boolean
+  publishedAt: string | null
+  status: PostStatus
+  title: string
+}
+
+export type PostQuery = ListQuery & { category: string }
+
+interface PostPage {
+  entries: Post[]
+  total: number
+}
+
+/** What the filter calls posts without a category. */
+export const NO_CATEGORY = 'none'
+
+/** Where the posts of a board are, for the menu and links. */
+export const postsAddress = (slug: string) => `/boards?board=${slug}`
+
+export async function loadPosts(
+  board: string,
+  list: PostQuery,
+): Promise<PostPage> {
+  const query = new URLSearchParams({
+    board,
+    order: list.order,
+    page: String(list.page),
+    pageSize: String(list.pageSize),
+    sort: list.sort,
+  })
+  for (const name of ['search', 'category', 'status', 'incomplete'] as const) {
+    if (list[name]) query.set(name, list[name])
+  }
+  const response = await fetch(`${POSTS_API}?${query}`)
+  if (!response.ok) throw await requestError(response, 'Could not load posts.')
+  return response.json()
+}
+
+/** A page of the posts of a board. The last one stays until the next arrives. */
+export const postsQuery = (board: string, list: PostQuery) =>
+  queryOptions({
+    placeholderData: keepPreviousData,
+    queryFn: () => loadPosts(board, list),
+    queryKey: [...contentKey, POSTS_API, board, list],
+    retry: (failures, cause) =>
+      !(cause instanceof ContentRequestError && cause.status < 500) &&
+      failures < 2,
+  })

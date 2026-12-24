@@ -2,6 +2,7 @@ import type { ComponentType } from 'react'
 
 import type { DemoServer, TrashKind } from './demo'
 import type { Locale } from './locale'
+import type { LiveLinks } from './menu'
 import type { Plugin } from './plugins'
 
 /**
@@ -192,8 +193,13 @@ export interface PluginHome {
   title: Record<Locale, string>
 }
 
-/** `ui/menu.ts`: what people may worry about when they hide it from the menu. */
+/** `ui/menu.ts`: what the menu and the setting to hide the plugin from it need. */
 export interface PluginMenu {
+  /**
+   * Links in place of its first page, if they depend on what is in the database. Made
+   * with `liveLinks`.
+   */
+  live?: LiveLinks
   /** What goes on as before. */
   stays: Record<Locale, string>
 }

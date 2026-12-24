@@ -6,7 +6,6 @@ import { Button } from '@/components/common/Button'
 import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
 import { NameList } from '@/components/common/NameList'
 import { useRestoreNote } from '@/components/common/restore-note'
-import type { ContentEntry } from '@/lib/content'
 import { useLocale } from '@/lib/locale'
 
 import type { ContentText } from './list-words'
@@ -44,7 +43,7 @@ export function ConfirmEntries({
 }: {
   action: 'delete' | 'unpublish'
   /** Everything that is selected. */
-  entries: ContentEntry[]
+  entries: { status: string; title: string }[]
   onClose: () => void
   onConfirm: () => void
   text: ContentText

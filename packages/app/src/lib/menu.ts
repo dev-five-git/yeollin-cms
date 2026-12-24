@@ -1,3 +1,5 @@
+import type { QueryKey, UseQueryOptions } from '@tanstack/react-query'
+
 import { parts as homes } from '@/plugin-parts/home'
 
 import type { Locale } from './locale'
@@ -142,12 +144,47 @@ export function buildMenu(menus: MenuEntry[]): Menu {
 /** Settings of a plugin open from the list of plugins. */
 const PLUGIN_SETTINGS = /^\/[^/]+\/settings$/
 
-/** The deepest menu link that contains the current page. */
-export function activePath(menu: Menu, pathname: string): string | undefined {
+/** Links of a plugin as its answer tells them, such as one for every board. */
+export type LiveLinks = UseQueryOptions<unknown, Error, MenuLink[]>
+
+/** The menu asks, and only looks at the links that `select` makes of the answer. */
+export const liveLinks = <Answer, Key extends QueryKey>(
+  options: UseQueryOptions<Answer, Error, MenuLink[], Key>,
+) => options as unknown as LiveLinks
+
+/** The menu with links in place of the first page of a plugin. */
+export function withLinks(menu: Menu, plugin: string, links: MenuLink[]): Menu {
+  const own = links.map((link) => ({ ...link, plugin }))
+  const put = (sections: MenuSection[]) =>
+    sections.flatMap((section) => {
+      const place = section.links.findIndex(
+        (link) => link.plugin === plugin && link.path === `/${plugin}`,
+      )
+      if (place < 0) return [section]
+      const all = section.links.toSpliced(place, 1, ...own)
+      return all.length > 0 ? [{ ...section, links: all }] : []
+    })
+  return {
+    main: put(menu.main),
+    pinned: put(menu.pinned),
+    settings: put(menu.settings),
+  }
+}
+
+/**
+ * The deepest menu link that contains the current page, or the one that the page
+ * has named itself.
+ */
+export function activePath(
+  menu: Menu,
+  pathname: string,
+  place?: string,
+): string | undefined {
   const links = [...menu.main, ...menu.settings, ...menu.pinned].flatMap(
     (section) => section.links,
   )
   const paths = links.map(({ path }) => path)
+  if (place && paths.includes(place)) return place
   if (PLUGIN_SETTINGS.test(pathname) && !paths.includes(pathname)) {
     return '/settings/plugins'
   }

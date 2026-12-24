@@ -35,6 +35,7 @@ import {
 import { BoardRows } from './BoardRows'
 import { boardsText } from './boards-text'
 import { DeleteBoard } from './DeleteBoard'
+import { postsAddress } from './posts-api'
 
 const PLUGIN = 'boards'
 
@@ -256,6 +257,7 @@ export function BoardList({ path }: { path: string }) {
             onDelete={setDeleting}
             onMove={move}
             onOpen={(board) => router.push(`${path}?edit=${board.id}`)}
+            onOpenPosts={(board) => router.push(postsAddress(board.slug))}
             onShow={showBoard}
             rows={shown}
             text={text}
