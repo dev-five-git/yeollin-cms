@@ -7,6 +7,7 @@ import { resetCss } from '@devup-ui/reset-css'
 import type { Metadata } from 'next'
 
 import { FontPreload } from '@/components/layout/FontPreload'
+import { TabIcons } from '@/components/layout/TabIcons'
 import { Providers } from '@/components/providers'
 import { defineFallbackFonts } from '@/lib/fallback-fonts'
 import {
@@ -71,7 +72,10 @@ export default function RootLayout({
         <FontPreload />
       </head>
       <body>
-        <Providers>{children}</Providers>
+        <Providers>
+          <TabIcons />
+          {children}
+        </Providers>
       </body>
     </html>
   )
