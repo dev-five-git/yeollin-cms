@@ -3,7 +3,6 @@ import { keepPreviousData, queryOptions } from '@tanstack/react-query'
 import type { ExportReason } from '@/lib/export-reason'
 import type { ActivityRecord, People } from '@/lib/plugin-parts'
 import { keptWhileEditing, saveSettings } from '@/lib/settings'
-import { parts } from '@/plugin-parts/activity'
 
 export const RECORD_KINDS = ['access', 'personal', 'change'] as const
 /** Visits, the use of personal data, and changes. */
@@ -45,23 +44,6 @@ export const AUDIT_ACTIONS = {
   personal: ['viewed', 'downloaded', 'deleted'],
 } as const satisfies Record<RecordKind, readonly string[]>
 export type AuditAction = (typeof AUDIT_ACTIONS)[RecordKind][number]
-
-/** Only happens where a plugin of the build says so in its `activity`. */
-const RARE: readonly AuditAction[] = [
-  'reviewRequested',
-  'reviewCancelled',
-  'approved',
-  'rejected',
-  'editsDropped',
-]
-
-/** What the filter offers for a kind, without what cannot happen in this build. */
-export const actionsOf = (kind: RecordKind): readonly AuditAction[] =>
-  AUDIT_ACTIONS[kind].filter(
-    (action) =>
-      !RARE.includes(action) ||
-      Object.values(parts).some(({ actions }) => actions?.includes(action)),
-  )
 
 export interface AuditRecord extends ActivityRecord {
   /** Null for events that the activity log has no words for. */

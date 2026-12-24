@@ -25,12 +25,12 @@ import { useLocale } from '@/lib/locale'
 import { siteQuery } from '@/lib/site'
 import { showToast } from '@/lib/toast'
 
+import { actionsOf } from './actions'
 import { activityText } from './activity-text'
 import { ActivityDetail } from './ActivityDetail'
 import { ActivityTabs } from './ActivityTabs'
 import { ActivityTools } from './ActivityTools'
 import {
-  actionsOf,
   auditListKey,
   auditQuery,
   type AuditRecord,
