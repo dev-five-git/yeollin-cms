@@ -80,12 +80,10 @@ pub struct ListQuestionsResponse {
 pub struct CreateQuestionRequest {
     /// The question in the default language.
     pub title: String,
-    /// In the default language.
-    #[serde(default)]
-    pub fields: QuestionFields,
+    /// In the default language. Without an answer when left out.
+    pub fields: Option<QuestionFields>,
     /// ID. None when left out or empty.
-    #[serde(default)]
-    pub category_id: String,
+    pub category_id: Option<String>,
     /// Show it on the site at once, which needs an answer.
     pub public: bool,
 }
@@ -297,12 +295,12 @@ pub async fn create_question(
     let repository = repository(db, images);
     let mut transaction = events.begin().await?;
     let db = transaction.connection();
-    let category_id = choose(db, &request.category_id).await?;
+    let category_id = choose(db, request.category_id.as_deref().unwrap_or_default()).await?;
     let input = NewContent {
         title: request.title,
         // Nobody sees it. Sites ask for all questions at once.
         slug: random_id(),
-        fields: request.fields,
+        fields: request.fields.unwrap_or_default(),
     };
     let mut record = repository.create_in(db, &actor, input).await?;
     let own = questions::ActiveModel {
