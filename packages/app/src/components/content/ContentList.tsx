@@ -1,5 +1,6 @@
 'use client'
 
+import { Checkbox } from '@devup-ui/components'
 import { Box, css, Flex, Text, VStack } from '@devup-ui/react'
 import { ArrowCounterClockwiseIcon } from '@phosphor-icons/react/dist/ssr/ArrowCounterClockwise'
 import { ArrowDownIcon } from '@phosphor-icons/react/dist/ssr/ArrowDown'
@@ -27,7 +28,6 @@ import { listText } from '@/components/list/list-text'
 import { ListMessage } from '@/components/list/ListMessage'
 import { ListPages } from '@/components/list/ListPages'
 import { ListTools } from '@/components/list/ListTools'
-import { SelectBox } from '@/components/list/SelectBox'
 import { SelectionBar } from '@/components/list/SelectionBar'
 import {
   type ContentEntry,
@@ -279,10 +279,10 @@ export function ContentList({
   )
   const all = entries.length > 0 && chosen.length === entries.length
   const selectAll = (visible: boolean) => (
-    <SelectBox
+    <Checkbox
+      aria-label={visible ? undefined : words.selectAll}
       checked={all}
-      label={words.selectAll}
-      mixed={chosen.length > 0}
+      indeterminate={chosen.length > 0 && !all}
       onChange={(on) =>
         toggle(
           entries.map(({ id }) => id),
@@ -291,7 +291,7 @@ export function ContentList({
       }
     >
       {visible ? words.selectAll : undefined}
-    </SelectBox>
+    </Checkbox>
   )
   const removeButton = (entry: ContentEntry) => (
     <IconButton
@@ -616,9 +616,11 @@ export function ContentList({
                       }}
                     >
                       <Box {...cell} as="td" pr="0">
-                        <SelectBox
+                        <Checkbox
+                          aria-label={text.selectRow(
+                            entry.title || text.untitled,
+                          )}
                           checked={selected.includes(entry.id)}
-                          label={text.selectRow(entry.title || text.untitled)}
                           onChange={(on) => toggle([entry.id], on)}
                         />
                       </Box>
@@ -722,9 +724,9 @@ export function ContentList({
                   p="16px"
                 >
                   <Box flexShrink={0} pt="2px">
-                    <SelectBox
+                    <Checkbox
+                      aria-label={text.selectRow(entry.title || text.untitled)}
                       checked={selected.includes(entry.id)}
-                      label={text.selectRow(entry.title || text.untitled)}
                       onChange={(on) => toggle([entry.id], on)}
                     />
                   </Box>
