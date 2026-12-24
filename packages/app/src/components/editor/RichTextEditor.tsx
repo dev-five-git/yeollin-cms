@@ -66,6 +66,19 @@ const stateOf = ({ editor }: { editor: Editor }) => ({
   underline: editor.isActive('underline'),
 })
 
+/**
+ * The text without the empty paragraph that the editor keeps below a quote, list,
+ * table, heading, or image. It is there to go on writing, and nobody wrote it.
+ */
+function writtenHtml(editor: Editor) {
+  const { doc } = editor.state
+  const beforeLast = doc.childCount > 1 && doc.child(doc.childCount - 2)
+  const html = editor.getHTML()
+  return beforeLast && beforeLast.type.name !== 'paragraph'
+    ? html.replace(/<p><\/p>$/, '')
+    : html
+}
+
 function Divider() {
   return <Box bg="$border" flexShrink={0} h="20px" w="1px" />
 }
@@ -136,10 +149,10 @@ export function RichTextEditor({
     extensions,
     immediatelyRender: false,
     onCreate: ({ editor: created }) => {
-      untouched.current = { html: created.getHTML(), value }
+      untouched.current = { html: writtenHtml(created), value }
     },
     onUpdate: ({ editor: updated }) => {
-      const html = updated.getHTML()
+      const html = writtenHtml(updated)
       const before = untouched.current
       onChange(html === before.html ? before.value : { html })
     },

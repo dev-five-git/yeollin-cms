@@ -109,6 +109,7 @@ collected automatically.
 | `settings_check` | no | function | Gets a `SettingsChange` to refuse settings that do not fit the data, or to change the data so that it does. Runs in the transaction that saves them. |
 | `settings_lists` | no | `{ list: "property" }` | Settings that are lists, each with the property that names its items, so that two people can change different ones. |
 | `collections` | no | expression list | Register compile-time typed content collections and their generated CRUD surfaces. |
+| `own_content` | no | expression list | Register content that the plugin has its own API and screens for. See [Content with its own screens](#content-with-its-own-screens). |
 | `subscribers` | no | expression list | Register observe-only Inline or Deferred event subscribers. |
 | `session_lookup` | no | function | Check every access token against the session it was issued for and the address (`ClientIp`) it is used from. For the one plugin that issues tokens. |
 | `widgets` | no | expression list | Offer numbers and charts for the dashboard. See [Dashboard widgets](#dashboard-widgets). |
@@ -549,6 +550,28 @@ Content may store media references such as
 `media:0123456789abcdef0123456789abcdef`. Validate the canonical reference in
 the field type and store that reference, not `/api/media/file?...`, an original
 filename, or a runtime storage path.
+
+### Content with its own screens
+
+Content that needs more than the shared fields, such as posts that belong to a board,
+gets an API and screens from its plugin. Declare it with `own_content` instead of
+`collections`:
+
+```rust
+own_content: [
+    OwnContent::new::<PostFields>("posts", "Posts", "/boards").with_label_ko("게시판 글"),
+],
+```
+
+The entries are kept with `ContentRepository::<PostFields>::new(db, "posts")`, so the
+progress of the languages, changing the default one, and the search include them.
+Nothing else is generated: no routes, no pages, no menu entry, and no kind of the
+trash. The page of the list opens an entry with `?edit=<id>`, in another language with
+`&lang=<code>`, as the search links to it that way.
+
+To save what belongs to an entry together with it, use `create_in`, `update_in`,
+`transition_in`, and `save_translation_in` with the connection of a transaction. They
+emit nothing, so the plugin emits its own events before it commits.
 
 ### Content search
 

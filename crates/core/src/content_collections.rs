@@ -8,8 +8,8 @@ use std::sync::Arc;
 use serde_json::Value;
 
 use crate::{
-    content::{is_blank, source_state},
-    ContentError, ContentFields, Images, LanguageState, RichText,
+    content::{assert_valid_collection_name, is_blank, source_state},
+    ContentError, ContentFields, Images, LanguageState, OwnContentInfo, RichText,
 };
 
 /// The parts of [`ContentFields`] that work on stored entries.
@@ -69,6 +69,52 @@ impl ContentShape {
         let mut words = vec![];
         collect_words(&(self.text)(fields)?, &mut words);
         Ok(words.join(" "))
+    }
+}
+
+/// Content of a plugin that brings its own screens and API for it.
+///
+/// The languages of the site, their progress, and the search know it like a collection.
+/// Nothing is generated for it, so the plugin also tells others what happens to an entry.
+#[derive(Clone, Copy, Debug)]
+pub struct OwnContent {
+    shape: ContentShape,
+    page_path: &'static str,
+}
+
+impl OwnContent {
+    /// `page_path` is the screen with the list. It opens an entry with `?edit=<id>`, in
+    /// another language with `&lang=<code>`.
+    pub fn new<T: ContentFields + Default>(
+        name: &'static str,
+        label: &'static str,
+        page_path: &'static str,
+    ) -> Self {
+        assert_valid_collection_name(name);
+        assert!(page_path.starts_with('/'), "`{page_path}` is not the path of a page");
+        Self {
+            shape: ContentShape::new::<T>(name, label),
+            page_path,
+        }
+    }
+
+    #[must_use]
+    pub fn with_label_ko(mut self, label: &'static str) -> Self {
+        self.shape.label_ko = Some(label);
+        self
+    }
+
+    pub fn shape(&self) -> ContentShape {
+        self.shape
+    }
+
+    pub fn export_info(&self) -> OwnContentInfo {
+        OwnContentInfo {
+            name: self.shape.name.to_string(),
+            label: self.shape.label.to_string(),
+            label_ko: self.shape.label_ko.map(String::from),
+            page_path: self.page_path.to_string(),
+        }
     }
 }
 

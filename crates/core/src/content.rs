@@ -5,8 +5,9 @@ use std::{collections::HashMap, marker::PhantomData, str::FromStr};
 use sea_orm::{
     prelude::DateTimeWithTimeZone,
     sea_query::{Expr, Func, LikeExpr, SimpleExpr},
-    Condition, ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection, EntityTrait,
-    IntoActiveModel, Order, PaginatorTrait, QueryFilter, QueryOrder, Set,
+    Condition, ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection,
+    DatabaseTransaction, EntityTrait, IntoActiveModel, Order, PaginatorTrait, QueryFilter,
+    QueryOrder, Set,
 };
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::Value;
@@ -440,7 +441,7 @@ impl ContentCollectionRegistration {
     }
 }
 
-fn assert_valid_collection_name(name: &str) {
+pub(crate) fn assert_valid_collection_name(name: &str) {
     let valid = !name.is_empty()
         && name.len() <= 64
         && !name.starts_with('-')
@@ -708,14 +709,32 @@ where
         actor: &str,
         input: NewContent<T>,
     ) -> Result<ContentRecord<T>, ContentError> {
+        let mut transaction = events.begin().await?;
+        let record = self.create_in(transaction.connection(), actor, input).await?;
+        transaction
+            .emit(&ContentCreated {
+                actor: actor.to_string(),
+                content: self.snapshot(&record)?,
+            })
+            .await?;
+        transaction.commit().await?;
+        Ok(record)
+    }
+
+    /// [`Self::create`] as part of something larger, which has to tell others of it.
+    pub async fn create_in(
+        &self,
+        db: &DatabaseTransaction,
+        actor: &str,
+        input: NewContent<T>,
+    ) -> Result<ContentRecord<T>, ContentError> {
         let title = normalize_title(&input.title)?;
         let slug = normalize_slug(&input.slug)?;
         input.fields.validate().map_err(ContentError::Invalid)?;
         let fields = serde_json::to_value(&input.fields)?;
         let now = chrono::Utc::now();
-        let mut transaction = events.begin().await?;
 
-        ensure_slug_available(transaction.connection(), self.collection, &slug, None).await?;
+        ensure_slug_available(db, self.collection, &slug, None).await?;
         let stored = content_entries::ActiveModel {
             id: Set(random_id()),
             collection: Set(self.collection.to_string()),
@@ -744,18 +763,10 @@ where
             media_edited_at: Set(None),
             media_edited_by: Set(None),
         }
-        .insert(transaction.connection())
+        .insert(db)
         .await?;
-        let languages = ContentLanguages::load(transaction.connection()).await?;
-        let record = decode_record(stored, Attached::default(), &languages)?;
-        transaction
-            .emit(&ContentCreated {
-                actor: actor.to_string(),
-                content: self.snapshot(&record)?,
-            })
-            .await?;
-        transaction.commit().await?;
-        Ok(record)
+        let languages = ContentLanguages::load(db).await?;
+        decode_record(stored, Attached::default(), &languages)
     }
 
     pub async fn update(
@@ -765,6 +776,41 @@ where
         id: &str,
         patch: ContentPatch<T>,
     ) -> Result<ContentRecord<T>, ContentError> {
+        let mut transaction = events.begin().await?;
+        let ContentUpdate { record, changes } = self
+            .update_in(transaction.connection(), actor, id, patch)
+            .await?;
+        transaction
+            .emit(&ContentUpdated {
+                actor: actor.to_string(),
+                content: self.snapshot(&record)?,
+            })
+            .await?;
+        if !changes.is_empty() {
+            transaction
+                .emit(&ContentOldSlugsChanged {
+                    actor: actor.to_string(),
+                    content_id: record.id.clone(),
+                    collection: record.collection.clone(),
+                    title: record.title.clone(),
+                    slug: record.slug.clone(),
+                    added: changes.added,
+                    removed: changes.removed,
+                })
+                .await?;
+        }
+        transaction.commit().await?;
+        Ok(record)
+    }
+
+    /// [`Self::update`] as part of something larger, which has to tell others of it.
+    pub async fn update_in(
+        &self,
+        db: &DatabaseTransaction,
+        actor: &str,
+        id: &str,
+        patch: ContentPatch<T>,
+    ) -> Result<ContentUpdate<T>, ContentError> {
         if patch.title.is_none()
             && patch.slug.is_none()
             && patch.old_slugs.is_none()
@@ -775,10 +821,9 @@ where
             ));
         }
 
-        let mut transaction = events.begin().await?;
-        let model = find_entry(transaction.connection(), self.collection, id).await?;
+        let model = find_entry(db, self.collection, id).await?;
         let current_slug = model.slug.clone();
-        let mut attached = Attached::load(transaction.connection(), id).await?;
+        let mut attached = Attached::load(db, id).await?;
         let known: Vec<_> = attached.old_slugs.iter().map(|old| old.slug.clone()).collect();
         let mut old_slugs = known.clone();
         if let Some(keep) = &patch.old_slugs {
@@ -823,7 +868,7 @@ where
         }
         fields.validate().map_err(ContentError::Invalid)?;
         if ContentStatus::from_str(&model.status)? == ContentStatus::Published {
-            self.ensure_complete(transaction.connection(), &title, &fields).await?;
+            self.ensure_complete(db, &title, &fields).await?;
         }
         let now = chrono::Utc::now();
         let next_revision = source_revision(&model) + 1;
@@ -853,7 +898,7 @@ where
         }
         if fields.media() != before.media() {
             attached
-                .replace_media(transaction.connection(), &fields)
+                .replace_media(db, &fields)
                 .await?;
             if fields.media().is_some() {
                 active.media_revision = Set(next_revision);
@@ -863,7 +908,7 @@ where
         active.title = Set(title);
         active.fields = Set(serde_json::to_value(&fields)?);
         if let Some(slug) = slug {
-            ensure_slug_available(transaction.connection(), self.collection, &slug, Some(id))
+            ensure_slug_available(db, self.collection, &slug, Some(id))
                 .await?;
             if slug != current_slug {
                 // Going back to an earlier slug makes it the current one again.
@@ -876,10 +921,10 @@ where
         }
         active.updated_at = Set(now.into());
         active.updated_by = Set(Some(actor.to_string()));
-        let stored = active.update(transaction.connection()).await?;
+        let stored = active.update(db).await?;
         let changes = OldSlugChanges::between(&known, &old_slugs);
         changes
-            .store(transaction.connection(), self.collection, id, now)
+            .store(db, self.collection, id, now)
             .await?;
         attached.old_slugs = old_slugs
             .into_iter()
@@ -891,29 +936,11 @@ where
                 })
             })
             .collect();
-        let languages = ContentLanguages::load(transaction.connection()).await?;
-        let record = decode_record(stored, attached, &languages)?;
-        transaction
-            .emit(&ContentUpdated {
-                actor: actor.to_string(),
-                content: self.snapshot(&record)?,
-            })
-            .await?;
-        if !changes.is_empty() {
-            transaction
-                .emit(&ContentOldSlugsChanged {
-                    actor: actor.to_string(),
-                    content_id: record.id.clone(),
-                    collection: record.collection.clone(),
-                    title: record.title.clone(),
-                    slug: record.slug.clone(),
-                    added: changes.added,
-                    removed: changes.removed,
-                })
-                .await?;
-        }
-        transaction.commit().await?;
-        Ok(record)
+        let languages = ContentLanguages::load(db).await?;
+        Ok(ContentUpdate {
+            record: decode_record(stored, attached, &languages)?,
+            changes,
+        })
     }
 
     pub async fn publish(
@@ -944,16 +971,45 @@ where
         status: ContentStatus,
     ) -> Result<ContentRecord<T>, ContentError> {
         let mut transaction = events.begin().await?;
-        let model = find_entry(transaction.connection(), self.collection, id).await?;
-        let attached = Attached::load(transaction.connection(), id).await?;
-        let languages = ContentLanguages::load(transaction.connection()).await?;
-        if ContentStatus::from_str(&model.status)? == status {
+        let (record, changed) = self
+            .transition_in(transaction.connection(), actor, id, status)
+            .await?;
+        if !changed {
             transaction.rollback().await?;
-            return decode_record(model, attached, &languages);
+            return Ok(record);
+        }
+        let actor = actor.to_string();
+        let content = self.snapshot(&record)?;
+        match status {
+            ContentStatus::Draft => {
+                transaction.emit(&ContentUnpublished { actor, content }).await?;
+            }
+            ContentStatus::Published => {
+                transaction.emit(&ContentPublished { actor, content }).await?;
+            }
+        }
+        transaction.commit().await?;
+        Ok(record)
+    }
+
+    /// Publish or unpublish as part of something larger, which has to tell others of
+    /// it. Also answers whether the entry was different before.
+    pub async fn transition_in(
+        &self,
+        db: &DatabaseTransaction,
+        actor: &str,
+        id: &str,
+        status: ContentStatus,
+    ) -> Result<(ContentRecord<T>, bool), ContentError> {
+        let model = find_entry(db, self.collection, id).await?;
+        let attached = Attached::load(db, id).await?;
+        let languages = ContentLanguages::load(db).await?;
+        if ContentStatus::from_str(&model.status)? == status {
+            return Ok((decode_record(model, attached, &languages)?, false));
         }
         if status == ContentStatus::Published {
             let fields: T = serde_json::from_value(model.fields.clone())?;
-            self.ensure_complete(transaction.connection(), &model.title, &fields).await?;
+            self.ensure_complete(db, &model.title, &fields).await?;
         }
 
         let now = chrono::Utc::now();
@@ -973,29 +1029,8 @@ where
             ContentStatus::Draft => None,
             ContentStatus::Published => Some(now.into()),
         });
-        let stored = active.update(transaction.connection()).await?;
-        let record = decode_record(stored, attached, &languages)?;
-        let snapshot = self.snapshot(&record)?;
-        match status {
-            ContentStatus::Draft => {
-                transaction
-                    .emit(&ContentUnpublished {
-                        actor: actor.to_string(),
-                        content: snapshot,
-                    })
-                    .await?;
-            }
-            ContentStatus::Published => {
-                transaction
-                    .emit(&ContentPublished {
-                        actor: actor.to_string(),
-                        content: snapshot,
-                    })
-                    .await?;
-            }
-        }
-        transaction.commit().await?;
-        Ok(record)
+        let stored = active.update(db).await?;
+        Ok((decode_record(stored, attached, &languages)?, true))
     }
 
     /// Delete an entry. If the trash keeps it, it can come back for a while.
@@ -1007,17 +1042,18 @@ where
         id: &str,
     ) -> Result<String, ContentError> {
         let mut transaction = events.begin().await?;
-        let model = find_entry(transaction.connection(), self.collection, id).await?;
-        let languages = ContentLanguages::load(transaction.connection()).await?;
+        let db = transaction.connection();
+        let model = find_entry(db, self.collection, id).await?;
+        let languages = ContentLanguages::load(db).await?;
         let record: ContentRecord<T> =
             decode_record(model.clone(), Attached::default(), &languages)?;
-        discard_entry(transaction.connection(), trash, actor, model).await?;
+        discard_entry(db, trash, actor, model).await?;
         content_deletions::ActiveModel {
             entry_id: Set(id.to_string()),
             deleted_by: Set(actor.to_string()),
             deleted_at: Set(chrono::Utc::now().into()),
         }
-        .insert(transaction.connection())
+        .insert(db)
         .await?;
         transaction
             .emit(&ContentDeleted {
@@ -1057,19 +1093,37 @@ where
         input: TranslationInput<T>,
     ) -> Result<ContentTranslation<T>, ContentError> {
         let mut transaction = events.begin().await?;
-        let entry = self.entry(transaction.connection(), id).await?;
-        let language = other_language(transaction.connection(), locale).await?;
+        let (translation, saved) = self
+            .save_translation_in(transaction.connection(), actor, id, locale, input)
+            .await?;
+        transaction.emit(&saved).await?;
+        transaction.commit().await?;
+        Ok(translation)
+    }
+
+    /// [`Self::save_translation`] as part of something larger, which has to tell
+    /// others of it. Comes with the event for that.
+    pub async fn save_translation_in(
+        &self,
+        db: &DatabaseTransaction,
+        actor: &str,
+        id: &str,
+        locale: &str,
+        input: TranslationInput<T>,
+    ) -> Result<(ContentTranslation<T>, ContentTranslationSaved), ContentError> {
+        let entry = self.entry(db, id).await?;
+        let language = other_language(db, locale).await?;
         let locale = language.code;
         let title = normalize_title(&input.title)?;
         let mut fields = input.fields;
         fields.share_media(&serde_json::from_value(entry.fields.clone())?);
         fields.validate().map_err(ContentError::Invalid)?;
         if input.complete {
-            self.ensure_complete(transaction.connection(), &title, &fields).await?;
+            self.ensure_complete(db, &title, &fields).await?;
         }
 
         let known = content_translations::Entity::find_by_id((id.to_string(), locale.clone()))
-            .one(transaction.connection())
+            .one(db)
             .await?;
         let edit = ContentEdit {
             revision: known.as_ref().map_or(0, |known| known.content_edit),
@@ -1099,13 +1153,13 @@ where
             content_edit: Set(known.as_ref().map_or(0, |known| known.content_edit) + 1),
         };
         let stored = match known {
-            Some(_) => row.reset_all().update(transaction.connection()).await?,
-            None => row.insert(transaction.connection()).await?,
+            Some(_) => row.reset_all().update(db).await?,
+            None => row.insert(db).await?,
         };
         let mut active = entry.into_active_model();
         active.updated_at = Set(now.into());
         active.updated_by = Set(Some(actor.to_string()));
-        let entry = active.update(transaction.connection()).await?;
+        let entry = active.update(db).await?;
         let seen = ContentStatus::from_str(&entry.status)? == ContentStatus::Published
             && language.public
             && (was_complete || stored.complete);
@@ -1117,20 +1171,16 @@ where
             entry.fields = serde_json::to_value(self.shown(fields)?)?;
         }
 
-        transaction
-            .emit(&ContentTranslationSaved {
-                actor: actor.to_string(),
-                content_id: entry.id.clone(),
-                collection: entry.collection.clone(),
-                locale: locale.clone(),
-                title: stored.title.clone(),
-                complete: stored.complete,
-                published,
-            })
-            .await?;
-        let translation = decode_translation(&entry, locale, Some(stored))?;
-        transaction.commit().await?;
-        Ok(translation)
+        let saved = ContentTranslationSaved {
+            actor: actor.to_string(),
+            content_id: entry.id.clone(),
+            collection: entry.collection.clone(),
+            locale: locale.clone(),
+            title: stored.title.clone(),
+            complete: stored.complete,
+            published,
+        };
+        Ok((decode_translation(&entry, locale, Some(stored))?, saved))
     }
 
     async fn entry(
@@ -1444,7 +1494,7 @@ impl Attached {
 }
 
 pub(crate) async fn ensure_slug_available(
-    db: &sea_orm::DatabaseTransaction,
+    db: &DatabaseTransaction,
     collection: &str,
     slug: &str,
     except_id: Option<&str>,
@@ -1476,9 +1526,16 @@ pub(crate) async fn ensure_slug_available(
     Ok(())
 }
 
-struct OldSlugChanges {
-    added: Vec<String>,
-    removed: Vec<String>,
+/// An entry after a change, for whoever has to tell others of it.
+pub struct ContentUpdate<T> {
+    pub record: ContentRecord<T>,
+    pub changes: OldSlugChanges,
+}
+
+/// Slugs that lead to an entry since a change, and those that no longer do.
+pub struct OldSlugChanges {
+    pub added: Vec<String>,
+    pub removed: Vec<String>,
 }
 
 impl OldSlugChanges {
