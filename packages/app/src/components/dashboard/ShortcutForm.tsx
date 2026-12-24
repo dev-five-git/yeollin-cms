@@ -13,7 +13,7 @@ import type { DashboardText } from './dashboard-text'
 interface ShortcutFormProps {
   /** The shortcut to change, or nothing to add one. */
   initial?: Shortcut
-  onDone: (shortcut: Shortcut) => void
+  onDone: (shortcut: Omit<Shortcut, 'id'>) => void
   text: DashboardText['setup']
 }
 

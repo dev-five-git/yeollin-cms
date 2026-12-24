@@ -46,17 +46,19 @@ export const securityQuery = queryOptions({
 })
 
 /**
+ * Takes only what is different, from `changedSettings`.
+ *
  * Answers `lockedOut` and saves nothing if this browser could not use the admin
  * anymore, unless `lockMeOut` says that this is meant.
  */
 export async function saveSecurity(
-  settings: SecuritySettings,
+  settings: Record<string, unknown>,
   lockMeOut: boolean,
 ): Promise<AccessSecurity | 'lockedOut'> {
   const response = await fetch(PATH, {
     body: JSON.stringify({ lockMeOut, settings }),
     headers: { 'Content-Type': 'application/json' },
-    method: 'PUT',
+    method: 'PATCH',
   })
   const answer = await response.json()
   if (response.ok) return answer

@@ -3,6 +3,7 @@
 import { queryOptions, useQuery } from '@tanstack/react-query'
 
 import type { Locale } from './locale'
+import { changedSettings } from './settings'
 
 export interface Site {
   defaultLocale: string
@@ -33,13 +34,15 @@ export const siteSettingsQuery = queryOptions({
   queryKey: ['site-settings'],
 })
 
+/** Keeps what someone else changed since the settings were `opened`. */
 export async function saveSiteSettings(
-  settings: SiteSettings,
+  opened: SiteSettings,
+  now: Partial<SiteSettings>,
 ): Promise<SiteSettings> {
   const response = await fetch('/api/site/settings', {
-    body: JSON.stringify(settings),
+    body: JSON.stringify(changedSettings(opened, now)),
     headers: { 'Content-Type': 'application/json' },
-    method: 'PUT',
+    method: 'PATCH',
   })
   if (!response.ok) throw new Error(`settings answered ${response.status}`)
   return response.json()

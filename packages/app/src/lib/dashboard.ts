@@ -3,6 +3,7 @@
 import { queryOptions } from '@tanstack/react-query'
 
 import type { Locale } from './locale'
+import { changedSettings } from './settings'
 
 export type WidgetText = Record<Locale, string>
 
@@ -21,6 +22,8 @@ export interface ArrangedWidget {
   kind: WidgetKind
   /** Installed after the arrangement was last saved. */
   new: boolean
+  /** Has a place in the saved arrangement. */
+  placed: boolean
   /** Name of the plugin that offers it. */
   plugin: string
   shown: boolean
@@ -30,6 +33,7 @@ export interface ArrangedWidget {
 export interface Shortcut {
   /** A page of the admin, or an outside `https` address. */
   address: string
+  id: string
   name: string
   shown: boolean
 }
@@ -99,15 +103,22 @@ export const arrangementQuery = queryOptions({
   queryKey: ['dashboard', 'arrangement'],
 })
 
-export const saveArrangement = ({ shortcuts, widgets }: Arrangement) =>
-  request('/settings', {
-    body: JSON.stringify({
-      shortcuts,
-      widgets: widgets.map(({ id, shown }) => ({ id, shown })),
-    }),
+const placesOf = ({ shortcuts, widgets }: Arrangement) => ({
+  shortcuts,
+  widgets: widgets.map(({ id, shown }) => ({ id, shown })),
+})
+
+/** Keeps what someone else changed since the arrangement was `opened`. */
+export const saveArrangement = (opened: Arrangement, now: Arrangement) => {
+  const widgets = opened.widgets.filter(({ placed }) => placed)
+  return request('/settings', {
+    body: JSON.stringify(
+      changedSettings(placesOf({ ...opened, widgets }), placesOf(now)),
+    ),
     headers: { 'Content-Type': 'application/json' },
-    method: 'PUT',
+    method: 'PATCH',
   })
+}
 
 const widgetQuery = (id: string, search = '') =>
   queryOptions({

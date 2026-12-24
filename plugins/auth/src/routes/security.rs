@@ -6,7 +6,9 @@ use axum::{Extension, Json};
 use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, PaginatorTrait, QueryFilter};
 use serde::{Deserialize, Serialize};
 use vespera::Schema;
-use yeollin_plugin::{Authorize, ClientIp, CurrentUser, EventBus, PluginError};
+use yeollin_plugin::{
+    change_settings, serde_json::Value, Authorize, ClientIp, CurrentUser, EventBus, PluginError,
+};
 
 use crate::{audit, models::user, security::SecuritySettings};
 
@@ -39,7 +41,9 @@ async fn answer(
 #[derive(Deserialize, Schema)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateSecurityRequest {
-    pub settings: SecuritySettings,
+    /// Only the settings that are different. `allowedAddresses` takes
+    /// `{ "set": [{ "range", "note" }], "remove": [ranges] }`.
+    pub settings: Value,
     /// Save although the caller's own address is not allowed anymore.
     #[serde(default)]
     pub lock_me_out: bool,
@@ -57,12 +61,12 @@ pub async fn read_security(
     answer(&db, settings, address).await
 }
 
-/// Replace the rules. They apply from the next request on, also to people who are
-/// signed in.
+/// Change some of the rules. They apply from the next request on, also to people who
+/// are signed in. What the request does not name stays as it is.
 ///
 /// Answers `OWN_ADDRESS_NOT_ALLOWED` if the caller would be locked out, unless
 /// `lockMeOut` says that this is meant.
-#[vespera::route(put, path = "/", tags = ["auth"])]
+#[vespera::route(patch, path = "/", tags = ["auth"])]
 pub async fn update_security(
     Extension(db): Extension<DatabaseConnection>,
     Extension(events): Extension<EventBus>,
@@ -71,7 +75,10 @@ pub async fn update_security(
     Json(body): Json<UpdateSecurityRequest>,
 ) -> Result<Json<SecurityResponse>, PluginError> {
     current.require_role("admin")?;
-    let settings = body.settings.checked()?;
+    let mut transaction = events.begin().await?;
+    let before = SecuritySettings::load(transaction.connection()).await?;
+    let lists = [("allowedAddresses", "range")];
+    let settings = change_settings(&before, body.settings, &lists)?.checked()?;
     if !settings.allows(address) && !body.lock_me_out {
         return Err(PluginError::conflict(format!(
             "Your own address {address} is not in the list"
@@ -79,8 +86,6 @@ pub async fn update_security(
         .with_code("OWN_ADDRESS_NOT_ALLOWED"));
     }
 
-    let mut transaction = events.begin().await?;
-    let before = SecuritySettings::load(transaction.connection()).await?;
     if before != settings {
         settings.save(transaction.connection()).await?;
         transaction

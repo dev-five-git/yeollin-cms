@@ -2,6 +2,8 @@
 
 mod routes;
 
+use std::collections::HashSet;
+
 use serde::{de, Deserialize, Deserializer, Serialize};
 use vespera::Schema;
 use yeollin_plugin::{InstalledWidget, WidgetRegistry, WidgetSource, WidgetText};
@@ -33,6 +35,9 @@ pub struct PlacedWidget {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Schema)]
 #[serde(rename_all = "camelCase")]
 pub struct Shortcut {
+    /// Tells it apart from the others. Whoever adds it may leave this out.
+    #[serde(default)]
+    pub id: String,
     pub name: String,
     /// Starts with `/` for a page of the admin, or with `https://`.
     pub address: String,
@@ -62,7 +67,8 @@ impl<'de> Deserialize<'de> for DashboardSettings {
             shortcut.address = shortcut.address.trim().to_string();
             check(shortcut).map_err(de::Error::custom)?;
         }
-        let mut seen = std::collections::HashSet::new();
+        identify(&mut raw.shortcuts).map_err(de::Error::custom)?;
+        let mut seen = HashSet::new();
         raw.widgets.retain(|widget| seen.insert(widget.id.clone()));
 
         Ok(Self {
@@ -70,6 +76,25 @@ impl<'de> Deserialize<'de> for DashboardSettings {
             shortcuts: raw.shortcuts,
         })
     }
+}
+
+/// Number the shortcuts without an id, which those from before an upgrade lack.
+///
+/// They get the same numbers at every reading, until someone saves them.
+fn identify(shortcuts: &mut [Shortcut]) -> Result<(), String> {
+    let mut ids = HashSet::new();
+    for Shortcut { id, .. } in shortcuts.iter().filter(|shortcut| !shortcut.id.is_empty()) {
+        if !ids.insert(id.clone()) {
+            return Err(format!("two shortcuts have the id `{id}`"));
+        }
+    }
+    let mut free = (1..=2 * MAX_SHORTCUTS)
+        .map(|number| number.to_string())
+        .filter(|id| !ids.contains(id));
+    for shortcut in shortcuts.iter_mut().filter(|shortcut| shortcut.id.is_empty()) {
+        shortcut.id = free.next().unwrap_or_default();
+    }
+    Ok(())
 }
 
 fn check(shortcut: &Shortcut) -> Result<(), String> {
@@ -170,6 +195,8 @@ struct Arranged<'a> {
     shown: bool,
     /// Installed after the arrangement was last saved.
     new: bool,
+    /// Has a place in the saved arrangement.
+    placed: bool,
 }
 
 /// Put the installed widgets in the saved order.
@@ -188,6 +215,7 @@ fn arrange<'a>(registry: &'a WidgetRegistry, settings: &DashboardSettings) -> Ve
             content,
             shown: widget.shown,
             new: false,
+            placed: true,
         })
     });
     let unplaced = every
@@ -202,6 +230,7 @@ fn arrange<'a>(registry: &'a WidgetRegistry, settings: &DashboardSettings) -> Ve
             content: *content,
             shown: content.is_shown_at_first(),
             new: !settings.widgets.is_empty(),
+            placed: false,
         });
     placed.chain(unplaced).collect()
 }
@@ -215,6 +244,7 @@ yeollin_plugin::yeollin_plugin! {
     description_ko: "첫 화면에 숫자, 그래프, 바로가기를 보여 줍니다.",
     always_in_menu: true,
     settings: DashboardSettings,
+    settings_lists: { widgets: "id", shortcuts: "id" },
 }
 
 #[cfg(test)]
@@ -263,6 +293,26 @@ mod tests {
         assert!(parse(&[("  ", "/")]).is_err());
         assert!(parse(&[(&"가".repeat(MAX_NAME_CHARS + 1), "/")]).is_err());
         assert!(parse(&[("GA", "/"); MAX_SHORTCUTS + 1]).is_err());
+    }
+
+    #[test]
+    fn every_shortcut_has_an_id_of_its_own() {
+        let ids = |given: &[&str]| -> Result<Vec<String>, serde_json::Error> {
+            let shortcuts: Vec<_> = given
+                .iter()
+                .map(|id| {
+                    serde_json::json!({ "id": id, "name": "GA", "address": "/", "shown": true })
+                })
+                .collect();
+            let body = serde_json::json!({ "widgets": [], "shortcuts": shortcuts });
+            let settings: DashboardSettings = serde_json::from_value(body)?;
+            Ok(settings.shortcuts.into_iter().map(|shortcut| shortcut.id).collect())
+        };
+        assert_eq!(ids(&["", "", ""]).unwrap(), ["1", "2", "3"]);
+        assert_eq!(ids(&["2", "", "x", ""]).unwrap(), ["2", "1", "x", "3"]);
+        assert!(ids(&["x", "x"]).is_err());
+        let old = parse(&[("GA", "/"), ("Forms", "/forms")]).unwrap();
+        assert_eq!(old.shortcuts[1].id, "2", "from before shortcuts had an id");
     }
 
     fn registry() -> WidgetRegistry {

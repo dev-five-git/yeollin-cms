@@ -152,7 +152,7 @@ the username: `auth recover-admin haneul`.
 
 ### Limiting where administrators sign in from
 
-*Access security* in the admin menu (`/auth/security`, or `PUT /api/auth/security`) can
+*Access security* in the admin menu (`/auth/security`, or `PATCH /api/auth/security`) can
 limit the admin to a list of addresses and ranges.
 The limit covers signing in and every admin page and API, also for people who are
 signed in already: the next request from another address answers

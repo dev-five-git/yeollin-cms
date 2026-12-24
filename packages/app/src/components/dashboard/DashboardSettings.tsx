@@ -31,21 +31,10 @@ import { WidgetFailure } from './WidgetFailure'
 
 const MAX_SHORTCUTS = 50
 
-/** A shortcut has no id on the server, so the list on screen gives it one. */
-type Row = Shortcut & { key: string }
-
-interface Draft {
-  shortcuts: Row[]
-  widgets: ArrangedWidget[]
+interface Draft extends Arrangement {
+  /** What was changed, whatever others save in the meantime. */
+  opened: Arrangement
 }
-
-const draftOf = ({ shortcuts, widgets }: Arrangement): Draft => ({
-  shortcuts: shortcuts.map((shortcut, index) => ({
-    ...shortcut,
-    key: `saved-${index}`,
-  })),
-  widgets,
-})
 
 const moved = <T,>(list: T[], from: number, to: number) => {
   const next = [...list]
@@ -53,13 +42,14 @@ const moved = <T,>(list: T[], from: number, to: number) => {
   return next
 }
 
+/** The server keeps it, so that two people can change different shortcuts. */
+const newId = () => Math.random().toString(36).slice(2, 10)
+
 const shownAt = <T extends { shown: boolean }>(
   list: T[],
   index: number,
   shown: boolean,
 ) => list.map((item, at) => (at === index ? { ...item, shown } : item))
-
-let added = 0
 
 /** Which widgets and shortcuts show, and in which order. Figma: DB-02 (133:34310). */
 export function DashboardSettings() {
@@ -71,21 +61,14 @@ export function DashboardSettings() {
   // Nothing until someone changes something.
   const [draft, setDraft] = useState<Draft | null>(null)
   const [saving, setSaving] = useState(false)
-  const [form, setForm] = useState<{ row?: Row } | null>(null)
-  const current = draft ?? (data && draftOf(data))
+  const [form, setForm] = useState<{ row?: Shortcut } | null>(null)
+  const current = draft ?? (data && { ...data, opened: data })
 
   const save = async () => {
     if (!current || saving) return
     setSaving(true)
     try {
-      await saveArrangement({
-        shortcuts: current.shortcuts.map(({ address, name, shown }) => ({
-          address,
-          name,
-          shown,
-        })),
-        widgets: current.widgets,
-      })
+      await saveArrangement(current.opened, current)
       // Every query of the dashboard starts with this key.
       await client.invalidateQueries({ queryKey: dashboardQuery.queryKey })
       setDraft(null)
@@ -214,14 +197,9 @@ export function DashboardSettings() {
             change({
               shortcuts: row
                 ? current.shortcuts.map((other) =>
-                    other.key === row.key
-                      ? { ...shortcut, key: row.key }
-                      : other,
+                    other.id === row.id ? { ...shortcut, id: row.id } : other,
                   )
-                : [
-                    ...current.shortcuts,
-                    { ...shortcut, key: `added-${(added += 1)}` },
-                  ],
+                : [...current.shortcuts, { ...shortcut, id: newId() }],
             })
           }}
           text={setup}
@@ -267,7 +245,7 @@ function Shortcuts({
 }: {
   change: (next: Partial<Draft>) => void
   draft: Draft
-  onEdit: (row: Row) => void
+  onEdit: (row: Shortcut) => void
   text: DashboardText
 }) {
   const setup = text.setup
@@ -331,12 +309,12 @@ function Shortcuts({
                 {opens}
               </Text>,
             ],
-            key: shortcut.key,
+            key: shortcut.id,
             name: shortcut.name,
             onEdit: () => onEdit(shortcut),
             onRemove: () => {
               change({
-                shortcuts: shortcuts.filter(({ key }) => key !== shortcut.key),
+                shortcuts: shortcuts.filter(({ id }) => id !== shortcut.id),
               })
               // The button that was pressed is gone.
               document.getElementById('add-shortcut')?.focus()

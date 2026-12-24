@@ -77,7 +77,7 @@ export async function createFirstAdmin(
 
 export async function saveSite(site: Site, token: string): Promise<boolean> {
   try {
-    return (await send('/api/site/settings', 'PUT', site, token)).ok
+    return (await send('/api/site/settings', 'PATCH', site, token)).ok
   } catch {
     return false
   }

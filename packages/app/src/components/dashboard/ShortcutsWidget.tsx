@@ -87,10 +87,10 @@ export function ShortcutsWidget({
         m="0"
         p="0"
       >
-        {shortcuts.map((shortcut, index) => {
+        {shortcuts.map((shortcut) => {
           const outside = isOutside(shortcut.address)
           return (
-            <Flex key={index} as="li">
+            <Flex key={shortcut.id} as="li">
               <Link
                 className={css({
                   _focusVisible: {

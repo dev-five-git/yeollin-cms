@@ -67,6 +67,8 @@ pub struct ArrangedWidget {
     pub shown: bool,
     /// Installed after the arrangement was last saved.
     pub new: bool,
+    /// Has a place in the saved arrangement. The others show where they would go.
+    pub placed: bool,
 }
 
 #[derive(Deserialize, Schema)]
@@ -217,6 +219,7 @@ pub async fn get_arrangement(
             plugin: arranged.content.plugin().to_string(),
             shown: arranged.shown,
             new: arranged.new,
+            placed: arranged.placed,
         })
         .collect();
 

@@ -13,6 +13,7 @@ mod migrations;
 mod models;
 mod rich_text;
 mod route;
+mod setting_changes;
 mod settings;
 mod storage;
 
@@ -26,5 +27,6 @@ pub use menu::*;
 pub use migrations::*;
 pub use rich_text::*;
 pub use route::*;
+pub use setting_changes::*;
 pub use settings::*;
 pub use storage::*;

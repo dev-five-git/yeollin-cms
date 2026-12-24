@@ -70,7 +70,7 @@ export function MediaSettings() {
   const change = (next: Partial<Draft>) => setChanges({ ...changes, ...next })
 
   const save = async () => {
-    if (!draft || saving) return
+    if (!data || !draft || saving) return
     const wrong = KINDS.filter((kind) => !fits(kind, draft[kind].trim()))
     setRefused(wrong)
     if (wrong.length > 0) {
@@ -87,7 +87,7 @@ export function MediaSettings() {
         setSaving(false)
         return
       }
-      const answer = await saveMediaSettings({
+      const answer = await saveMediaSettings(data, {
         altTextRequired: draft.alt === 'required',
         maxDocumentMegabytes: Number(draft.document),
         maxUploadMegabytes: Number(draft.image),
