@@ -129,6 +129,7 @@ pub async fn complete_setup(
         role: Set("admin".to_string()),
         name: Set(Some(name)),
         email: Set(Some(email)),
+        last_sign_in_at: Set(Some(now.into())),
         created_at: Set(now.into()),
         updated_at: Set(now.into()),
         ..Default::default()
@@ -157,7 +158,7 @@ fn validate_username(username: &str) -> Result<(), String> {
     }
 }
 
-fn validate_name(name: &str) -> Result<String, String> {
+pub(super) fn validate_name(name: &str) -> Result<String, String> {
     let name = name.trim();
     if (1..=MAX_NAME_CHARS).contains(&name.chars().count()) {
         Ok(name.to_string())

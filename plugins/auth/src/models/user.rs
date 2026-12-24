@@ -22,6 +22,8 @@ pub struct Model {
     pub otp_enabled_at: Option<DateTimeWithTimeZone>,
     /// Time step of the last accepted code, so no code works twice.
     pub otp_last_step: Option<i64>,
+    /// Not known for accounts that last signed in before this was recorded.
+    pub last_sign_in_at: Option<DateTimeWithTimeZone>,
     #[sea_orm(default_value = "NOW()")]
     pub created_at: DateTimeWithTimeZone,
     #[sea_orm(default_value = "NOW()")]

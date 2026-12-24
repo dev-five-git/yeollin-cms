@@ -1,6 +1,7 @@
 //! Opaque refresh-token generation and storage hashing.
 
 use sha2::{Digest, Sha256};
+use yeollin_plugin::yeollin_auth::{hash_password, AuthError};
 
 /// Number of random bytes behind a refresh token.
 const REFRESH_TOKEN_BYTES: usize = 32;
@@ -42,6 +43,29 @@ pub fn generate_temporary_password() -> String {
         })
         .collect::<Vec<_>>()
         .join("-")
+}
+
+/// How long a temporary password can be used for.
+const TEMPORARY_PASSWORD_DAYS: i64 = 7;
+
+/// Lets someone in once, to choose a password of their own.
+pub struct TemporaryPassword {
+    /// Shown once and never stored.
+    pub password: String,
+    pub hash: String,
+    pub expires_at: chrono::DateTime<chrono::Utc>,
+}
+
+impl TemporaryPassword {
+    /// Hashing takes a while, so do this before a transaction starts.
+    pub fn generate() -> Result<Self, AuthError> {
+        let password = generate_temporary_password();
+        Ok(Self {
+            hash: hash_password(&password)?,
+            password,
+            expires_at: chrono::Utc::now() + chrono::Duration::days(TEMPORARY_PASSWORD_DAYS),
+        })
+    }
 }
 
 /// Hash a refresh token for storage and lookup.
