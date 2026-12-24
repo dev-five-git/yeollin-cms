@@ -41,6 +41,7 @@ pub(crate) fn discarded(board: &Board, name: &str) -> PluginResult<Discarded> {
         storage: None,
         size_bytes: 0,
         data: serde_json::to_value(board).map_err(unreadable)?,
+        parent: None,
     })
 }
 

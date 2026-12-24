@@ -61,6 +61,23 @@ pub struct Discarded {
     pub size_bytes: i64,
     /// Everything it takes to bring it back.
     pub data: Value,
+    /// Another item that it came with, such as the post that a file belongs to. The
+    /// list only has that one. Both come back together, and are gone for good together.
+    pub parent: Option<String>,
+}
+
+impl From<trash::Model> for Discarded {
+    fn from(item: trash::Model) -> Self {
+        Self {
+            id: item.id,
+            kind: item.kind,
+            name: item.name,
+            storage: item.storage,
+            size_bytes: item.size_bytes,
+            data: item.data,
+            parent: item.parent_id,
+        }
+    }
 }
 
 impl Discarded {
@@ -75,6 +92,7 @@ impl Discarded {
             storage: Set(self.storage),
             size_bytes: Set(self.size_bytes),
             data: Set(self.data),
+            parent_id: Set(self.parent),
         }
         .insert(db)
         .await?;
@@ -116,6 +134,7 @@ pub async fn list_trash(
             trash::Column::DeletedBy,
             trash::Column::DeletedAt,
         ])
+        .filter(trash::Column::ParentId.is_null())
         .filter(trash::Column::Kind.is_in(&filter.kinds));
     if !filter.search.is_empty() {
         found = found.filter(contains(trash::Column::Name, &filter.search));
@@ -143,23 +162,37 @@ pub async fn trash_size(db: &impl ConnectionTrait, kind: &str) -> Result<i64, Db
         .unwrap_or(0))
 }
 
-/// Take an item out of the trash to write it back in the same transaction.
+/// Take an item out of the trash to write it back in the same transaction. Nothing if it
+/// is part of another one. Whoever restores it also takes what [`take_parts`] has.
 pub async fn take_from_trash(
     db: &impl ConnectionTrait,
     id: &str,
 ) -> Result<Option<Discarded>, DbErr> {
-    let Some(item) = trash::Entity::find_by_id(id).one(db).await? else {
+    let whole = trash::Entity::find_by_id(id).filter(trash::Column::ParentId.is_null());
+    let Some(item) = whole.one(db).await? else {
         return Ok(None);
     };
     trash::Entity::delete_by_id(id).exec(db).await?;
-    Ok(Some(Discarded {
-        id: item.id,
-        kind: item.kind,
-        name: item.name,
-        storage: item.storage,
-        size_bytes: item.size_bytes,
-        data: item.data,
-    }))
+    Ok(Some(item.into()))
+}
+
+/// Take out what came with an item. Parts can have parts of their own.
+pub async fn take_parts(
+    db: &impl ConnectionTrait,
+    parent: &str,
+) -> Result<Vec<Discarded>, DbErr> {
+    let parts = trash::Entity::find()
+        .filter(trash::Column::ParentId.eq(parent))
+        .order_by(trash::Column::Id, Order::Asc)
+        .all(db)
+        .await?;
+    if !parts.is_empty() {
+        trash::Entity::delete_many()
+            .filter(trash::Column::ParentId.eq(parent))
+            .exec(db)
+            .await?;
+    }
+    Ok(parts.into_iter().map(Discarded::from).collect())
 }
 
 /// Something is gone for good.
@@ -186,7 +219,7 @@ impl Event for TrashPurged {
     }
 }
 
-/// Delete items and their files for good. Answers how many there were.
+/// Delete items for good, with their parts and files. Answers how many there were.
 pub async fn purge_trash(
     events: &EventBus,
     storage: Option<&RuntimeStorage>,
@@ -201,6 +234,13 @@ pub async fn purge_trash(
             continue;
         };
         purged += 1;
+        let mut parents = vec![item.id.clone()];
+        while let Some(parent) = parents.pop() {
+            for part in take_parts(transaction.connection(), &parent).await? {
+                files.extend(part.storage.map(|namespace| (namespace, part.id.clone())));
+                parents.push(part.id);
+            }
+        }
         transaction
             .emit(&TrashPurged {
                 actor: actor.map(str::to_string),
@@ -236,6 +276,7 @@ pub async fn purge_expired_trash(
         .select_only()
         .column(trash::Column::Id)
         .filter(trash::Column::DeletedAt.lte(cutoff))
+        .filter(trash::Column::ParentId.is_null())
         .into_tuple()
         .all(events.database())
         .await?;

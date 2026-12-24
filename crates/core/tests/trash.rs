@@ -5,10 +5,10 @@ use sea_orm::{ConnectionTrait, Database, DatabaseConnection, DbBackend, Statemen
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use yeollin_core::{
-    has_content, list_trash, migrate_core, purge_expired_trash, restore_content, suggest_slug,
-    take_from_trash, trash_size, ContentBase, ContentError, ContentFields, ContentPatch,
-    ContentRecord, ContentRepository, ContentStatus, Discarded, EventBus, FieldsToSave, NewContent,
-    RuntimeStorage, TranslationInput, Trash, TrashFilter,
+    has_content, list_trash, migrate_core, purge_expired_trash, purge_trash, restore_content,
+    suggest_slug, take_from_trash, take_parts, trash_size, ContentBase, ContentError,
+    ContentFields, ContentPatch, ContentRecord, ContentRepository, ContentStatus, Discarded,
+    EventBus, FieldsToSave, NewContent, RuntimeStorage, TranslationInput, Trash, TrashFilter,
 };
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -92,7 +92,7 @@ impl Site {
 
     async fn names(&self) -> Vec<String> {
         let filter = TrashFilter {
-            kinds: vec!["content.pages".to_string(), "media".to_string()],
+            kinds: ["content.pages", "media", "boards"].map(str::to_string).to_vec(),
             ..Default::default()
         };
         let (items, total) = list_trash(&self.db, &filter, 1, 20).await.unwrap();
@@ -223,6 +223,7 @@ async fn an_entry_that_an_earlier_version_deleted_comes_back() {
                 "content_edit": 1,
             }],
         }),
+        parent: None,
     };
     item.store(&site.db, "kim").await.unwrap();
 
@@ -249,6 +250,7 @@ async fn items_and_their_files_are_gone_after_thirty_days() {
             storage: Some("media".to_string()),
             size_bytes: 3,
             data: Value::Null,
+            parent: None,
         };
         item.store(&site.db, "kim").await.unwrap();
         site.db
@@ -268,4 +270,48 @@ async fn items_and_their_files_are_gone_after_thirty_days() {
     assert!(storage.open_file("media", "aa01").await.is_err());
     assert!(storage.open_file("media", "bb02").await.is_ok());
     assert_eq!(purge_expired_trash(&site.events, Some(&storage)).await.unwrap(), 0);
+}
+
+/// A board with a post, and a file of that post.
+#[rstest]
+#[case::restored(true)]
+#[case::purged(false)]
+#[tokio::test]
+async fn parts_go_with_what_they_belong_to(#[case] restored: bool) {
+    let site = Site::new().await;
+    let folder = tempfile::tempdir().unwrap();
+    let source = folder.path().join("poster.pdf");
+    std::fs::write(&source, b"pdf").unwrap();
+    let storage = RuntimeStorage::new(folder.path().join("storage"));
+    storage.store_file("boards", "file", &source).await.unwrap();
+    for (id, parent) in [("board", None), ("post", Some("board")), ("file", Some("post"))] {
+        let item = Discarded {
+            id: id.to_string(),
+            kind: "boards".to_string(),
+            name: id.to_string(),
+            storage: (id == "file").then(|| "boards".to_string()),
+            size_bytes: 0,
+            data: Value::Null,
+            parent: parent.map(str::to_string),
+        };
+        item.store(&site.db, "kim").await.unwrap();
+    }
+    assert_eq!(site.names().await, ["board"]);
+    assert!(take_from_trash(&site.db, "post").await.unwrap().is_none(), "only with its board");
+
+    if restored {
+        take_from_trash(&site.db, "board").await.unwrap().unwrap();
+        let mut found = vec![];
+        for parent in ["board", "post"] {
+            found.extend(take_parts(&site.db, parent).await.unwrap().into_iter().map(|part| part.id));
+        }
+        assert_eq!(found, ["post", "file"]);
+    } else {
+        let ids = ["board".to_string()];
+        assert_eq!(purge_trash(&site.events, Some(&storage), Some("kim"), &ids).await.unwrap(), 1);
+    }
+    for parent in ["board", "post"] {
+        assert!(take_parts(&site.db, parent).await.unwrap().is_empty());
+    }
+    assert_eq!(storage.open_file("boards", "file").await.is_ok(), restored);
 }

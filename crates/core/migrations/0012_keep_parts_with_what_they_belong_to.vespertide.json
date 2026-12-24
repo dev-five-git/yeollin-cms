@@ -1,0 +1,30 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/migration.schema.json",
+  "actions": [
+    {
+      "column": {
+        "comment": "Another item that it came with, and comes back with",
+        "name": "parent_id",
+        "nullable": true,
+        "type": "text"
+      },
+      "fill_with": null,
+      "table": "trash",
+      "type": "add_column"
+    },
+    {
+      "constraint": {
+        "columns": [
+          "parent_id"
+        ],
+        "type": "index"
+      },
+      "table": "trash",
+      "type": "add_constraint"
+    }
+  ],
+  "comment": "keep parts with what they belong to",
+  "created_at": "2026-12-24T17:37:41Z",
+  "id": "8f65fbb1-e180-40e5-84ed-97013a23fbde",
+  "version": 12
+}
