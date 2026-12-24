@@ -5,6 +5,8 @@ import { RadioButton } from './RadioButton'
 export interface RadioGroupProps<T extends string> {
   /** Id of a text about the choice. */
   describedBy?: string
+  /** Between the choices, where the design has another one than usual. */
+  gap?: string
   label: string
   name: string
   onChange: (value: T) => void
@@ -17,6 +19,7 @@ export interface RadioGroupProps<T extends string> {
 /** Native radios in the design's shape. Figma: Radio (10:4033). */
 export function RadioGroup<T extends string>({
   describedBy,
+  gap,
   label,
   name,
   onChange,
@@ -30,7 +33,7 @@ export function RadioGroup<T extends string>({
       aria-label={label}
       flexDirection={vertical ? 'column' : 'row'}
       flexWrap="wrap"
-      gap={vertical ? '12px' : '24px'}
+      gap={gap ?? (vertical ? '12px' : '24px')}
       role="radiogroup"
     >
       {options.map((option) => (

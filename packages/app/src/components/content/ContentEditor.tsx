@@ -168,6 +168,7 @@ export function ContentEditor({
     latest?: Difference[]
   } | null>(null)
   const [deletion, setDeletion] = useState<ContentDeletion | null>(null)
+  const ownCards = useRef<HTMLDivElement>(null)
   // A second press while the first request is on its way does nothing.
   const sending = useRef(false)
 
@@ -306,8 +307,14 @@ export function ContentEditor({
         const place = document.getElementById(
           first === roles.alt ? 'content-alt' : `content-${first}`,
         )
+        const visible = (selector: string) =>
+          [...(place?.querySelectorAll<HTMLElement>(selector) ?? [])].find(
+            (found) => found.checkVisibility(),
+          )
         const control =
-          place?.querySelector<HTMLElement>('.ProseMirror, input') ?? place
+          visible('[aria-invalid="true"]') ??
+          visible('.ProseMirror, input:not([type="hidden"])') ??
+          place
         control?.focus({ preventScroll: true })
         control?.scrollIntoView({ block: 'center' })
       }),
@@ -351,6 +358,15 @@ export function ContentEditor({
         )
         return false
       }
+    }
+    // Shows a day that nobody can choose, while the last good one is still the value.
+    const wrong =
+      ownCards.current?.querySelector<HTMLInputElement>('input:invalid')
+    if (wrong) {
+      showToast(words.check(1), 'error')
+      wrong.scrollIntoView({ block: 'center' })
+      wrong.focus({ preventScroll: true })
+      return false
     }
     return true
   }
@@ -629,6 +645,18 @@ export function ContentEditor({
       )
       // What is being written stays on the screen.
       if (saved) setEntry(saved)
+      // The rest is as the server has it now, such as no planned time any more.
+      const [before, after] = [entry.own?.values, saved?.own?.values]
+      if (before && after) {
+        setValues((current) =>
+          Object.fromEntries(
+            Object.entries(current).map(([name, value]) => [
+              name,
+              value === before[name] ? after[name] : value,
+            ]),
+          ),
+        )
+      }
       showToast(words.unpublished)
     } catch (cause) {
       if (!(await explain(cause, owner))) {
@@ -985,16 +1013,18 @@ export function ContentEditor({
         <VStack gap="24px">
           {translationCard}
           {own ? (
-            own.cards({
-              change: (next) => {
-                setValues((current) => ({ ...current, ...next }))
-                Object.keys(next).forEach(clearError)
-              },
-              editor: editorName,
-              entry,
-              errors,
-              values,
-            })
+            <Box ref={ownCards} display="contents">
+              {own.cards({
+                change: (next) => {
+                  setValues((current) => ({ ...current, ...next }))
+                  Object.keys(next).forEach(clearError)
+                },
+                editor: editorName,
+                entry,
+                errors,
+                values,
+              })}
+            </Box>
           ) : (
             <SideCard title={words.info}>
               <InfoRows

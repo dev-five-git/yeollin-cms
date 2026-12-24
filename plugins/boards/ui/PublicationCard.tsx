@@ -109,6 +109,7 @@ export function PublicationCard({
           title={text.method}
         >
           <RadioGroup
+            gap="10px"
             label={text.method}
             name="post-method"
             onChange={(method) =>
@@ -128,17 +129,20 @@ export function PublicationCard({
               <Flex gap="8px">
                 <Box flex="1" minW="0">
                   <DayField
+                    invalid={Boolean(errors.publishAt)}
                     label={text.day}
                     locale={locale}
                     min={today}
                     onChange={(next) =>
                       change({ publishAt: `${next}T${time}` })
                     }
+                    tooEarly={text.pastTime}
                     value={day}
                   />
                 </Box>
                 <Box flex="1" minW="0">
                   <TimeField
+                    invalid={Boolean(errors.publishAt)}
                     label={text.time}
                     locale={locale}
                     onChange={(next) => change({ publishAt: `${day}T${next}` })}
@@ -166,10 +170,12 @@ export function PublicationCard({
             <>
               <Box w={['100%', '138px']}>
                 <DayField
+                  invalid={Boolean(errors.endsOn)}
                   label={text.lastDay}
                   locale={locale}
                   min={first}
                   onChange={(next) => change({ endsOn: next })}
+                  tooEarly={text.endTooEarly}
                   value={endsOn}
                 />
               </Box>
@@ -187,7 +193,9 @@ export function PublicationCard({
               checked={values.pinned === true}
               onChange={(pinned) => change({ pinned })}
             >
-              {text.pinToTop}
+              <Text color="$text" typography="body">
+                {text.pinToTop}
+              </Text>
             </Checkbox>
           </Flex>
         </Part>
