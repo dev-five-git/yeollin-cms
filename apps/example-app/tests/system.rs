@@ -2282,6 +2282,127 @@ async fn assembled_system_keeps_an_inbox_of_form_responses() {
     assert_eq!(anonymous.status(), 401);
 }
 
+/// How many files of responses are on the disk.
+fn stored_response_files(server: &Server) -> usize {
+    fn count(directory: &std::path::Path) -> usize {
+        let Ok(entries) = std::fs::read_dir(directory) else {
+            return 0;
+        };
+        entries
+            .map(|entry| entry.unwrap().path())
+            .map(|path| if path.is_dir() { count(&path) } else { 1 })
+            .sum()
+    }
+    count(&server._workdir.path().join("storage").join("forms"))
+}
+
+#[tokio::test]
+async fn assembled_system_keeps_files_of_form_responses_private() {
+    use reqwest::multipart::{Form, Part};
+    use serde_json::json;
+
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let token = admin_token(&client, &server).await;
+    let admin = async |request: reqwest::RequestBuilder| {
+        let response = request.bearer_auth(&token).send().await.unwrap();
+        let status = response.status().as_u16();
+        (status, response.json::<Value>().await.unwrap_or_default())
+    };
+    let form = json!({
+        "name": "참가 신청",
+        "fields": [
+            { "id": "list", "label": "명단", "kind": "file", "required": true, "maxFiles": 2 },
+            { "id": "name", "label": "이름", "kind": "text" },
+        ],
+    });
+    let (status, form) = admin(client.post(server.url("/api/forms")).json(&form)).await;
+    assert_eq!((status, &form["fields"][0]["maxFiles"]), (200, &json!(2)), "{form}");
+    let id = form["id"].as_str().unwrap();
+
+    let pdf: &[u8] = b"%PDF-1.7 names of people";
+    let large = [pdf, &vec![0; 10 * 1024 * 1024]].concat();
+    let submit = async |files: &[(&'static str, &'static str, &[u8])], answers_first: bool| {
+        let answers = json!({ "formId": id, "values": { "name": "김하늘" } }).to_string();
+        let mut body = Form::new();
+        if answers_first {
+            body = body.text("response", answers.clone());
+        }
+        for (field, name, bytes) in files {
+            body = body.part(*field, Part::bytes(bytes.to_vec()).file_name(*name));
+        }
+        if !answers_first {
+            body = body.text("response", answers);
+        }
+        let request = client.post(server.url("/api/forms/submit-files")).multipart(body);
+        // The server may answer before it has read a body that is too large.
+        request.send().await.map_or(0, |response| response.status().as_u16())
+    };
+    for (files, answers_first, expected) in [
+        (vec![("list", "명단.html", b"<script>".as_slice())], true, 415),
+        (vec![("list", "명단.pdf", pdf); 3], true, 400),
+        (vec![("list", "명단.pdf", b"".as_slice())], true, 400),
+        (vec![("name", "명단.pdf", pdf)], true, 400),
+        (vec![("list", "명단.pdf", pdf)], false, 400),
+        (vec![], true, 400),
+    ] {
+        assert_eq!(submit(&files, answers_first).await, expected, "{files:?}");
+    }
+    assert_ne!(submit(&[("list", "명단.pdf", &large)], true).await, 200);
+    let without = json!({ "formId": id, "values": { "name": "김하늘" } });
+    let without = client.post(server.url("/api/forms/submit")).json(&without);
+    assert_eq!(without.send().await.unwrap().status(), 400);
+    let (_, inbox) = admin(client.get(server.url("/api/forms/submissions"))).await;
+    assert_eq!(inbox["total"], 0);
+    assert_eq!(stored_response_files(&server), 0, "refused files are gone");
+
+    let two = [("list", "참가자 명단.pdf", pdf), ("list", "notice.exe", pdf)];
+    assert_eq!(submit(&two, true).await, 200);
+    assert_eq!(stored_response_files(&server), 2);
+
+    // Lists leave files out, although their names can be searched.
+    let found = client.get(server.url("/api/forms/submissions?search=참가자"));
+    let (_, found) = admin(found).await;
+    assert_eq!(found["submissions"][0]["answers"], json!([{ "kind": "text", "value": "김하늘" }]));
+    let response = found["submissions"][0]["id"].as_str().unwrap();
+    let response = server.url(&format!("/api/forms/submissions/{response}"));
+    let (_, whole) = admin(client.get(&response)).await;
+    assert_eq!(whole["values"]["list"], json!(["참가자 명단.pdf", "notice.exe.pdf"]));
+    let files = whole["files"].as_array().unwrap();
+    assert_eq!((files.len(), &files[0]["sizeBytes"]), (2, &json!(pdf.len())));
+
+    let first = files.iter().find(|file| file["name"] == "참가자 명단.pdf").unwrap();
+    let address = server.url(&format!("/api/forms/files/{}", first["id"].as_str().unwrap()));
+    let stranger = client.get(&address).send().await.unwrap();
+    assert_eq!(stranger.status(), 401, "files have no public address");
+    let served = client.get(&address).bearer_auth(&token).send().await.unwrap();
+    assert_eq!(served.status(), 200);
+    let header = |name: &str| served.headers()[name].to_str().unwrap().to_string();
+    assert!(header("content-disposition").starts_with("attachment; filename*=UTF-8''%EC%B0%B8"));
+    assert_eq!(header("cache-control"), "private, no-store");
+    assert_eq!(served.bytes().await.unwrap(), pdf);
+
+    let export = json!({ "formId": id, "reason": "work" });
+    let export = client.post(server.url("/api/forms/submissions/export")).json(&export);
+    let (_, export) = admin(export).await;
+    assert_eq!(
+        export["submissions"][0]["answers"][0]["value"],
+        json!(["참가자 명단.pdf", "notice.exe.pdf"])
+    );
+    let (_, log) = admin(client.get(server.url("/api/audit-log?pageSize=100"))).await;
+    let log = log.to_string();
+    assert_eq!(log.matches(r#""forms.file-downloaded""#).count(), 1);
+    assert!(!log.contains("참가자"), "names of files stay out of the log");
+
+    assert_eq!(admin(client.delete(&response)).await.0, 200);
+    assert_eq!(stored_response_files(&server), 0, "files go with their response");
+    assert_eq!(admin(client.get(&address)).await.0, 404);
+    assert_eq!(submit(&two, true).await, 200);
+    let form = server.url(&format!("/api/forms/{id}"));
+    assert_eq!(admin(client.delete(&form)).await.0, 200);
+    assert_eq!(stored_response_files(&server), 0, "and with their form");
+}
+
 #[tokio::test]
 async fn assembled_system_redirects_legacy_pages_before_authentication() {
     let server = start().await;

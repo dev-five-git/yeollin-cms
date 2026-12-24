@@ -20,13 +20,13 @@ use vespera::{
     Schema,
 };
 use yeollin_plugin::{
+    format::{safe_file_name, Format, MediaKind, PDF},
     Authorize, CurrentUser, Event, EventBus, PluginError, PluginResult, RuntimeStorage,
     SettingsStore, StorageError,
 };
 use yeollin_plugin::yeollin_core::{contains, media_uses, MediaUse};
 
 use crate::{
-    format::{Format, MediaKind, PDF},
     models::asset,
     MediaSettings, PLUGIN_NAME,
 };
@@ -248,7 +248,7 @@ pub async fn upload_media(
         return Err(PluginError::bad_request("The uploaded file is empty"));
     }
 
-    let format = detect_format(file_path).await?;
+    let format = Format::of_upload(file_path).await?;
     let limit_megabytes = settings.limit_megabytes(format.kind);
     if size_bytes > u64::from(limit_megabytes) * 1024 * 1024 {
         return Err(PluginError::payload_too_large(format!(
@@ -266,7 +266,7 @@ pub async fn upload_media(
             )));
         }
     }
-    let original_name = safe_original_name(upload.file.metadata.file_name.as_deref());
+    let original_name = safe_file_name(upload.file.metadata.file_name.as_deref());
     let (id, reference) = store_with_new_id(&storage, file_path).await?;
     let stored_size = i64::try_from(size_bytes).map_err(|error| {
         tracing::error!(%error, size_bytes, "Media size does not fit the database type");
@@ -543,37 +543,6 @@ fn is_media_id(id: &str) -> bool {
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
-async fn detect_format(path: &std::path::Path) -> PluginResult<&'static Format> {
-    let bytes = tokio::fs::read(path).await.map_err(|error| {
-        tracing::error!(%error, "Could not read multipart temporary file");
-        PluginError::internal()
-    })?;
-    Format::detect(&bytes).ok_or_else(|| {
-        PluginError::unsupported_media_type(
-            "Only JPEG, PNG, GIF, WebP, PDF, HWP, HWPX, DOCX, XLSX, and PPTX files are supported",
-        )
-    })
-}
-
-fn safe_original_name(name: Option<&str>) -> String {
-    let basename = name
-        .unwrap_or("upload")
-        .rsplit(['/', '\\'])
-        .next()
-        .unwrap_or("upload")
-        .trim();
-    let cleaned: String = basename
-        .chars()
-        .filter(|character| !character.is_control())
-        .take(255)
-        .collect();
-    if cleaned.is_empty() {
-        "upload".to_string()
-    } else {
-        cleaned
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -591,16 +560,5 @@ mod tests {
         ] {
             assert_eq!(parse_reference(invalid), None, "accepted `{invalid}`");
         }
-    }
-
-    #[test]
-    fn strips_client_paths_and_control_characters_from_names() {
-        assert_eq!(
-            safe_original_name(Some(r"C:\fakepath\photo.png")),
-            "photo.png"
-        );
-        assert_eq!(safe_original_name(Some("../../photo\n.png")), "photo.png");
-        assert_eq!(safe_original_name(Some("\n\r")), "upload");
-        assert_eq!(safe_original_name(None), "upload");
     }
 }

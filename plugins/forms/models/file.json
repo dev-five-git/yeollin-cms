@@ -1,0 +1,15 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/model.schema.json",
+  "name": "files",
+  "description": "Files that came with a response. Only administrators can open them",
+  "columns": [
+    { "name": "id", "type": "text", "nullable": false, "primary_key": true, "comment": "Also the key in the storage" },
+    { "name": "form_id", "type": "text", "nullable": false, "index": true },
+    { "name": "submission_id", "type": "text", "nullable": false, "index": true },
+    { "name": "field_id", "type": "text", "nullable": false },
+    { "name": "name", "type": "text", "nullable": false },
+    { "name": "mime_type", "type": "text", "nullable": false },
+    { "name": "size_bytes", "type": "big_int", "nullable": false },
+    { "name": "created_at", "type": "timestamptz", "nullable": false, "default": "NOW()", "index": true }
+  ]
+}

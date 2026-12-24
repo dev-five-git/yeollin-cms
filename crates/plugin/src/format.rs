@@ -1,7 +1,11 @@
-//! The files that the library takes, told by their content and not by their name.
+//! The files that the CMS takes, told by their content and not by their name.
+
+use std::path::Path;
 
 use serde::Deserialize;
 use vespera::Schema;
+
+use crate::{PluginError, PluginResult};
 
 /// What a file is for people.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Schema)]
@@ -12,7 +16,7 @@ pub enum MediaKind {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) struct Format {
+pub struct Format {
     pub mime: &'static str,
     pub kind: MediaKind,
     /// The usual one first.
@@ -39,7 +43,7 @@ static JPEG: Format = image("image/jpeg", &["jpg", "jpeg", "jpe", "jfif"]);
 static PNG: Format = image("image/png", &["png"]);
 static GIF: Format = image("image/gif", &["gif"]);
 static WEBP: Format = image("image/webp", &["webp"]);
-pub(crate) static PDF: Format = document("application/pdf", &["pdf"]);
+pub static PDF: Format = document("application/pdf", &["pdf"]);
 static HWP: Format = document("application/vnd.hancom.hwp", &["hwp"]);
 static HWPX: Format = document("application/hwp+zip", &["hwpx"]);
 static DOCX: Format = document(
@@ -60,7 +64,7 @@ static ALL: [&Format; 10] = [
 
 impl Format {
     /// Look at a whole file.
-    pub(crate) fn detect(bytes: &[u8]) -> Option<&'static Self> {
+    pub fn detect(bytes: &[u8]) -> Option<&'static Self> {
         if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
             Some(&PNG)
         } else if bytes.starts_with(&[0xff, 0xd8, 0xff]) {
@@ -80,13 +84,26 @@ impl Format {
         }
     }
 
-    pub(crate) fn of_mime(mime: &str) -> Option<&'static Self> {
+    /// Look at an uploaded file, and refuse one that is of no known format.
+    pub async fn of_upload(path: &Path) -> PluginResult<&'static Self> {
+        let bytes = tokio::fs::read(path).await.map_err(|error| {
+            tracing::error!(%error, "Could not read an uploaded temporary file");
+            PluginError::internal()
+        })?;
+        Self::detect(&bytes).ok_or_else(|| {
+            PluginError::unsupported_media_type(
+                "Only JPEG, PNG, GIF, WebP, PDF, HWP, HWPX, DOCX, XLSX, and PPTX files are supported",
+            )
+        })
+    }
+
+    pub fn of_mime(mime: &str) -> Option<&'static Self> {
         ALL.into_iter().find(|format| format.mime == mime)
     }
 
     /// The name with an extension that fits, so that a document called
     /// `notice.exe` is not saved as a program.
-    pub(crate) fn file_name(&self, name: &str) -> String {
+    pub fn file_name(&self, name: &str) -> String {
         let extension = name
             .rsplit_once('.')
             .map(|(_, last)| last.to_ascii_lowercase());
@@ -95,6 +112,25 @@ impl Format {
         } else {
             format!("{name}.{}", self.extensions[0])
         }
+    }
+}
+
+/// The name that someone's computer gave to a file, without folders.
+pub fn safe_file_name(name: Option<&str>) -> String {
+    let name: String = name
+        .unwrap_or_default()
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .chars()
+        .filter(|character| !character.is_control())
+        .take(255)
+        .collect();
+    if name.is_empty() {
+        "upload".to_string()
+    } else {
+        name
     }
 }
 
@@ -298,6 +334,18 @@ mod tests {
     #[case("upload", "upload.pdf")]
     fn saved_files_have_an_extension_that_fits(#[case] name: &str, #[case] expected: &str) {
         assert_eq!(PDF.file_name(name), expected);
+    }
+
+    #[rstest]
+    #[case(Some(r"C:\fakepath\photo.png"), "photo.png")]
+    #[case(Some("../../photo\n.png"), "photo.png")]
+    #[case(Some("\n\r"), "upload")]
+    #[case(None, "upload")]
+    fn names_have_no_folders_and_control_characters(
+        #[case] name: Option<&str>,
+        #[case] expected: &str,
+    ) {
+        assert_eq!(safe_file_name(name), expected);
     }
 
     #[test]
