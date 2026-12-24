@@ -2,7 +2,7 @@ const MOST_BYTES = 2 * 1024 * 1024
 const LEAST_HEIGHT = 80
 const SIGNATURE = '\x89PNG\r\n\x1a\n\0\0\0\rIHDR'
 
-export type LogoMistake = 'format' | 'height' | 'size'
+export type LogoMistake = 'content' | 'format' | 'height' | 'size'
 
 /** Width and height, which every PNG image starts with. */
 export async function pngSize(file: Blob) {
@@ -19,7 +19,8 @@ export async function pngSize(file: Blob) {
 /** What is wrong with a file, by the rules of the server. */
 export async function mistakeOf(file: File): Promise<LogoMistake | undefined> {
   const size = await pngSize(file)
-  if (!size) return 'format'
+  // Another format does not become a PNG by its name.
+  if (!size) return /\.png$/i.test(file.name) ? 'content' : 'format'
   if (file.size > MOST_BYTES) return 'size'
   if (size.height < LEAST_HEIGHT) return 'height'
 }

@@ -68,6 +68,8 @@ pub struct AuditEventResponse {
     /// Null for events that the activity log has no words for.
     pub action: Option<Action>,
     pub payload: Value,
+    /// What it was about, for events whose plugin is not there to tell.
+    pub subject: Option<String>,
     /// Username. Null for the server, and for visits of nobody known.
     pub actor: Option<String>,
     /// IP address. Null for the server and for records from before it was kept.
@@ -82,6 +84,7 @@ impl From<AuditRecord> for AuditEventResponse {
             action: Action::of(&record.name),
             name: record.name,
             payload: record.payload,
+            subject: record.subject,
             actor: record.actor,
             address: record.address,
             created_at: record.created_at.to_rfc3339(),

@@ -93,7 +93,8 @@ export function Branding() {
   }
 
   const save = async () => {
-    if (saving || !data) return
+    const opened = logos.data
+    if (saving || !data || !opened) return
     setSaving(true)
     try {
       for (const background of BACKGROUNDS) {
@@ -108,10 +109,20 @@ export function Branding() {
         setChoices(({ [background]: _, ...others }) => others)
       }
       setSending(undefined)
-      const { others, settings: saved } = await saveSiteSettings(data, {
+      const { settings: saved } = await saveSiteSettings(data, {
         adminName: draft.trim(),
       })
       client.setQueryData(siteSettingsQuery.queryKey, saved)
+      const latest = await client.fetchQuery({ ...logosQuery, staleTime: 0 })
+      // Only what this page shows, and nobody changed here.
+      const others =
+        (!renamed && saved.adminName !== data.adminName) ||
+        saved.name !== data.name ||
+        BACKGROUNDS.some(
+          (background) =>
+            choices[background] === undefined &&
+            latest[background]?.url !== opened[background]?.url,
+        )
       setName(undefined)
       setErrors({})
       showToast(savedNotice(locale, others, text.saved))

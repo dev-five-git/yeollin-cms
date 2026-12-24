@@ -123,6 +123,8 @@ pub struct AuditRecord {
     pub name: String,
     pub payload: Value,
     pub actor: Option<String>,
+    /// What it was about, as the event called it.
+    pub subject: Option<String>,
     pub address: Option<String>,
     pub created_at: chrono::DateTime<chrono::FixedOffset>,
 }
@@ -134,6 +136,7 @@ impl From<events::Model> for AuditRecord {
             name: event.name,
             payload: event.payload,
             actor: event.actor,
+            subject: event.subject,
             address: event.address,
             created_at: event.created_at,
         }

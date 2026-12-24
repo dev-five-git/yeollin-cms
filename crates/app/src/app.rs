@@ -20,7 +20,7 @@ use std::{path::PathBuf, sync::Arc};
 use vespera::Schema;
 use yeollin_auth::{auth_middleware, AuthConfig, AuthState, SessionUnavailable};
 use yeollin_core::{
-    build_menu, compile_route_manifest, start_trash_expiry, EventBus, ExportEnvelope, MenuConfig, PluginInfo,
+    build_menu, compile_route_manifest, start_trash_expiry, EventBus, ExportEnvelope, Images, MenuConfig, PluginInfo,
     MenuGroup, RouteAccess, RouteEntry, RouteSource, RuntimeStorage, SettingsRegistration, SettingsStore,
     SubscriberRegistration, EXPORT_ENV_VAR, EXPORT_SCHEMA_VERSION,
 };
@@ -524,6 +524,7 @@ impl YeollinAppBuilder {
         let mut session_lookup = None;
         let mut widgets = vec![];
         let mut trash_kinds = vec![];
+        let mut images = Images::Missing;
         let mut request_body_limit = None;
         let mut collection_names = std::collections::HashSet::new();
 
@@ -582,6 +583,9 @@ impl YeollinAppBuilder {
                 .collect::<Vec<_>>();
             if !collection_infos.is_empty() {
                 content_required_by.push(plugin.name.to_string());
+            }
+            if plugin.serves_images {
+                images = Images::Served;
             }
             if plugin.requires_runtime_storage {
                 storage_required_by.push(plugin.name.to_string());
@@ -770,6 +774,7 @@ impl YeollinAppBuilder {
             .layer(Extension(WidgetRegistry::new(widgets)))
             .layer(Extension(TrashKinds::new(trash_kinds)))
             .layer(Extension(trash))
+            .layer(Extension(images))
             .layer(Extension(admin_pages.clone()));
 
         // Add database connection if configured

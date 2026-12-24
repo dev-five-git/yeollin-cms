@@ -21,6 +21,8 @@ const TEXT = {
     heading2: 'Large heading',
     heading3: 'Small heading',
     image: 'Image',
+    imageAbsent:
+      'This image cannot be shown. The site does not show it either.',
     insert: 'Insert',
     insertLink: 'Insert link',
     insertTable: 'Insert table',
@@ -66,6 +68,7 @@ const TEXT = {
     heading2: '큰 제목',
     heading3: '작은 제목',
     image: '이미지',
+    imageAbsent: '이미지를 볼 수 없습니다. 사이트에도 나오지 않습니다.',
     insert: '넣기',
     insertLink: '링크 넣기',
     insertTable: '표 넣기',

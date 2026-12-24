@@ -12,7 +12,8 @@ export const LOCALES: { id: Locale; name: string }[] = [
 const STORAGE_KEY = 'yeollin_locale'
 const listeners = new Set<() => void>()
 
-function read(): Locale {
+/** For what is drawn without React. Components follow `useLocale`. */
+export function readLocale(): Locale {
   try {
     return localStorage.getItem(STORAGE_KEY) === 'en' ? 'en' : 'ko'
   } catch {
@@ -42,5 +43,5 @@ export function setLocale(locale: Locale) {
 
 /** Language of the admin interface, shared by every tab of this browser. */
 export function useLocale(): Locale {
-  return useSyncExternalStore(subscribe, read, readOnServer)
+  return useSyncExternalStore(subscribe, readLocale, readOnServer)
 }

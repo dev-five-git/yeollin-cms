@@ -115,6 +115,7 @@ yeollin_plugin::yeollin_plugin! {
     settings: MediaSettings,
     public_api_routes: ["/file"],
     runtime_storage: true,
+    serves_images: true,
     request_body_limit: REQUEST_BODY_BYTES,
     widgets: [widgets::usage()],
     trash: [trash::kind()],
