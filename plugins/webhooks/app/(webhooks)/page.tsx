@@ -548,8 +548,12 @@ export default function WebhooksPage() {
                     <VStack
                       alignItems="stretch"
                       aria-labelledby="webhook-events"
+                      as="fieldset"
+                      border="none"
                       gap={2}
-                      role="group"
+                      m={0}
+                      minW={0}
+                      p={0}
                     >
                       <Text
                         color="$title"
