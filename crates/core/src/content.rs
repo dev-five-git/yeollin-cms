@@ -16,6 +16,7 @@ use vespera::Schema;
 
 use crate::{
     rich_text::{is_media_reference, RichText},
+    content_copies::copied_collection,
     content_trash::{discard_entry, count_content_in_trash},
     models::{
         content_deletions, content_entries, content_old_slugs, content_translations, settings,
@@ -513,6 +514,16 @@ where
         }
     }
 
+    /// For the copies of the entries of a collection, which are called `posts.copy` for
+    /// `posts`. [`copy_entry`](crate::copy_entry) makes one.
+    pub fn of_copies(db: DatabaseConnection, collection: &'static str) -> Self {
+        let copied = copied_collection(collection);
+        Self {
+            collection,
+            ..Self::new(db, copied.expect("the name of a collection of copies"))
+        }
+    }
+
     #[must_use]
     pub fn with_images(mut self, images: Images) -> Self {
         self.images = images;
@@ -535,6 +546,16 @@ where
             snapshot.fields = serde_json::to_value(self.shown(record.fields.clone())?)?;
         }
         Ok(snapshot)
+    }
+
+    /// Fails with [`ContentError::Incomplete`] if publishing the entry would.
+    pub async fn check_complete(
+        &self,
+        db: &impl ConnectionTrait,
+        id: &str,
+    ) -> Result<(), ContentError> {
+        let model = find_entry(db, self.collection, id).await?;
+        self.ensure_complete(db, &model.title, &serde_json::from_value(model.fields)?).await
     }
 
     /// Refuse what visitors would see as unfinished.
@@ -1822,7 +1843,7 @@ pub fn numbered_slug(slug: &str, number: u32) -> String {
     format!("{}{end}", slug[..kept].trim_end_matches('-'))
 }
 
-fn random_id() -> String {
+pub(crate) fn random_id() -> String {
     rand::random::<[u8; 16]>()
         .iter()
         .fold(String::with_capacity(32), |mut value, byte| {
