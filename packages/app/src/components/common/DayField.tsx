@@ -46,6 +46,8 @@ export function DayField({
         classNames={{ field: css({ h: ['48px', '40px'] }) }}
         colors={{
           icon: 'var(--caption)',
+          inputDisabledBackground: 'var(--gray100)',
+          inputDisabledText: 'var(--gray400)',
           primary20: 'var(--primaryBg)',
           primaryBackground: 'var(--primaryBg)',
           primaryFocus: 'var(--primary)',
@@ -71,7 +73,7 @@ export function DayField({
           left="12px"
           pointerEvents="none"
           pos="absolute"
-          right="44px"
+          right="36px"
           top="1px"
         >
           <Text color={disabled ? '$gray400' : '$caption'} typography="body">
