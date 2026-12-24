@@ -12,7 +12,12 @@ import { useLocale } from '@/lib/locale'
 import { isAdminOnly, type Menu } from '@/lib/menu'
 import { useCurrentUser } from '@/lib/session'
 
-import { DashboardError, dashboardQuery, isOutside, type Shortcut } from './api'
+import {
+  DashboardError,
+  dashboardQuery,
+  isOutside,
+  type ShownShortcut,
+} from './api'
 import { ChartWidget } from './ChartWidget'
 import { dashboardText } from './dashboard-text'
 import { NumberWidget } from './NumberWidget'
@@ -21,7 +26,7 @@ import { WidgetFailure } from './WidgetFailure'
 
 const SETTINGS = '/dashboard/settings'
 
-const leadsToAdminPage = (menu: Menu, { address }: Shortcut) =>
+const leadsToAdminPage = (menu: Menu, { address }: ShownShortcut) =>
   !isOutside(address) &&
   isAdminOnly(
     menu,
@@ -130,6 +135,7 @@ export function Dashboard({ menu }: { menu: Menu }) {
                 <ShortcutsWidget
                   key={widget.id}
                   editable={isAdmin}
+                  locale={locale}
                   shortcuts={shortcuts}
                   text={text}
                 />

@@ -6,7 +6,7 @@ use std::collections::HashSet;
 
 use serde::{de, Deserialize, Deserializer, Serialize};
 use vespera::Schema;
-use yeollin_plugin::{InstalledWidget, WidgetRegistry, WidgetSource, WidgetText};
+use yeollin_plugin::{InstalledShortcut, InstalledWidget, WidgetSource, WidgetText};
 
 pub const PLUGIN_NAME: &str = "dashboard";
 /// The widget that holds the shortcuts. It comes with the dashboard itself.
@@ -21,6 +21,8 @@ const MAX_ADDRESS_CHARS: usize = 2_000;
 pub struct DashboardSettings {
     /// Widgets in the order they appear. Empty until someone saves.
     pub widgets: Vec<PlacedWidget>,
+    /// Those of plugins are among them. They keep their place while the plugin does not
+    /// offer them, such as those of a board that is in the trash.
     pub shortcuts: Vec<Shortcut>,
 }
 
@@ -35,9 +37,11 @@ pub struct PlacedWidget {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Schema)]
 #[serde(rename_all = "camelCase")]
 pub struct Shortcut {
-    /// Tells it apart from the others. Whoever adds it may leave this out.
+    /// Tells it apart from the others. Whoever adds it may leave this out. Only those
+    /// that a plugin offers have a dot in it.
     #[serde(default)]
     pub id: String,
+    /// Those of plugins show the name and the address that the plugin tells instead.
     pub name: String,
     /// Starts with `/` for a page of the admin, or with `https://`.
     pub address: String,
@@ -57,7 +61,8 @@ impl<'de> Deserialize<'de> for DashboardSettings {
         D: Deserializer<'de>,
     {
         let mut raw = RawDashboardSettings::deserialize(deserializer)?;
-        if raw.shortcuts.len() > MAX_SHORTCUTS {
+        let own = raw.shortcuts.iter().filter(|shortcut| !shortcut.is_offered());
+        if own.count() > MAX_SHORTCUTS {
             return Err(de::Error::custom(format!(
                 "there can be at most {MAX_SHORTCUTS} shortcuts"
             )));
@@ -75,6 +80,13 @@ impl<'de> Deserialize<'de> for DashboardSettings {
             widgets: raw.widgets,
             shortcuts: raw.shortcuts,
         })
+    }
+}
+
+impl Shortcut {
+    /// Whether it comes from a plugin instead of an administrator.
+    fn is_offered(&self) -> bool {
+        self.id.contains('.')
     }
 }
 
@@ -203,9 +215,13 @@ struct Arranged<'a> {
 ///
 /// Widgets that the arrangement does not know yet follow at the end, and widgets
 /// of removed plugins drop out.
-fn arrange<'a>(registry: &'a WidgetRegistry, settings: &DashboardSettings) -> Vec<Arranged<'a>> {
-    let every: Vec<Content<'a>> = registry
+fn arrange<'a>(
+    installed: &[&'a InstalledWidget],
+    settings: &DashboardSettings,
+) -> Vec<Arranged<'a>> {
+    let every: Vec<Content<'a>> = installed
         .iter()
+        .copied()
         .map(Content::Installed)
         .chain([Content::Shortcuts])
         .collect();
@@ -235,6 +251,53 @@ fn arrange<'a>(registry: &'a WidgetRegistry, settings: &DashboardSettings) -> Ve
     placed.chain(unplaced).collect()
 }
 
+/// A shortcut with its place in the list.
+struct ArrangedLink {
+    /// With the name and the address to show.
+    shortcut: Shortcut,
+    /// Set if a plugin offers it.
+    offered: Option<InstalledShortcut>,
+    /// Offered since the arrangement was last saved.
+    new: bool,
+    /// Has a place in the saved arrangement.
+    placed: bool,
+}
+
+/// Put the shortcuts of the administrator and those of plugins in the saved order.
+///
+/// Those that the arrangement does not know yet follow at the end, turned off.
+fn arrange_shortcuts(
+    mut offered: Vec<InstalledShortcut>,
+    settings: &DashboardSettings,
+) -> Vec<ArrangedLink> {
+    let link = |offer: InstalledShortcut, shown: bool, placed: bool| ArrangedLink {
+        shortcut: Shortcut {
+            id: offer.id.clone(),
+            name: offer.name.ko.clone(),
+            address: offer.address.clone(),
+            shown,
+        },
+        offered: Some(offer),
+        new: !placed && !settings.widgets.is_empty(),
+        placed,
+    };
+    let mut links = vec![];
+    for shortcut in &settings.shortcuts {
+        if !shortcut.is_offered() {
+            links.push(ArrangedLink {
+                shortcut: shortcut.clone(),
+                offered: None,
+                new: false,
+                placed: true,
+            });
+        } else if let Some(at) = offered.iter().position(|offer| offer.id == shortcut.id) {
+            links.push(link(offered.remove(at), shortcut.shown, true));
+        }
+    }
+    links.extend(offered.into_iter().map(|offer| link(offer, false, false)));
+    links
+}
+
 yeollin_plugin::yeollin_plugin! {
     name: "dashboard",
     author: "DevFive",
@@ -250,7 +313,7 @@ yeollin_plugin::yeollin_plugin! {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use yeollin_plugin::Widget;
+    use yeollin_plugin::{Widget, WidgetRegistry};
 
     fn parse(shortcuts: &[(&str, &str)]) -> Result<DashboardSettings, serde_json::Error> {
         let shortcuts: Vec<_> = shortcuts
@@ -329,10 +392,63 @@ mod tests {
     }
 
     fn summary(settings: &DashboardSettings) -> Vec<(String, bool, bool)> {
-        arrange(&registry(), settings)
+        let registry = registry();
+        arrange(&registry.iter().collect::<Vec<_>>(), settings)
             .iter()
             .map(|widget| (widget.content.id().to_string(), widget.shown, widget.new))
             .collect()
+    }
+
+    #[test]
+    fn shortcuts_of_plugins_keep_their_place() {
+        let offer = |board: &str| InstalledShortcut {
+            id: format!("boards.new-post.{board}"),
+            kind: WidgetText::new("Board", "게시판"),
+            owner: WidgetText::new(board, board),
+            name: WidgetText::new(format!("New post in {board}"), format!("{board} 새 글 쓰기")),
+            address: format!("/boards?board={board}&edit=new"),
+        };
+        let mut settings = DashboardSettings::default();
+        let summary = |boards: &[&str], settings: &DashboardSettings| -> Vec<(String, bool, bool)> {
+            arrange_shortcuts(boards.iter().copied().map(offer).collect(), settings)
+                .into_iter()
+                .map(|link| (link.shortcut.name, link.shortcut.shown, link.new))
+                .collect()
+        };
+        let row = |name: &str, shown, new| (name.to_string(), shown, new);
+        assert_eq!(summary(&["a"], &settings), [row("a 새 글 쓰기", false, false)]);
+
+        let saved = |id: &str, name: &str| Shortcut {
+            id: id.to_string(),
+            name: name.to_string(),
+            address: "/".to_string(),
+            shown: true,
+        };
+        settings.widgets = vec![PlacedWidget { id: SHORTCUTS_ID.to_string(), shown: true }];
+        settings.shortcuts = vec![saved("boards.new-post.b", "an old name"), saved("1", "GA")];
+        assert_eq!(
+            summary(&["a", "b"], &settings),
+            [row("b 새 글 쓰기", true, false), row("GA", true, false), row("a 새 글 쓰기", false, true)]
+        );
+        assert_eq!(
+            summary(&["a"], &settings),
+            [row("GA", true, false), row("a 새 글 쓰기", false, true)],
+            "a board in the trash"
+        );
+    }
+
+    #[test]
+    fn shortcuts_of_plugins_do_not_count() {
+        let shortcuts = |own: usize| {
+            let link = |id: String| {
+                serde_json::json!({ "id": id, "name": "x", "address": "/", "shown": true })
+            };
+            let offered = (0..60).map(|board| link(format!("boards.new-post.{board}")));
+            let own = (0..own).map(|number| link(format!("own{number}")));
+            serde_json::json!({ "widgets": [], "shortcuts": own.chain(offered).collect::<Vec<_>>() })
+        };
+        assert!(serde_json::from_value::<DashboardSettings>(shortcuts(MAX_SHORTCUTS)).is_ok());
+        assert!(serde_json::from_value::<DashboardSettings>(shortcuts(MAX_SHORTCUTS + 1)).is_err());
     }
 
     #[test]

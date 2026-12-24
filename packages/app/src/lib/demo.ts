@@ -2,6 +2,7 @@ import type { Locale } from './locale'
 import type {
   DemoDocument,
   DemoRecord,
+  DemoShortcut,
   DemoWidget,
   People,
 } from './plugin-parts'
@@ -67,6 +68,8 @@ export interface DemoServer {
   records: () => DemoRecord[]
   /** By plugin. */
   settings: Record<string, Record<string, unknown>>
+  shortcutHelp: () => Record<Locale, string>[]
+  shortcuts: () => DemoShortcut[]
   /** What the plugins of the build put into the trash. */
   trashKinds: () => DemoTrashKind[]
   widgets: () => (DemoWidget & { plugin: string })[]

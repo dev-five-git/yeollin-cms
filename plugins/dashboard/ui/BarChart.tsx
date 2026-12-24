@@ -19,7 +19,9 @@ const fits = (index: number, total: number, fit: number) =>
 export function BarChart({
   barHeight,
   bars,
+  highest: scale,
   locale,
+  small = false,
   text,
   unit,
 }: {
@@ -27,7 +29,11 @@ export function BarChart({
   barHeight: number
   /** Nothing yet while it loads. */
   bars?: Bar[]
+  /** Count of the highest bar among several charts of the same scale. */
+  highest?: number
   locale: Locale
+  /** One of several side by side, with as much room as on mobile. */
+  small?: boolean
   text: DashboardText
   unit: string
 }) {
@@ -55,8 +61,10 @@ export function BarChart({
     )
   }
 
-  const highest = Math.max(...bars.map((bar) => bar.count))
-  if (!(highest > 0)) {
+  const own = Math.max(...bars.map((bar) => bar.count))
+  const highest = scale ?? own
+  const narrow = small ? LABELS.mobile : LABELS.desktop
+  if (!(own > 0)) {
     return (
       <Center flex="1" style={{ minHeight: height }}>
         <Text color="$caption" typography="body" wordBreak="keep-all">
@@ -70,14 +78,14 @@ export function BarChart({
     <Flex
       alignItems="flex-end"
       as="ul"
-      gap={['4px', '8px']}
+      gap={['4px', small ? '4px' : '8px']}
       justifyContent={bars.length > 2 ? 'space-between' : 'space-around'}
       listStyle="none"
       m="0"
       // Bars stand at the bottom when the card is higher than they are.
       mt="auto"
       p="0"
-      px={['8px', '24px']}
+      px={['8px', small ? '8px' : '24px']}
       style={{ height }}
     >
       {bars.map((bar, index) => (
@@ -89,7 +97,7 @@ export function BarChart({
             withUnit(bar.count, unit, locale),
           )}
           as="li"
-          flex="0 1 48px"
+          flex={small ? '0 1 32px' : '0 1 48px'}
           gap="8px"
           minW="0"
           title={text.chart.bar(bar.period, withUnit(bar.count, unit, locale))}
@@ -100,7 +108,10 @@ export function BarChart({
               color="$text"
               typography="caption600"
               // Narrow bars have no room for numbers; the table shows them.
-              visibility={[bars.length > 7 ? 'hidden' : 'visible', 'visible']}
+              visibility={[
+                bars.length > 7 ? 'hidden' : 'visible',
+                small && bars.length > 7 ? 'hidden' : 'visible',
+              ]}
               whiteSpace="nowrap"
             >
               {bar.count.toLocaleString(locale)}
@@ -123,7 +134,7 @@ export function BarChart({
               typography="caption"
               visibility={[
                 fits(index, bars.length, LABELS.mobile) ? 'visible' : 'hidden',
-                fits(index, bars.length, LABELS.desktop) ? 'visible' : 'hidden',
+                fits(index, bars.length, narrow) ? 'visible' : 'hidden',
               ]}
               whiteSpace="nowrap"
             >

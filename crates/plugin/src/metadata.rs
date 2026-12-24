@@ -1,6 +1,6 @@
 //! Plugin metadata definitions
 
-use crate::{ClientIp, FrontendAssets, PluginJob, TrashKind, Widget};
+use crate::{ClientIp, FrontendAssets, PluginJob, ShortcutSource, TrashKind, Widget};
 use axum::Router;
 use sea_orm::DatabaseConnection;
 use std::future::Future;
@@ -190,6 +190,8 @@ pub struct PluginMetadata {
     pub session_lookup: Option<SessionLookup>,
     /// What the plugin offers to show on the dashboard.
     pub widgets: Vec<Widget>,
+    /// Links it offers for the shortcuts of the dashboard.
+    pub shortcuts: Vec<ShortcutSource>,
     /// What the plugin deletes into the trash, apart from content.
     pub trash_kinds: Vec<TrashKind>,
     /// Whether people can bring deleted things back with this plugin.
@@ -233,6 +235,7 @@ impl PluginMetadata {
             jobs: vec![],
             session_lookup: None,
             widgets: vec![],
+            shortcuts: vec![],
             trash_kinds: vec![],
             restores_trash: false,
             serves_images: false,
@@ -270,6 +273,7 @@ pub struct PluginMetadataBuilder {
     jobs: Vec<PluginJob>,
     session_lookup: Option<SessionLookup>,
     widgets: Vec<Widget>,
+    shortcuts: Vec<ShortcutSource>,
     trash_kinds: Vec<TrashKind>,
     restores_trash: bool,
     serves_images: bool,
@@ -450,6 +454,12 @@ impl PluginMetadataBuilder {
         self
     }
 
+    /// Offer links for the shortcuts of the dashboard.
+    pub fn shortcut(mut self, source: ShortcutSource) -> Self {
+        self.shortcuts.push(source);
+        self
+    }
+
     /// Bring something back from the trash that the plugin deletes into it.
     pub fn trash_kind(mut self, kind: TrashKind) -> Self {
         self.trash_kinds.push(kind);
@@ -515,6 +525,7 @@ impl PluginMetadataBuilder {
             jobs: self.jobs,
             session_lookup: self.session_lookup,
             widgets: self.widgets,
+            shortcuts: self.shortcuts,
             trash_kinds: self.trash_kinds,
             restores_trash: self.restores_trash,
             serves_images: self.serves_images,

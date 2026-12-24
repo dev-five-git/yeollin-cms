@@ -41,7 +41,7 @@ export function PeriodTable({
               color="$text"
               scope="col"
               textAlign="left"
-              typography="body600"
+              typography="body700"
             >
               {column}
             </Box>
@@ -52,7 +52,7 @@ export function PeriodTable({
               color="$text"
               scope="col"
               textAlign="right"
-              typography="body600"
+              typography="body700"
             >
               {text.detail.total}
             </Box>

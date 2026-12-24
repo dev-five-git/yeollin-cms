@@ -961,6 +961,8 @@ export function demoPosts(server: DemoServer, boards: () => Board[]) {
         : null
     },
     /** Posts that had one of the categories have none from now on. */
+    requested: () =>
+      posts.filter(({ review }) => review?.state === 'requested').length,
     forget: (categories: string[]) => {
       for (const post of posts) {
         for (const version of [post, post.apart]) {

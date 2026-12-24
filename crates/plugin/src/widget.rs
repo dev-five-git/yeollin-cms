@@ -44,6 +44,8 @@ pub struct ChartData {
     /// What is counted, such as "form responses".
     pub subject: WidgetText,
     pub unit: WidgetText,
+    /// What people should know about the count, such as what it leaves out.
+    pub note: Option<WidgetText>,
     /// One entry for every day asked for, oldest first.
     pub days: Vec<DayCount>,
 }
@@ -105,6 +107,15 @@ impl DayRange {
     }
 }
 
+/// Something that a chart adds up, such as a board, with what it contributes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WidgetPart {
+    pub id: String,
+    pub name: WidgetText,
+    /// The same days as in the chart.
+    pub days: Vec<DayCount>,
+}
+
 /// What a widget can load its data from.
 #[derive(Clone)]
 pub struct WidgetContext {
@@ -115,11 +126,12 @@ pub struct WidgetContext {
     pub trash: Trash,
 }
 
-type Load<Output> = Arc<
-    dyn Fn(WidgetContext) -> Pin<Box<dyn Future<Output = anyhow::Result<Output>> + Send>>
-        + Send
-        + Sync,
+/// A function of a plugin that looks something up.
+pub(crate) type Ask<Input, Output> = Arc<
+    dyn Fn(Input) -> Pin<Box<dyn Future<Output = anyhow::Result<Output>> + Send>> + Send + Sync,
 >;
+
+type Load<Output> = Ask<WidgetContext, Output>;
 
 #[derive(Clone)]
 pub enum WidgetSource {
@@ -135,6 +147,8 @@ pub struct Widget {
     path: Option<&'static str>,
     admin_only: bool,
     shown: bool,
+    condition: Option<Ask<DatabaseConnection, bool>>,
+    parts: Option<(WidgetText, Load<Vec<WidgetPart>>)>,
     source: WidgetSource,
 }
 
@@ -154,6 +168,8 @@ impl Widget {
             path: Some(path),
             admin_only: false,
             shown: true,
+            condition: None,
+            parts: None,
             source: WidgetSource::Number(Arc::new(move |context| Box::pin(load(context)))),
         }
     }
@@ -173,6 +189,8 @@ impl Widget {
             path: None,
             admin_only: false,
             shown: false,
+            condition: None,
+            parts: None,
             source: WidgetSource::Chart(Arc::new(move |context| Box::pin(load(context)))),
         }
     }
@@ -189,6 +207,51 @@ impl Widget {
     pub fn admin_only(mut self) -> Self {
         self.admin_only = true;
         self
+    }
+
+    /// Offer the widget only while this is true, such as while there is a board that
+    /// needs approvals. Its place on the dashboard is kept in the meantime.
+    #[must_use]
+    pub fn only_if<F, Fut>(mut self, condition: F) -> Self
+    where
+        F: Fn(DatabaseConnection) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = anyhow::Result<bool>> + Send + 'static,
+    {
+        self.condition = Some(Arc::new(move |db| Box::pin(condition(db))));
+        self
+    }
+
+    /// Let people see on the details page of a chart what each of its parts contributes.
+    ///
+    /// `title` says what one of them is, such as "board". `load` returns all of them in
+    /// the order in which people know them, also those that contribute nothing.
+    #[must_use]
+    pub fn parts<F, Fut>(mut self, title: WidgetText, load: F) -> Self
+    where
+        F: Fn(WidgetContext) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = anyhow::Result<Vec<WidgetPart>>> + Send + 'static,
+    {
+        self.parts = Some((title, Arc::new(move |context| Box::pin(load(context)))));
+        self
+    }
+
+    /// Whether the plugin offers it at the moment.
+    pub async fn is_offered(&self, db: &DatabaseConnection) -> anyhow::Result<bool> {
+        match &self.condition {
+            Some(condition) => condition(db.clone()).await,
+            None => Ok(true),
+        }
+    }
+
+    /// What a part is, and all of them, if the chart has some.
+    pub async fn load_parts(
+        &self,
+        context: WidgetContext,
+    ) -> anyhow::Result<Option<(WidgetText, Vec<WidgetPart>)>> {
+        let Some((title, load)) = &self.parts else {
+            return Ok(None);
+        };
+        Ok(Some((title.clone(), load(context).await?)))
     }
 
     pub fn title(&self) -> &WidgetText {

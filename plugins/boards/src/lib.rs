@@ -14,6 +14,7 @@ mod review;
 pub mod routes;
 mod trash;
 mod visibility;
+mod widgets;
 
 use sea_orm::DatabaseConnection;
 use yeollin_plugin::{yeollin_core::content_index, PluginJob};
@@ -34,6 +35,8 @@ yeollin_plugin::yeollin_plugin! {
     request_body_limit: REQUEST_BODY_BYTES,
     own_content: [post::content()],
     on_init: initialize,
+    widgets: [widgets::review_requests(), widgets::post_trend()],
+    shortcuts: [widgets::new_post()],
     trash: [trash::boards(), trash::posts()],
     jobs: [
         PluginJob::new("visibility", visibility::PAUSE, visibility::watch),

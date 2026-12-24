@@ -52,6 +52,7 @@ pub(crate) fn response_trend() -> Widget {
             Ok(ChartData {
                 subject: WidgetText::new("Form responses", "폼 응답"),
                 unit: responses(),
+                note: None,
                 days: days.count(moments),
             })
         },

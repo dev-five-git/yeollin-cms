@@ -12,12 +12,15 @@ import { Button } from '@/components/common/Button'
 import { Card } from '@/components/common/Card'
 import { LeaveGuard } from '@/components/common/LeaveGuard'
 import { Skeleton } from '@/components/common/Skeleton'
+import { usePlugins } from '@/components/layout/build-context'
 import { PageBody } from '@/components/layout/PageBody'
 import { savedNotice } from '@/components/settings/saved-notice'
-import { useLocale } from '@/lib/locale'
+import { type Locale, useLocale } from '@/lib/locale'
+import { titleOf } from '@/lib/plugins'
 import { showToast } from '@/lib/toast'
 
 import {
+  type ArrangedShortcut,
   type ArrangedWidget,
   type Arrangement,
   arrangementQuery,
@@ -64,6 +67,11 @@ export function DashboardSettings() {
   const [draft, setDraft] = useState<Draft | null>(null)
   const [saving, setSaving] = useState(false)
   const [form, setForm] = useState<{ row?: Shortcut } | null>(null)
+  const plugins = usePlugins()
+  const pluginOf = ({ plugin }: ArrangedWidget) => {
+    const known = plugins.find(({ name }) => name === plugin)
+    return known ? titleOf(known, locale) : plugin
+  }
   const current = draft ?? (data && { ...data, opened: data })
 
   const save = async () => {
@@ -117,6 +125,7 @@ export function DashboardSettings() {
             {current ? (
               <>
                 <NewWidgets
+                  pluginOf={pluginOf}
                   text={text}
                   titleOf={(widget) => widget.title[locale]}
                   widgets={current.widgets}
@@ -134,7 +143,7 @@ export function DashboardSettings() {
                     change({ widgets: shownAt(current.widgets, index, shown) })
                   }
                   rows={current.widgets.map((widget) => {
-                    const plugin = text.plugins[widget.plugin] ?? widget.plugin
+                    const plugin = pluginOf(widget)
                     const kind = text.kinds[widget.kind]
                     return {
                       cells: [
@@ -168,7 +177,9 @@ export function DashboardSettings() {
                 icon={<PlusIcon aria-hidden="true" size={16} />}
                 id="add-shortcut"
                 onClick={() =>
-                  current && current.shortcuts.length >= MAX_SHORTCUTS
+                  current &&
+                  current.shortcuts.filter(({ offered }) => !offered).length >=
+                    MAX_SHORTCUTS
                     ? showToast(setup.tooMany, 'error')
                     : setForm({})
                 }
@@ -178,13 +189,17 @@ export function DashboardSettings() {
                 {setup.addTitle}
               </Button>
             }
-            description={setup.shortcutsHelp}
+            description={[
+              setup.shortcutsHelp,
+              ...(current?.shortcutHelp ?? []).map((help) => help[locale]),
+            ].join(' ')}
             title={text.shortcuts}
           >
             {current && (
               <Shortcuts
                 change={change}
                 draft={current}
+                locale={locale}
                 onEdit={(row) => setForm({ row })}
                 text={text}
               />
@@ -202,9 +217,18 @@ export function DashboardSettings() {
             change({
               shortcuts: row
                 ? current.shortcuts.map((other) =>
-                    other.id === row.id ? { ...shortcut, id: row.id } : other,
+                    other.id === row.id ? { ...other, ...shortcut } : other,
                   )
-                : [...current.shortcuts, { ...shortcut, id: newId() }],
+                : [
+                    ...current.shortcuts,
+                    {
+                      ...shortcut,
+                      id: newId(),
+                      new: false,
+                      offered: null,
+                      placed: false,
+                    },
+                  ],
             })
           }}
           text={setup}
@@ -216,27 +240,58 @@ export function DashboardSettings() {
 
 /** Explains where the widgets of a plugin went that was installed since. */
 function NewWidgets({
+  pluginOf,
   text,
   titleOf,
   widgets,
 }: {
+  pluginOf: (widget: ArrangedWidget) => string
   text: DashboardText
   titleOf: (widget: ArrangedWidget) => string
   widgets: ArrangedWidget[]
 }) {
   const fresh = widgets.filter((widget) => widget.new)
   if (!fresh.length) return null
-  const plugins = [...new Set(fresh.map((widget) => widget.plugin))]
+  const plugins = [...new Set(fresh.map(pluginOf))]
+  // Some widgets of a plugin only appear once there is something to show.
+  const known = widgets.some(
+    (widget) => widget.placed && plugins.includes(pluginOf(widget)),
+  )
   return (
     <Alert
       description={text.setup.newWidgets(
         fresh.filter((widget) => widget.shown).map(titleOf),
         fresh.filter((widget) => !widget.shown).map(titleOf),
       )}
-      title={text.setup.newTitle(
-        plugins.map((plugin) => text.plugins[plugin] ?? plugin),
-        fresh.length,
-      )}
+      title={text.setup.newTitle(plugins, fresh.length, known)}
+      tone="info"
+    />
+  )
+}
+
+/** Explains the shortcuts that came with something new, such as a board. */
+function NewShortcuts({
+  locale,
+  shortcuts,
+  text,
+}: {
+  locale: Locale
+  shortcuts: ArrangedShortcut[]
+  text: DashboardText['setup']
+}) {
+  const offers = shortcuts.flatMap((shortcut) =>
+    shortcut.new && shortcut.offered ? [shortcut.offered] : [],
+  )
+  if (!offers.length) return null
+  const [{ kind, owner }] = offers
+  return (
+    <Alert
+      description={text.newShortcutHelp(kind[locale])}
+      title={
+        offers.length === 1
+          ? text.newShortcut(kind[locale], owner[locale])
+          : text.newShortcuts(offers.length)
+      }
       tone="info"
     />
   )
@@ -245,11 +300,13 @@ function NewWidgets({
 function Shortcuts({
   change,
   draft: { shortcuts, widgets },
+  locale,
   onEdit,
   text,
 }: {
   change: (next: Partial<Draft>) => void
   draft: Draft
+  locale: Locale
   onEdit: (row: Shortcut) => void
   text: DashboardText
 }) {
@@ -277,10 +334,12 @@ function Shortcuts({
       {widgetOff && shortcuts.some((shortcut) => shortcut.shown) && (
         <Alert description={setup.offHelp} title={setup.off} tone="info" />
       )}
+      <NewShortcuts locale={locale} shortcuts={shortcuts} text={setup} />
       <ArrangeList
         columns={[
-          { label: setup.address, width: 200 },
-          { label: setup.opens, width: 112 },
+          { label: setup.address, width: 170 },
+          // The English words are longer than those of the design.
+          { label: setup.opens, width: locale === 'en' ? 124 : 84 },
         ]}
         nameLabel={setup.name}
         onMove={(from, to) => change({ shortcuts: moved(shortcuts, from, to) })}
@@ -291,7 +350,10 @@ function Shortcuts({
           const opens = isOutside(shortcut.address)
             ? setup.opensOutside
             : setup.opensHere
+          const { offered } = shortcut
+          const kept = offered ? setup.kept(offered.kind[locale]) : undefined
           return {
+            badge: offered?.kind[locale],
             cells: [
               <Text
                 key="address"
@@ -314,18 +376,26 @@ function Shortcuts({
                 {opens}
               </Text>,
             ],
+            kept,
             key: shortcut.id,
-            name: shortcut.name,
-            onEdit: () => onEdit(shortcut),
-            onRemove: () => {
-              change({
-                shortcuts: shortcuts.filter(({ id }) => id !== shortcut.id),
-              })
-              // The button that was pressed is gone.
-              document.getElementById('add-shortcut')?.focus()
-            },
+            name: offered?.name[locale] ?? shortcut.name,
+            new: shortcut.new,
             shown: shortcut.shown,
-            summary: `${shortcut.address} · ${setup.opens} ${opens}`,
+            summary: [
+              shortcut.address,
+              `${setup.opens} ${opens}`,
+              ...(kept ? [kept] : []),
+            ].join(' · '),
+            ...(!offered && {
+              onEdit: () => onEdit(shortcut),
+              onRemove: () => {
+                change({
+                  shortcuts: shortcuts.filter(({ id }) => id !== shortcut.id),
+                })
+                // The button that was pressed is gone.
+                document.getElementById('add-shortcut')?.focus()
+              },
+            }),
           }
         })}
         text={setup}

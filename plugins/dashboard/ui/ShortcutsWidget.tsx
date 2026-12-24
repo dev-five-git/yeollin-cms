@@ -8,7 +8,9 @@ import { LinkSimpleIcon } from '@phosphor-icons/react/dist/ssr/LinkSimple'
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/ssr/MagnifyingGlass'
 import Link from 'next/link'
 
-import { isOutside, type Shortcut } from './api'
+import type { Locale } from '@/lib/locale'
+
+import { isOutside, type ShownShortcut } from './api'
 import type { DashboardText } from './dashboard-text'
 
 /** Outside tools that people recognize by their icon. */
@@ -27,11 +29,13 @@ function ShortcutIcon({ address }: { address: string }) {
 /** Links that an administrator put on the dashboard. */
 export function ShortcutsWidget({
   editable,
+  locale,
   shortcuts,
   text,
 }: {
   editable: boolean
-  shortcuts: Shortcut[]
+  locale: Locale
+  shortcuts: ShownShortcut[]
   text: DashboardText
 }) {
   return (
@@ -123,7 +127,7 @@ export function ShortcutsWidget({
                   typography="body600"
                   wordBreak="keep-all"
                 >
-                  {shortcut.name}
+                  {shortcut.name[locale]}
                 </Text>
                 <Flex color="$caption" flexShrink={0}>
                   {outside ? (

@@ -10,11 +10,14 @@ use vespera::Schema;
 use yeollin_plugin::{
     days::{days_until, today, zone_named},
     yeollin_core::Trash,
-    Authorize, ChartData, CurrentUser, DatabaseConnection, NumberData, PluginError, SettingsStore,
-    WidgetContext, WidgetRegistry, WidgetSource, WidgetText,
+    Authorize, ChartData, CurrentUser, DatabaseConnection, InstalledWidget, NumberData,
+    PluginError, SettingsStore, ShortcutRegistry, WidgetContext, WidgetPart, WidgetRegistry,
+    WidgetSource, WidgetText,
 };
 
-use crate::{arrange, Content, DashboardSettings, Shortcut, PLUGIN_NAME};
+use crate::{
+    arrange, arrange_shortcuts, ArrangedLink, Content, DashboardSettings, PLUGIN_NAME,
+};
 
 /// What the dashboard shows and what the detail page starts with.
 const DEFAULT_DAYS: u64 = 30;
@@ -25,7 +28,31 @@ const MAX_DAYS: u64 = 1_096;
 #[serde(rename_all = "camelCase")]
 pub struct DashboardResponse {
     pub widgets: Vec<WidgetSummary>,
-    pub shortcuts: Vec<Shortcut>,
+    pub shortcuts: Vec<ShownShortcut>,
+}
+
+#[derive(Serialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub struct ShownShortcut {
+    pub id: String,
+    /// What an administrator has written is the same in every language.
+    pub name: WidgetText,
+    /// A page of the admin, or an outside `https` address.
+    pub address: String,
+}
+
+impl From<ArrangedLink> for ShownShortcut {
+    fn from(link: ArrangedLink) -> Self {
+        let name = link.shortcut.name;
+        Self {
+            id: link.shortcut.id,
+            name: match link.offered {
+                Some(offer) => offer.name,
+                None => WidgetText::new(name.clone(), name),
+            },
+            address: link.shortcut.address,
+        }
+    }
 }
 
 #[derive(Serialize, Schema)]
@@ -54,7 +81,53 @@ impl From<Content<'_>> for WidgetSummary {
 #[serde(rename_all = "camelCase")]
 pub struct ArrangementResponse {
     pub widgets: Vec<ArrangedWidget>,
-    pub shortcuts: Vec<Shortcut>,
+    pub shortcuts: Vec<ArrangedShortcut>,
+    /// When shortcuts of plugins come and go.
+    pub shortcut_help: Vec<WidgetText>,
+}
+
+#[derive(Serialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub struct ArrangedShortcut {
+    pub id: String,
+    pub name: String,
+    pub address: String,
+    pub shown: bool,
+    /// Set if a plugin offers it. Administrators only turn those on and off, and put
+    /// them in order.
+    pub offered: Option<Offered>,
+    /// Offered since the arrangement was last saved.
+    pub new: bool,
+    /// Has a place in the saved arrangement. The others show where they would go.
+    pub placed: bool,
+}
+
+#[derive(Serialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub struct Offered {
+    pub name: WidgetText,
+    /// What it belongs to, such as "board".
+    pub kind: WidgetText,
+    /// Name of that board.
+    pub owner: WidgetText,
+}
+
+impl From<ArrangedLink> for ArrangedShortcut {
+    fn from(link: ArrangedLink) -> Self {
+        Self {
+            id: link.shortcut.id,
+            name: link.shortcut.name,
+            address: link.shortcut.address,
+            shown: link.shortcut.shown,
+            offered: link.offered.map(|offer| Offered {
+                name: offer.name,
+                kind: offer.kind,
+                owner: offer.owner,
+            }),
+            new: link.new,
+            placed: link.placed,
+        }
+    }
 }
 
 #[derive(Serialize, Schema)]
@@ -81,6 +154,39 @@ pub struct WidgetDataQuery {
     pub from: Option<chrono::NaiveDate>,
     /// Last day of a chart, at most today.
     pub to: Option<chrono::NaiveDate>,
+    /// Also answers what each part of a chart contributes, such as every board.
+    #[serde(default)]
+    pub parts: bool,
+}
+
+/// What a chart adds up.
+#[derive(Serialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub struct ChartParts {
+    /// What one of them is, such as "board".
+    pub title: WidgetText,
+    pub items: Vec<ChartPart>,
+}
+
+#[derive(Serialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub struct ChartPart {
+    pub id: String,
+    pub name: WidgetText,
+    /// One for every day of the chart.
+    pub counts: Vec<u64>,
+}
+
+impl ChartPart {
+    /// The last days of it.
+    fn of(part: WidgetPart, days: usize) -> Self {
+        let before = part.days.len().saturating_sub(days);
+        Self {
+            id: part.id,
+            name: part.name,
+            counts: part.days.iter().skip(before).map(|day| day.count).collect(),
+        }
+    }
 }
 
 /// Has either a number or a chart, depending on the kind of the widget.
@@ -92,6 +198,8 @@ pub struct WidgetDataResponse {
     pub chart: Option<ChartData>,
     /// Total of the equally long period right before the one of the chart.
     pub previous_total: Option<u64>,
+    /// If they were asked for, and the chart adds up something.
+    pub parts: Option<ChartParts>,
 }
 
 /// Last day and number of days that a chart should cover.
@@ -123,21 +231,42 @@ fn is_admin(user: &CurrentUser) -> bool {
     user.role.as_deref() == Some("admin")
 }
 
+/// Those that their plugins offer at the moment.
+async fn offered<'a>(
+    registry: &'a WidgetRegistry,
+    db: &DatabaseConnection,
+) -> Vec<&'a InstalledWidget> {
+    let mut widgets = vec![];
+    for installed in registry.iter() {
+        match installed.widget.is_offered(db).await {
+            Ok(true) => widgets.push(installed),
+            Ok(false) => {}
+            Err(error) => {
+                tracing::error!(widget = %installed.id, %error, "dashboard widget failed");
+                // It says so in its place, and lets people try again.
+                widgets.push(installed);
+            }
+        }
+    }
+    widgets
+}
+
 /// What the dashboard shows to the caller
 #[vespera::route(get, path = "/", tags = ["dashboard"])]
 pub async fn get_dashboard(
+    Extension(db): Extension<DatabaseConnection>,
     Extension(settings): Extension<SettingsStore>,
     Extension(registry): Extension<WidgetRegistry>,
+    Extension(links): Extension<ShortcutRegistry>,
     Extension(current): Extension<CurrentUser>,
 ) -> Result<Json<DashboardResponse>, PluginError> {
     let settings = settings.get::<DashboardSettings>(PLUGIN_NAME).await?;
-    let shortcuts: Vec<_> = settings
-        .shortcuts
-        .iter()
-        .filter(|shortcut| shortcut.shown)
-        .cloned()
+    let shortcuts: Vec<_> = arrange_shortcuts(links.load(&db).await, &settings)
+        .into_iter()
+        .filter(|link| link.shortcut.shown)
+        .map(ShownShortcut::from)
         .collect();
-    let widgets = arrange(&registry, &settings)
+    let widgets = arrange(&offered(&registry, &db).await, &settings)
         .into_iter()
         .filter(|arranged| arranged.shown)
         .map(|arranged| arranged.content)
@@ -183,12 +312,17 @@ pub async fn get_widget_data(
             number: Some(load(context(days_until(today, zone, 1))).await.map_err(failed)?),
             chart: None,
             previous_total: None,
+            parts: None,
         },
         WidgetSource::Chart(load) => {
             let (last, count) = period(&query, today)?;
-            let mut chart = load(context(days_until(last, zone, count * 2)))
-                .await
-                .map_err(failed)?;
+            let context = context(days_until(last, zone, count * 2));
+            let parts = if query.parts {
+                installed.widget.load_parts(context.clone()).await.map_err(failed)?
+            } else {
+                None
+            };
+            let mut chart = load(context).await.map_err(failed)?;
             // The first half is only there to compare with.
             let days = chart
                 .days
@@ -199,6 +333,10 @@ pub async fn get_widget_data(
                 number: None,
                 chart: Some(chart),
                 previous_total: Some(previous.iter().map(|day| day.count).sum()),
+                parts: parts.map(|(title, parts)| ChartParts {
+                    title,
+                    items: parts.into_iter().map(|part| ChartPart::of(part, count as usize)).collect(),
+                }),
             }
         }
     }))
@@ -207,14 +345,16 @@ pub async fn get_widget_data(
 /// Every installed widget with its place. Administrators only.
 #[vespera::route(get, path = "/arrangement", tags = ["dashboard"])]
 pub async fn get_arrangement(
+    Extension(db): Extension<DatabaseConnection>,
     Extension(settings): Extension<SettingsStore>,
     Extension(registry): Extension<WidgetRegistry>,
+    Extension(links): Extension<ShortcutRegistry>,
     Extension(current): Extension<CurrentUser>,
 ) -> Result<Json<ArrangementResponse>, PluginError> {
     current.require_role("admin")?;
 
     let settings = settings.get::<DashboardSettings>(PLUGIN_NAME).await?;
-    let widgets = arrange(&registry, &settings)
+    let widgets = arrange(&offered(&registry, &db).await, &settings)
         .into_iter()
         .map(|arranged| ArrangedWidget {
             id: arranged.content.id().to_string(),
@@ -227,9 +367,11 @@ pub async fn get_arrangement(
         })
         .collect();
 
+    let shortcuts = arrange_shortcuts(links.load(&db).await, &settings);
     Ok(Json(ArrangementResponse {
         widgets,
-        shortcuts: settings.shortcuts,
+        shortcuts: shortcuts.into_iter().map(ArrangedShortcut::from).collect(),
+        shortcut_help: links.help(),
     }))
 }
 
@@ -246,6 +388,7 @@ mod tests {
             days,
             from: from.map(date),
             to: to.map(date),
+            parts: false,
         };
         period(&query, date("2026-12-23"))
             .ok()

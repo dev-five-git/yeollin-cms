@@ -1,15 +1,22 @@
 import { DAY, json } from '@/lib/demo'
 import type { PluginDemo } from '@/lib/plugin-parts'
 
-import type { Shortcut } from './api'
+import type { ArrangedShortcut, Shortcut } from './api'
 
 interface Arrangement {
   shortcuts: Shortcut[]
   widgets: Array<{ id: string; shown: boolean }>
 }
 
-/** The same count for the same date, whatever period it is part of. */
-function countsOf(search: URLSearchParams) {
+/** For something that a chart adds up, by its place among the others. */
+const ofPart = (day: number, index: number) =>
+  Math.max(0, ((day * 7 + index * 5) % 6) - 2 - index)
+
+/**
+ * The same count for the same date, whatever period it is part of. A chart that adds up
+ * `parts` counts all of them.
+ */
+function countsOf(search: URLSearchParams, parts?: unknown[]) {
   const today = Date.parse(new Date().toLocaleDateString('sv-SE'))
   const to = search.get('to')
   const from = search.get('from')
@@ -19,13 +26,18 @@ function countsOf(search: URLSearchParams) {
     : Number(search.get('days') ?? 30)
   const all = Array.from({ length: count * 2 }, (_, index) => {
     const time = last - (count * 2 - 1 - index) * DAY
+    const day = time / DAY
+    const counts = parts?.map((_part, place) => ofPart(day, place))
     return {
-      count: ((time / DAY) * 7) % 6,
+      count: counts?.reduce((sum, own) => sum + own, 0) ?? (day * 7) % 6,
+      counts,
       date: new Date(time).toISOString().slice(0, 10),
     }
   })
+  const shown = all.slice(count)
   return {
-    days: all.slice(count),
+    days: shown.map(({ count, date }) => ({ count, date })),
+    partCounts: (place: number) => shown.map(({ counts }) => counts?.[place]),
     previousTotal: all
       .slice(0, count)
       .reduce((sum, { count }) => sum + count, 0),
@@ -34,13 +46,16 @@ function countsOf(search: URLSearchParams) {
 
 export const demo: PluginDemo = (server) => {
   const installed = () => [
-    ...server.widgets().map(({ data, id, path, plugin, title }) => ({
-      id,
-      kind: data ? 'number' : 'chart',
-      path: path ?? `/dashboard/widget?id=${id}`,
-      plugin,
-      title,
-    })),
+    ...server
+      .widgets()
+      .filter(({ offered }) => offered?.() ?? true)
+      .map(({ data, id, path, plugin, title }) => ({
+        id,
+        kind: data ? 'number' : 'chart',
+        path: path ?? `/dashboard/widget?id=${id}`,
+        plugin,
+        title,
+      })),
     {
       id: 'dashboard.shortcuts',
       kind: 'shortcuts',
@@ -49,11 +64,46 @@ export const demo: PluginDemo = (server) => {
       title: { en: 'Shortcuts', ko: '바로가기' },
     },
   ]
+  /** Shortcuts that someone has seen when the dashboard was arranged. */
+  let known: Set<string> | undefined
+  const arranged = (saved: Shortcut[]): ArrangedShortcut[] => {
+    const offers = new Map(server.shortcuts().map((one) => [one.id, one]))
+    const link = (
+      id: string,
+      shown: boolean,
+      placed: boolean,
+    ): ArrangedShortcut => {
+      const { address, kind, name, owner } = offers.get(id)!
+      offers.delete(id)
+      return {
+        address,
+        id,
+        name: name.ko,
+        new: !placed && !known?.has(id),
+        offered: { kind, name, owner },
+        placed,
+        shown,
+      }
+    }
+    const places = saved.flatMap((shortcut): ArrangedShortcut[] => {
+      if (!shortcut.id.includes('.')) {
+        return [{ ...shortcut, new: false, offered: null, placed: true }]
+      }
+      return offers.has(shortcut.id)
+        ? [link(shortcut.id, shortcut.shown, true)]
+        : []
+    })
+    return [
+      ...places,
+      ...[...offers.keys()].map((id) => link(id, false, false)),
+    ]
+  }
   return {
     answer: ({ method, path, url }) => {
+      known ??= new Set(server.shortcuts().map(({ id }) => id))
       if (!path.startsWith('/api/dashboard') || method !== 'GET') return null
       const saved = server.settings.dashboard as unknown as Arrangement
-      const { shortcuts } = saved
+      const shortcuts = arranged(saved.shortcuts)
       const shown = new Map(saved.widgets.map((item) => [item.id, item.shown]))
       const order = saved.widgets.map((item) => item.id)
       const widgets = installed()
@@ -68,7 +118,11 @@ export const demo: PluginDemo = (server) => {
       if (path === '/api/dashboard') {
         const links = shortcuts.filter((shortcut) => shortcut.shown)
         return json({
-          shortcuts: links,
+          shortcuts: links.map(({ address, id, name, offered }) => ({
+            address,
+            id,
+            name: offered?.name ?? { en: name, ko: name },
+          })),
           widgets: widgets.filter(
             (widget) =>
               widget.shown && (widget.kind !== 'shortcuts' || links.length > 0),
@@ -76,7 +130,11 @@ export const demo: PluginDemo = (server) => {
         })
       }
       if (path === '/api/dashboard/arrangement') {
-        return json({ shortcuts, widgets })
+        return json({
+          shortcutHelp: server.shortcutHelp(),
+          shortcuts,
+          widgets,
+        })
       }
       const widget = server
         .widgets()
@@ -90,14 +148,29 @@ export const demo: PluginDemo = (server) => {
         return json({
           chart: null,
           number: { ...data(), unit },
+          parts: null,
           previousTotal: null,
           title,
         })
       }
-      const { days, previousTotal } = countsOf(url.searchParams)
+      const parts = widget.parts?.()
+      const { days, partCounts, previousTotal } = countsOf(
+        url.searchParams,
+        parts?.items,
+      )
       return json({
-        chart: { days, subject, unit },
+        chart: { days, note: widget.note ?? null, subject, unit },
         number: null,
+        parts:
+          parts && url.searchParams.get('parts') === 'true'
+            ? {
+                items: parts.items.map((part, place) => ({
+                  ...part,
+                  counts: partCounts(place),
+                })),
+                title: parts.title,
+              }
+            : null,
         previousTotal,
         title,
       })
@@ -107,9 +180,11 @@ export const demo: PluginDemo = (server) => {
       shortcuts: [],
       widgets: [
         { id: 'forms.new-responses', shown: true },
+        { id: 'boards.review-requests', shown: true },
         { id: 'content.draft-pages', shown: true },
         { id: 'media.usage', shown: true },
         { id: 'forms.response-trend', shown: false },
+        { id: 'boards.post-trend', shown: false },
         { id: 'dashboard.shortcuts', shown: false },
       ],
     },

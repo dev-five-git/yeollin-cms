@@ -39,8 +39,32 @@ export interface Shortcut {
   shown: boolean
 }
 
+/** A shortcut as the dashboard shows it. */
+export interface ShownShortcut {
+  address: string
+  id: string
+  name: WidgetText
+}
+
+export interface ArrangedShortcut extends Shortcut {
+  /** Offered since the arrangement was last saved. */
+  new: boolean
+  /** Set if a plugin offers it. It comes and goes with its `owner`, such as a board. */
+  offered: {
+    /** What the owner is, such as "board". */
+    kind: WidgetText
+    name: WidgetText
+    /** What the owner is called. */
+    owner: WidgetText
+  } | null
+  /** Has a place in the saved arrangement. */
+  placed: boolean
+}
+
 export interface Arrangement {
-  shortcuts: Shortcut[]
+  /** When shortcuts of plugins come and go. */
+  shortcutHelp: WidgetText[]
+  shortcuts: ArrangedShortcut[]
   widgets: ArrangedWidget[]
 }
 
@@ -59,6 +83,8 @@ export interface DayCount {
 export interface ChartData {
   /** One entry for every day of the period, oldest first. */
   days: DayCount[]
+  /** What people should know about the count, such as what it leaves out. */
+  note: WidgetText | null
   /** What is counted, such as "form responses". */
   subject: WidgetText
   unit: WidgetText
@@ -67,9 +93,23 @@ export interface ChartData {
 /** A number of days up to today, or two dates that someone picked. */
 export type Period = { days: number } | { from: string; to: string }
 
+/** What a chart adds up, such as every board. */
+export interface ChartParts {
+  items: {
+    /** One for every day of the chart. */
+    counts: number[]
+    id: string
+    name: WidgetText
+  }[]
+  /** What one of them is, such as "board". */
+  title: WidgetText
+}
+
 interface WidgetData {
   chart: ChartData | null
   number: NumberData | null
+  /** Only if they were asked for. */
+  parts: ChartParts | null
   previousTotal: number | null
   title: WidgetText
 }
@@ -93,7 +133,7 @@ const mayRecover = (error: Error) =>
 /** Which widgets to show. Their data loads one by one. */
 export const dashboardQuery = queryOptions({
   queryFn: () =>
-    request<{ shortcuts: Shortcut[]; widgets: WidgetSummary[] }>(''),
+    request<{ shortcuts: ShownShortcut[]; widgets: WidgetSummary[] }>(''),
   queryKey: OVERVIEW_KEY,
   retry: (failures, error) => failures < 3 && mayRecover(error),
 })
@@ -110,33 +150,50 @@ interface Places {
   widgets: { id: string; shown: boolean }[]
 }
 
-const placesOf = (
-  shortcuts: Shortcut[],
-  widgets: ArrangedWidget[],
-): Places => ({
+const placesOf = ({
   shortcuts,
+  widgets,
+}: Pick<Arrangement, 'shortcuts' | 'widgets'>): Places => ({
+  shortcuts: shortcuts.map(({ address, id, name, shown }) => ({
+    address,
+    id,
+    name,
+    shown,
+  })),
   widgets: widgets.map(({ id, shown }) => ({ id, shown })),
 })
+
+const isPlaced = ({ placed }: { placed: boolean }) => placed
 
 /** Answers whether someone else changed something since it was `opened`. */
 export async function saveArrangement(
   opened: Arrangement,
   now: Arrangement,
 ): Promise<boolean> {
-  const before = placesOf(
-    opened.shortcuts,
-    opened.widgets.filter(({ placed }) => placed),
-  )
-  const changes = changedSettings(before, placesOf(now.shortcuts, now.widgets))
+  const before = placesOf({
+    shortcuts: opened.shortcuts.filter(isPlaced),
+    widgets: opened.widgets.filter(isPlaced),
+  })
+  const changes = changedSettings(before, placesOf(now))
   const { shortcuts, widgets } = await request<Places>('/settings', {
     body: JSON.stringify(changes),
     headers: { 'Content-Type': 'application/json' },
     method: 'PATCH',
   })
-  // The server also keeps the places of widgets whose plugin is gone.
+  // The server also keeps the places of what no plugin offers any more.
   const installed = new Set(now.widgets.map(({ id }) => id))
+  const offered = new Map(
+    now.shortcuts.filter((one) => one.offered).map((one) => [one.id, one]),
+  )
   const saved = {
-    shortcuts,
+    shortcuts: shortcuts.flatMap((shortcut) => {
+      if (!shortcut.id.includes('.')) return [shortcut]
+      const offer = offered.get(shortcut.id)
+      // It may have had another name when it was saved.
+      return offer
+        ? [{ ...shortcut, address: offer.address, name: offer.name }]
+        : []
+    }),
     widgets: widgets.filter(({ id }) => installed.has(id)),
   }
   return othersChanged(before, saved, changes)
@@ -153,13 +210,17 @@ const widgetQuery = (id: string, search = '') =>
 
 export const numberQuery = (id: string) => widgetQuery(id)
 
+const searchOf = (period: Period) =>
+  'days' in period
+    ? `?days=${period.days}`
+    : `?from=${period.from}&to=${period.to}`
+
 export const chartQuery = (id: string, period: Period) =>
-  widgetQuery(
-    id,
-    'days' in period
-      ? `?days=${period.days}`
-      : `?from=${period.from}&to=${period.to}`,
-  )
+  widgetQuery(id, searchOf(period))
+
+/** Also with what each part contributes. */
+export const detailQuery = (id: string, period: Period) =>
+  widgetQuery(id, `${searchOf(period)}&parts=true`)
 
 export const isOutside = (address: string) => address.startsWith('https://')
 
