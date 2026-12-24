@@ -3,7 +3,7 @@
 import { Toggle } from '@devup-ui/components'
 import { css, Flex, Text } from '@devup-ui/react'
 
-/** Turns something on or off. Figma: Toggle (10:4060). */
+/** Turns something on or off. Figma: Toggle (10:4060), disabled 260:68872. */
 export function Switch({
   checked,
   children,
@@ -27,15 +27,21 @@ export function Switch({
           // Fingers need more room than the 24px that show.
           _before: { content: '""', inset: '-10px -4px', pos: 'absolute' },
         })}
+        classNames={{
+          toggle: disabled
+            ? css({ _themeDark: { bg: '$caption' } })
+            : undefined,
+        }}
         colors={{
           bg: 'var(--gray400)',
-          disabledBg: 'var(--gray200)',
+          disabledBg: 'var(--border)',
           hoverBg: 'var(--gray400)',
         }}
         disabled={disabled}
         onChange={onChange}
         // Between the sizes that the library has. The knob keeps 2px around it.
-        style={{ height: 24, width: 40 }}
+        // It would fade when it is disabled; the colors tell that already.
+        style={{ height: 24, opacity: 1, width: 40 }}
         styles={{ toggle: { height: 20, width: 20 } }}
         value={checked}
       />

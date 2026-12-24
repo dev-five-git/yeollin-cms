@@ -34,7 +34,7 @@ const TEXT = {
 
 /** Whether a plugin shows in the menu, which is a setting of every plugin. */
 const MENU: Record<Locale, SettingWords> = {
-  en: { label: 'Show in the menu', switch: { off: 'Not used', on: 'Used' } },
+  en: { label: 'Show in the menu', switch: { off: 'Off', on: 'On' } },
   ko: { label: '메뉴 표시', switch: { off: '사용 안 함', on: '사용' } },
 }
 
