@@ -11,6 +11,7 @@ import { type Ending, markEnded, markRenewed, markUsed } from './activity'
 import { type Locale, setLocale } from './locale'
 import type { Lock } from './lock'
 import { resetMockApi } from './mock-api'
+import { forgetSetup, keepSetup, keptSetup } from './otp-setup'
 import type { Enrollment } from './two-step'
 
 export const DEMO_MODE = import.meta.env.VITE_YEOLLIN_DEMO === 'true'
@@ -126,7 +127,11 @@ export async function signIn(
 ): Promise<SignInResult> {
   try {
     const response = await fetch('/api/auth/login', {
-      body: JSON.stringify({ ...credentials, ...secondStep }),
+      body: JSON.stringify({
+        enrollment: keptSetup(credentials.username),
+        ...credentials,
+        ...secondStep,
+      }),
       headers: { 'Content-Type': 'application/json' },
       method: 'POST',
     })
@@ -134,6 +139,7 @@ export async function signIn(
       const tokens = (await response.json()) as Tokens
       storeTokens(tokens)
       markUsed()
+      forgetSetup()
       return { recoveryCodes: tokens.recovery_codes, status: 'signedIn' }
     }
     if (![401, 403, 429].includes(response.status)) return { status: 'failed' }
@@ -156,8 +162,10 @@ export async function signIn(
         : { status: 'failed' }
     }
     if (answer.code === 'OTP_REQUIRED') return { status: 'codeRequired' }
-    if (answer.code === 'OTP_SETUP_REQUIRED')
+    if (answer.code === 'OTP_SETUP_REQUIRED') {
+      keepSetup(credentials.username, answer.enrollment)
       return { enrollment: answer, status: 'setupRequired' }
+    }
     if (answer.code === 'PASSWORD_CHANGE_REQUIRED')
       return { status: 'passwordRequired' }
     if (answer.code === 'TEMPORARY_PASSWORD_EXPIRED')
