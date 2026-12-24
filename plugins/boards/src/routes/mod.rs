@@ -14,9 +14,10 @@ use std::{
 use axum::{extract::Path, Extension, Json};
 use sea_orm::{ActiveModelTrait, DatabaseConnection, IntoActiveModel, Set};
 use serde::{Deserialize, Serialize};
+use site::Clock;
 use vespera::Schema;
 use yeollin_plugin::{
-    yeollin_core::{normalize_slug, ContentLanguages, Images},
+    yeollin_core::{normalize_slug, random_id, ContentLanguages, Images},
     Authorize, CurrentUser, EventBus, PluginError, PluginResult, RuntimeStorage, SettingChange,
     Trash,
 };
@@ -24,13 +25,13 @@ use yeollin_plugin::{
 use crate::{
     attachments::remove_files,
     audit::{configured, BoardChanged, BoardCreated, BoardDeleted},
-    board::{last_position, random_id, Board},
+    board::{last_position, Board},
     models::{boards, categories},
     names::{self, unreadable},
     post::{copies, forget_categories, repository, Counts},
     review,
     trash::{discard_posts, discarded},
-    visibility::{tell_changes, Clock},
+    visibility::tell_changes,
 };
 
 /// Megabytes. The most is what the media library takes at most.

@@ -1,7 +1,5 @@
 //! A board with everything that belongs to it.
 
-use std::fmt::Write;
-
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, ConnectionTrait, EntityTrait, IntoActiveModel, Order,
     PaginatorTrait, QueryFilter, QueryOrder,
@@ -16,8 +14,6 @@ use crate::{
     models::{boards, categories, old_slugs},
     names,
 };
-
-const ID_BYTES: usize = 16;
 
 /// The trash keeps it like this for up to 30 days, so an upgrade may find what the
 /// version before it has written. A new column needs a default here.
@@ -213,14 +209,4 @@ pub(crate) async fn last_position(db: &impl ConnectionTrait) -> PluginResult<i32
         .one(db)
         .await?;
     Ok(last.map_or(0, |board| board.position + 1))
-}
-
-pub(crate) fn random_id() -> String {
-    rand::random::<[u8; ID_BYTES]>().iter().fold(
-        String::with_capacity(ID_BYTES * 2),
-        |mut output, byte| {
-            let _ = write!(output, "{byte:02x}");
-            output
-        },
-    )
 }

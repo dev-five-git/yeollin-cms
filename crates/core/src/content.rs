@@ -45,6 +45,13 @@ pub const CONTENT_SEEN_CHANGED_EVENT: &str = "content.seen_changed";
 /// and OpenAPI remain compile-time checked even though the shared table stores
 /// the fields as JSON.
 pub trait ContentFields: Serialize + DeserializeOwned + Clone + Send + Sync + 'static {
+    /// Whether the title is for visitors, so that every language needs one of its own.
+    /// Otherwise it only tells administrators what it is, such as the name of a banner.
+    /// Every language has the same then, and changing it outdates no translation.
+    fn has_title() -> bool {
+        true
+    }
+
     /// Refuse values that may never be stored. Runs on every write, so leave
     /// texts that a draft may lack to [`Self::missing_text`].
     fn validate(&self) -> Result<(), String> {
@@ -948,7 +955,12 @@ where
         }
         let now = chrono::Utc::now();
         let next_revision = source_revision(&model) + 1;
-        let text_changed = title != model.title || fields.text()? != before.text()?;
+        let title_changed = title != model.title;
+        let text_changed =
+            (title_changed && T::has_title()) || fields.text()? != before.text()?;
+        if title_changed && !T::has_title() {
+            attached.rename(db, id, &title).await?;
+        }
         let next_content = model.content_edit + 1;
         let next_slug = model.slug_edit + 1;
         let next_media = model.media_edit + 1;
@@ -1275,7 +1287,11 @@ where
         let entry = self.entry(db, id).await?;
         let language = other_language(db, locale).await?;
         let locale = language.code;
-        let title = normalize_title(&input.title)?;
+        let title = if T::has_title() {
+            normalize_title(&input.title)?
+        } else {
+            entry.title.clone()
+        };
         let mut fields = input.fields;
         fields.share_media(&serde_json::from_value(entry.fields.clone())?);
         fields.validate().map_err(ContentError::Invalid)?;
@@ -1495,7 +1511,10 @@ pub(crate) fn first_published_at(entry: &content_entries::Model) -> Option<DateT
     entry.first_published_at.or(entry.published_at)
 }
 
-pub(crate) fn is_blank(title: &str, fields: &impl ContentFields) -> Result<bool, serde_json::Error> {
+pub(crate) fn is_blank<T: ContentFields>(
+    title: &str,
+    fields: &T,
+) -> Result<bool, serde_json::Error> {
     fn has_text(value: &Value) -> bool {
         match value {
             Value::String(text) => !text.trim().is_empty(),
@@ -1504,7 +1523,8 @@ pub(crate) fn is_blank(title: &str, fields: &impl ContentFields) -> Result<bool,
             _ => false,
         }
     }
-    Ok(title.is_empty() && !has_text(&fields.text()?))
+    let titled = T::has_title() && !title.is_empty();
+    Ok(!titled && !has_text(&fields.text()?))
 }
 
 pub(crate) fn source_state(
@@ -1564,7 +1584,10 @@ fn decode_translation<T: ContentFields + Default>(
             stored.complete,
             Some((stored.updated_at.to_rfc3339(), stored.updated_by)),
         ),
-        None => (String::new(), T::default(), false, None),
+        None => {
+            let title = if T::has_title() { String::new() } else { entry.title.clone() };
+            (title, T::default(), false, None)
+        }
     };
     fields.share_media(&serde_json::from_value(entry.fields.clone())?);
     let (updated_at, updated_by) = updated.unzip();
@@ -1633,6 +1656,24 @@ impl Attached {
         self.translations
             .iter()
             .find(|translation| translation.locale == locale)
+    }
+
+    /// Bring another name to every language that shares it.
+    async fn rename(
+        &mut self,
+        db: &impl ConnectionTrait,
+        id: &str,
+        name: &str,
+    ) -> Result<(), sea_orm::DbErr> {
+        content_translations::Entity::update_many()
+            .col_expr(content_translations::Column::Title, Expr::value(name))
+            .filter(content_translations::Column::EntryId.eq(id))
+            .exec(db)
+            .await?;
+        for translation in &mut self.translations {
+            translation.title = name.to_string();
+        }
+        Ok(())
     }
 
     /// Bring the new image to every language. What people wrote about the one
@@ -1843,7 +1884,8 @@ pub fn numbered_slug(slug: &str, number: u32) -> String {
     format!("{}{end}", slug[..kept].trim_end_matches('-'))
 }
 
-pub(crate) fn random_id() -> String {
+/// An ID that nobody can guess, such as entries have.
+pub fn random_id() -> String {
     rand::random::<[u8; 16]>()
         .iter()
         .fold(String::with_capacity(32), |mut value, byte| {
@@ -1969,7 +2011,8 @@ impl Event for ContentLanguagesChanged {
 }
 
 /// Visitors can see an entry of [`OwnContent`](crate::OwnContent) since now, or no
-/// longer, although nobody has changed it. The snapshot has `own`.
+/// longer, or in another place, although nobody has changed what it says. The snapshot
+/// has `own`.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ContentSeenChanged {
     pub content: ContentSnapshot,

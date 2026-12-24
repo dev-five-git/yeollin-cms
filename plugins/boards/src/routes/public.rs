@@ -10,6 +10,7 @@ use sea_orm::{
     ColumnTrait, Condition, ConnectionTrait, DatabaseConnection, EntityTrait, QueryFilter,
 };
 use serde::{Deserialize, Serialize};
+use site::Clock;
 use vespera::Schema;
 use yeollin_plugin::{
     yeollin_core::{
@@ -28,7 +29,7 @@ use crate::{
     models::{attachments, categories, posts},
     names,
     post::{entry_ids, repository, PostFields},
-    visibility::{neighbors, Clock, Neighbor, PostStatus},
+    visibility::{neighbors, Neighbor, PostClock, PostStatus},
 };
 
 #[derive(Debug, Deserialize, Schema)]

@@ -1,0 +1,81 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/model.schema.json",
+  "name": "banners",
+  "description": "What a banner has besides its content",
+  "columns": [
+    {
+      "name": "entry_id",
+      "type": "text",
+      "nullable": false,
+      "primary_key": true,
+      "comment": "The content entry with its images and links"
+    },
+    {
+      "name": "position_id",
+      "type": "text",
+      "nullable": false,
+      "index": true
+    },
+    {
+      "name": "place",
+      "type": "integer",
+      "nullable": false,
+      "default": 0,
+      "comment": "Order in the position. New ones go to the top, so it can be negative"
+    },
+    {
+      "name": "starts_on",
+      "type": "date",
+      "nullable": false,
+      "comment": "First day on the site"
+    },
+    {
+      "name": "ends_on",
+      "type": "date",
+      "nullable": true,
+      "comment": "Last day on the site. Null if it stays"
+    },
+    {
+      "name": "stopped_at",
+      "type": "timestamptz",
+      "nullable": true,
+      "comment": "Since when it does not show, whatever its days are"
+    },
+    {
+      "name": "stopped_by",
+      "type": "text",
+      "nullable": true
+    },
+    {
+      "name": "restored",
+      "type": "boolean",
+      "nullable": false,
+      "default": false,
+      "comment": "Whether it does not show because it came back from the trash"
+    },
+    {
+      "name": "seen",
+      "type": "boolean",
+      "nullable": false,
+      "default": false,
+      "comment": "Whether others were told that visitors can see it"
+    },
+    {
+      "name": "options_edit",
+      "type": "integer",
+      "nullable": false,
+      "default": 0,
+      "comment": "Goes up when someone changes the position or the days"
+    },
+    {
+      "name": "options_edited_at",
+      "type": "timestamptz",
+      "nullable": true
+    },
+    {
+      "name": "options_edited_by",
+      "type": "text",
+      "nullable": true
+    }
+  ]
+}

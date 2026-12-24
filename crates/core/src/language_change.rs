@@ -327,7 +327,8 @@ pub(crate) fn relocate(
             entry.content_edited_at = Some(next.updated_at);
             entry.content_edited_by = Some(next.updated_by);
         }
-        None => entry.title.clear(),
+        None if shape.has_title => entry.title.clear(),
+        None => {}
     }
     Ok(())
 }

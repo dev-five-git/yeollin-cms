@@ -9,6 +9,7 @@ use sea_orm::{
     QueryFilter, QueryOrder,
 };
 use serde::{Deserialize, Serialize};
+use site::Clock;
 use vespera::Schema;
 use yeollin_plugin::{
     yeollin_core::{find_copies, ContentSeenChanged, Images},
@@ -23,7 +24,7 @@ use crate::{
     models::{post_edits, posts},
     post::{copies, repository, Post, PostFields, COLLECTION},
     review::{self, PostReview, ReviewState},
-    visibility::{Clock, PostStatus},
+    visibility::{PostClock, PostStatus},
 };
 
 const DEFAULT_PAGE_SIZE: u64 = 20;

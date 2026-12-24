@@ -7,6 +7,7 @@ use sea_orm::{
     ActiveModelTrait, ConnectionTrait, DatabaseTransaction, EntityTrait, IntoActiveModel,
 };
 use serde_json::json;
+use site::Clock;
 use yeollin_plugin::{
     yeollin_core::{
         copy_entry, drop_copy, find_copies, take_over_copy, ContentCopy, ContentEdit,
@@ -21,7 +22,7 @@ use crate::{
     names::unreadable,
     options::Options,
     post::{Post, PostFields, COLLECTION},
-    visibility::{Clock, PostStatus},
+    visibility::{PostClock, PostStatus},
 };
 
 pub(crate) struct Edit {

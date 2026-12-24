@@ -2,9 +2,10 @@
 
 use chrono::NaiveDate;
 use sea_orm::prelude::DateTimeWithTimeZone;
+use site::Clock;
 use yeollin_plugin::{PluginError, PluginResult};
 
-use crate::{board::Board, models::posts, visibility::Clock};
+use crate::{board::Board, models::posts};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Options {

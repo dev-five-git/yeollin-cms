@@ -1,0 +1,131 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/migration.schema.json",
+  "actions": [
+    {
+      "columns": [
+        {
+          "comment": "The content entry with its images and links",
+          "name": "entry_id",
+          "nullable": false,
+          "primary_key": true,
+          "type": "text"
+        },
+        {
+          "index": true,
+          "name": "position_id",
+          "nullable": false,
+          "type": "text"
+        },
+        {
+          "comment": "Order in the position. New ones go to the top, so it can be negative",
+          "default": 0,
+          "name": "place",
+          "nullable": false,
+          "type": "integer"
+        },
+        {
+          "comment": "First day on the site",
+          "name": "starts_on",
+          "nullable": false,
+          "type": "date"
+        },
+        {
+          "comment": "Last day on the site. Null if it stays",
+          "name": "ends_on",
+          "nullable": true,
+          "type": "date"
+        },
+        {
+          "comment": "Since when it does not show, whatever its days are",
+          "name": "stopped_at",
+          "nullable": true,
+          "type": "timestamptz"
+        },
+        {
+          "name": "stopped_by",
+          "nullable": true,
+          "type": "text"
+        },
+        {
+          "comment": "Whether it does not show because it came back from the trash",
+          "default": false,
+          "name": "restored",
+          "nullable": false,
+          "type": "boolean"
+        },
+        {
+          "comment": "Whether others were told that visitors can see it",
+          "default": false,
+          "name": "seen",
+          "nullable": false,
+          "type": "boolean"
+        },
+        {
+          "comment": "Goes up when someone changes the position or the days",
+          "default": 0,
+          "name": "options_edit",
+          "nullable": false,
+          "type": "integer"
+        },
+        {
+          "name": "options_edited_at",
+          "nullable": true,
+          "type": "timestamptz"
+        },
+        {
+          "name": "options_edited_by",
+          "nullable": true,
+          "type": "text"
+        }
+      ],
+      "constraints": [],
+      "table": "banners",
+      "type": "create_table"
+    },
+    {
+      "columns": [
+        {
+          "name": "id",
+          "nullable": false,
+          "primary_key": true,
+          "type": "text"
+        },
+        {
+          "comment": "What sites ask for. It never changes",
+          "name": "slug",
+          "nullable": false,
+          "type": "text"
+        },
+        {
+          "comment": "For administrators",
+          "name": "name",
+          "nullable": false,
+          "type": "text"
+        },
+        {
+          "comment": "Order of the positions",
+          "default": 0,
+          "index": true,
+          "name": "place",
+          "nullable": false,
+          "type": "integer"
+        }
+      ],
+      "constraints": [
+        {
+          "columns": [
+            "slug"
+          ],
+          "name": "uq_banners_positions_slug",
+          "type": "unique"
+        }
+      ],
+      "table": "positions",
+      "type": "create_table"
+    }
+  ],
+  "comment": "create_banners",
+  "created_at": "2026-12-24T21:26:35Z",
+  "id": "2899cf0a-9320-476e-b596-c0c75f9b2f3b",
+  "version": 1
+}

@@ -15,12 +15,13 @@ use vespera::{
 };
 use yeollin_plugin::{
     format::{safe_file_name, Format},
+    yeollin_core::random_id,
     Authorize, CurrentUser, PluginError, RuntimeStorage,
 };
 
 use crate::{
     attachments::{check_board, find, remove_files, serve, Attachment},
-    board::{random_id, Board},
+    board::Board,
     models::attachments,
     names::unreadable,
     PLUGIN_NAME,

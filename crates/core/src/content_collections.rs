@@ -10,6 +10,7 @@ use serde_json::Value;
 
 use crate::{
     content::{assert_valid_collection_name, is_blank, source_state},
+    rich_text::is_media_reference,
     ContentError, ContentFields, Images, LanguageState, OwnContentInfo, OwnContentState, RichText,
 };
 
@@ -30,6 +31,8 @@ pub struct ContentShape {
     pub label_ko: Option<&'static str>,
     /// Whether it is [`OwnContent`], and who knows its state.
     pub(crate) own: Option<StateOf>,
+    /// See [`ContentFields::has_title`].
+    pub(crate) has_title: bool,
     state: fn(&str, &Value) -> Result<LanguageState, ContentError>,
     is_blank: fn(&str, &Value) -> Result<bool, ContentError>,
     shared: fn(&Value, Option<&Value>) -> Result<Value, ContentError>,
@@ -47,6 +50,7 @@ impl ContentShape {
             label,
             label_ko: None,
             own: None,
+            has_title: T::has_title(),
             state: |title, fields| source_state(title, &read::<T>(fields)?),
             is_blank: |title, fields| Ok(is_blank(title, &read::<T>(fields)?)?),
             shared: |source, fields| {
@@ -140,6 +144,8 @@ fn collect_words(value: &Value, words: &mut Vec<String>) {
     match value {
         Value::Null | Value::Bool(_) => {}
         Value::Number(number) => words.push(number.to_string()),
+        // Nobody looks for a file by its reference.
+        Value::String(text) if is_media_reference(text) => {}
         Value::String(text) => words.extend(text.split_whitespace().map(str::to_string)),
         Value::Array(values) => values.iter().for_each(|value| collect_words(value, words)),
         Value::Object(values) => match (values.len(), values.get("html")) {
@@ -190,12 +196,13 @@ mod tests {
     use super::collect_words;
 
     #[test]
-    fn words_have_neither_tags_nor_names_of_fields() {
+    fn words_have_neither_tags_nor_names_of_fields_nor_files() {
         let mut words = vec![];
         let fields = json!([
             "요약\n  두 줄",
             { "html": "<p>한<strong>글</strong></p><p>다음</p>" },
             { "nested": [42, true, null, ""] },
+            { "image": "media:0123456789abcdef0123456789abcdef" },
         ]);
         collect_words(&fields, &mut words);
         assert_eq!(words.join(" "), "요약 두 줄 한글 다음 42");
