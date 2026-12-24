@@ -44,8 +44,13 @@ function CancelButton({ children }: { children: string }) {
   )
 }
 
-/** Picks an image or uploads one, and asks for its description. Figma: MD-05. */
-export function MediaPicker({ onClose, onPick, suggestAlt }: ImagePickerProps) {
+/** Picks an image or uploads one, and may ask for its description. Figma: MD-05. */
+export function MediaPicker({
+  onClose,
+  onlyImage = false,
+  onPick,
+  suggestAlt,
+}: ImagePickerProps) {
   const text = pickerText(useLocale())
   const [tab, setTab] = useState<'library' | 'upload'>('library')
   const [search, setSearch] = useState('')
@@ -268,7 +273,7 @@ export function MediaPicker({ onClose, onPick, suggestAlt }: ImagePickerProps) {
             )}
           </>
         )}
-        {chosen && (
+        {chosen && !onlyImage && (
           <TextField
             help={text.altHelp}
             id="picked-alt"
@@ -282,7 +287,7 @@ export function MediaPicker({ onClose, onPick, suggestAlt }: ImagePickerProps) {
       <ModalActions>
         <CancelButton>{text.cancel}</CancelButton>
         <Button
-          disabled={!chosen || (altRequired && !alt.trim())}
+          disabled={!chosen || (!onlyImage && altRequired && !alt.trim())}
           onClick={() =>
             chosen && onPick({ alt: alt.trim(), src: chosen.reference })
           }

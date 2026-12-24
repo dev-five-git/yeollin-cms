@@ -261,6 +261,8 @@ export interface ImageLibrary {
 
 export interface ImagePickerProps {
   onClose: () => void
+  /** Leaves out the description, for screens that ask for it themselves. */
+  onlyImage?: boolean
   onPick: (image: { alt: string; src: string }) => void
   /** Start with the description of the library, for the default language. */
   suggestAlt: boolean

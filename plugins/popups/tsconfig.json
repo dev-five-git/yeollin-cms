@@ -1,0 +1,12 @@
+{
+  "extends": "../../packages/app/tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "@/plugins/popups/*": ["./ui/*"],
+      "@/*": ["../../packages/app/src/*"]
+    },
+    "noEmit": true
+  },
+  "include": ["../../packages/app/vite-env.d.ts", "app/**/*.ts", "app/**/*.tsx", "ui/**/*.ts", "ui/**/*.tsx"],
+  "exclude": ["node_modules"]
+}

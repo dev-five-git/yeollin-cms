@@ -1,14 +1,14 @@
 'use client'
 
-import { Box, Center, css, Flex, Image, Text, VStack } from '@devup-ui/react'
+import { Box, css, Flex, Text, VStack } from '@devup-ui/react'
 import { ArrowDownIcon } from '@phosphor-icons/react/dist/ssr/ArrowDown'
 import { ArrowUpIcon } from '@phosphor-icons/react/dist/ssr/ArrowUp'
 import { DotsThreeVerticalIcon } from '@phosphor-icons/react/dist/ssr/DotsThreeVertical'
 import { EyeIcon } from '@phosphor-icons/react/dist/ssr/Eye'
 import { EyeSlashIcon } from '@phosphor-icons/react/dist/ssr/EyeSlash'
-import { ImageIcon } from '@phosphor-icons/react/dist/ssr/Image'
 import { TrashIcon } from '@phosphor-icons/react/dist/ssr/Trash'
 import Link from 'next/link'
+import type { ReactNode } from 'react'
 
 import { ActionMenu } from '@/components/common/ActionMenu'
 import type { SheetAction } from '@/components/common/ActionSheet'
@@ -19,71 +19,76 @@ import { LanguageMarks } from '@/components/content/LanguageMarks'
 import { contentText } from '@/components/content/list-words'
 import { OrderButtons } from '@/components/list/OrderButtons'
 import { cell, head, oneLine } from '@/components/list/table'
-import { imageAddress } from '@/lib/images'
 import { useLocale } from '@/lib/locale'
 
-import { type Banner, canShowAgain } from './api'
-import type { BannersText } from './banners-text'
+import { canShowAgain, SHOWING_TONES, type ShownItem } from './shown'
+import type { ShownText } from './shown-text'
 
 const LOADING_ROWS = [0, 1, 2]
 
-export const SHOWING_TONES = {
-  ended: 'neutral',
-  planned: 'primary',
-  shown: 'success',
-} as const
-
-/** A table, or cards on mobile. Figma: 10:30949 and 124:178094. */
-export function BannerRows({
+/** A table, or cards on mobile. Figma: 10:30949, 124:178094, and 10:31842. */
+export function ShownRows<Item extends ShownItem>({
   addressOf,
   first,
+  id,
+  nameOf,
+  noteOf,
   onDelete,
   onMove,
   onShowAgain,
   onStop,
+  preview,
   rows,
   sortable,
   text,
   today,
   total,
 }: {
-  addressOf: (banner: Banner) => string
-  /** Place of the first row among all banners of the position. */
+  addressOf: (item: Item) => string
+  /** Place of the first row in the whole list. */
   first: number
-  onDelete: (banner: Banner) => void
-  onMove: (banner: Banner, by: -1 | 1) => void
-  onShowAgain: (banner: Banner) => void
-  onStop: (banner: Banner) => void
+  /** Begins the IDs of the menus. */
+  id: string
+  nameOf: (item: Item) => string
+  /** In small letters below the name. */
+  noteOf: (item: Item) => string
+  onDelete: (item: Item) => void
+  onMove: (item: Item, by: -1 | 1) => void
+  onShowAgain: (item: Item) => void
+  onStop: (item: Item) => void
+  /** A column of its own, with what it is called. */
+  preview?: { label: string; of: (item: Item) => ReactNode }
   /** Nothing while they load. */
-  rows?: Banner[]
-  /** Nobody can tell where a banner goes while others are hidden. */
+  rows?: Item[]
+  /** Nobody can tell where something goes while others are hidden. */
   sortable: boolean
-  text: BannersText
+  text: ShownText
   today: string
   total: number
 }) {
   const locale = useLocale()
-  const words = contentText(locale, text.banner)
+  const words = contentText(locale, text.noun)
+  const height = preview ? '64px' : '56px'
   // With one language there is nothing to tell apart.
   const translated = rows?.some(({ languages }) => languages.length > 1)
 
-  const menu = (banner: Banner, place: 'card' | 'row', index: number) => {
-    const label = text.menuOf(banner.name)
+  const menu = (item: Item, place: 'card' | 'row', index: number) => {
+    const label = text.menuOf(nameOf(item))
     const own: SheetAction[] = [
-      ...(banner.showing === 'shown'
+      ...(item.showing === 'shown'
         ? [
             {
               icon: <EyeSlashIcon size={20} />,
               label: text.stop,
-              onSelect: () => onStop(banner),
+              onSelect: () => onStop(item),
             },
           ]
-        : canShowAgain(banner, today)
+        : canShowAgain(item, today)
           ? [
               {
                 icon: <EyeIcon size={20} />,
                 label: text.showAgain,
-                onSelect: () => onShowAgain(banner),
+                onSelect: () => onShowAgain(item),
               },
             ]
           : []),
@@ -91,26 +96,26 @@ export function BannerRows({
         danger: true,
         icon: <TrashIcon size={20} />,
         label: text.delete,
-        onSelect: () => onDelete(banner),
+        onSelect: () => onDelete(item),
       },
     ]
     return (
       <ActionMenu
         actions={own}
-        id={`banner-${place}-${banner.id}`}
+        id={`${id}-${place}-${item.id}`}
         label={label}
         mobileActions={[
           {
             disabled: !sortable || first + index === 0,
             icon: <ArrowUpIcon size={20} />,
             label: text.order.up,
-            onSelect: () => onMove(banner, -1),
+            onSelect: () => onMove(item, -1),
           },
           {
             disabled: !sortable || first + index === total - 1,
             icon: <ArrowDownIcon size={20} />,
             label: text.order.down,
-            onSelect: () => onMove(banner, 1),
+            onSelect: () => onMove(item, 1),
           },
           { ...own[0], separated: true },
           ...own.slice(1),
@@ -124,40 +129,12 @@ export function BannerRows({
       </ActionMenu>
     )
   }
-  const preview = ({ fields }: Banner) => {
-    const image = fields.image ?? fields.mobileImage
-    const address = image && imageAddress(image)
-    return address ? (
-      <Image
-        alt=""
-        bg="$gray200"
-        borderRadius="6px"
-        display="block"
-        flexShrink={0}
-        h="40px"
-        objectFit="cover"
-        src={address}
-        w="104px"
-      />
-    ) : (
-      <Center
-        bg="$gray200"
-        borderRadius="6px"
-        color="$caption"
-        flexShrink={0}
-        h="40px"
-        w="104px"
-      >
-        <ImageIcon aria-hidden="true" size={16} />
-      </Center>
-    )
-  }
-  const period = ({ endsOn, startsOn }: Banner) =>
+  const period = ({ endsOn, startsOn }: Item) =>
     `${startsOn} ~ ${endsOn ?? text.period.stays}`
-  const state = ({ showing }: Banner) => (
+  const state = ({ showing }: Item) => (
     <Badge tone={SHOWING_TONES[showing]}>{text.showing[showing]}</Badge>
   )
-  const nameLink = (banner: Banner) => (
+  const nameLink = (item: Item) => (
     <Link
       className={css({
         _focusVisible: { boxShadow: '0 0 0 2px $primary', outline: 'none' },
@@ -172,10 +149,10 @@ export function BannerRows({
         typography: 'body600',
         whiteSpace: ['normal', 'nowrap'],
       })}
-      href={addressOf(banner)}
-      title={banner.name}
+      href={addressOf(item)}
+      title={nameOf(item)}
     >
-      {banner.name}
+      {nameOf(item)}
     </Link>
   )
 
@@ -203,11 +180,13 @@ export function BannerRows({
               <Box {...head} as="th" scope="col" w="110px">
                 {text.order.label}
               </Box>
-              <Box {...head} as="th" scope="col" w="136px">
-                {text.preview}
-              </Box>
+              {preview && (
+                <Box {...head} as="th" scope="col" w="136px">
+                  {preview.label}
+                </Box>
+              )}
               <Box {...head} as="th" scope="col">
-                {text.banner}
+                {text.noun}
               </Box>
               {translated && (
                 <Box {...head} as="th" scope="col" w="130px">
@@ -232,40 +211,42 @@ export function BannerRows({
           <tbody>
             {!rows &&
               LOADING_ROWS.map((row) => (
-                <Box key={row} as="tr" h="64px">
-                  <Box {...cell} as="td" colSpan={6}>
+                <Box key={row} as="tr" h={height}>
+                  <Box {...cell} as="td" colSpan={7}>
                     <Skeleton height="12px" width="320px" />
                   </Box>
                 </Box>
               ))}
-            {rows?.map((banner, index) => (
-              <Box key={banner.id} as="tr" h="64px">
+            {rows?.map((item, index) => (
+              <Box key={item.id} as="tr" h={height}>
                 <Box {...cell} as="td">
                   <OrderButtons
                     count={total}
                     index={first + index}
                     locked={!sortable}
-                    name={banner.name}
-                    onMove={(by) => onMove(banner, by)}
+                    name={nameOf(item)}
+                    onMove={(by) => onMove(item, by)}
                     text={text.order}
                   />
                 </Box>
-                <Box {...cell} as="td">
-                  {preview(banner)}
-                </Box>
+                {preview && (
+                  <Box {...cell} as="td">
+                    {preview.of(item)}
+                  </Box>
+                )}
                 <Box {...cell} as="th" scope="row">
                   <VStack gap="2px">
-                    {nameLink(banner)}
-                    {banner.fields.link && (
+                    {nameLink(item)}
+                    {noteOf(item) && (
                       <Text {...oneLine} color="$caption" typography="caption">
-                        {banner.fields.link}
+                        {noteOf(item)}
                       </Text>
                     )}
                   </VStack>
                 </Box>
                 {translated && (
                   <Box {...cell} as="td">
-                    <LanguageMarks languages={banner.languages} text={words} />
+                    <LanguageMarks languages={item.languages} text={words} />
                   </Box>
                 )}
                 <Box
@@ -275,13 +256,13 @@ export function BannerRows({
                   color="$text"
                   typography="body"
                 >
-                  {period(banner)}
+                  {period(item)}
                 </Box>
                 <Box {...cell} as="td">
-                  <Flex>{state(banner)}</Flex>
+                  <Flex>{state(item)}</Flex>
                 </Box>
                 <Box {...cell} as="td">
-                  {menu(banner, 'row', index)}
+                  {menu(item, 'row', index)}
                 </Box>
               </Box>
             ))}
@@ -303,9 +284,9 @@ export function BannerRows({
               <Skeleton height="100%" width="100%" />
             </Box>
           ))}
-        {rows?.map((banner, index) => (
+        {rows?.map((item, index) => (
           <Flex
-            key={banner.id}
+            key={item.id}
             as="li"
             bg="$containerBackground"
             border="solid 1px $borderLight"
@@ -314,18 +295,18 @@ export function BannerRows({
             p="16px"
           >
             <VStack flex="1" gap="6px" minW="0">
-              {nameLink(banner)}
-              {banner.fields.link && (
+              {nameLink(item)}
+              {noteOf(item) && (
                 <Text
                   color="$caption"
                   overflowWrap="anywhere"
                   typography="caption"
                 >
-                  {banner.fields.link}
+                  {noteOf(item)}
                 </Text>
               )}
               <Text color="$caption" typography="caption">
-                {period(banner)}
+                {period(item)}
               </Text>
               <Flex
                 alignItems="center"
@@ -333,14 +314,14 @@ export function BannerRows({
                 flexWrap="wrap"
                 rowGap="6px"
               >
-                {preview(banner)}
-                {state(banner)}
+                {preview?.of(item)}
+                {state(item)}
                 {translated && (
-                  <LanguageMarks languages={banner.languages} text={words} />
+                  <LanguageMarks languages={item.languages} text={words} />
                 )}
               </Flex>
             </VStack>
-            {menu(banner, 'card', index)}
+            {menu(item, 'card', index)}
           </Flex>
         ))}
       </VStack>

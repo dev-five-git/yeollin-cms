@@ -6006,10 +6006,12 @@ async fn assembled_system_shows_popups() {
     assert_eq!(send(Method::PATCH, settings, &admin, json!({ "atOnce": 2 })).await.0, 400);
     assert_eq!(send(Method::PATCH, settings, &admin, display.clone()).await.0, 200);
     assert_eq!(ask("").await["display"], display);
+    let popups = "/api/popups";
+    // The others see it at least.
+    assert_eq!(done(Method::GET, popups, Value::Null).await["display"], display);
 
     // The site is in Seoul.
     let day = |days: i64| (Utc::now() + Duration::hours(9) + Duration::days(days)).date_naive().to_string();
-    let popups = "/api/popups";
     let image = "media:0123456789abcdef0123456789abcdef";
     let text = |words: &str| json!({ "kind": "text", "body": { "html": format!("<p>{words}</p>") } });
     let popup = |title: &str, more: Value| {
@@ -6064,6 +6066,15 @@ async fn assembled_system_shows_popups() {
     let translated = format!("{at_closed}/translations/en");
     let blank = done(Method::GET, &translated, Value::Null).await;
     assert_eq!((&blank["title"], &blank["fields"]["body"]["html"]), (&"".into(), &"".into()));
+    let of_image = done(Method::GET, &format!("{}/translations/en", at(&parking)), Value::Null).await;
+    assert_eq!(
+        of_image["fields"],
+        json!({
+            "kind": "image", "body": { "html": "" }, "image": image, "alt": "",
+            "link": "/parking", "newWindow": true,
+        }),
+        "it begins with everything that has no words"
+    );
     let mut translation = json!({
         "title": "Closed", "complete": false,
         "fields": { "kind": "image", "image": image, "alt": "Closed on Monday" },

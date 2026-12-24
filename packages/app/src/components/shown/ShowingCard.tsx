@@ -1,55 +1,50 @@
 'use client'
 
 import { Box, Flex, Text, VStack } from '@devup-ui/react'
+import type { ReactNode } from 'react'
 
 import { Alert } from '@/components/common/Alert'
 import { DayField } from '@/components/common/DayField'
 import { FieldError } from '@/components/common/Field'
-import { SelectField } from '@/components/common/SelectField'
-import { TextField } from '@/components/common/TextField'
 import { SideCard } from '@/components/content/SideCard'
 import { useLocale } from '@/lib/locale'
 
-import type { Position } from './api'
-import type { BannersText } from './banners-text'
+import type { Days } from './shown'
+import type { ShownText } from './shown-text'
 
-/** What every language of a banner shares. */
-export interface Shared {
-  /** Empty if it stays. */
-  endsOn: string
-  name: string
-  positionId: string
-  /** Empty for the day on which someone saves it. */
-  startsOn: string
-}
-
+/** The days on the site, and whatever else every language shares. */
 export function ShowingCard({
+  after,
   appears,
-  errors,
+  before,
+  error,
+  id,
   onChange,
   owner,
-  positions,
   text,
   values,
 }: {
+  after?: ReactNode
   /** Whether saving puts it on the site at once. */
   appears: boolean
-  errors: Record<string, string>
+  before?: ReactNode
+  /** What is wrong with the days. */
+  error?: string
+  /** Begins the IDs of the fields. */
+  id: string
   /** Left out in the tabs of the other languages, which only show it. */
-  onChange?: (values: Partial<Shared>) => void
+  onChange?: (values: Partial<Days>) => void
   /** The language whose tab can change it, in its own words. */
   owner: string
-  positions: Position[]
-  text: BannersText
-  values: Shared
+  text: ShownText
+  values: Days
 }) {
   const locale = useLocale()
   const locked = !onChange
-  const change = (next: Partial<Shared>) => onChange?.(next)
   const day = (name: 'endsOn' | 'startsOn', label: string, empty?: string) => (
     <Box
       flex={['1', '0 0 150px']}
-      id={name === 'endsOn' ? 'banner-lastDay' : undefined}
+      id={name === 'endsOn' ? `${id}-lastDay` : undefined}
       minW="0"
     >
       <DayField
@@ -57,13 +52,11 @@ export function ShowingCard({
         empty={empty}
         invalid={
           // Only an end before the start is about both days.
-          name === 'endsOn'
-            ? Boolean(errors.endsOn)
-            : errors.endsOn === text.period.error
+          name === 'endsOn' ? Boolean(error) : error === text.period.error
         }
         label={label}
         locale={locale}
-        onChange={(value) => change({ [name]: value })}
+        onChange={(value) => onChange?.({ [name]: value })}
         tooEarly={text.period.error}
         value={values[name]}
       />
@@ -76,18 +69,8 @@ export function ShowingCard({
       title={text.showingSettings.title}
     >
       <VStack gap="20px">
-        <SelectField
-          disabled={locked}
-          id="banner-positionId"
-          label={text.position}
-          onChange={(positionId) => change({ positionId })}
-          options={positions.map(({ id, name }) => ({
-            label: name,
-            value: id,
-          }))}
-          value={values.positionId}
-        />
-        <VStack gap="8px" id="banner-endsOn">
+        {before}
+        <VStack gap="8px" id={`${id}-endsOn`}>
           <Text color="$title" typography="body600">
             {text.period.label}
           </Text>
@@ -98,22 +81,10 @@ export function ShowingCard({
             </Text>
             {day('endsOn', text.period.end, text.period.stays)}
           </Flex>
-          {errors.endsOn && (
-            <FieldError id="banner-endsOn">{errors.endsOn}</FieldError>
-          )}
+          {error && <FieldError id={`${id}-endsOn`}>{error}</FieldError>}
         </VStack>
         {appears && !locked && <Alert title={text.period.now} tone="info" />}
-        <TextField
-          disabled={locked}
-          error={errors.name}
-          help={text.name.help}
-          id="banner-name"
-          label={text.name.label}
-          maxLength={200}
-          onChange={(event) => change({ name: event.target.value })}
-          placeholder={text.name.placeholder}
-          value={values.name}
-        />
+        {after}
       </VStack>
     </SideCard>
   )
