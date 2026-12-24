@@ -24,7 +24,7 @@ use yeollin_core::{
     SubscriberRegistration, EXPORT_ENV_VAR, EXPORT_SCHEMA_VERSION,
 };
 use yeollin_plugin::{
-    AdminPages, CommandContext, PluginCommand, PluginMetadata, RedirectResolver, TrustedProxies,
+    AdminPages, ClientIp, CommandContext, PluginCommand, PluginMetadata, RedirectResolver, TrustedProxies,
     WidgetRegistry,
 };
 
@@ -802,11 +802,13 @@ impl YeollinAppBuilder {
             if let Some(lookup) = session_lookup {
                 let database = self.database.clone();
                 auth_state = auth_state.with_session_check(Arc::new(move |extensions, user| {
-                    // `run` adds a lazily opened connection to every request.
+                    // `run` adds a lazily opened connection to every request, and
+                    // the server the address.
                     let answer = extensions
                         .get::<DatabaseConnection>()
                         .or(database.as_ref())
-                        .map(|db| lookup(db.clone(), user));
+                        .zip(extensions.get::<ClientIp>())
+                        .map(|(db, address)| lookup(db.clone(), *address, user));
                     Box::pin(async move {
                         answer.ok_or(SessionUnavailable)?.await.map_err(|error| {
                             tracing::error!(%error, "session lookup failed");

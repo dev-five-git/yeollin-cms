@@ -109,7 +109,7 @@ collected automatically.
 | `settings_check` | no | function | Refuse settings that do not fit the data. Runs in the transaction that saves them. |
 | `collections` | no | expression list | Register compile-time typed content collections and their generated CRUD surfaces. |
 | `subscribers` | no | expression list | Register observe-only Inline or Deferred event subscribers. |
-| `session_lookup` | no | function | Check every access token against the session it was issued for. For the one plugin that issues tokens. |
+| `session_lookup` | no | function | Check every access token against the session it was issued for and the address (`ClientIp`) it is used from. For the one plugin that issues tokens. |
 | `widgets` | no | expression list | Offer numbers and charts for the dashboard. See [Dashboard widgets](#dashboard-widgets). |
 | `commands` | no | expression list | Register tasks an operator runs on the server. See [Server commands](#server-commands). |
 | `public_api_routes` | no | string-literal list | Exact, fixed suffixes below this plugin's API namespace that do not require authentication. |

@@ -14,6 +14,7 @@ pub use config::{AuthConfig, MIN_JWT_SECRET_LEN};
 pub use error::AuthError;
 pub use jwt::{generate_access_token, generate_token, verify_token, TokenPair};
 pub use middleware::{
-    auth_middleware, extract_token, AuthState, CurrentUser, SessionCheck, SessionUnavailable,
+    auth_middleware, extract_token, AuthState, CurrentUser, SessionCheck, SessionState,
+    SessionUnavailable,
 };
 pub use password::{hash_password, verify_password};

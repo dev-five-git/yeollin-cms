@@ -9,6 +9,7 @@ pub mod models;
 pub mod otp;
 mod recovery;
 pub mod routes;
+pub mod security;
 pub mod setup;
 pub mod throttle;
 pub mod token;
@@ -56,11 +57,18 @@ yeollin_plugin::yeollin_plugin! {
     on_init: initialize,
     public_api_routes: ["/setup", "/setup/verify"],
     session_lookup: live::lookup,
-    commands: [yeollin_plugin::PluginCommand::new(
-        "recover-admin",
-        "[username]  Give a locked-out administrator a temporary password",
-        recovery::recover_admin,
-    )],
+    commands: [
+        yeollin_plugin::PluginCommand::new(
+            "recover-admin",
+            "[username]  Give a locked-out administrator a temporary password",
+            recovery::recover_admin,
+        ),
+        yeollin_plugin::PluginCommand::new(
+            "allow-every-address",
+            "Turn off the limit on where administrators sign in from",
+            security::allow_every_address,
+        ),
+    ],
 }
 
 async fn initialize(db: DatabaseConnection) -> anyhow::Result<()> {

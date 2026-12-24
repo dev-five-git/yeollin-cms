@@ -2162,6 +2162,170 @@ async fn assembled_system_throttles_repeated_failures() {
     assert_eq!(correct.status(), 429);
 }
 
+/// Everything here goes through a proxy on this computer that tells the address.
+#[tokio::test]
+async fn assembled_system_limits_the_admin_to_allowed_addresses() {
+    use reqwest::Method;
+
+    const OFFICE: &str = "203.0.113.24";
+    const HOME: &str = "198.51.100.17";
+
+    let server = start_with(&[
+        ("YEOLLIN_ADMIN_USERNAME", ADMIN),
+        ("YEOLLIN_ADMIN_PASSWORD", PASSWORD),
+        ("YEOLLIN_TRUSTED_PROXIES", "127.0.0.1, ::1"),
+    ])
+    .await;
+    let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .unwrap();
+    let send = async |method: Method, path: &str, from: &str, token: &str, body: Value| {
+        let mut request = client.request(method, server.url(path)).header("x-forwarded-for", from);
+        if !token.is_empty() {
+            request = request.bearer_auth(token);
+        }
+        let response = request.json(&body).send().await.unwrap();
+        (response.status().as_u16(), response.json::<Value>().await.unwrap_or_default())
+    };
+    let sign_in = async |from: &str| {
+        let body = serde_json::json!({ "username": ADMIN, "password": PASSWORD });
+        send(Method::POST, "/api/auth/login", from, "", body).await
+    };
+    let (_, office) = sign_in(OFFICE).await;
+    let (_, home) = sign_in(HOME).await;
+    let office = office["access_token"].as_str().unwrap();
+    let refresh = serde_json::json!({ "refresh_token": home["refresh_token"] });
+    let home = home["access_token"].as_str().unwrap();
+
+    let security = "/api/auth/security";
+    let (code, first) = send(Method::GET, security, OFFICE, office, Value::Null).await;
+    assert_eq!((code, &first["yourAddress"]), (200, &OFFICE.into()));
+    assert_eq!(first["settings"]["limitAddresses"], false);
+    let limited = |ranges: &[&str], lock_me_out: bool| {
+        let ranges: Vec<_> = ranges
+            .iter()
+            .map(|range| serde_json::json!({ "range": range, "note": "본사" }))
+            .collect();
+        serde_json::json!({
+            "settings": {
+                "limitAddresses": true, "allowedAddresses": ranges,
+                "maxFailures": 5, "lockMinutes": 5, "idleMinutes": 30,
+            },
+            "lockMeOut": lock_me_out,
+        })
+    };
+    let (code, answer) = send(Method::PUT, security, OFFICE, office, limited(&[], true)).await;
+    assert_eq!((code, &answer["code"]), (400, &"NO_ALLOWED_ADDRESS".into()));
+    let (code, answer) = send(Method::PUT, security, OFFICE, office, limited(&[HOME], false)).await;
+    assert_eq!((code, &answer["code"]), (409, &"OWN_ADDRESS_NOT_ALLOWED".into()));
+    let (code, answer) = send(Method::GET, "/api/auth/me", HOME, home, Value::Null).await;
+    assert_eq!(code, 200, "a refused change applies to nobody: {answer}");
+
+    let office_only = limited(&["203.0.113.0/24"], false);
+    assert_eq!(send(Method::PUT, security, OFFICE, office, office_only).await.0, 200);
+    assert_eq!(send(Method::GET, "/api/auth/me", OFFICE, office, Value::Null).await.0, 200);
+    for (method, path, token, body) in [
+        (Method::GET, "/api/auth/me", home, Value::Null),
+        (Method::GET, "/api/content/pages", home, Value::Null),
+        (Method::POST, "/api/auth/refresh", "", refresh.clone()),
+    ] {
+        let (code, answer) = send(method, path, HOME, token, body).await;
+        assert_eq!((code, &answer["code"]), (403, &"ADDRESS_NOT_ALLOWED".into()), "{path}");
+    }
+    let (code, answer) = sign_in(HOME).await;
+    assert_eq!((code, &answer["code"]), (403, &"ADDRESS_NOT_ALLOWED".into()));
+    let page = client
+        .get(server.url("/"))
+        .header("x-forwarded-for", HOME)
+        .bearer_auth(home)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(page.headers()["location"], "/signin?reason=address");
+    let site = send(Method::GET, "/api/site/public", HOME, "", Value::Null).await;
+    assert_eq!(site.0, 200, "the site itself stays open to everyone");
+
+    // Nobody can sign in from the only address that is left.
+    let nowhere = limited(&["192.0.2.45"], true);
+    assert_eq!(send(Method::PUT, security, OFFICE, office, nowhere).await.0, 200);
+    assert_eq!(sign_in(OFFICE).await.0, 403);
+    let recovered = run_command(&server, &["auth", "recover-admin"]).await;
+    assert!(recovered.status.success(), "{recovered:?}");
+    assert_eq!(sign_in(OFFICE).await.0, 403, "a lost password opens no addresses");
+    let opened = run_command(&server, &["auth", "allow-every-address"]).await;
+    assert!(opened.status.success(), "{opened:?}");
+    let (code, _) = sign_in(HOME).await;
+    assert_eq!(code, 401, "the address may try, and the old password is gone");
+
+    let db = Database::connect(server.database_url()).await.unwrap();
+    let query = |sql: &str| Statement::from_string(DbBackend::Sqlite, sql);
+    let kept = query("SELECT value FROM settings WHERE plugin_name = 'auth'");
+    let kept: Value = db.query_one_raw(kept).await.unwrap().unwrap().try_get("", "value").unwrap();
+    assert_eq!(kept["limitAddresses"], false);
+    assert_eq!(kept["allowedAddresses"][0]["range"], "192.0.2.45");
+    let names = query("SELECT name FROM events WHERE audit AND name LIKE 'auth.%' ORDER BY id");
+    let names: Vec<String> = db
+        .query_all_raw(names)
+        .await
+        .unwrap()
+        .iter()
+        .map(|row| row.try_get("", "name").unwrap())
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "auth.security.changed",
+            "auth.security.changed",
+            "auth.admin.recovered",
+            "auth.address_limit.turned_off",
+        ]
+    );
+}
+
+#[tokio::test]
+async fn assembled_system_locks_and_signs_out_as_the_settings_say() {
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let token = admin_token(&client, &server).await;
+    let save = async |max_failures: u32, lock_minutes: u32, idle_minutes: u32| {
+        let response = client
+            .put(server.url("/api/auth/security"))
+            .bearer_auth(&token)
+            .json(&serde_json::json!({ "settings": {
+                "limitAddresses": false, "allowedAddresses": [], "maxFailures": max_failures,
+                "lockMinutes": lock_minutes, "idleMinutes": idle_minutes,
+            }}))
+            .send()
+            .await
+            .unwrap();
+        response.status().as_u16()
+    };
+    assert_eq!(save(2, 5, 30).await, 400);
+    assert_eq!(save(3, 10, 120).await, 400);
+    assert_eq!(save(3, 10, 20).await, 200);
+    let me: Value = me(&client, &server, &token).await.json().await.unwrap();
+    assert_eq!(me["idleTimeoutSeconds"], 1200);
+
+    for _ in 0..3 {
+        assert_eq!(login(&client, &server, "wrong").await.status(), 401);
+    }
+    let locked = login(&client, &server, PASSWORD).await;
+    assert_eq!(locked.status(), 429);
+    let locked: Value = locked.json().await.unwrap();
+    assert_eq!((&locked["maxAttempts"], &locked["lockMinutes"]), (&3.into(), &10.into()));
+
+    add_user(&client, &server, &token, "haneul").await;
+    let (member, _) = sign_in(&client, &server, "haneul").await;
+    let refused = client
+        .get(server.url("/api/auth/security"))
+        .bearer_auth(&member)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(refused.status(), 403);
+}
+
 /// Fail to sign in from this address, as a proxy on this computer reports it.
 async fn fail_from(client: &reqwest::Client, server: &Server, forwarded: &str) -> u16 {
     client

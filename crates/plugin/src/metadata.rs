@@ -1,11 +1,11 @@
 //! Plugin metadata definitions
 
-use crate::{FrontendAssets, Widget};
+use crate::{ClientIp, FrontendAssets, Widget};
 use axum::Router;
 use sea_orm::DatabaseConnection;
 use std::future::Future;
 use std::pin::Pin;
-use yeollin_auth::CurrentUser;
+use yeollin_auth::{CurrentUser, SessionState};
 use yeollin_core::{
     ContentCollectionRegistration, EventBus, SettingsRegistration, SubscriberRegistration,
 };
@@ -41,14 +41,14 @@ pub type PluginInitFn = Box<
         + Sync,
 >;
 
-/// Looks up the session behind a verified access token.
-///
-/// Returns the user as they are now, or `None` once the session has ended.
+/// Looks up the session behind a verified access token, for a request that comes
+/// from this address.
 pub type SessionLookup = Box<
     dyn Fn(
             DatabaseConnection,
+            ClientIp,
             CurrentUser,
-        ) -> Pin<Box<dyn Future<Output = anyhow::Result<Option<CurrentUser>>> + Send>>
+        ) -> Pin<Box<dyn Future<Output = anyhow::Result<SessionState>> + Send>>
         + Send
         + Sync,
 >;
@@ -354,10 +354,12 @@ impl PluginMetadataBuilder {
     /// accepts one lookup.
     pub fn session_lookup<F, Fut>(mut self, f: F) -> Self
     where
-        F: Fn(DatabaseConnection, CurrentUser) -> Fut + Send + Sync + 'static,
-        Fut: Future<Output = anyhow::Result<Option<CurrentUser>>> + Send + 'static,
+        F: Fn(DatabaseConnection, ClientIp, CurrentUser) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = anyhow::Result<SessionState>> + Send + 'static,
     {
-        self.session_lookup = Some(Box::new(move |db, user| Box::pin(f(db, user))));
+        self.session_lookup = Some(Box::new(move |db, address, user| {
+            Box::pin(f(db, address, user))
+        }));
         self
     }
 

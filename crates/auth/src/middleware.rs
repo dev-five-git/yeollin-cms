@@ -20,13 +20,22 @@ use crate::jwt::verify_token;
 #[derive(Debug, Clone, Copy)]
 pub struct SessionUnavailable;
 
+/// What became of the session behind a token.
+#[derive(Debug, Clone)]
+pub enum SessionState {
+    /// With the user as they are now.
+    Live(CurrentUser),
+    Ended,
+    /// The request comes from an address that may not use the admin.
+    AddressNotAllowed,
+}
+
 type SessionAnswer =
-    Pin<Box<dyn Future<Output = Result<Option<CurrentUser>, SessionUnavailable>> + Send>>;
+    Pin<Box<dyn Future<Output = Result<SessionState, SessionUnavailable>> + Send>>;
 
 /// Decides whether a verified token still belongs to a live session.
 ///
-/// A signature only proves that this server issued the token. The check answers
-/// with the user as they are now, or `None` once the session has ended.
+/// A signature only proves that this server issued the token.
 pub type SessionCheck = Arc<dyn Fn(&Extensions, CurrentUser) -> SessionAnswer + Send + Sync>;
 
 /// Auth state for middleware
@@ -111,9 +120,15 @@ pub async fn auth_middleware(
             .filter(|claims| claims.is_access_token())
             .map(CurrentUser::from)
     });
+    let mut address_allowed = true;
     if let (Some(check), Some(user)) = (&state.session_check, valid_user.clone()) {
         match check(request.extensions(), user).await {
-            Ok(user) => valid_user = user,
+            Ok(SessionState::Live(user)) => valid_user = Some(user),
+            Ok(SessionState::Ended) => valid_user = None,
+            Ok(SessionState::AddressNotAllowed) => {
+                valid_user = None;
+                address_allowed = false;
+            }
             // The session is probably fine, so do not send the person to sign in.
             Err(SessionUnavailable) if path.starts_with("/api/") => {
                 return (
@@ -147,6 +162,7 @@ pub async fn auth_middleware(
             request.extensions_mut().insert(user);
             next.run(request).await
         }
+        None if !address_allowed => address_response(&state.config, &path),
         None => unauthorized_response(&state.config, &request),
     }
 }
@@ -228,6 +244,22 @@ fn unauthorized_response(config: &AuthConfig, request: &Request) -> Response {
             .into_response()
     } else {
         Redirect::temporary(&signin_location(config, request)).into_response()
+    }
+}
+
+/// Tell people whose address may not use the admin why it does not open.
+fn address_response(config: &AuthConfig, path: &str) -> Response {
+    if path.starts_with("/api/") {
+        (
+            StatusCode::FORBIDDEN,
+            axum::Json(serde_json::json!({
+                "error": "The admin cannot be used from this address",
+                "code": "ADDRESS_NOT_ALLOWED"
+            })),
+        )
+            .into_response()
+    } else {
+        Redirect::temporary(&format!("{}?reason=address", config.signin_redirect)).into_response()
     }
 }
 
