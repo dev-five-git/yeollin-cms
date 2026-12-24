@@ -334,7 +334,7 @@ function ArrangeCards({
                   label={text.show(item.name)}
                   onChange={(shown) => onShow(position, shown)}
                 >
-                  {text.shownColumn}
+                  {item.shown ? text.shown : text.hidden}
                 </Switch>
               </Flex>
             </VStack>

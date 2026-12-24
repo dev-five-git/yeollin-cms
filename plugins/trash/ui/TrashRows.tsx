@@ -96,8 +96,8 @@ export function TrashRows({
     </>
   )
   const expiry = (row: TrashRow) => (
-    <Flex alignItems="center" gap="8px">
-      <Text color="$text" typography="body">
+    <Flex alignItems="center" columnGap="8px" flexWrap="wrap" rowGap="2px">
+      <Text color="$text" typography="body" whiteSpace="nowrap">
         {row.expiresDay}
       </Text>
       <Badge tone={row.days <= SOON ? 'warning' : 'neutral'}>
@@ -111,7 +111,7 @@ export function TrashRows({
     { key: 'kind', title: columns.kind, width: upTo(100, 80) },
     { key: 'deletedBy', title: columns.deletedBy, width: upTo(120, 96) },
     { key: 'deletedAt', title: columns.deletedAt, width: upTo(180, 156) },
-    { key: 'expires', title: columns.expires, width: upTo(200, 164) },
+    { key: 'expires', title: columns.expires, width: upTo(200, 192) },
   ]
 
   return (

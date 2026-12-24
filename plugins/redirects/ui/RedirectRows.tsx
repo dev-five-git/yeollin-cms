@@ -62,6 +62,7 @@ export function RedirectRows({
             onSelect: () => onEdit(redirect),
           },
           {
+            danger: true,
             icon: <TrashIcon size={20} />,
             label: text.delete,
             onSelect: () => onDelete(redirect),

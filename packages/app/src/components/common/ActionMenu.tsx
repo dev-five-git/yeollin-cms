@@ -1,6 +1,6 @@
 'use client'
 
-import { Box, Button, Flex, Text, VStack } from '@devup-ui/react'
+import { Box, Button, Flex, keyframes, Text, VStack } from '@devup-ui/react'
 import {
   Fragment,
   type KeyboardEvent,
@@ -25,6 +25,11 @@ interface Place {
   right: number
   top?: number
 }
+
+const appear = keyframes({
+  from: { opacity: 0, transform: 'translateY(-4px)' },
+})
+const vanish = keyframes({ to: { opacity: 0, transform: 'translateY(-4px)' } })
 
 const GAP = 4
 const EDGE = 16
@@ -58,20 +63,26 @@ export function ActionMenu({
 }) {
   const menu = useRef<HTMLDivElement>(null)
   const [place, setPlace] = useState<Place | null>(null)
+  const [closing, setClosing] = useState(false)
   const [sheet, setSheet] = useState(false)
 
   const options = () => [
     ...(menu.current?.querySelectorAll<HTMLElement>('[role=menuitem]') ?? []),
   ]
 
+  const opened = place !== null && !closing
+  /** It leaves the page once it has faded. */
+  const close = () => setClosing(true)
+
   const open = () => {
     if (!window.matchMedia(DESKTOP).matches) return setSheet(true)
-    if (place) return setPlace(null)
+    if (opened) return close()
     const box = document.getElementById(id)?.getBoundingClientRect()
     if (!box) return
     const groups = actions.filter((action) => action.separated).length
     const height = actions.length * 40 + groups * 9 + 18
     const right = document.documentElement.clientWidth - box.right
+    setClosing(false)
     // Above the button where there is no room below.
     setPlace(
       box.bottom + GAP + height + EDGE > window.innerHeight && box.top > height
@@ -80,11 +91,9 @@ export function ActionMenu({
     )
   }
 
-  const opened = place !== null
   useEffect(() => {
     if (!opened) return
     options()[0]?.focus({ preventScroll: true })
-    const close = () => setPlace(null)
     const dismiss = (event: PointerEvent) => {
       const target = event.target as Element
       if (!menu.current?.contains(target) && !target.closest(`#${id}`)) close()
@@ -101,7 +110,7 @@ export function ActionMenu({
   }, [id, opened])
 
   const back = () => {
-    setPlace(null)
+    close()
     document.getElementById(id)?.focus()
   }
 
@@ -121,7 +130,7 @@ export function ActionMenu({
       event.preventDefault()
       back()
     } else if (event.key === 'Tab') {
-      setPlace(null)
+      close()
     }
   }
 
@@ -136,13 +145,21 @@ export function ActionMenu({
       {place && (
         <VStack
           ref={menu}
+          _motionReduce={{ animationDuration: '1ms' }}
+          animation={
+            closing ? `${vanish} 150ms ease forwards` : `${appear} 150ms ease`
+          }
           aria-label={label}
           bg="$containerBackground"
           border="solid 1px $border"
           borderRadius="12px"
           boxShadow="0 4px 16px $shadow"
+          onAnimationEnd={() => {
+            if (closing) setPlace(null)
+          }}
           onKeyDown={handleKey}
           p="8px"
+          pointerEvents={closing ? 'none' : 'auto'}
           pos="fixed"
           role="menu"
           style={{ ...place, width }}
@@ -183,7 +200,7 @@ export function ActionMenu({
               >
                 <Flex
                   aria-hidden="true"
-                  color={large ? '$caption' : undefined}
+                  color={large && !action.danger ? '$caption' : undefined}
                   flexShrink={0}
                 >
                   {action.icon}

@@ -319,7 +319,9 @@ export function ContentEditor({
     if (publish || entry?.status === 'published') {
       Object.assign(found, missingErrors(missingIn(draft, needed)))
     }
-    if (!isSlug(slug)) found.slug = words.slugError
+    if (!isSlug(slug)) {
+      found.slug = slug ? words.slugError : words.slugMissing
+    }
     if (Object.keys(found).length > 0) {
       refuse(owner, found)
       return false
@@ -729,6 +731,7 @@ export function ContentEditor({
   )
 
   const deleteAction = entry && {
+    danger: true,
     disabled: busy,
     icon: <TrashIcon size={16} />,
     label: listWords.delete,

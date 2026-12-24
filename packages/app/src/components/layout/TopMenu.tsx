@@ -28,9 +28,15 @@ export function TopMenu({
     const row = list.current
     const current = row?.querySelector<HTMLElement>('[aria-current=page]')
     if (!row || !current) return
-    // Moves only this row; scrollIntoView could also scroll the page.
-    row.scrollLeft =
-      current.offsetLeft - (row.clientWidth - current.offsetWidth) / 2
+    const center = () => {
+      // Moves only this row; scrollIntoView could also scroll the page.
+      row.scrollLeft =
+        current.offsetLeft - (row.clientWidth - current.offsetWidth) / 2
+    }
+    // Also tells the first size, and that the row shows again.
+    const sizes = new ResizeObserver(center)
+    sizes.observe(row)
+    return () => sizes.disconnect()
     // Links that need a role arrive later, the current one possibly among them.
   }, [active, links.length])
 
