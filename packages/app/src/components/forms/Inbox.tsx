@@ -190,11 +190,16 @@ function Responses() {
     change({ page })
   }
 
-  const download = async (reason: ExportReason, detail: string) => {
+  const download = async (
+    reason: ExportReason,
+    detail: string,
+    signal: AbortSignal,
+  ) => {
     const file = await exportSubmissions(
       { formId, period, search },
       reason,
       detail,
+      signal,
     )
     await downloadExcel(
       // Some of these cannot be in the name of a file.
@@ -207,6 +212,7 @@ function Responses() {
           typeof value === 'number' ? value : answerText(kind, value, text),
         ),
       ]),
+      signal,
     )
     showToast(text.downloaded(file.submissions.length))
   }
@@ -284,7 +290,7 @@ function Responses() {
       ) : (
         <ListMessage
           icon={<MagnifyingGlassIcon size={24} />}
-          title={words.none}
+          title={search ? words.none : text.noneInPeriod}
         >
           {!usual && (
             <Button
@@ -348,8 +354,21 @@ function Responses() {
           gap={['12px', '16px']}
         >
           <ListTools
+            after={
+              custom && (
+                <PeriodField
+                  label={text.period}
+                  locale={locale}
+                  onChange={(range) => change({ period: range })}
+                  range={period}
+                  text={dashboardText(locale).picker}
+                  today={todayAt(timeZone)}
+                />
+              )
+            }
             filters={[
               {
+                always: true,
                 id: 'form',
                 label: text.form,
                 leading: true,
@@ -363,6 +382,7 @@ function Responses() {
                 value: formId,
               },
               {
+                always: true,
                 id: 'period',
                 label: text.period,
                 options: [
@@ -384,18 +404,6 @@ function Responses() {
             placeholder={text.search}
             search={search}
           />
-          {custom && (
-            <Box w={['100%', '300px']}>
-              <PeriodField
-                label={text.period}
-                locale={locale}
-                onChange={(range) => change({ period: range })}
-                range={period}
-                text={dashboardText(locale).picker}
-                today={todayAt(timeZone)}
-              />
-            </Box>
-          )}
         </VStack>
         <Grid
           alignItems="flex-start"

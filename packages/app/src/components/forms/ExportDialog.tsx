@@ -3,7 +3,7 @@
 import { Flex, keyframes, Text, VStack } from '@devup-ui/react'
 import { CircleNotchIcon } from '@phosphor-icons/react/dist/ssr/CircleNotch'
 import { DownloadSimpleIcon } from '@phosphor-icons/react/dist/ssr/DownloadSimple'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { Alert } from '@/components/common/Alert'
 import { Button } from '@/components/common/Button'
@@ -20,8 +20,12 @@ const MAX_DETAIL = 200
 
 interface ExportDialogProps {
   onClose: () => void
-  /** Makes the file. Refuses if it could not. */
-  onExport: (reason: ExportReason, detail: string) => Promise<void>
+  /** Makes the file. Refuses if it could not, or if the dialog was closed. */
+  onExport: (
+    reason: ExportReason,
+    detail: string,
+    signal: AbortSignal,
+  ) => Promise<void>
   text: InboxText
 }
 
@@ -40,7 +44,14 @@ export function ExportDialog(props: ExportDialogProps) {
 
 function ExportForm({ onExport, text }: ExportDialogProps) {
   const words = text.export
-  const close = useCloseModal()
+  const closeModal = useCloseModal()
+  const running = useRef<AbortController>(null)
+  // Whoever closes the dialog does not want the file any more.
+  useEffect(() => () => running.current?.abort(), [])
+  const close = () => {
+    running.current?.abort()
+    closeModal()
+  }
   const [reason, setReason] = useState<'' | ExportReason>('')
   const [detail, setDetail] = useState('')
   const [checked, setChecked] = useState(false)
@@ -58,12 +69,14 @@ function ExportForm({ onExport, text }: ExportDialogProps) {
       return
     }
     setState('busy')
+    const run = new AbortController()
+    running.current = run
     try {
-      await onExport(reason, detail.trim())
-      close()
+      await onExport(reason, detail.trim(), run.signal)
+      closeModal()
     } catch {
       // The page behind the dialog cannot show it.
-      setState('failed')
+      if (!run.signal.aborted) setState('failed')
     }
   }
 

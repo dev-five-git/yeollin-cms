@@ -191,11 +191,13 @@ export const exportSubmissions = (
   { formId, period, search }: SubmissionConditions,
   reason: ExportReason,
   reasonDetail: string,
+  signal: AbortSignal,
 ) =>
   request<SubmissionExport>('/submissions/export', {
     body: JSON.stringify({ formId, reason, reasonDetail, search, ...period }),
     headers: { 'Content-Type': 'application/json' },
     method: 'POST',
+    signal,
   })
 
 /** Files have no public address, so a link to them could not tell of a failure. */
