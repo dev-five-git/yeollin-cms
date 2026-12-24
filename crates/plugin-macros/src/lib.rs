@@ -7,7 +7,7 @@
 use proc_macro::TokenStream;
 use quote::{format_ident, quote};
 use syn::{
-    bracketed,
+    braced, bracketed,
     parse::{Parse, ParseStream},
     parse_macro_input,
     punctuated::Punctuated,
@@ -656,6 +656,8 @@ struct PluginDef {
     api_base: Option<LitStr>,
     settings: Option<Path>,
     settings_check: Option<Path>,
+    /// Settings that are lists, with the property that names their items.
+    settings_lists: Vec<(String, LitStr)>,
     collections: Vec<Expr>,
     subscribers: Vec<Expr>,
     public_api_routes: Vec<LitStr>,
@@ -681,6 +683,7 @@ impl Parse for PluginDef {
         let mut api_base: Option<LitStr> = None;
         let mut settings: Option<Path> = None;
         let mut settings_check: Option<Path> = None;
+        let mut settings_lists = vec![];
         let mut collections = vec![];
         let mut subscribers = vec![];
         let mut public_api_routes = vec![];
@@ -730,6 +733,18 @@ impl Parse for PluginDef {
                 }
                 "settings_check" => {
                     settings_check = Some(input.parse()?);
+                }
+                "settings_lists" => {
+                    let content;
+                    braced!(content in input);
+                    while !content.is_empty() {
+                        let list: Ident = content.parse()?;
+                        content.parse::<Token![:]>()?;
+                        settings_lists.push((list.to_string(), content.parse()?));
+                        if !content.is_empty() {
+                            content.parse::<Token![,]>()?;
+                        }
+                    }
                 }
                 "settings" => {
                     settings = Some(input.parse()?);
@@ -812,6 +827,7 @@ impl Parse for PluginDef {
             api_base,
             settings,
             settings_check,
+            settings_lists,
             collections,
             subscribers,
             public_api_routes,
@@ -1089,6 +1105,7 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
     let settings_check = def.settings_check.as_ref().map(|check| {
         quote! { #check(transaction.connection(), &value).await?; }
     });
+    let settings_lists = def.settings_lists.iter().map(|(list, name)| quote! { (#list, #name) });
     let titles: Vec<_> = [&def.title, &def.title_ko].into_iter().flatten().collect();
     let settings_tokens = def.settings.as_ref().map(|settings_type| {
         quote! {
@@ -1104,24 +1121,29 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
                 ))
             }
 
-            pub async fn __yeollin_put_plugin_settings(
+            pub async fn __yeollin_patch_plugin_settings(
                 yeollin_plugin::vespera::axum::Extension(settings):
                     yeollin_plugin::vespera::axum::Extension<yeollin_plugin::SettingsStore>,
                 yeollin_plugin::vespera::axum::Extension(events):
                     yeollin_plugin::vespera::axum::Extension<yeollin_plugin::EventBus>,
                 yeollin_plugin::vespera::axum::Extension(current):
                     yeollin_plugin::vespera::axum::Extension<yeollin_plugin::CurrentUser>,
-                yeollin_plugin::vespera::axum::Json(value):
-                    yeollin_plugin::vespera::axum::Json<#settings_type>,
+                yeollin_plugin::vespera::axum::Json(changes):
+                    yeollin_plugin::vespera::axum::Json<yeollin_plugin::serde_json::Value>,
             ) -> Result<yeollin_plugin::vespera::axum::Json<#settings_type>, yeollin_plugin::PluginError> {
                 yeollin_plugin::Authorize::require_role(&current, "admin")?;
                 let mut transaction = events.begin().await?;
-                #settings_check
                 let before = yeollin_plugin::SettingsStore::read_persisted::<#settings_type>(
                     transaction.connection(),
                     #name_lit,
                 )
                 .await?;
+                let value = yeollin_plugin::change_settings::<#settings_type>(
+                    &before,
+                    changes,
+                    &[#(#settings_lists),*],
+                )?;
+                #settings_check
                 let saved = settings
                     .set_in::<#settings_type>(transaction.connection(), #name_lit, value)
                     .await?;
@@ -1146,7 +1168,7 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
             yeollin_plugin::vespera::axum::Router::new().route(
                 #api_path,
                 yeollin_plugin::vespera::axum::routing::get(__yeollin_get_plugin_settings)
-                    .put(__yeollin_put_plugin_settings),
+                    .patch(__yeollin_patch_plugin_settings),
             )
         }
     } else {
@@ -1490,6 +1512,21 @@ mod api_base_tests {
             def.settings.unwrap().segments.last().unwrap().ident,
             "Settings"
         );
+    }
+
+    #[test]
+    fn settings_that_are_lists_say_what_names_their_items() {
+        let def: PluginDef = syn::parse_str(
+            r#"name: "x", settings_lists: { languages: "code", widgets: "id" }, author: "y""#,
+        )
+        .unwrap();
+        let lists: Vec<_> = def
+            .settings_lists
+            .iter()
+            .map(|(list, name)| (list.as_str(), name.value()))
+            .collect();
+
+        assert_eq!(lists, [("languages", "code".to_string()), ("widgets", "id".to_string())]);
     }
 
     #[test]

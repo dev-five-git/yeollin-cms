@@ -33,6 +33,7 @@ import {
   type SecuritySettings,
 } from '@/lib/security'
 import { currentUserQuery } from '@/lib/session'
+import { changedSettings } from '@/lib/settings'
 import { showToast } from '@/lib/toast'
 
 import { accessText } from './access-text'
@@ -49,6 +50,12 @@ const NOTHING: AllowedAddress = { note: '', range: '' }
 /** The number of failures is text while someone types it. */
 type Draft = Omit<SecuritySettings, 'maxFailures'> & { maxFailures: string }
 
+interface Edit {
+  changes: Partial<Draft>
+  /** The settings that the changes were made to, whatever others save since. */
+  opened: SecuritySettings
+}
+
 const fits = (failures: string) =>
   /^\d+$/.test(failures) &&
   Number(failures) >= FAILURES.least &&
@@ -60,26 +67,29 @@ export function AccessSecurity() {
   const text = accessText(locale)
   const client = useQueryClient()
   const { data, error, refetch } = useQuery(securityQuery)
-  // Only what someone changed.
-  const [changes, setChanges] = useState<Partial<Draft>>({})
+  // Nothing until someone changes something.
+  const [edit, setEdit] = useState<Edit | null>(null)
   const [entry, setEntry] = useState(NOTHING)
   const [mistake, setMistake] = useState<AddressMistake>()
   const [failuresRefused, setFailuresRefused] = useState(false)
   const [saving, setSaving] = useState(false)
   /** What would lock this browser out, until someone decides. */
-  const [risky, setRisky] = useState<SecuritySettings | null>(null)
+  const [risky, setRisky] = useState<Record<string, unknown> | null>(null)
 
-  const saved: Draft | undefined = data && {
-    ...data.settings,
-    maxFailures: String(data.settings.maxFailures),
+  const opened = edit?.opened ?? data?.settings
+  const saved: Draft | undefined = opened && {
+    ...opened,
+    maxFailures: String(opened.maxFailures),
   }
-  const draft = saved && { ...saved, ...changes }
+  const draft = saved && { ...saved, ...edit?.changes }
   const changed =
     draft &&
     (entry.range.trim() !== '' ||
       JSON.stringify(draft) !== JSON.stringify(saved))
 
-  const change = (next: Partial<Draft>) => setChanges({ ...changes, ...next })
+  const change = (next: Partial<Draft>) => {
+    if (opened) setEdit({ changes: { ...edit?.changes, ...next }, opened })
+  }
 
   /** The list with what is typed, or what is wrong with it. */
   const withEntry = (
@@ -107,7 +117,10 @@ export function AccessSecurity() {
     document.getElementById(NEW_ADDRESS)?.focus()
   }
 
-  const send = async (settings: SecuritySettings, lockMeOut: boolean) => {
+  const send = async (
+    settings: Record<string, unknown>,
+    lockMeOut: boolean,
+  ) => {
     setSaving(true)
     try {
       const answer = await saveSecurity(settings, lockMeOut)
@@ -116,7 +129,7 @@ export function AccessSecurity() {
       } else {
         client.setQueryData(securityQuery.queryKey, answer)
         // What someone changed in the meantime is not saved yet.
-        setChanges((now) => (now === changes ? {} : now))
+        setEdit((now) => (now === edit ? null : now))
         setEntry((now) => (now === entry ? NOTHING : now))
         showToast(text.saved)
         // It tells how long the page may sit unused. Someone who locked
@@ -130,7 +143,7 @@ export function AccessSecurity() {
   }
 
   const save = () => {
-    if (!draft || saving) return
+    if (!draft || !opened || saving) return
     // An address that is typed but not added yet is meant to be saved as well.
     const addresses = entry.range.trim()
       ? withEntry(draft.allowedAddresses)
@@ -149,14 +162,12 @@ export function AccessSecurity() {
       document.getElementById(wrong[0])?.focus()
       return
     }
-    void send(
-      {
-        ...draft,
-        allowedAddresses: addresses,
-        maxFailures: Number(maxFailures),
-      },
-      false,
-    )
+    const now = {
+      ...draft,
+      allowedAddresses: addresses,
+      maxFailures: Number(maxFailures),
+    }
+    void send(changedSettings(opened, now), false)
   }
 
   const saveButton = (

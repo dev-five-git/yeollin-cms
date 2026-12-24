@@ -1,5 +1,6 @@
 import { rangeKey } from './address-range'
 import type { Administrator, Role } from './administrators'
+import type { Shortcut } from './dashboard'
 import { answerAudit, demoRecords } from './mock-audit'
 import {
   answerContent,
@@ -8,6 +9,7 @@ import {
   type DemoEntry,
 } from './mock-content'
 import { answerSubmissions, demoForms, demoSubmissions } from './mock-forms'
+import { mergeSettings } from './mock-settings'
 import type { SecuritySettings } from './security'
 
 interface DemoState {
@@ -348,11 +350,12 @@ const DEMO_ADDRESS = '203.0.113.24'
 
 function handleSecurity(path: string, method: string, init?: RequestInit) {
   if (path !== '/api/auth/security') return null
-  if (method === 'PUT') {
-    const { lockMeOut, settings } = bodyOf(init) as {
+  if (method === 'PATCH') {
+    const { lockMeOut, settings: changes } = bodyOf(init) as {
       lockMeOut: boolean
-      settings: SecuritySettings
+      settings: Record<string, unknown>
     }
+    const settings = mergeSettings(state.security, changes)
     const allowed = settings.allowedAddresses.some(({ range }) =>
       rangeKey(DEMO_ADDRESS)?.startsWith(rangeKey(range) ?? '-'),
     )
@@ -473,7 +476,7 @@ function handleUsers(path: string, method: string, init?: RequestInit) {
 }
 
 interface DemoArrangement {
-  shortcuts?: Array<{ address: string; name: string; shown: boolean }>
+  shortcuts?: Shortcut[]
   widgets?: Array<{ id: string; shown: boolean }>
 }
 
@@ -570,6 +573,7 @@ function handleDashboard(path: string, method: string, url: URL) {
     .map(({ data, unit, ...widget }) => ({
       ...widget,
       new: false,
+      placed: shown.has(widget.id),
       shown: shown.get(widget.id) ?? widget.kind === 'number',
     }))
   const shortcuts = saved.shortcuts ?? []
@@ -937,8 +941,11 @@ function handleMenus(path: string, method: string, init?: RequestInit) {
 function handleSettings(path: string, method: string, init?: RequestInit) {
   if (!path.endsWith('/settings')) return null
   if (method === 'GET') return json(state.settings[path] ?? {})
-  if (method === 'PUT') {
-    state.settings[path] = bodyOf(init)
+  if (method === 'PATCH') {
+    state.settings[path] = mergeSettings(
+      state.settings[path] ?? {},
+      bodyOf(init),
+    )
     return json(state.settings[path])
   }
   return null

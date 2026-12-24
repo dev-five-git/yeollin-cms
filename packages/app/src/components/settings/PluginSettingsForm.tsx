@@ -12,6 +12,7 @@ import { SelectField } from '@/components/common/SelectField'
 import { Switch } from '@/components/common/Switch'
 import { TextInput } from '@/components/common/TextField'
 import { useLocale } from '@/lib/locale'
+import { changedSettings } from '@/lib/settings'
 import { showToast } from '@/lib/toast'
 
 import { MenuCard } from './MenuCard'
@@ -92,7 +93,7 @@ export function PluginSettingsForm({
   const [refused, setRefused] = useState<string[]>([])
   const [saving, setSaving] = useState(false)
 
-  // Lists have pages of their own. Their value goes back as it came.
+  // Lists have pages of their own.
   const fields = Object.entries(schema.properties ?? {}).filter(
     ([, { type }]) => type !== 'array' && type !== 'object',
   )
@@ -120,14 +121,17 @@ export function PluginSettingsForm({
     try {
       await inMenu.save()
       if (edited) {
-        const body = { ...draft }
-        for (const [name, field] of fields) {
-          if (isNumber(field)) body[name] = Number(draft[name])
-        }
+        const now = Object.fromEntries(
+          fields.map(([name, field]) => [
+            name,
+            isNumber(field) ? Number(draft[name]) : draft[name],
+          ]),
+        )
         const response = await fetch(apiPath, {
-          body: JSON.stringify(body),
+          // What someone else changed in the meantime stays.
+          body: JSON.stringify(changedSettings(data, now)),
           headers: { 'Content-Type': 'application/json' },
-          method: 'PUT',
+          method: 'PATCH',
         })
         if (!response.ok)
           throw new Error(`settings answered ${response.status}`)

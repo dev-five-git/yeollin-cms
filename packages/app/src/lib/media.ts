@@ -2,6 +2,7 @@ import { keepPreviousData, queryOptions } from '@tanstack/react-query'
 
 import { whileUploading } from './activity'
 import { DEMO_MODE } from './session'
+import { changedSettings } from './settings'
 
 export type MediaKind = 'document' | 'image'
 
@@ -102,11 +103,12 @@ export const mediaSettingsQuery = queryOptions({
   queryKey: [...mediaKey, 'settings'],
 })
 
-export const saveMediaSettings = (settings: MediaSettings) =>
+/** Keeps what someone else changed since the settings were `opened`. */
+export const saveMediaSettings = (opened: MediaSettings, now: MediaSettings) =>
   request<MediaSettings>('/settings', {
-    body: JSON.stringify(settings),
+    body: JSON.stringify(changedSettings(opened, now)),
     headers: { 'Content-Type': 'application/json' },
-    method: 'PUT',
+    method: 'PATCH',
   })
 
 export const mediaInfoQuery = (reference: string) =>

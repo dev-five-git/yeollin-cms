@@ -107,6 +107,7 @@ collected automatically.
 | `api_base` | no | string literal | Override the API namespace derived from `name`; never include `api`. |
 | `settings` | no | Rust type path | Register a typed settings contract and its generated API and page. |
 | `settings_check` | no | function | Refuse settings that do not fit the data. Runs in the transaction that saves them. |
+| `settings_lists` | no | `{ list: "property" }` | Settings that are lists, each with the property that names its items, so that two people can change different ones. |
 | `collections` | no | expression list | Register compile-time typed content collections and their generated CRUD surfaces. |
 | `subscribers` | no | expression list | Register observe-only Inline or Deferred event subscribers. |
 | `session_lookup` | no | function | Check every access token against the session it was issued for and the address (`ClientIp`) it is used from. For the one plugin that issues tokens. |
@@ -240,11 +241,32 @@ yeollin_plugin::yeollin_plugin! {
 }
 ```
 
-The macro adds administrator-only `GET` and `PUT` handlers at
+The macro adds administrator-only `GET` and `PATCH` handlers at
 `/api/example-memo-plugin/settings`. Values are deserialized through
 `MemoSettings` before they are written, and the framework stores exactly one
 JSON row for the plugin. Existing values survive restarts; `Default` seeds a
 new installation.
+
+A `PATCH` names only the settings that are different, such as
+`{ "compactMode": true }`. The others stay as they are stored by then, so that two
+administrators who have the page open do not undo each other's changes. A name that
+`MemoSettings` does not have is refused. On a page of your own, let
+`changedSettings(opened, now)` from `@/lib/settings` find what is different.
+
+A list is replaced as a whole, unless `settings_lists` tells what names its items:
+
+```rust
+yeollin_plugin::yeollin_plugin! {
+    name: "site",
+    settings: SiteSettings,
+    settings_lists: { languages: "code" },
+}
+```
+
+Then `{ "languages": { "set": [{ "code": "en", "public": false }], "remove": ["ja"] } }`
+changes one language, removes another, and leaves the rest alone. `"order"` takes the
+names in their new order if someone moved them. List the same property in
+`SETTING_LISTS` of `@/lib/settings`.
 
 Plugin handlers can read the same value without parsing untyped JSON:
 

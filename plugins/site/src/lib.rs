@@ -135,6 +135,7 @@ yeollin_plugin::yeollin_plugin! {
     description_ko: "사이트 이름, 기본 언어, 시간대를 정합니다.",
     settings: SiteSettings,
     settings_check: check,
+    settings_lists: { languages: "code" },
     public_api_routes: ["/public"],
 }
 

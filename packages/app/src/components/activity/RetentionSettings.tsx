@@ -50,11 +50,12 @@ export function RetentionSettings() {
   const changed = draft && KINDS.some((kind) => draft[kind] !== data[kind])
   const shorter = draft ? KINDS.filter((kind) => draft[kind] < data[kind]) : []
 
-  const store = async (next: Retention) => {
+  const store = async () => {
+    if (!data || !draft) return
     setRecords(0)
     setSaving(true)
     try {
-      const answer = await saveRetention(next)
+      const answer = await saveRetention(data, draft)
       client.setQueryData(retentionQuery.queryKey, answer)
       setChanges({})
       void client.invalidateQueries({ queryKey: auditListKey })
@@ -78,7 +79,7 @@ export function RetentionSettings() {
         setSaving(false)
       }
     }
-    await store(draft)
+    await store()
   }
 
   const saveButton = (
@@ -192,7 +193,7 @@ export function RetentionSettings() {
               {text.undone}
             </Text>
           </VStack>
-          <ShortenActions onConfirm={() => void store(draft)} text={text} />
+          <ShortenActions onConfirm={() => void store()} text={text} />
         </Modal>
       )}
     </PageBody>

@@ -56,8 +56,7 @@ export function SiteSettings() {
     try {
       await inMenu.save()
       if (edited) {
-        const answer = await saveSiteSettings({
-          ...data,
+        const answer = await saveSiteSettings(data, {
           name: draft.name.trim(),
           timeZone: draft.timeZone,
         })

@@ -3,6 +3,8 @@
 import { Box, Text, VStack } from '@devup-ui/react'
 import { useEffect, useState } from 'react'
 
+import { changedSettings } from '@/lib/settings'
+
 interface ExampleSettings {
   homepageMessage: string
   maintenanceMode: boolean
@@ -14,6 +16,7 @@ const initialSettings: ExampleSettings = {
 }
 
 export default function ExampleSettingsPage() {
+  const [opened, setOpened] = useState(initialSettings)
   const [settings, setSettings] = useState(initialSettings)
   const [status, setStatus] = useState('Loading settings…')
   const [saving, setSaving] = useState(false)
@@ -24,7 +27,9 @@ export default function ExampleSettingsPage() {
     void fetch('/api/example-plugin/settings', { signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) throw new Error('Could not load settings')
-        setSettings(await response.json())
+        const loaded = await response.json()
+        setOpened(loaded)
+        setSettings(loaded)
         setStatus('')
       })
       .catch((error: unknown) => {
@@ -43,12 +48,15 @@ export default function ExampleSettingsPage() {
 
     try {
       const response = await fetch('/api/example-plugin/settings', {
-        body: JSON.stringify(settings),
+        // What someone else changed in the meantime stays.
+        body: JSON.stringify(changedSettings(opened, settings)),
         headers: { 'Content-Type': 'application/json' },
-        method: 'PUT',
+        method: 'PATCH',
       })
       if (!response.ok) throw new Error('Could not save settings')
-      setSettings(await response.json())
+      const saved = await response.json()
+      setOpened(saved)
+      setSettings(saved)
       setStatus('Settings saved')
     } catch (error) {
       setStatus(

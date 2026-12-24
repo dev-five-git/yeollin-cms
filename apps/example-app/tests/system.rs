@@ -444,7 +444,7 @@ async fn assembled_system_validates_and_persists_plugin_settings() {
         "maintenanceMode": true,
     });
     let saved = client
-        .put(server.url("/api/example-plugin/settings"))
+        .patch(server.url("/api/example-plugin/settings"))
         .bearer_auth(&token)
         .json(&updated)
         .send()
@@ -569,13 +569,13 @@ async fn assembled_system_exposes_only_audited_events_to_admins() {
     assert_eq!(exact_filter["total"], 0, "event filters must match exactly");
 
     let invalid_settings = client
-        .put(server.url("/api/audit-log/settings"))
+        .patch(server.url("/api/audit-log/settings"))
         .bearer_auth(&token)
         .json(&serde_json::json!({ "accessYears": 1, "changeYears": 1 }))
         .send()
         .await
         .unwrap();
-    assert_eq!(invalid_settings.status(), 422);
+    assert_eq!(invalid_settings.status(), 400);
 
     add_user(&client, &server, &token, "auditreader").await;
 
@@ -707,7 +707,7 @@ async fn assembled_system_uploads_serves_and_deletes_runtime_media() {
     assert_eq!(listed["media"][0]["reference"], reference);
 
     let saved_limit = client
-        .put(server.url("/api/media/settings"))
+        .patch(server.url("/api/media/settings"))
         .bearer_auth(&token)
         .json(&serde_json::json!({ "maxUploadMegabytes": 1 }))
         .send()
@@ -824,7 +824,7 @@ async fn assembled_system_keeps_documents_and_tells_where_files_are_used() {
         let body = serde_json::json!({
             "maxUploadMegabytes": image, "maxDocumentMegabytes": document,
         });
-        answer(client.put(server.url("/api/media/settings")).json(&body)).await.0
+        answer(client.patch(server.url("/api/media/settings")).json(&body)).await.0
     };
     assert_ne!(limits(5, 51).await, 200);
     assert_eq!(limits(1, 2).await, 200);
@@ -1768,7 +1768,7 @@ async fn assembled_system_tells_webhooks_nothing_internal() {
         "name": "한빛문화재단", "defaultLocale": "ko", "timeZone": "Asia/Seoul",
         "languages": [{ "code": "en", "public": true }],
     });
-    assert_eq!(send(Method::PUT, "/api/site/settings", &admin, site).await.0, 200);
+    assert_eq!(send(Method::PATCH, "/api/site/settings", &admin, site).await.0, 200);
     let webhook = |events: &[&str]| {
         serde_json::json!({
             "name": "홈페이지", "url": receiver.url, "secret": "0123456789abcdef0123456789abcdef",
@@ -2198,15 +2198,15 @@ async fn assembled_system_limits_the_admin_to_allowed_addresses() {
             "lockMeOut": lock_me_out,
         })
     };
-    let (code, answer) = send(Method::PUT, security, OFFICE, office, limited(&[], true)).await;
+    let (code, answer) = send(Method::PATCH, security, OFFICE, office, limited(&[], true)).await;
     assert_eq!((code, &answer["code"]), (400, &"NO_ALLOWED_ADDRESS".into()));
-    let (code, answer) = send(Method::PUT, security, OFFICE, office, limited(&[HOME], false)).await;
+    let (code, answer) = send(Method::PATCH, security, OFFICE, office, limited(&[HOME], false)).await;
     assert_eq!((code, &answer["code"]), (409, &"OWN_ADDRESS_NOT_ALLOWED".into()));
     let (code, answer) = send(Method::GET, "/api/auth/me", HOME, home, Value::Null).await;
     assert_eq!(code, 200, "a refused change applies to nobody: {answer}");
 
     let office_only = limited(&["203.0.113.0/24"], false);
-    assert_eq!(send(Method::PUT, security, OFFICE, office, office_only).await.0, 200);
+    assert_eq!(send(Method::PATCH, security, OFFICE, office, office_only).await.0, 200);
     assert_eq!(send(Method::GET, "/api/auth/me", OFFICE, office, Value::Null).await.0, 200);
     for (method, path, token, body) in [
         (Method::GET, "/api/auth/me", home, Value::Null),
@@ -2233,7 +2233,7 @@ async fn assembled_system_limits_the_admin_to_allowed_addresses() {
 
     // Nobody can sign in from the only address that is left.
     let nowhere = limited(&["192.0.2.45"], true);
-    assert_eq!(send(Method::PUT, security, OFFICE, office, nowhere).await.0, 200);
+    assert_eq!(send(Method::PATCH, security, OFFICE, office, nowhere).await.0, 200);
     assert_eq!(sign_in(OFFICE).await.0, 403);
     let recovered = run_command(&server, &["auth", "recover-admin"]).await;
     assert!(recovered.status.success(), "{recovered:?}");
@@ -2284,7 +2284,7 @@ async fn assembled_system_locks_and_signs_out_as_the_settings_say() {
     let token = admin_token(&client, &server).await;
     let save = async |max_failures: u32, lock_minutes: u32, idle_minutes: u32| {
         let response = client
-            .put(server.url("/api/auth/security"))
+            .patch(server.url("/api/auth/security"))
             .bearer_auth(&token)
             .json(&serde_json::json!({ "settings": {
                 "limitAddresses": false, "allowedAddresses": [], "maxFailures": max_failures,
@@ -3062,14 +3062,14 @@ async fn assembled_system_creates_the_first_administrator_once() {
         "name": "한빛문화재단", "defaultLocale": "ko", "timeZone": "Asia/Seoul"
     });
     let anonymous = client
-        .put(server.url("/api/site/settings"))
+        .patch(server.url("/api/site/settings"))
         .json(&site)
         .send()
         .await
         .unwrap();
     assert_eq!(anonymous.status(), 401);
     let saved = client
-        .put(server.url("/api/site/settings"))
+        .patch(server.url("/api/site/settings"))
         .bearer_auth(token)
         .json(&site)
         .send()
@@ -3289,7 +3289,7 @@ async fn assembled_system_keeps_who_came_from_where() {
 
     // Two years later, with records kept for three.
     let keep = serde_json::json!({ "accessYears": 3, "changeYears": 3 });
-    let settings = client.put(server.url("/api/audit-log/settings")).bearer_auth(&token);
+    let settings = client.patch(server.url("/api/audit-log/settings")).bearer_auth(&token);
     assert_eq!(settings.json(&keep).send().await.unwrap().status(), 200);
     let database = Database::connect(server.writable_database_url()).await.unwrap();
     let aged = "UPDATE events SET created_at = datetime('now', '-730 days') || ' +00:00' \
@@ -3704,7 +3704,7 @@ async fn assembled_system_requires_two_step_verification_at_the_next_sign_in() {
     let token = admin_token(&client, &server).await;
     let security = |require_otp: bool| {
         client
-            .put(server.url("/api/auth/security"))
+            .patch(server.url("/api/auth/security"))
             .bearer_auth(&token)
             .json(&serde_json::json!({ "settings": {
                 "limitAddresses": false, "allowedAddresses": [],
@@ -4219,6 +4219,63 @@ async fn assembled_system_lets_standard_administrators_do_the_daily_work() {
 }
 
 #[tokio::test]
+async fn assembled_system_keeps_the_settings_that_someone_else_changed() {
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let (admin, _) = sign_in(&client, &server, ADMIN).await;
+    let change = async |path: &str, changes: Value| {
+        let request = client.patch(server.url(path)).bearer_auth(&admin).json(&changes);
+        let response = request.send().await.unwrap();
+        (response.status().as_u16(), response.json::<Value>().await.unwrap_or_default())
+    };
+
+    // Two people have the page open. One hides English, and the other one, who
+    // still sees it as public, saves another name.
+    let site = "/api/site/settings";
+    let english = |public: bool| serde_json::json!([{ "code": "en", "public": public }]);
+    let first = serde_json::json!({ "name": "한빛", "languages": english(true) });
+    assert_eq!(change(site, first).await.0, 200);
+    let hidden = serde_json::json!({ "languages": { "set": english(false) } });
+    assert_eq!(change(site, hidden).await.0, 200);
+    let (code, saved) = change(site, serde_json::json!({ "name": "한빛문화재단" })).await;
+    assert_eq!((code, &saved["languages"]), (200, &english(false)));
+
+    // One allows an address while the other one sets the time to stay signed in.
+    let security = "/api/auth/security";
+    let allowing = |range: &str, remove: &[&str]| {
+        serde_json::json!({ "settings": { "allowedAddresses": {
+            "set": [{ "range": range, "note": "지사" }], "remove": remove,
+        } } })
+    };
+    assert_eq!(change(security, allowing("198.51.100.17", &[])).await.0, 200);
+    let idle = serde_json::json!({ "settings": { "idleMinutes": 60 } });
+    let (code, saved) = change(security, idle).await;
+    assert_eq!((code, &saved["settings"]["idleMinutes"]), (200, &60.into()));
+    assert_eq!(saved["settings"]["allowedAddresses"][0]["range"], "198.51.100.17");
+    let (_, saved) = change(security, allowing("203.0.113.24", &["192.0.2.45"])).await;
+    assert_eq!(saved["settings"]["allowedAddresses"].as_array().unwrap().len(), 2);
+
+    // Nobody believes that a misspelled setting was saved.
+    let misspelled = serde_json::json!({ "titel": "한빛" });
+    assert_eq!(change(site, misspelled.clone()).await.0, 400);
+    let misspelled = serde_json::json!({ "settings": misspelled });
+    assert_eq!(change(security, misspelled).await.0, 400);
+
+    // Everyone answers only for what they changed themselves.
+    let log: Value = client
+        .get(server.url("/api/audit-log?eventName=settings.changed"))
+        .bearer_auth(&admin)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let changed = log["events"][0]["payload"]["changes"].as_array().unwrap();
+    assert_eq!((changed.len(), &changed[0]["key"]), (1, &"name".into()));
+}
+
+#[tokio::test]
 async fn assembled_system_arranges_the_dashboard() {
     let server = start().await;
     let client = reqwest::Client::new();
@@ -4236,7 +4293,7 @@ async fn assembled_system_arranges_the_dashboard() {
     };
     let save = async |body: Value, token: &str| {
         client
-            .put(server.url("/api/dashboard/settings"))
+            .patch(server.url("/api/dashboard/settings"))
             .bearer_auth(token)
             .json(&body)
             .send()
@@ -4277,7 +4334,7 @@ async fn assembled_system_arranges_the_dashboard() {
     assert_eq!(save(arrangement.clone(), &member).await, 403);
     let mut unsafe_link = arrangement.clone();
     unsafe_link["shortcuts"][0]["address"] = "javascript:alert(1)".into();
-    assert_eq!(save(unsafe_link, &admin).await, 422);
+    assert_eq!(save(unsafe_link, &admin).await, 400);
     assert_eq!(save(arrangement, &admin).await, 200);
 
     let (_, shown) = get("/api/dashboard", &member).await;
@@ -4299,6 +4356,19 @@ async fn assembled_system_arranges_the_dashboard() {
     let (_, history) = get("/api/audit-log?eventName=settings.changed", &admin).await;
     assert_eq!(history["total"], 1);
     assert_eq!(history["events"][0]["payload"]["plugin"], "dashboard");
+
+    // Two people had it open. One shows a widget, and the other deletes a shortcut.
+    for changes in [
+        serde_json::json!({ "widgets": { "set": [{ "id": "media.usage", "shown": true }] } }),
+        serde_json::json!({ "shortcuts": { "remove": ["2"] } }),
+    ] {
+        assert_eq!(save(changes, &admin).await, 200);
+    }
+    let (_, every) = get("/api/dashboard/arrangement", &admin).await;
+    let usage = &every["widgets"][2];
+    assert_eq!((&usage["id"], &usage["shown"]), (&"media.usage".into(), &true.into()));
+    let shortcuts = every["shortcuts"].as_array().unwrap();
+    assert_eq!((shortcuts.len(), &shortcuts[0]["name"]), (1, &"Visits".into()));
 
     // Responses of today show up in the number and at the end of the chart.
     let form: Value = client
@@ -4371,7 +4441,7 @@ async fn assembled_system_translates_content() {
         "name": "한빛문화재단", "defaultLocale": "ko", "timeZone": "Asia/Seoul",
         "languages": [{ "code": "en", "public": true }, { "code": "ja", "public": false }],
     });
-    let (code, _) = send(Method::PUT, "/api/site/settings", &admin, site).await;
+    let (code, _) = send(Method::PATCH, "/api/site/settings", &admin, site).await;
     assert_eq!(code, 200);
     let public_site: Value = client
         .get(server.url("/api/site/public"))
@@ -4389,7 +4459,7 @@ async fn assembled_system_translates_content() {
             "name": "한빛문화재단", "defaultLocale": default, "timeZone": "Asia/Seoul",
             "languages": [{ "code": other, "public": true }, { "code": "ja", "public": false }],
         });
-        send(Method::PUT, "/api/site/settings", &admin, site).await
+        send(Method::PATCH, "/api/site/settings", &admin, site).await
     };
     assert_eq!(site("en", "ko").await.0, 200);
     assert_eq!(site("ko", "en").await.0, 200);
