@@ -86,6 +86,7 @@ function Screen() {
         key={edit}
         board={board}
         id={edit === 'new' ? null : edit}
+        isAdmin={isAdmin}
         language={params.get('lang')}
         listAddress={list}
         onClose={() => router.push(list)}

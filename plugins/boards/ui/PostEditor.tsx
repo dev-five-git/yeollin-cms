@@ -30,6 +30,7 @@ const BLANK = { body: { html: '' }, heroAlt: '', heroImage: null }
 export function PostEditor({
   board,
   id,
+  isAdmin,
   language,
   listAddress,
   onClose,
@@ -38,6 +39,8 @@ export function PostEditor({
   board: Board
   /** Null for a new one. */
   id: string | null
+  /** Whether this person can change the settings of boards. */
+  isAdmin: boolean
   language: string | null
   listAddress: string
   onClose: () => void
@@ -121,7 +124,11 @@ export function PostEditor({
     notice: ({ own: known }) => (
       <>
         {!board.public && isOnSite(known?.state) && (
-          <Alert title={text.privateNote} tone="info" />
+          <Alert
+            description={text.privateHelp[isAdmin ? 'admin' : 'user']}
+            title={text.privateNote}
+            tone="info"
+          />
         )}
         {known?.state === 'ended' && (
           <Alert

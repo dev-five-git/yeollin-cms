@@ -84,6 +84,10 @@ const TEXT = {
     pinning: 'Pin',
     pinToTop: 'Keep at the top of the list',
     privateBoard: 'Private',
+    privateHelp: {
+      admin: 'It shows once you make the board public in its settings.',
+      user: 'It shows once a super administrator makes the board public.',
+    },
     privateNote: 'The board is private, so the site does not show it',
     planned: 'Schedule',
     plannedFor: (time: string) => `${time}, scheduled`,
@@ -204,6 +208,10 @@ const TEXT = {
     pinning: '상단 고정',
     pinToTop: '목록 맨 위에 고정',
     privateBoard: '비공개',
+    privateHelp: {
+      admin: '게시판 설정에서 공개로 바꾸면 보입니다.',
+      user: '최고 관리자가 게시판을 공개로 바꾸면 보입니다.',
+    },
     privateNote: '비공개 게시판이라 사이트에 보이지 않습니다',
     planned: '예약 게시',
     plannedFor: (time: string) => `${time} 예약`,
