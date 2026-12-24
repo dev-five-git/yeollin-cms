@@ -329,6 +329,25 @@ async fn the_default_language_must_be_complete_to_be_public() {
     ));
 }
 
+/// Webhooks tell a site to read an entry again only when it shows the change.
+#[tokio::test]
+async fn a_saved_translation_tells_whether_the_site_shows_it() {
+    let site = Site::new(page("본문", None, "")).await;
+    let shows = async |locale: &str, complete: bool| {
+        site.translate(locale, page("Body", None, ""), complete).await.unwrap();
+        let name = Some("content.translation_saved");
+        let (saved, _) = site.events.audited_events(0, 1, name).await.unwrap();
+        saved[0].payload.get("published").map(|entry| entry["title"].clone())
+    };
+    let shown = Some(json!("소개"));
+    assert_eq!(shows("en", false).await, None, "nobody sees unfinished work");
+    assert_eq!(shows("en", true).await, shown);
+    assert_eq!(shows("en", false).await, shown, "it is gone from the site");
+    assert_eq!(shows("ja", true).await, None, "the language is not public");
+    site.pages.unpublish(&site.events, "editor", &site.id).await.unwrap();
+    assert_eq!(shows("en", true).await, None, "the entry is a draft");
+}
+
 #[tokio::test]
 async fn an_entry_knows_who_changed_it_and_who_published_it_first() {
     let site = Site::new(page("본문", None, "")).await;

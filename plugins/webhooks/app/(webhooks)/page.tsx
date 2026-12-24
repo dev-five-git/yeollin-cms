@@ -44,7 +44,7 @@ interface FormState {
   name: string
   url: string
   secret: string
-  eventNames: string
+  eventNames: string[]
   timeoutSeconds: number
   allowPrivateNetworks: boolean
   enabled: boolean
@@ -58,11 +58,22 @@ interface Feedback {
 type ApiResult =
   { ok: true; data: unknown } | { ok: false; status: number; message: string }
 
+/** What the server can tell another service, with when it does. */
+const EVENTS: Record<string, string> = {
+  'content.published': 'Content is published',
+  'content.unpublished': 'Content is unpublished',
+  'content.updated': 'Published content is changed',
+  'content.deleted': 'Published content is deleted',
+  'forms.submitted': 'A form gets a response',
+  'media.uploaded': 'A media file is uploaded',
+  'media.deleted': 'A media file is deleted',
+}
+
 const EMPTY_FORM: FormState = {
   name: '',
   url: '',
   secret: '',
-  eventNames: '',
+  eventNames: [],
   timeoutSeconds: 5,
   allowPrivateNetworks: false,
   enabled: true,
@@ -210,13 +221,6 @@ function jsonRequest(method: string, value: unknown): RequestInit {
   }
 }
 
-function eventNames(value: string): string[] {
-  return value
-    .split(/[\n,]/)
-    .map((name) => name.trim())
-    .filter((name) => name !== '')
-}
-
 function formatDate(value: string): string {
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? 'Unknown time' : date.toLocaleString()
@@ -296,7 +300,7 @@ export default function WebhooksPage() {
       name: webhook.name,
       url: webhook.url,
       secret: '',
-      eventNames: webhook.eventNames.join('\n'),
+      eventNames: webhook.eventNames,
       timeoutSeconds: webhook.timeoutSeconds,
       allowPrivateNetworks: webhook.allowPrivateNetworks,
       enabled: webhook.enabled,
@@ -314,7 +318,7 @@ export default function WebhooksPage() {
       name: form.name,
       url: form.url,
       secret: updating && form.secret === '' ? null : form.secret,
-      eventNames: eventNames(form.eventNames),
+      eventNames: form.eventNames,
       allowPrivateNetworks: form.allowPrivateNetworks,
       timeoutSeconds: form.timeoutSeconds,
       enabled: form.enabled,
@@ -541,35 +545,40 @@ export default function WebhooksPage() {
                         value={form.secret}
                       />
                     </Field>
-                    <Field
-                      hint="One exact event name per line. Empty means every event."
-                      htmlFor="webhook-events"
-                      label="Event filter"
+                    <VStack
+                      alignItems="stretch"
+                      aria-labelledby="webhook-events"
+                      gap={2}
+                      role="group"
                     >
-                      <Box
-                        _focus={{ borderColor: '$primary' }}
-                        as="textarea"
-                        bg="$containerBackground"
-                        border="1px solid $border"
-                        borderRadius="8px"
-                        color="$text"
+                      <Text
+                        color="$title"
                         id="webhook-events"
-                        minH="104px"
-                        onChange={(
-                          event: React.ChangeEvent<HTMLTextAreaElement>,
-                        ) =>
-                          setForm((current) => ({
-                            ...current,
-                            eventNames: event.target.value,
-                          }))
-                        }
-                        outline="none"
-                        p={3}
-                        placeholder={'content.published\nmedia.uploaded'}
-                        resize="vertical"
-                        value={form.eventNames}
-                      />
-                    </Field>
+                        typography="body600"
+                      >
+                        Send when
+                      </Text>
+                      {Object.entries(EVENTS).map(([name, label]) => (
+                        <Checkbox
+                          key={name}
+                          checked={form.eventNames.includes(name)}
+                          label={label}
+                          onChange={(checked) =>
+                            setForm((current) => ({
+                              ...current,
+                              eventNames: checked
+                                ? [...current.eventNames, name]
+                                : current.eventNames.filter(
+                                    (chosen) => chosen !== name,
+                                  ),
+                            }))
+                          }
+                        />
+                      ))}
+                      <Text color="$caption" typography="caption">
+                        Choose at least one.
+                      </Text>
+                    </VStack>
                   </Grid>
 
                   <Grid gap={4} gridTemplateColumns={['1fr', '1fr 1fr']}>
@@ -731,8 +740,10 @@ export default function WebhooksPage() {
                         </Box>
                         <Text color="$caption" typography="caption">
                           {webhook.eventNames.length === 0
-                            ? 'All event names'
-                            : webhook.eventNames.join(', ')}
+                            ? 'Nothing to send'
+                            : webhook.eventNames
+                                .map((name) => EVENTS[name] ?? name)
+                                .join(', ')}
                         </Text>
                         {webhook.allowPrivateNetworks ? (
                           <Text color="$warning" typography="caption">

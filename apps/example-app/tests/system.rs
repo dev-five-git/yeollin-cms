@@ -1568,6 +1568,7 @@ async fn assembled_system_configures_signs_and_retries_webhooks() {
             "name": "Invalid",
             "url": receiver.url,
             "secret": "too-short",
+            "eventNames": ["content.published"],
             "allowPrivateNetworks": true,
         }))
         .send()
@@ -1583,7 +1584,7 @@ async fn assembled_system_configures_signs_and_retries_webhooks() {
             "name": "  Local receiver  ",
             "url": receiver.url,
             "secret": signing_secret,
-            "eventNames": ["memo.created"],
+            "eventNames": ["content.published"],
             "allowPrivateNetworks": true,
             "timeoutSeconds": 2,
             "enabled": true,
@@ -1608,18 +1609,19 @@ async fn assembled_system_configures_signs_and_retries_webhooks() {
             "name": "Local receiver",
             "url": "https://example.com/hook",
             "secret": signing_secret,
+            "eventNames": ["content.published"],
         }))
         .send()
         .await
         .unwrap();
     assert_eq!(duplicate.status(), 409, "endpoint names remain unique");
 
-    let memo: Value = client
-        .post(server.url("/api/example-memo-plugin"))
+    let page: Value = client
+        .post(server.url("/api/content/pages"))
         .bearer_auth(&token)
         .json(&serde_json::json!({
-            "title": "Webhook source",
-            "content": "Signed after commit",
+            "title": "Webhook source", "slug": "webhook-source",
+            "fields": { "excerpt": "", "body": "Signed after commit", "heroImage": null },
         }))
         .send()
         .await
@@ -1627,14 +1629,21 @@ async fn assembled_system_configures_signs_and_retries_webhooks() {
         .json()
         .await
         .unwrap();
-    let memo_id = memo["id"]
-        .as_i64()
-        .unwrap_or_else(|| panic!("memo creation failed: {memo}"));
+    let page_id = page["id"]
+        .as_str()
+        .unwrap_or_else(|| panic!("page creation failed: {page}"));
+    let published = client
+        .post(server.url(&format!("/api/content/pages/{page_id}/publish")))
+        .bearer_auth(&token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(published.status(), 200);
     let captured = tokio::time::timeout(Duration::from_secs(3), receiver.captured.recv())
         .await
         .expect("webhook delivery timeout")
         .expect("webhook receiver closed");
-    assert_eq!(captured.headers["x-yeollin-event"], "memo.created");
+    assert_eq!(captured.headers["x-yeollin-event"], "content.published");
     assert_eq!(
         captured.headers["x-yeollin-signature"],
         format!(
@@ -1643,16 +1652,13 @@ async fn assembled_system_configures_signs_and_retries_webhooks() {
         )
     );
     let envelope: Value = serde_json::from_slice(&captured.body).unwrap();
-    assert_eq!(envelope["name"], "memo.created");
-    assert_eq!(envelope["payload"]["memo"]["id"], memo["id"]);
+    assert_eq!(envelope["name"], "content.published");
+    assert_eq!(envelope["payload"]["content"]["id"], page["id"]);
 
     let updated = client
-        .patch(server.url(&format!("/api/example-memo-plugin/{memo_id}")))
+        .put(server.url(&format!("/api/content/pages/{page_id}")))
         .bearer_auth(&token)
-        .json(&serde_json::json!({
-            "title": "Webhook source updated",
-            "content": "The exact filter excludes this event",
-        }))
+        .json(&serde_json::json!({ "title": "The exact filter excludes this event" }))
         .send()
         .await
         .unwrap();
@@ -1661,7 +1667,7 @@ async fn assembled_system_configures_signs_and_retries_webhooks() {
         tokio::time::timeout(Duration::from_millis(500), receiver.captured.recv())
             .await
             .is_err(),
-        "memo.updated must not pass the memo.created filter"
+        "content.updated must not pass the content.published filter"
     );
 
     let listed: Value = client
@@ -1716,7 +1722,7 @@ async fn assembled_system_configures_signs_and_retries_webhooks() {
             "name": "Local receiver",
             "url": receiver.url,
             "secret": null,
-            "eventNames": [],
+            "eventNames": ["content.deleted"],
             "allowPrivateNetworks": true,
             "timeoutSeconds": 3,
             "enabled": false,
@@ -1746,6 +1752,148 @@ async fn assembled_system_configures_signs_and_retries_webhooks() {
         .await
         .unwrap();
     assert_eq!(after_delete["total"], 0, "delete removes delivery history");
+}
+
+/// Everything that the CMS does passes by the webhooks. What leaves must be public
+/// and must not say who did it.
+#[tokio::test]
+async fn assembled_system_tells_webhooks_nothing_internal() {
+    use reqwest::Method;
+
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let mut receiver = start_webhook_receiver().await;
+    let (admin, _) = sign_in(&client, &server, ADMIN).await;
+    add_user(&client, &server, &admin, "haneul").await;
+    let (member, _) = sign_in(&client, &server, "haneul").await;
+    let send = async |method: Method, path: &str, token: &str, body: Value| {
+        let request = client.request(method, server.url(path)).bearer_auth(token);
+        let response = request.json(&body).send().await.unwrap();
+        (response.status().as_u16(), response.json::<Value>().await.unwrap_or_default())
+    };
+    let done = async |method: Method, path: &str, body: Value| {
+        let (code, answer) = send(method, path, &member, body).await;
+        assert_eq!(code, 200, "{path}: {answer}");
+        answer
+    };
+
+    let site = serde_json::json!({
+        "name": "한빛문화재단", "defaultLocale": "ko", "timeZone": "Asia/Seoul",
+        "languages": [{ "code": "en", "public": true }],
+    });
+    assert_eq!(send(Method::PUT, "/api/site/settings", &admin, site).await.0, 200);
+    let webhook = |events: &[&str]| {
+        serde_json::json!({
+            "name": "홈페이지", "url": receiver.url, "secret": "0123456789abcdef0123456789abcdef",
+            "eventNames": events, "allowPrivateNetworks": true,
+        })
+    };
+    for refused in [&[][..], &["content.published", "auth.user.created"], &["content.created"]] {
+        let (code, _) = send(Method::POST, "/api/webhooks", &admin, webhook(refused)).await;
+        assert_eq!(code, 400, "{refused:?}");
+    }
+    let all = webhook(&[
+        "content.published", "content.unpublished", "content.updated", "content.deleted",
+        "forms.submitted", "media.uploaded", "media.deleted",
+    ]);
+    let (code, saved) = send(Method::POST, "/api/webhooks", &admin, all).await;
+    assert_eq!(code, 200, "{saved}");
+
+    add_user(&client, &server, &admin, "minji").await;
+    let page = |title: &str, slug: &str| {
+        serde_json::json!({
+            "title": title, "slug": slug,
+            "fields": { "excerpt": "", "body": "본문", "heroImage": null },
+        })
+    };
+    let entry = async |title: &str, slug: &str| {
+        let created = done(Method::POST, "/api/content/pages", page(title, slug)).await;
+        format!("/api/content/pages/{}", created["id"].as_str().unwrap())
+    };
+    let about = entry("비공개 초안", "about").await;
+    done(Method::PUT, &about, page("기관 소개", "about")).await;
+    done(Method::POST, &format!("{about}/publish"), Value::Null).await;
+    done(Method::PUT, &about, page("기관 소개", "about-us")).await;
+    let english = |complete: bool| {
+        serde_json::json!({
+            "title": "Unfinished words", "complete": complete,
+            "fields": { "excerpt": "", "body": "Body", "heroImage": null },
+        })
+    };
+    done(Method::PUT, &format!("{about}/translations/en"), english(false)).await;
+    done(Method::PUT, &format!("{about}/translations/en"), english(true)).await;
+    done(Method::POST, &format!("{about}/unpublish"), Value::Null).await;
+    done(Method::PUT, &about, page("비공개 수정", "about-us")).await;
+    done(Method::DELETE, &about, Value::Null).await;
+    let map = entry("오시는 길", "map").await;
+    done(Method::POST, &format!("{map}/publish"), Value::Null).await;
+    done(Method::DELETE, &map, Value::Null).await;
+
+    let form = serde_json::json!({
+        "name": "문의하기",
+        "fields": [{ "id": "email", "label": "이메일", "kind": "email", "required": true }],
+    });
+    let form = done(Method::POST, "/api/forms", form).await;
+    let answers = serde_json::json!({
+        "formId": form["id"], "values": { "email": "ada@example.com" },
+    });
+    let response = done(Method::POST, "/api/forms/submit", answers).await;
+    let response = response["submissionId"].as_str().unwrap();
+    done(Method::GET, &format!("/api/forms/submissions/{response}"), Value::Null).await;
+
+    let file = reqwest::multipart::Part::bytes(b"%PDF-1.7 document".to_vec())
+        .file_name("안내문.pdf")
+        .mime_str("application/pdf")
+        .unwrap();
+    let uploaded: Value = client
+        .post(server.url("/api/media"))
+        .bearer_auth(&member)
+        .multipart(reqwest::multipart::Form::new().part("file", file))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let file = format!("/api/media/{}", uploaded["id"].as_str().unwrap());
+    done(Method::DELETE, &file, Value::Null).await;
+
+    let expected = [
+        "content.published",
+        "content.updated",
+        "content.updated",
+        "content.unpublished",
+        "content.published",
+        "content.deleted",
+        "forms.submitted",
+        "media.uploaded",
+        "media.deleted",
+    ];
+    let mut told = Vec::new();
+    for name in expected {
+        let captured = tokio::time::timeout(Duration::from_secs(5), receiver.captured.recv())
+            .await
+            .unwrap_or_else(|_| panic!("{name} was not sent after {told:?}"))
+            .unwrap();
+        let body = String::from_utf8(captured.body).unwrap();
+        for private in ["haneul", "minji", "비공개", "Unfinished", "ada@example.com"] {
+            assert!(!body.contains(private), "{private} left the server: {body}");
+        }
+        let message: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!((&message["name"], &captured.headers["x-yeollin-event"]), (&name.into(), &name.parse().unwrap()));
+        told.push(message);
+    }
+    let more = tokio::time::timeout(Duration::from_millis(1500), receiver.captured.recv()).await;
+    assert!(more.is_err(), "something else was sent: {more:?}");
+
+    let mut keys: Vec<_> = told[0].as_object().unwrap().keys().map(String::as_str).collect();
+    keys.sort_unstable();
+    assert_eq!(keys, ["createdAt", "id", "name", "payload"]);
+    assert_eq!(told[1]["payload"]["content"]["slug"], "about-us");
+    assert_eq!(told[2]["payload"]["locale"], "en");
+    assert_eq!(told[2]["payload"]["content"]["title"], "기관 소개");
+    assert_eq!(told[6]["payload"], serde_json::json!({ "formName": "문의하기", "number": 1 }));
+    assert_eq!(told[7]["payload"]["media"]["reference"], uploaded["reference"]);
 }
 
 #[tokio::test]

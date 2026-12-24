@@ -27,12 +27,15 @@ use crate::{
 const MAX_FILE_BYTES_PER_HOUR: i64 = 500 * 1024 * 1024;
 
 /// Public submissions deliberately omit values from the event envelope so PII
-/// cannot accidentally reach audit history or a generic webhook subscriber.
+/// cannot accidentally reach audit history. Webhooks send the name of the form
+/// and the number of the response.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct FormSubmitted {
     form_id: String,
+    form_name: String,
     submission_id: String,
+    number: i32,
 }
 
 impl Event for FormSubmitted {
@@ -111,7 +114,7 @@ pub(crate) async fn save(
         id: Set(submission_id.clone()),
         form_id: Set(form.id.clone()),
         number: Set(number),
-        form_name: Set(form.name),
+        form_name: Set(form.name.clone()),
         form_fields: Set(form.fields),
         values: Set(values),
         created_at: Set(now.into()),
@@ -135,7 +138,9 @@ pub(crate) async fn save(
     transaction
         .emit(&FormSubmitted {
             form_id: form.id,
+            form_name: form.name,
             submission_id: submission_id.clone(),
+            number,
         })
         .await?;
     transaction.commit().await?;

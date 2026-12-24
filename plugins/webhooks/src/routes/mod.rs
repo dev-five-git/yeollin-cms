@@ -12,8 +12,11 @@ use vespera::Schema;
 use yeollin_plugin::{Authorize, CurrentUser, EventBus, PluginError};
 
 use crate::{
-    delivery::{validate_url, MAX_ATTEMPTS, STATUS_DEAD_LETTER, STATUS_DELIVERED, STATUS_PENDING},
+    delivery::{
+        validate_url, MAX_ATTEMPTS, NOT_SENT, STATUS_DEAD_LETTER, STATUS_DELIVERED, STATUS_PENDING,
+    },
     models::{deliveries, endpoints},
+    outgoing::EVENT_NAMES,
 };
 
 const DEFAULT_PAGE_SIZE: u64 = 25;
@@ -22,8 +25,6 @@ const ID_BYTES: usize = 16;
 const MIN_SECRET_BYTES: usize = 32;
 const MAX_SECRET_BYTES: usize = 512;
 const MAX_NAME_CHARS: usize = 100;
-const MAX_EVENT_NAMES: usize = 100;
-const MAX_EVENT_NAME_CHARS: usize = 128;
 const MAX_URL_CHARS: usize = 2_048;
 const MIN_TIMEOUT_SECONDS: i32 = 1;
 const MAX_TIMEOUT_SECONDS: i32 = 30;
@@ -78,6 +79,9 @@ pub struct CreateWebhookRequest {
     pub name: String,
     pub url: String,
     pub secret: String,
+    /// At least one of `content.published`, `content.unpublished`,
+    /// `content.updated`, `content.deleted`, `forms.submitted`,
+    /// `media.uploaded`, and `media.deleted`.
     #[serde(default)]
     #[schema(default = "[]")]
     pub event_names: Vec<String>,
@@ -95,6 +99,7 @@ pub struct UpdateWebhookRequest {
     pub name: String,
     pub url: String,
     pub secret: Option<String>,
+    /// At least one, as when creating the endpoint.
     #[serde(default)]
     #[schema(default = "[]")]
     pub event_names: Vec<String>,
@@ -348,6 +353,9 @@ pub async fn retry_delivery(
             "Only dead-letter deliveries can be retried",
         ));
     }
+    if !EVENT_NAMES.contains(&delivery.event_name.as_str()) {
+        return Err(PluginError::conflict(NOT_SENT));
+    }
     let Some(endpoint) = endpoints::Entity::find_by_id(&delivery.webhook_id)
         .one(&db)
         .await?
@@ -417,7 +425,7 @@ fn validate_values(
     let url = validate_url(&url)
         .map_err(PluginError::bad_request)?
         .to_string();
-    let event_names = normalize_event_names(event_names)?;
+    let event_names = chosen_events(&event_names)?;
     if !(MIN_TIMEOUT_SECONDS..=MAX_TIMEOUT_SECONDS).contains(&timeout_seconds) {
         return Err(PluginError::bad_request(format!(
             "timeoutSeconds must be between {MIN_TIMEOUT_SECONDS} and {MAX_TIMEOUT_SECONDS}"
@@ -431,32 +439,24 @@ fn validate_values(
     })
 }
 
-fn normalize_event_names(names: Vec<String>) -> Result<Vec<String>, PluginError> {
-    if names.len() > MAX_EVENT_NAMES {
+fn chosen_events(names: &[String]) -> Result<Vec<String>, PluginError> {
+    if let Some(name) = names
+        .iter()
+        .find(|name| !EVENT_NAMES.contains(&name.as_str()))
+    {
         return Err(PluginError::bad_request(format!(
-            "At most {MAX_EVENT_NAMES} event names are allowed"
+            "`{name}` is not an event that webhooks can send"
         )));
     }
-    let mut normalized = Vec::with_capacity(names.len());
-    for name in names {
-        let name = name.trim();
-        if name.is_empty() {
-            continue;
-        }
-        if name.chars().count() > MAX_EVENT_NAME_CHARS
-            || !name.chars().all(|character| {
-                character.is_ascii_alphanumeric() || matches!(character, '.' | '-' | '_' | ':')
-            })
-        {
-            return Err(PluginError::bad_request(format!(
-                "Invalid event name `{name}`"
-            )));
-        }
-        normalized.push(name.to_string());
+    let chosen: Vec<_> = EVENT_NAMES
+        .into_iter()
+        .filter(|name| names.iter().any(|chosen| chosen == name))
+        .map(String::from)
+        .collect();
+    if chosen.is_empty() {
+        return Err(PluginError::bad_request("Choose at least one event"));
     }
-    normalized.sort();
-    normalized.dedup();
-    Ok(normalized)
+    Ok(chosen)
 }
 
 fn validate_secret(secret: String) -> Result<String, PluginError> {
@@ -506,21 +506,25 @@ const fn default_enabled() -> bool {
 
 #[cfg(test)]
 mod tests {
+    use rstest::rstest;
+
     use super::*;
 
-    #[test]
-    fn filters_are_exact_normalized_and_deduplicated() {
+    #[rstest]
+    #[case::twice(&["media.uploaded", "content.published", "media.uploaded"], Some(&["content.published", "media.uploaded"]))]
+    #[case::nothing(&[], None)]
+    #[case::accounts(&["content.published", "auth.user.created"], None)]
+    #[case::drafts(&["content.created"], None)]
+    fn an_endpoint_asks_for_events_that_may_leave(
+        #[case] names: &[&str],
+        #[case] chosen: Option<&[&str]>,
+    ) {
+        let names: Vec<_> = names.iter().map(ToString::to_string).collect();
+        let answer = chosen_events(&names).ok();
         assert_eq!(
-            normalize_event_names(vec![
-                " memo.updated ".to_string(),
-                "memo.created".to_string(),
-                "memo.updated".to_string(),
-                String::new(),
-            ])
-            .unwrap(),
-            ["memo.created", "memo.updated"]
+            answer,
+            chosen.map(|names| names.iter().map(ToString::to_string).collect())
         );
-        assert!(normalize_event_names(vec!["memo created".to_string()]).is_err());
     }
 
     #[test]
@@ -530,7 +534,7 @@ mod tests {
         assert!(validate_values(
             "Hook".to_string(),
             "https://example.com/hook".to_string(),
-            Vec::new(),
+            vec!["content.published".to_string()],
             MAX_TIMEOUT_SECONDS + 1,
         )
         .is_err());

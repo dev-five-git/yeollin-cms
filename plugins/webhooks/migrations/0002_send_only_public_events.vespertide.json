@@ -1,0 +1,29 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/migration.schema.json",
+  "actions": [
+    {
+      "description": "No choice used to mean every event, so choose all of them",
+      "sql": "UPDATE webhook_endpoints SET event_names = '[\"content.deleted\",\"content.published\",\"content.unpublished\",\"content.updated\",\"forms.submitted\",\"media.deleted\",\"media.uploaded\"]' WHERE json_array_length(event_names) = 0",
+      "type": "data_migration"
+    },
+    {
+      "description": "Drop events that stay inside from now on. Translations and old addresses are changes of the content",
+      "sql": "UPDATE webhook_endpoints SET event_names = (SELECT json_group_array(name) FROM (SELECT DISTINCT CASE value WHEN 'content.translation_saved' THEN 'content.updated' WHEN 'content.old_slugs_changed' THEN 'content.updated' ELSE value END AS name FROM json_each(webhook_endpoints.event_names) ORDER BY name) WHERE name IN ('content.deleted', 'content.published', 'content.unpublished', 'content.updated', 'forms.submitted', 'media.deleted', 'media.uploaded'))",
+      "type": "data_migration"
+    },
+    {
+      "description": "Turn off endpoints that have nothing left to receive",
+      "sql": "UPDATE webhook_endpoints SET enabled = FALSE WHERE json_array_length(event_names) = 0",
+      "type": "data_migration"
+    },
+    {
+      "description": "Stop retrying events that stay inside from now on",
+      "sql": "UPDATE webhook_deliveries SET status = 'dead_letter', last_error = 'This event is no longer sent to webhooks' WHERE status = 'pending' AND event_name NOT IN ('content.deleted', 'content.published', 'content.unpublished', 'content.updated', 'forms.submitted', 'media.deleted', 'media.uploaded')",
+      "type": "data_migration"
+    }
+  ],
+  "comment": "send only public events",
+  "created_at": "2026-12-24T03:45:00Z",
+  "id": "8d0c2f57-3a41-4f0e-9b6d-52c7e1a94b30",
+  "version": 2
+}

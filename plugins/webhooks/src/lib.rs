@@ -2,6 +2,7 @@
 
 mod delivery;
 pub mod models;
+mod outgoing;
 mod routes;
 
 use yeollin_plugin::SubscriberRegistration;
@@ -12,7 +13,7 @@ yeollin_plugin::yeollin_plugin! {
     description: "Signed event webhooks with SSRF-safe delivery",
     subscribers: [SubscriberRegistration::deferred(
         "deliver",
-        [],
+        outgoing::SOURCES,
         delivery::deliver_event,
     )],
 }
