@@ -511,7 +511,7 @@ mod tests {
     use super::*;
 
     #[rstest]
-    #[case::twice(&["media.uploaded", "content.published", "media.uploaded"], Some(&["content.published", "media.uploaded"]))]
+    #[case::twice(&["media.uploaded", "content.published", "media.uploaded"], Some(&["content.published", "media.uploaded"][..]))]
     #[case::nothing(&[], None)]
     #[case::accounts(&["content.published", "auth.user.created"], None)]
     #[case::drafts(&["content.created"], None)]
