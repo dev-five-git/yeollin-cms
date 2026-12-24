@@ -168,6 +168,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Fixed
 
+- Nothing moves anymore when the font arrives after the text. Until then the fonts of macOS, iOS, Windows, and Android show with the widths and heights of Pretendard. The font also comes in parts, about 330 KB for a page instead of 2 MB.
 - Comparing two versions of a text shows a list with one line for each item instead of three.
 - Deliveries that wait for another attempt end when their webhook is turned off or no longer asks for the event. They stayed pending for good. Those from earlier versions end when the server starts.
 - Webhooks can have the number of an IPv6 host as their address.
