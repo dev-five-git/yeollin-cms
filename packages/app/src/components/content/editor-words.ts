@@ -24,8 +24,8 @@ export function editorWords(locale: Locale, name: string) {
         'Enter it, or turn off "Translation complete" to leave it empty.',
       completeHelp:
         'Only checked translations are on the site. It applies once you save.',
-      completeLocked:
-        'Can be checked once the title, body, and alternative text are written. Only checked translations are on the site.',
+      completeLocked: (image: boolean) =>
+        `Can be checked once the ${image ? 'title, body, and alternative text' : 'title and body'} are written. Only checked translations are on the site.`,
       deleted: 'Deleted.',
       deleteFailed: 'Could not delete. Try again.',
       draftOnly: 'Not published yet',
@@ -118,8 +118,8 @@ export function editorWords(locale: Locale, name: string) {
     complete: '번역 완료',
     completeError: '입력하거나, 비워 두려면 번역 완료를 끄세요.',
     completeHelp: '체크한 번역만 사이트에 나갑니다. 저장하면 적용됩니다.',
-    completeLocked:
-      '제목과 본문, 대체 텍스트를 모두 쓰면 체크할 수 있습니다. 체크한 번역만 사이트에 나갑니다.',
+    completeLocked: (image: boolean) =>
+      `제목과 본문${image ? ', 대체 텍스트' : ''}${image ? '를' : '을'} 모두 쓰면 체크할 수 있습니다. 체크한 번역만 사이트에 나갑니다.`,
     deleted: '삭제했습니다.',
     deleteFailed: '삭제하지 못했습니다. 다시 시도하세요.',
     draftOnly: '아직 게시하지 않음',

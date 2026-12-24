@@ -693,7 +693,7 @@ export function ContentEditor({
         <Text color="$caption" typography="caption" wordBreak="keep-all">
           {translation.complete || canComplete
             ? words.completeHelp
-            : words.completeLocked}
+            : words.completeLocked(Boolean(sharedImage))}
         </Text>
       </VStack>
     </SideCard>
@@ -888,6 +888,7 @@ export function ContentEditor({
                 labelledBy={`content-${field}-label`}
                 onChange={(value) => writeField(field, value)}
                 placeholder={words.placeholders[field]}
+                suggestAlt={tab === owner}
                 value={shown.fields[field] as RichText}
               />
               {errors[field] && (
