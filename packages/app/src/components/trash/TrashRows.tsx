@@ -286,7 +286,9 @@ export function TrashRows({
           <Flex
             key={row.id}
             as="li"
-            bg="$containerBackground"
+            bg={
+              selected.includes(row.id) ? '$primaryBg' : '$containerBackground'
+            }
             border="solid 1px"
             borderColor={
               selected.includes(row.id) ? '$primary' : '$borderLight'

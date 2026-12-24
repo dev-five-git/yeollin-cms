@@ -520,7 +520,23 @@ const DEMO_WIDGETS = [
     unit: { en: 'pages', ko: '건' },
   },
   {
-    data: () => ({ note: null, value: 1.2 }),
+    data: () => {
+      const bytes = state.trash.reduce(
+        (sum, item) =>
+          sum + ('media' in item ? Number(item.media.sizeBytes) : 0),
+        0,
+      )
+      const megabytes = Math.round(bytes / 104_857.6) / 10
+      return {
+        note: bytes
+          ? {
+              en: `Includes ${megabytes} MB in the trash`,
+              ko: `휴지통 ${megabytes}MB 포함`,
+            }
+          : null,
+        value: 1.2,
+      }
+    },
     id: 'media.usage',
     kind: 'number',
     path: '/media',

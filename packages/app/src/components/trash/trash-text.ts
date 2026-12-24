@@ -18,7 +18,7 @@ const TEXT = {
     empty: 'The trash is empty',
     gone: 'Someone else restored it or deleted it for good.',
     more: (count: number) => `and ${count} more`,
-    note: 'What is deleted stays here for 30 days and is then gone for good. Forms, responses, and member data do not come here.',
+    note: 'What is deleted stays here for 30 days and is then gone for good. If you were told that deleting cannot be undone, it is not here.',
     partly: (done: number, left: number, names: string) =>
       `${done > 0 ? `Restored ${done}. ` : ''}${left} could not be restored because the slug is taken.\n${names}: restore them one by one to choose another slug`,
     purge: 'Delete for good',
@@ -62,7 +62,7 @@ const TEXT = {
     empty: '휴지통이 비어 있습니다',
     gone: '다른 관리자가 먼저 복원하거나 영구 삭제했습니다.',
     more: (count: number) => `외 ${count}개`,
-    note: '지운 항목은 30일 뒤 영구 삭제됩니다. 폼과 응답, 회원 정보는 휴지통을 거치지 않습니다.',
+    note: '지운 항목은 30일 뒤 영구 삭제됩니다. 지울 때 되돌릴 수 없다고 안내한 항목은 여기에 없습니다.',
     partly: (done: number, left: number, names: string) =>
       `${done > 0 ? `${done}건을 복원했습니다. ` : ''}${left}건은 주소 이름이 겹쳐 복원하지 못했습니다.\n${names}: 하나씩 복원해 새 주소 이름을 정하세요`,
     purge: '영구 삭제',

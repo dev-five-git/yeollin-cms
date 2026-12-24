@@ -62,6 +62,7 @@ export function TrashList() {
     trashQuery(conditions),
   )
   const items = data?.items ?? []
+  const kinds = data?.kinds ?? []
   const total = data?.total ?? 0
   const filtered = Boolean(conditions.search || conditions.kind)
   // An empty trash has nothing to look for.
@@ -70,7 +71,7 @@ export function TrashList() {
   const people = [...new Set(items.map(({ deletedBy }) => deletedBy))]
   const names = useQueries({ queries: people.map(accountNameQuery) })
   const kindTitle = (kind: string) =>
-    data?.kinds.find(({ name }) => name === kind)?.title[locale] ?? kind
+    kinds.find(({ name }) => name === kind)?.title[locale] ?? kind
   const rows = items.map((item): TrashRow => ({
     ...item,
     days: daysUntil(item.expiresAt, timeZone),
@@ -233,20 +234,25 @@ export function TrashList() {
         </Flex>
         {searchable && (
           <ListTools
-            filters={[
-              {
-                id: 'kind',
-                label: text.columns.kind,
-                options: [
-                  { label: text.allKinds, value: '' },
-                  ...(data?.kinds ?? []).map(({ name, title }) => ({
-                    label: title[locale],
-                    value: name,
-                  })),
-                ],
-                value: conditions.kind,
-              },
-            ]}
+            filters={
+              // One kind leaves nothing to choose.
+              kinds.length > 1
+                ? [
+                    {
+                      id: 'kind',
+                      label: text.columns.kind,
+                      options: [
+                        { label: text.allKinds, value: '' },
+                        ...kinds.map(({ name, title }) => ({
+                          label: title[locale],
+                          value: name,
+                        })),
+                      ],
+                      value: conditions.kind,
+                    },
+                  ]
+                : []
+            }
             onChange={change}
             onSearch={(search) => change({ search })}
             placeholder={text.search}

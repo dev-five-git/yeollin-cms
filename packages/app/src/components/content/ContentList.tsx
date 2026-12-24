@@ -714,7 +714,11 @@ export function ContentList({
                 <Flex
                   key={entry.id}
                   as="li"
-                  bg="$containerBackground"
+                  bg={
+                    selected.includes(entry.id)
+                      ? '$primaryBg'
+                      : '$containerBackground'
+                  }
                   border="solid 1px"
                   borderColor={
                     selected.includes(entry.id) ? '$primary' : '$borderLight'

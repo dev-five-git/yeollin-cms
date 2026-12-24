@@ -4260,7 +4260,8 @@ async fn assembled_system_keeps_deleted_things_in_the_trash() {
     let usage = async || {
         let (_, usage) =
             send(Method::GET, "/api/dashboard/widgets/media.usage", &admin, Value::Null).await;
-        (usage["number"]["value"].as_f64().unwrap(), usage["number"]["unit"]["en"].clone())
+        let number = &usage["number"];
+        (number["value"].as_f64().unwrap(), number["note"]["ko"].as_str().map(str::to_string))
     };
 
     // Staff may delete, and nobody finds what they deleted.
@@ -4275,7 +4276,8 @@ async fn assembled_system_keeps_deleted_things_in_the_trash() {
     let public = "/api/content/pages/published?slug=about";
     assert_eq!(send(Method::GET, public, "", Value::Null).await.0, 404);
     assert_eq!(opens().await, 404);
-    assert_eq!(usage().await, (1.0, "KB".into()), "the file still takes up space");
+    let note = Some("휴지통 1KB 포함".to_string());
+    assert_eq!(usage().await, (1.0, note), "the file still takes up space");
     let (code, gone) = send(Method::GET, &entry, &member, Value::Null).await;
     assert_eq!((code, &gone["restorable"]), (410, &true.into()));
 
@@ -4323,7 +4325,7 @@ async fn assembled_system_keeps_deleted_things_in_the_trash() {
     let (_, answer) = send(Method::POST, "/api/trash/purge", &admin, ids).await;
     assert_eq!(answer["purged"], 2);
     assert_eq!(send(Method::GET, trash, &admin, Value::Null).await.1["total"], 0);
-    assert_eq!(usage().await.0, 0.0);
+    assert_eq!(usage().await, (0.0, None));
     let (code, gone) = send(Method::GET, &second, &member, Value::Null).await;
     assert_eq!((code, &gone["restorable"]), (410, &Value::Null));
     let (_, log) = send(Method::GET, "/api/audit-log?kind=change", &admin, Value::Null).await;

@@ -4,6 +4,8 @@ import { type RefObject, useEffect } from 'react'
 
 /** Toasts read it to stay above the bar. */
 const ABOVE_BAR = '--above-bar'
+/** Room for a toast of four lines with the space around it. */
+const TOAST_ROOM = 180
 
 /** Keeps toasts off a bar at the bottom of the screen while it is there. */
 export function useAboveBar(bar: RefObject<HTMLElement | null>, gap: number) {
@@ -11,9 +13,10 @@ export function useAboveBar(bar: RefObject<HTMLElement | null>, gap: number) {
     const root = document.documentElement
     const measure = () => {
       if (!bar.current) return
-      const { height, top } = bar.current.getBoundingClientRect()
-      // Some bars are only there on mobile.
-      if (height === 0) {
+      const { bottom, height, top } = bar.current.getBoundingClientRect()
+      // Some bars are only there on mobile, and others end with a short list, so
+      // that toasts have their usual place below them.
+      if (height === 0 || window.innerHeight - bottom >= TOAST_ROOM) {
         root.style.removeProperty(ABOVE_BAR)
         return
       }
