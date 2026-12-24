@@ -16,6 +16,7 @@ import { SearchBox } from './SearchBox'
 export function ListTools({
   after,
   children,
+  dense = false,
   filters,
   forSearch = false,
   onChange,
@@ -27,6 +28,8 @@ export function ListTools({
   after?: ReactNode
   /** Buttons at the end of the row. */
   children?: ReactNode
+  /** Narrower boxes, where there are three filters. */
+  dense?: boolean
   filters: ListFilter[]
   /** The page is there to search, and tells itself what people look for. */
   forSearch?: boolean
@@ -61,7 +64,13 @@ export function ListTools({
         <Box
           key={id}
           display={['none', 'block']}
-          flex={leading ? '0 1 280px' : forSearch ? '0 0 140px' : '0 0 160px'}
+          flex={
+            leading
+              ? '0 1 280px'
+              : forSearch || dense
+                ? '0 0 140px'
+                : '0 0 160px'
+          }
           minW="0"
         >
           <SelectField
@@ -97,7 +106,11 @@ export function ListTools({
             as="search"
             flex={[
               '1',
-              forSearch ? '0 1 480px' : leads ? '0 1 280px' : '0 1 320px',
+              forSearch
+                ? '0 1 480px'
+                : leads || dense
+                  ? '0 1 280px'
+                  : '0 1 320px',
             ]}
             minW="0"
           >

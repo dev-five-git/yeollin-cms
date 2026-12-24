@@ -4,6 +4,7 @@ import { Box, css, Flex, Text, VStack } from '@devup-ui/react'
 import { ArrowDownIcon } from '@phosphor-icons/react/dist/ssr/ArrowDown'
 import { ArrowUpIcon } from '@phosphor-icons/react/dist/ssr/ArrowUp'
 import { DotsThreeVerticalIcon } from '@phosphor-icons/react/dist/ssr/DotsThreeVertical'
+import { FileTextIcon } from '@phosphor-icons/react/dist/ssr/FileText'
 import { GearSixIcon } from '@phosphor-icons/react/dist/ssr/GearSix'
 import { TrashIcon } from '@phosphor-icons/react/dist/ssr/Trash'
 import Link from 'next/link'
@@ -18,6 +19,7 @@ import { Switch } from '@/components/common/Switch'
 import type { Board } from './api'
 import type { BoardsText } from './boards-text'
 import { OrderButtons } from './OrderButtons'
+import { postsAddress } from './posts-api'
 import { cell, head, oneLine } from './table'
 
 const LOADING_ROWS = [0, 1, 2]
@@ -29,6 +31,7 @@ export function BoardRows({
   onDelete,
   onMove,
   onOpen,
+  onOpenPosts,
   onShow,
   rows,
   text,
@@ -38,6 +41,7 @@ export function BoardRows({
   onDelete: (board: Board) => void
   onMove: (board: Board, by: -1 | 1) => void
   onOpen: (board: Board) => void
+  onOpenPosts: (board: Board) => void
   onShow: (board: Board, inMenu: boolean) => void
   /** Nothing while they load. */
   rows?: Board[]
@@ -62,6 +66,11 @@ export function BoardRows({
         icon: <GearSixIcon size={20} />,
         label: text.settings,
         onSelect: () => onOpen(board),
+      },
+      {
+        icon: <FileTextIcon size={20} />,
+        label: text.postList,
+        onSelect: () => onOpenPosts(board),
       },
       {
         danger: true,
@@ -89,7 +98,11 @@ export function BoardRows({
         actions={own}
         id={`board-${place}-${board.id}`}
         label={label}
-        mobileActions={[...moves, { ...own[0], separated: true }, own[1]]}
+        mobileActions={[
+          ...moves,
+          { ...own[0], separated: true },
+          ...own.slice(1),
+        ]}
       >
         {(trigger) => (
           <IconButton {...trigger} aria-label={label}>
@@ -112,6 +125,21 @@ export function BoardRows({
     <Badge tone={board.public ? 'success' : 'neutral'}>
       {board.public ? text.public : text.private}
     </Badge>
+  )
+  const countLink = (board: Board, count: string) => (
+    <Link
+      aria-label={text.postsOf(called(board), board.posts ?? 0)}
+      className={css({
+        _focusVisible: { boxShadow: '0 0 0 2px $primary', outline: 'none' },
+        _hover: { textDecoration: 'underline' },
+        borderRadius: '4px',
+        color: 'inherit',
+        textDecoration: 'none',
+      })}
+      href={postsAddress(board.slug)}
+    >
+      {count}
+    </Link>
   )
   const nameLink = (board: Board) => (
     <Link
@@ -221,7 +249,7 @@ export function BoardRows({
                   textAlign="right"
                   typography="body"
                 >
-                  {(board.posts ?? 0).toLocaleString()}
+                  {countLink(board, (board.posts ?? 0).toLocaleString())}
                 </Box>
                 <Box
                   {...cell}
@@ -286,13 +314,9 @@ export function BoardRows({
                 /{board.slug}
               </Text>
               <Text color="$caption" typography="caption">
-                {[
-                  text.categories.postsIn(board.posts ?? 0),
-                  categoriesOf(board) &&
-                    text.categories.countOf(board.categories.length),
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
+                {countLink(board, text.categories.postsIn(board.posts ?? 0))}
+                {categoriesOf(board) &&
+                  ` · ${text.categories.countOf(board.categories.length)}`}
               </Text>
               <Flex
                 alignItems="center"

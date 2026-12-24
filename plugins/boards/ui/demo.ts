@@ -3,6 +3,7 @@ import type { PluginDemo } from '@/lib/plugin-parts'
 
 import type { Board, BoardChanges, Category, Names } from './api'
 import { draftOf } from './board-draft'
+import { demoPosts } from './posts-demo'
 
 const category = (id: string, ko: string, en: string, posts: number) => ({
   id,
@@ -72,6 +73,12 @@ export const demo: PluginDemo = (server) => {
       publishedPosts: 0,
     }),
   ]
+
+  const {
+    answer: answerPosts,
+    counted,
+    forget,
+  } = demoPosts(server, () => boards)
 
   const isTaken = (slug: string, id?: string) =>
     boards.some((other) => other.id !== id && other.slug === slug)
@@ -171,19 +178,21 @@ export const demo: PluginDemo = (server) => {
   }
 
   return {
-    answer: ({ body, method, path }) => {
+    answer: (request) => {
+      const { body, method, path } = request
+      if (/^\/api\/boards\/posts(\/|$)/.test(path)) return answerPosts(request)
       const [, id, position] =
         path.match(/^\/api\/boards(?:\/([^/]+))?(\/position)?$/) ?? []
       if (!/^\/api\/boards(\/|$)/.test(path) || id === 'settings') return null
       if (!id) {
-        if (method === 'GET') return json({ boards })
+        if (method === 'GET') return json({ boards: boards.map(counted) })
         const problem = problemOf(body)
         if (problem) return json({ ...problem, error: problem.code }, 409)
         const blank = board(`${server.next()}`, {}, 0, {
           attachmentMaxMb: Number(draftOf().attachmentMaxMb),
         })
         boards = [...boards, changed(blank, body)]
-        return json(boards.at(-1))
+        return json(counted(boards.at(-1)!))
       }
       const found = boards.find((other) => other.id === id)
       if (!found) {
@@ -194,9 +203,9 @@ export const demo: PluginDemo = (server) => {
         const place =
           others.findIndex((other) => other.id === (body.after ?? '')) + 1
         boards = others.toSpliced(place, 0, found)
-        return json({ boards })
+        return json({ boards: boards.map(counted) })
       }
-      if (method === 'GET') return json(found)
+      if (method === 'GET') return json(counted(found))
       if (method === 'DELETE') {
         discard(found)
         return json({ deletedId: id })
@@ -204,8 +213,9 @@ export const demo: PluginDemo = (server) => {
       const problem = problemOf(body, id)
       if (problem) return json({ ...problem, error: problem.code }, 409)
       const after = changed(found, body)
+      forget((body as BoardChanges).removeCategories ?? [])
       boards = boards.map((other) => (other === found ? after : other))
-      return json(after)
+      return json(counted(after))
     },
     records: [
       {
@@ -222,6 +232,9 @@ export const demo: PluginDemo = (server) => {
         subject: '보도자료',
       },
     ],
-    trashKinds: [{ name: 'boards', title: { en: 'Boards', ko: '게시판' } }],
+    trashKinds: [
+      { name: 'boards', title: { en: 'Boards', ko: '게시판' } },
+      { name: 'content.posts', title: { en: 'Posts', ko: '게시판 글' } },
+    ],
   }
 }
