@@ -5,6 +5,8 @@ const TEXT = {
     add: 'Add language',
     addConfirm: 'Add',
     adding: {
+      found: (count: number) =>
+        count === 1 ? '1 language found' : `${count} languages found`,
       help: 'Search by name or code, such as zh or vi.',
       label: 'Language',
       missing: 'Choose a language.',
@@ -12,12 +14,12 @@ const TEXT = {
       note: 'A new language starts out private. Make it public once the translations are done.',
     },
     blocked: {
-      all: (count: number) =>
-        `${count} entries that are not translated completely are all in the trash. Restore and translate them, or delete them for good.`,
+      all: (name: string, count: number) =>
+        `All ${count} entries with an unfinished ${name} translation, or one whose original has changed, are in the trash. Restore and translate them, or delete them for good.`,
       close: 'OK',
       entries: 'Show entries',
       note: (name: string, count: number) =>
-        `${count} entries are not translated completely. You can change it once every ${name} translation is complete.`,
+        `${count} entries have an unfinished ${name} translation, or one whose original has changed. Check and save the translations first.`,
       some: (count: number) =>
         `${count} of them are in the trash. Restore and translate them, or delete them for good.`,
       title: 'The default language cannot be changed',
@@ -75,6 +77,7 @@ const TEXT = {
     add: '언어 추가',
     addConfirm: '추가',
     adding: {
+      found: (count: number) => `언어 ${count}개를 찾았습니다`,
       help: '이름이나 코드(예: zh, vi)로 찾을 수 있습니다.',
       label: '언어',
       missing: '언어를 고르세요.',
@@ -82,12 +85,12 @@ const TEXT = {
       note: '추가한 언어는 비공개로 시작합니다. 번역을 마친 뒤 공개로 바꾸세요.',
     },
     blocked: {
-      all: (count: number) =>
-        `번역 완료되지 않은 항목 ${count.toLocaleString()}건이 모두 휴지통에 있습니다. 복원해서 번역하거나 영구 삭제하세요.`,
+      all: (name: string, count: number) =>
+        `${name} 번역이 끝나지 않았거나 원문이 바뀐 항목 ${count.toLocaleString()}건이 모두 휴지통에 있습니다. 복원해서 번역하거나 영구 삭제하세요.`,
       close: '확인',
       entries: '항목 보기',
       note: (name: string, count: number) =>
-        `번역 완료되지 않은 항목이 ${count.toLocaleString()}건 있습니다. 모든 항목의 ${name} 번역을 완료한 뒤에 바꿀 수 있습니다.`,
+        `${name} 번역이 끝나지 않았거나 원문이 바뀐 항목이 ${count.toLocaleString()}건 있습니다. 번역을 확인하고 저장한 뒤에 바꿀 수 있습니다.`,
       some: (count: number) =>
         `이 중 ${count.toLocaleString()}건은 휴지통에 있습니다. 복원해서 번역하거나 영구 삭제하세요.`,
       title: '기본 언어를 바꿀 수 없습니다',

@@ -6,9 +6,10 @@ import { SignOutIcon } from '@phosphor-icons/react/dist/ssr/SignOut'
 import { TranslateIcon } from '@phosphor-icons/react/dist/ssr/Translate'
 import { UserCircleIcon } from '@phosphor-icons/react/dist/ssr/UserCircle'
 import { XIcon } from '@phosphor-icons/react/dist/ssr/X'
-import { useRouter } from 'next/navigation'
+import { usePathname } from 'next/navigation'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 
+import { useVisit } from '@/lib/leave'
 import { type Locale, LOCALES } from '@/lib/locale'
 import type { Menu } from '@/lib/menu'
 import { DEMO_MODE, signOut, useSwitchLocale } from '@/lib/session'
@@ -39,8 +40,16 @@ export function MenuDrawer({
   const [state, setState] = useState<'closed' | 'closing' | 'open'>('closed')
   const text = shellText(locale)
   const switchLocale = useSwitchLocale()
-  const router = useRouter()
+  const visit = useVisit()
   const shown = state !== 'closed'
+
+  const pathname = usePathname()
+  const [page, setPage] = useState(pathname)
+  // Also after a question about edits, which the drawer has to wait for.
+  if (page !== pathname) {
+    setPage(pathname)
+    if (state === 'open') setState('closing')
+  }
 
   useEffect(() => {
     if (!shown) return
@@ -213,8 +222,7 @@ export function MenuDrawer({
               <DrawerRow
                 icon={<UserCircleIcon aria-hidden="true" size={20} />}
                 onClick={() => {
-                  setState('closing')
-                  router.replace('/account')
+                  if (visit('/account', { replace: true })) setState('closing')
                 }}
               >
                 {text.account} · {username}

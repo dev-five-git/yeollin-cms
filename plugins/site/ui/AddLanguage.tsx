@@ -15,6 +15,16 @@ import type { LanguagesText } from './languages-text'
 
 const ID = 'new-language'
 
+/**
+ * What the parts are to a screen reader. No element of HTML is a list that opens
+ * below a text field and can be styled.
+ */
+const ROLES = {
+  field: { 'aria-autocomplete': 'list', role: 'combobox' },
+  list: { role: 'listbox' },
+  option: { role: 'option' },
+} as const
+
 /** Picks one more language. Figma: SI-03 (23:54547). */
 export function AddLanguage(props: AddLanguageProps) {
   return (
@@ -104,9 +114,11 @@ function LanguageForm({ onAdd, taken, text }: AddLanguageProps) {
           <Field {...field}>
             <ControlBox invalid={refused}>
               <Box
+                {...ROLES.field}
                 ref={input}
                 aria-controls={`${ID}-list`}
                 aria-describedby={describedBy(field)}
+                aria-expanded={open}
                 aria-invalid={refused || undefined}
                 as="input"
                 autoComplete="off"
@@ -141,7 +153,9 @@ function LanguageForm({ onAdd, taken, text }: AddLanguageProps) {
             </ControlBox>
           </Field>
           <Box
+            {...ROLES.list}
             ref={list}
+            aria-label={text.adding.label}
             as="ul"
             bg="$containerBackground"
             border="solid 1px $border"
@@ -155,11 +169,13 @@ function LanguageForm({ onAdd, taken, text }: AddLanguageProps) {
             p="4px"
           >
             {found.map((language) => (
-              <li key={language.code}>
+              <li key={language.code} role="presentation">
                 <Plain
+                  {...ROLES.option}
                   _focusVisible={{ bg: '$gray100', outline: 'none' }}
                   _hover={{ bg: '$gray100' }}
                   alignItems="center"
+                  aria-selected={language.code === chosen}
                   bg="transparent"
                   border="none"
                   borderRadius="6px"
@@ -185,10 +201,28 @@ function LanguageForm({ onAdd, taken, text }: AddLanguageProps) {
               </li>
             ))}
             {found.length === 0 && (
-              <Box as="li" color="$caption" p="12px" typography="body">
+              <Box
+                as="li"
+                color="$caption"
+                p="12px"
+                role="presentation"
+                typography="body"
+              >
                 {text.adding.none}
               </Box>
             )}
+          </Box>
+          <Box
+            aria-live="polite"
+            boxSize="1px"
+            clipPath="inset(50%)"
+            overflow="hidden"
+            pos="absolute"
+          >
+            {open &&
+              (found.length > 0
+                ? text.adding.found(found.length)
+                : text.adding.none)}
           </Box>
         </VStack>
         <Text color="$caption" typography="caption" wordBreak="keep-all">

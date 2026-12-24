@@ -157,6 +157,8 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Fixed
 
+- The buttons to the two-step settings on the account page, and to the account in the menu on mobile, ask before edits that were not saved are lost, as links do. Buttons of plugins can do the same with `useVisit` of `@/lib/leave`.
+- The menu on mobile closes when someone leaves a page with edits. It stayed open on top of the next page.
 - **Without a plugin that serves images, the public API and webhooks leave images out** instead of pointing to files that nothing answers for. Alternative texts are not needed there either, to publish an entry or to complete a translation. What was saved stays, so the images are back with the plugin, and the next change of a page asks for the missing texts. Plugins declare `serves_images`.
 - **The activity log still tells what the records of a removed plugin were about**, such as *Festival #1024*, instead of the name of an event. `GET /api/audit-log` answers with the `subject`.
 - **An application without a plugin no longer shows traces of it.** Without `media` the editor has no button for images and no card for the main image. Without `dashboard` people start at the first entry of the menu instead of a page that says there is nothing to show. Without `trash` the dashboard does not mention it. What was saved stays, and shows again once the plugin is back.

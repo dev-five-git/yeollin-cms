@@ -1,12 +1,13 @@
 'use client'
 
 import { Text, VStack } from '@devup-ui/react'
-import { useRouter } from 'next/navigation'
+import { useRef } from 'react'
 
 import { Alert } from '@/components/common/Alert'
 import { Button } from '@/components/common/Button'
 import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
 import { NameList } from '@/components/common/NameList'
+import { useVisit } from '@/lib/leave'
 
 import type { LanguagesText } from './languages-text'
 
@@ -27,6 +28,8 @@ export type LanguageQuestion =
 /** Figma: SI-03, from 10:18574 to 251:67820. */
 export function LanguageDialog(props: LanguageDialogProps) {
   const { question, text } = props
+  const visit = useVisit()
+  const next = useRef<string>(undefined)
   const { title } = {
     blocked: text.blocked,
     hide: text.hide,
@@ -36,11 +39,20 @@ export function LanguageDialog(props: LanguageDialogProps) {
   return (
     <Modal
       describedBy="language-question"
-      onClose={props.onClose}
+      onClose={() => {
+        props.onClose()
+        // Only now, as leaving may bring up a question of its own.
+        if (next.current) visit(next.current)
+      }}
       role="alertdialog"
       title={title}
     >
-      <Question {...props} />
+      <Question
+        {...props}
+        onVisit={(href) => {
+          next.current = href
+        }}
+      />
     </Modal>
   )
 }
@@ -56,11 +68,14 @@ interface LanguageDialogProps {
 
 function Question({
   onConfirm,
+  onVisit,
   question,
   standsIn,
   text,
-}: LanguageDialogProps) {
-  const router = useRouter()
+}: LanguageDialogProps & {
+  /** Where to go once the dialog is closed. */
+  onVisit: (href: string) => void
+}) {
   const close = useCloseModal()
 
   if (question.kind === 'blocked') {
@@ -70,7 +85,7 @@ function Question({
       <>
         <VStack id="language-question">
           {(everyOne
-            ? [text.blocked.all(total)]
+            ? [text.blocked.all(name, total)]
             : [
                 text.blocked.note(name, total),
                 ...(inTrash > 0 ? [text.blocked.some(inTrash)] : []),
@@ -89,8 +104,8 @@ function Question({
         <ModalActions>
           <Button
             onClick={() => {
+              onVisit(href)
               close()
-              router.push(href)
             }}
             variant="secondary"
           >

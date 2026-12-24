@@ -3,12 +3,12 @@
 import { Flex, Text } from '@devup-ui/react'
 import { GearSixIcon } from '@phosphor-icons/react/dist/ssr/GearSix'
 import { ShieldCheckIcon } from '@phosphor-icons/react/dist/ssr/ShieldCheck'
-import { useRouter } from 'next/navigation'
 
 import { Badge } from '@/components/common/Badge'
 import { Button } from '@/components/common/Button'
 import { Card } from '@/components/common/Card'
 import { InfoRow, InfoTable } from '@/components/common/InfoTable'
+import { useVisit } from '@/lib/leave'
 import type { CurrentUser } from '@/lib/session'
 import { isoDate } from '@/lib/two-step'
 
@@ -22,7 +22,7 @@ export function TwoStepCard({
   text: TwoStepText
   user?: CurrentUser
 }) {
-  const router = useRouter()
+  const visit = useVisit()
   const enabledAt = user?.otpEnabledAt
   const Icon = enabledAt ? GearSixIcon : ShieldCheckIcon
 
@@ -50,7 +50,7 @@ export function TwoStepCard({
                     <Icon aria-hidden="true" size={20} />
                   </Flex>
                 }
-                onClick={() => router.push('/account/two-step')}
+                onClick={() => visit('/account/two-step')}
                 variant="secondary"
               >
                 {enabledAt ? text.manage : text.add}
