@@ -9,7 +9,8 @@ import { Button } from '@/components/common/Button'
 import { CodeInput } from '@/components/common/CodeInput'
 import { TextField } from '@/components/common/TextField'
 import type { Locale } from '@/lib/locale'
-import { type Credentials, signIn } from '@/lib/session'
+import { duration, type Lock } from '@/lib/lock'
+import { type Credentials, signIn, type SignInResult } from '@/lib/session'
 
 const TEXT = {
   en: {
@@ -28,10 +29,10 @@ const TEXT = {
       description: 'Try again in a moment.',
       title: 'Could not sign in',
     },
-    locked: {
-      description: 'Sign in again in 5 minutes.',
-      title: 'Locked after 5 failed attempts',
-    },
+    locked: ({ lockMinutes, maxAttempts }: Lock) => ({
+      description: `Sign in again in ${duration(lockMinutes, 'en')}.`,
+      title: `Locked after ${maxAttempts} failed attempts`,
+    }),
     recovery: {
       description:
         'Enter one of the recovery codes you received when you set up two-step verification. Each code works once.',
@@ -60,10 +61,10 @@ const TEXT = {
       description: '잠시 뒤 다시 시도하세요.',
       title: '로그인하지 못했습니다',
     },
-    locked: {
-      description: '5분 뒤에 다시 로그인하세요.',
-      title: '인증을 5번 실패해 잠겼습니다',
-    },
+    locked: ({ lockMinutes, maxAttempts }: Lock) => ({
+      description: `${duration(lockMinutes, 'ko')} 뒤에 다시 로그인하세요.`,
+      title: `인증을 ${maxAttempts}번 실패해 잠겼습니다`,
+    }),
     recovery: {
       description:
         '2단계 인증을 등록할 때 받은 복구 코드 중 하나를 입력하세요. 한 번 쓴 코드는 다시 쓸 수 없습니다.',
@@ -82,7 +83,7 @@ const TEXT = {
 export function TwoStepForm({
   credentials,
   locale,
-  locked: lockedBefore,
+  lock: lockBefore,
   onBack,
   onRefused,
   onSignedIn,
@@ -91,10 +92,10 @@ export function TwoStepForm({
   credentials: Credentials
   locale: Locale
   /** Earlier attempts already used up the limit. */
-  locked: boolean
+  lock?: Lock
   onBack: () => void
-  /** The password stopped working in the meantime. */
-  onRefused: () => void
+  /** The password or the address stopped working in the meantime. */
+  onRefused: (answer: SignInResult) => void
   onSignedIn: () => void
 }) {
   const text = TEXT[locale]
@@ -102,7 +103,8 @@ export function TwoStepForm({
   const [code, setCode] = useState('')
   const [error, setError] = useState<string>()
   const [failed, setFailed] = useState(false)
-  const [locked, setLocked] = useState(lockedBefore)
+  const [lock, setLock] = useState(lockBefore)
+  const locked = Boolean(lock)
   const [pending, setPending] = useState(false)
   const step = text[method]
 
@@ -139,9 +141,9 @@ export function TwoStepForm({
     else if (result.status === 'codeLocked') {
       setCode('')
       setError(undefined)
-      setLocked(true)
+      setLock(result.lock)
     } else if (result.status === 'failed') setFailed(true)
-    else onRefused()
+    else onRefused(result)
   }
 
   return (
@@ -213,7 +215,7 @@ export function TwoStepForm({
         >
           {text.back}
         </Button>
-        {locked && <Alert {...text.locked} tone="error" />}
+        {lock && <Alert {...text.locked(lock)} tone="error" />}
         {failed && <Alert {...text.failed} tone="error" />}
         {method === 'recovery' && !locked && (
           <Text color="$caption" typography="caption" wordBreak="keep-all">

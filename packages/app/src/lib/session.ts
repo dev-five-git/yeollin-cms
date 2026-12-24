@@ -9,6 +9,7 @@ import {
 
 import { type Ending, markEnded, markRenewed, markUsed } from './activity'
 import { type Locale, setLocale } from './locale'
+import type { Lock } from './lock'
 import { resetMockApi } from './mock-api'
 
 export const DEMO_MODE = import.meta.env.VITE_YEOLLIN_DEMO === 'true'
@@ -68,7 +69,7 @@ export function useSwitchLocale() {
   }
 }
 
-export type PasswordChange = 'changed' | 'failed' | 'locked' | 'mismatch'
+export type PasswordChange = 'changed' | 'failed' | 'mismatch' | Lock
 
 export async function changePassword(
   currentPassword: string,
@@ -84,7 +85,7 @@ export async function changePassword(
       storeTokens((await response.json()) as Tokens)
       return 'changed'
     }
-    if (response.status === 429) return 'locked'
+    if (response.status === 429) return (await response.json()) as Lock
     if (response.status !== 401) return 'failed'
 
     const { code } = (await response.json()) as { code?: string }
@@ -104,18 +105,11 @@ export interface Credentials {
 export type SecondStep = { otpCode: string } | { recoveryCode: string }
 
 export type SignInResult =
+  | { address: string; status: 'addressRefused' }
+  | { lock: Lock; status: 'codeLocked' | 'locked' }
   | { remaining: number; status: 'codeInvalid' }
-  | {
-      status:
-        | 'codeLocked'
-        | 'codeRequired'
-        | 'failed'
-        | 'invalid'
-        | 'locked'
-        | 'passwordRequired'
-        | 'signedIn'
-        | 'temporaryExpired'
-    }
+  | { status: 'codeRequired' | 'passwordRequired' | 'signedIn' }
+  | { status: 'failed' | 'invalid' | 'temporaryExpired' }
 
 export async function signIn(
   credentials: Credentials,
@@ -132,22 +126,32 @@ export async function signIn(
       markUsed()
       return { status: 'signedIn' }
     }
-    if (response.status !== 401 && response.status !== 429)
-      return { status: 'failed' }
+    if (![401, 403, 429].includes(response.status)) return { status: 'failed' }
 
-    const answer = (await response.json()) as {
+    const answer = (await response.json()) as Lock & {
+      address?: string
       code?: string
       remainingAttempts?: number
+    }
+    if (response.status === 429) {
+      return {
+        lock: answer,
+        status: answer.code === 'OTP_LOCKED' ? 'codeLocked' : 'locked',
+      }
+    }
+    if (response.status === 403) {
+      return answer.code === 'ADDRESS_NOT_ALLOWED'
+        ? { address: answer.address ?? '', status: 'addressRefused' }
+        : { status: 'failed' }
     }
     if (answer.code === 'OTP_REQUIRED') return { status: 'codeRequired' }
     if (answer.code === 'PASSWORD_CHANGE_REQUIRED')
       return { status: 'passwordRequired' }
     if (answer.code === 'TEMPORARY_PASSWORD_EXPIRED')
       return { status: 'temporaryExpired' }
-    if (answer.code === 'OTP_LOCKED') return { status: 'codeLocked' }
     if (answer.code === 'OTP_INVALID')
       return { remaining: answer.remainingAttempts ?? 0, status: 'codeInvalid' }
-    return { status: response.status === 429 ? 'locked' : 'invalid' }
+    return { status: 'invalid' }
   } catch {
     return { status: 'failed' }
   }
@@ -213,14 +217,16 @@ export async function leaveExpiredSession() {
   goToSignIn('expired')
 }
 
+/** Leave because this address may not use the admin anymore. */
+export const leaveRefusedAddress = (address: string) =>
+  openSignIn(new URLSearchParams({ address, reason: 'address' }))
+
 /** Tells the page that it is about to be replaced by the sign-in page. */
 export const SIGNING_OUT = 'yeollin:signing-out'
 
 /**
  * Show the sign-in page. After an expired session it explains itself and leads
  * back to this page.
- *
- * A full load drops everything the previous account left in memory.
  */
 export function goToSignIn(ending: Ending) {
   const { pathname, search } = window.location
@@ -229,6 +235,11 @@ export function goToSignIn(ending: Ending) {
     query.set('reason', 'expired')
     if (pathname !== '/') query.set('next', pathname + search)
   }
+  openSignIn(query)
+}
+
+/** A full load drops everything the previous account left in memory. */
+function openSignIn(query: URLSearchParams) {
   window.dispatchEvent(new Event(SIGNING_OUT))
   window.location.assign(`/signin${query.size ? `?${query}` : ''}`)
 }

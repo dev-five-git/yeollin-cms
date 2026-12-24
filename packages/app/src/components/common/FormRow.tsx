@@ -58,7 +58,7 @@ export function FormRow({
         minH="52px"
         minW="0"
         px="16px"
-        py="12px"
+        py={help ? '12px' : ['14px', '7px']}
       >
         {help && (
           <Text

@@ -1,3 +1,4 @@
+import { rangeKey } from './address-range'
 import {
   answerContent,
   DEMO_LANGUAGES,
@@ -5,6 +6,7 @@ import {
   type DemoEntry,
 } from './mock-content'
 import { answerSubmissions, demoForms, demoSubmissions } from './mock-forms'
+import type { SecuritySettings } from './security'
 
 interface DemoState {
   auditEvents: Array<Record<string, unknown>>
@@ -15,6 +17,7 @@ interface DemoState {
   memos: Array<Record<string, unknown>>
   otpEnabledAt: string | null
   redirects: Array<Record<string, unknown>>
+  security: SecuritySettings
   settings: Record<string, Record<string, unknown>>
   submissions: Record<string, Array<Record<string, unknown>>>
   users: Array<Record<string, unknown>>
@@ -226,6 +229,17 @@ function createDemoState(): DemoState {
         updatedAt: '2026-08-31T05:00:00.000Z',
       },
     ],
+    security: {
+      allowedAddresses: [
+        { note: '본사 사무실', range: '203.0.113.0/24' },
+        { note: '전산실 고정 IP', range: '198.51.100.17' },
+        { note: '외주 유지보수 업체', range: '192.0.2.45' },
+      ],
+      idleMinutes: 30,
+      limitAddresses: true,
+      lockMinutes: 5,
+      maxFailures: 5,
+    },
     settings: {
       '/api/example-plugin/settings': {
         homepageMessage: 'Welcome to the Yeollin CMS demo',
@@ -296,6 +310,27 @@ function pageOf<T>(items: T[], url: URL, defaultPageSize: number) {
   )
   const start = (page - 1) * pageSize
   return { items: items.slice(start, start + pageSize), page, pageSize }
+}
+
+/** Everyone who tries the demo is at this address. */
+const DEMO_ADDRESS = '203.0.113.24'
+
+function handleSecurity(path: string, method: string, init?: RequestInit) {
+  if (path !== '/api/auth/security') return null
+  if (method === 'PUT') {
+    const { lockMeOut, settings } = bodyOf(init) as {
+      lockMeOut: boolean
+      settings: SecuritySettings
+    }
+    const allowed = settings.allowedAddresses.some(({ range }) =>
+      rangeKey(DEMO_ADDRESS)?.startsWith(rangeKey(range) ?? '-'),
+    )
+    if (settings.limitAddresses && !allowed && !lockMeOut) {
+      return json({ code: 'OWN_ADDRESS_NOT_ALLOWED' }, 409)
+    }
+    state.security = settings
+  }
+  return json({ settings: state.security, yourAddress: DEMO_ADDRESS })
 }
 
 function handleUsers(path: string, method: string, init?: RequestInit) {
@@ -852,6 +887,7 @@ function handleSettings(path: string, method: string, init?: RequestInit) {
 function mockResponse(url: URL, method: string, init?: RequestInit): Response {
   const path = url.pathname.replace(DEMO_BASE_PATH, '')
   return (
+    handleSecurity(path, method, init) ??
     handleUsers(path, method, init) ??
     handleDashboard(path, method, url) ??
     handleMemos(path, method, init) ??

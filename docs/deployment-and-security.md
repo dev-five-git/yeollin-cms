@@ -135,14 +135,16 @@ the username: `auth recover-admin haneul`.
 
 ### Limiting where administrators sign in from
 
-`PUT /api/auth/security` can limit the admin to a list of addresses and ranges.
+*Access security* in the admin menu (`/auth/security`, or `PUT /api/auth/security`) can
+limit the admin to a list of addresses and ranges.
 The limit covers signing in and every admin page and API, also for people who are
 signed in already: the next request from another address answers
-`403 ADDRESS_NOT_ALLOWED`. Public APIs stay open, so the site keeps working.
+`403 ADDRESS_NOT_ALLOWED` with the `address`, and the sign-in page tells it to whoever
+is refused. Public APIs stay open, so the site keeps working.
 
 Behind a proxy, name it in `YEOLLIN_TRUSTED_PROXIES` first. Otherwise everyone has
-the address of the proxy. `GET /api/auth/security` tells `yourAddress` as the
-server sees it; check it before you turn the limit on. A change that would lock out
+the address of the proxy. The screen tells your address as the server sees it
+(`yourAddress`); check it before you turn the limit on. A change that would lock out
 whoever makes it is refused with `OWN_ADDRESS_NOT_ALLOWED` unless it says
 `lockMeOut`.
 

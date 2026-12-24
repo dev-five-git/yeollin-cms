@@ -16,19 +16,25 @@ import { Button } from '@/components/common/Button'
 import { PasswordField } from '@/components/common/PasswordField'
 import { TextField } from '@/components/common/TextField'
 import { type Locale, useLocale } from '@/lib/locale'
+import { duration, type Lock } from '@/lib/lock'
 import { returnPath } from '@/lib/return-path'
-import { type Credentials, signIn } from '@/lib/session'
+import { type Credentials, signIn, type SignInResult } from '@/lib/session'
 import { setupQuery } from '@/lib/setup'
 
 import { AuthCard } from './AuthCard'
 import { NewPasswordForm } from './NewPasswordForm'
 import { TwoStepForm } from './TwoStepForm'
 
-/** Matches the server's throttle window. */
-const LOCK_MS = 5 * 60 * 1000
-
 const TEXT = {
   en: {
+    addressRefused: {
+      description: 'Ask an administrator to allow it.',
+      title: 'This IP address is not allowed',
+    },
+    locked: ({ lockMinutes, maxAttempts }) => ({
+      description: `Try again in ${duration(lockMinutes, 'en')}.`,
+      title: `Locked after ${maxAttempts} failed attempts`,
+    }),
     notices: {
       expired: {
         description: 'Sign in again to return to the page you were on.',
@@ -41,11 +47,6 @@ const TEXT = {
         tone: 'error',
       },
       invalid: { title: 'Incorrect username or password', tone: 'error' },
-      locked: {
-        description: 'Try again in 5 minutes.',
-        title: 'Locked after 5 failed attempts',
-        tone: 'error',
-      },
       temporaryExpired: {
         description: 'Ask another administrator for a new one.',
         title: 'The temporary password has expired',
@@ -57,6 +58,14 @@ const TEXT = {
     username: 'Username',
   },
   ko: {
+    addressRefused: {
+      description: '관리자에게 허용 IP 등록을 요청하세요.',
+      title: '허용되지 않은 IP에서 접속했습니다',
+    },
+    locked: ({ lockMinutes, maxAttempts }) => ({
+      description: `${duration(lockMinutes, 'ko')} 뒤에 다시 시도하세요.`,
+      title: `로그인을 ${maxAttempts}번 실패해 잠겼습니다`,
+    }),
     notices: {
       expired: {
         description: '다시 로그인하면 보던 화면으로 돌아갑니다.',
@@ -69,11 +78,6 @@ const TEXT = {
         tone: 'error',
       },
       invalid: { title: '아이디 또는 비밀번호가 맞지 않습니다', tone: 'error' },
-      locked: {
-        description: '5분 뒤에 다시 시도하세요.',
-        title: '로그인을 5번 실패해 잠겼습니다',
-        tone: 'error',
-      },
       temporaryExpired: {
         description: '다른 관리자에게 새로 받으세요.',
         title: '임시 비밀번호의 기한이 지났습니다',
@@ -87,19 +91,68 @@ const TEXT = {
 } satisfies Record<
   Locale,
   {
-    notices: Record<'expired' | Outcome, AlertProps>
+    addressRefused: { description: string; title: string }
+    locked: (lock: Lock) => { description: string; title: string }
+    notices: Record<
+      'expired' | 'failed' | 'invalid' | 'temporaryExpired',
+      AlertProps
+    >
     password: string
     signIn: string
     username: string
   }
 >
 
-type Outcome = 'failed' | 'invalid' | 'locked' | 'temporaryExpired'
+type Outcome =
+  | Extract<SignInResult, { status: 'addressRefused' }>
+  | { lock: Lock; status: 'locked' }
+  | { status: 'failed' | 'invalid' | 'temporaryExpired' }
 
+/** Why this page opened, if it was not to sign in for the first time. */
+interface Arrival {
+  expired: boolean
+  /** Address that may not use the admin. Empty if it is not known. */
+  refusedAddress?: string
+}
+
+const FIRST_TIME: Arrival = { expired: false }
+let arrival: Arrival | undefined
+
+/** Read once, because the address bar forgets a refused address. */
+function readArrival(): Arrival {
+  if (!arrival) {
+    const query = new URLSearchParams(window.location.search)
+    const reason = query.get('reason')
+    const address = query.get('address') ?? ''
+    arrival = {
+      expired: reason === 'expired',
+      refusedAddress:
+        reason === 'address'
+          ? // Anyone can write a link, so show nothing but an address.
+            (/^[\da-f.:]{2,45}$/i.exec(address)?.[0] ?? '')
+          : undefined,
+    }
+  }
+  return arrival
+}
+const readArrivalOnServer = () => FIRST_TIME
 const subscribe = () => () => {}
-const readExpired = () =>
-  new URLSearchParams(window.location.search).get('reason') === 'expired'
-const readExpiredOnServer = () => false
+
+function noticeOf(outcome: Outcome, locale: Locale): AlertProps {
+  const text = TEXT[locale]
+  if (outcome.status === 'locked') {
+    return { ...text.locked(outcome.lock), tone: 'error' }
+  }
+  if (outcome.status !== 'addressRefused') return text.notices[outcome.status]
+  const { description, title } = text.addressRefused
+  return {
+    description: outcome.address
+      ? `${outcome.address} · ${description}`
+      : description,
+    title,
+    tone: 'error',
+  }
+}
 
 /** Figma: CM-01 (10:20759). */
 export function SignInForm() {
@@ -108,17 +161,19 @@ export function SignInForm() {
   const router = useRouter()
   // A fresh install has nobody to sign in as.
   const setupRequired = useQuery(setupQuery).data
-  const expired = useSyncExternalStore(
+  const { expired, refusedAddress } = useSyncExternalStore(
     subscribe,
-    readExpired,
-    readExpiredOnServer,
+    readArrival,
+    readArrivalOnServer,
   )
-  const [outcome, setOutcome] = useState<Outcome | null>(null)
+  const [result, setResult] = useState<Outcome | null>(null)
   const [pending, setPending] = useState(false)
   /** What is still missing after the password was right. */
   const [step, setStep] = useState<{
     credentials: Credentials
-    name: 'code' | 'codeLocked' | 'password'
+    /** Earlier codes already used up the limit. */
+    lock?: Lock
+    name: 'code' | 'password'
   } | null>(null)
   const unlockTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
 
@@ -127,9 +182,26 @@ export function SignInForm() {
     if (setupRequired) router.replace('/setup')
   }, [router, setupRequired])
 
-  const locked = outcome === 'locked'
+  // Loading the page again asks the server again, also after an administrator
+  // allowed the address.
+  const refused = refusedAddress !== undefined
+  useEffect(() => {
+    if (refused) {
+      window.history.replaceState(
+        window.history.state,
+        '',
+        window.location.pathname,
+      )
+    }
+  }, [refused])
+
+  const outcome: Outcome | null =
+    result ??
+    (refused ? { address: refusedAddress, status: 'addressRefused' } : null)
+  const blocked =
+    outcome?.status === 'locked' || outcome?.status === 'addressRefused'
   const notice = outcome
-    ? text.notices[outcome]
+    ? noticeOf(outcome, locale)
     : expired && !pending
       ? text.notices.expired
       : null
@@ -146,7 +218,7 @@ export function SignInForm() {
       password: String(form.get('password')),
       username: String(form.get('username')),
     }
-    setOutcome(null)
+    setResult(null)
     setPending(true)
     await proceed(credentials)
     setPending(false)
@@ -154,21 +226,38 @@ export function SignInForm() {
 
   /** Sign in as far as these credentials reach. False when it failed. */
   const proceed = async (credentials: Credentials): Promise<boolean> => {
-    const { status } = await signIn(credentials)
-    if (status === 'signedIn') enter()
-    else if (status === 'passwordRequired')
+    const answer = await signIn(credentials)
+    if (answer.status === 'signedIn') enter()
+    else if (answer.status === 'passwordRequired')
       setStep({ credentials, name: 'password' })
-    else if (status === 'codeRequired') setStep({ credentials, name: 'code' })
-    else if (status === 'codeLocked')
-      setStep({ credentials, name: 'codeLocked' })
-    else if (status === 'failed' && step) return false
+    else if (answer.status === 'codeRequired')
+      setStep({ credentials, name: 'code' })
+    else if (answer.status === 'codeLocked')
+      setStep({ credentials, lock: answer.lock, name: 'code' })
+    else if (answer.status === 'failed' && step) return false
     else {
       setStep(null)
-      setOutcome(status === 'codeInvalid' ? 'failed' : status)
-      if (status === 'locked')
-        unlockTimer.current = setTimeout(() => setOutcome(null), LOCK_MS)
+      refuse(answer)
     }
     return true
+  }
+
+  const refuse = (answer: SignInResult) => {
+    if (answer.status === 'locked') {
+      setResult({ lock: answer.lock, status: 'locked' })
+      unlockTimer.current = setTimeout(
+        () => setResult(null),
+        answer.lock.lockMinutes * 60_000,
+      )
+    } else if (
+      answer.status === 'addressRefused' ||
+      answer.status === 'invalid' ||
+      answer.status === 'temporaryExpired'
+    ) {
+      setResult(answer)
+    } else {
+      setResult({ status: 'failed' })
+    }
   }
 
   if (step?.name === 'password') {
@@ -191,11 +280,11 @@ export function SignInForm() {
         <TwoStepForm
           credentials={step.credentials}
           locale={locale}
-          locked={step.name === 'codeLocked'}
+          lock={step.lock}
           onBack={() => setStep(null)}
-          onRefused={() => {
+          onRefused={(answer) => {
             setStep(null)
-            setOutcome('invalid')
+            refuse(answer)
           }}
           onSignedIn={enter}
         />
@@ -213,7 +302,7 @@ export function SignInForm() {
           <TextField
             autoCapitalize="none"
             autoComplete="username"
-            disabled={locked}
+            disabled={blocked}
             id="username"
             label={text.username}
             name="username"
@@ -224,7 +313,7 @@ export function SignInForm() {
           />
           <PasswordField
             autoComplete="current-password"
-            disabled={locked}
+            disabled={blocked}
             id="password"
             label={text.password}
             name="password"
@@ -234,7 +323,7 @@ export function SignInForm() {
         </VStack>
         <Button
           aria-busy={pending}
-          disabled={locked || pending}
+          disabled={blocked || pending}
           fullWidth
           type="submit"
         >

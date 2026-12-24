@@ -47,7 +47,7 @@ pub(crate) async fn lookup(
 ) -> anyhow::Result<SessionState> {
     let settings = SecuritySettings::load(&db).await?;
     if !settings.allows(address) {
-        return Ok(SessionState::AddressNotAllowed);
+        return Ok(SessionState::AddressNotAllowed(address));
     }
     let Some(family) = current
         .data

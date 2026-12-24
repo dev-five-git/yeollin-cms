@@ -15,7 +15,8 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Security
 
-- `GET` and `PUT /api/auth/security` limit the admin to a list of addresses and ranges, for signing in and for everyone who is signed in already. Public APIs stay open. `<app> auth allow-every-address` turns the limit off from the server without a restart and keeps the list. The same settings hold how many wrong passwords or codes lock signing in (3 to 10), for how long (5, 10, 30, or 60 minutes), and after how long without use people are signed out (10, 20, 30, or 60 minutes). A screen for them follows.
+- `GET` and `PUT /api/auth/security` limit the admin to a list of addresses and ranges, for signing in and for everyone who is signed in already. Public APIs stay open. `<app> auth allow-every-address` turns the limit off from the server without a restart and keeps the list. The same settings hold how many wrong passwords or codes lock signing in (3 to 10), for how long (5, 10, 30, or 60 minutes), and after how long without use people are signed out (10, 20, 30, or 60 minutes). They have a screen of their own, `/auth/security`, which also tells the address that the server sees you at and warns before you lock yourself out.
+- People whose address may not use the admin see on the sign-in page why, with the address to ask an administrator for. `ADDRESS_NOT_ALLOWED` answers tell the `address`. The messages about a lock tell the number of failures and the time from the settings.
 - **A lock now lasts its whole time.** It used to end five minutes after the first wrong password instead of the last one. `429` answers tell `maxAttempts` and `lockMinutes`.
 - **Webhooks no longer send internal data.** Endpoints without a choice of events also got changes of accounts and settings and records of who read a response, and messages about content had the sign-in name of administrators and drafts. Changes and deletions of content are now sent only for published entries. **Breaking** for receivers: messages have no `audit`, `payload.actor`, or `payload.media.uploadedBy`; `payload.content` has only `id`, `collection`, `title`, `slug`, `fields`, `publishedAt`, and `updatedAt`, and the first four when an entry is unpublished or deleted; `forms.submitted` has only `formName` and `number`. Saving a translation that visitors can see is sent as `content.updated` with its `locale`. If a webhook had no choice of events, consider what its receiver has stored.
 - **A deleted media file can no longer be opened from a kept copy.** Files were served with permission to keep them for a year without asking again. Browsers and proxies now ask every time, which answers `304` for a file that is still there. Copies that were kept before the upgrade may stay for up to a year; clear the cache of a proxy or CDN in front of the server.
@@ -126,6 +127,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Fixed
 
+- After saving, the first press of the browser's back button did not ask about edits that were made since. It does now, on every screen that can be edited.
 - An error message closes when someone goes to another screen instead of following them there.
 - Paragraphs, headings, and lists in the editor for formatted text have space between them, as they were meant to.
 - The page editor follows the design more closely: spacing, the delete button, the marks on the language tabs, and on mobile one row of tools that scrolls sideways instead of three.

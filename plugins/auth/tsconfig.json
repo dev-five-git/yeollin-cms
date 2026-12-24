@@ -8,7 +8,8 @@
   },
   "include": [
     "app/**/*.ts",
-    "app/**/*.tsx"
+    "app/**/*.tsx",
+    "../../packages/app/vite-env.d.ts"
   ],
   "exclude": [
     "node_modules",

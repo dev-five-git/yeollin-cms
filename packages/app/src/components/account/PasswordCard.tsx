@@ -59,7 +59,9 @@ export function PasswordCard({
     } else if (outcome === 'mismatch') {
       refuse({ current: text.errors.mismatch })
     } else {
-      setNotice(text.errors[outcome])
+      setNotice(
+        outcome === 'failed' ? text.errors.failed : text.errors.locked(outcome),
+      )
     }
   }
 
