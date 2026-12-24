@@ -41,6 +41,7 @@ static GIF: Format = image("image/gif", &["gif"]);
 static WEBP: Format = image("image/webp", &["webp"]);
 pub(crate) static PDF: Format = document("application/pdf", &["pdf"]);
 static HWP: Format = document("application/vnd.hancom.hwp", &["hwp"]);
+static HWPX: Format = document("application/hwp+zip", &["hwpx"]);
 static DOCX: Format = document(
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     &["docx"],
@@ -53,7 +54,9 @@ static PPTX: Format = document(
     "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     &["pptx"],
 );
-static ALL: [&Format; 9] = [&JPEG, &PNG, &GIF, &WEBP, &PDF, &HWP, &DOCX, &XLSX, &PPTX];
+static ALL: [&Format; 10] = [
+    &JPEG, &PNG, &GIF, &WEBP, &PDF, &HWP, &HWPX, &DOCX, &XLSX, &PPTX,
+];
 
 impl Format {
     /// Look at a whole file.
@@ -70,6 +73,8 @@ impl Format {
             Some(&PDF)
         } else if is_hwp(bytes) {
             Some(&HWP)
+        } else if is_hwpx(bytes) {
+            Some(&HWPX)
         } else {
             office(bytes)
         }
@@ -105,6 +110,23 @@ fn is_hwp(bytes: &[u8]) -> bool {
                 .0
                 .iter()
                 .any(|sector| sector.starts_with(SIGNATURE)))
+}
+
+/// The first file of the archive names its type and is not compressed. Whether
+/// there are scripts makes no difference, as in the older format.
+fn is_hwpx(bytes: &[u8]) -> bool {
+    const NAME: &[u8] = b"mimetype";
+    let Some((header, rest)) = bytes.split_first_chunk::<30>() else {
+        return false;
+    };
+    let name_length = u16::from_le_bytes([header[26], header[27]]);
+    let extra_length = u16::from_le_bytes([header[28], header[29]]);
+    header.starts_with(b"PK\x03\x04")
+        && usize::from(name_length) == NAME.len()
+        && rest.starts_with(NAME)
+        && rest
+            .get(NAME.len() + usize::from(extra_length)..)
+            .is_some_and(|content| content.starts_with(b"application/hwp+zip"))
 }
 
 /// Documents of Office are ZIP archives that differ in their main part. Those
@@ -199,6 +221,23 @@ mod tests {
         bytes
     }
 
+    /// The start of an archive that names its type.
+    fn typed_archive(name: &str, extra: &[u8], mime: &str) -> Vec<u8> {
+        let mut bytes = b"PK\x03\x04".to_vec();
+        bytes.extend([0; 22]);
+        bytes.extend((name.len() as u16).to_le_bytes());
+        bytes.extend((extra.len() as u16).to_le_bytes());
+        bytes.extend(name.as_bytes());
+        bytes.extend(extra);
+        bytes.extend(mime.as_bytes());
+        bytes.extend(zip(&[
+            "version.xml",
+            "Contents/content.hpf",
+            "Scripts/headerScripts",
+        ]));
+        bytes
+    }
+
     fn container(stream: &[u8]) -> Vec<u8> {
         let mut bytes = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1".to_vec();
         bytes.resize(1024, 0);
@@ -215,6 +254,10 @@ mod tests {
     #[case::pdf(b"%PDF-1.7\n".to_vec(), Some(&PDF))]
     #[case::hwp(container(b"HWP Document File"), Some(&HWP))]
     #[case::hwp_3(b"HWP Document File V3.00 \x1a".to_vec(), Some(&HWP))]
+    #[case::hwpx(typed_archive("mimetype", b"", "application/hwp+zip"), Some(&HWPX))]
+    #[case::hwpx_with_extra(typed_archive("mimetype", b"extra", "application/hwp+zip"), Some(&HWPX))]
+    #[case::epub(typed_archive("mimetype", b"", "application/epub+zip"), None)]
+    #[case::type_in_another_file(typed_archive("mimetypes", b"", "application/hwp+zip"), None)]
     #[case::docx(zip(&["[Content_Types].xml", "word/document.xml"]), Some(&DOCX))]
     #[case::docx_of_office_online(zip(&["word/document2.xml"]), Some(&DOCX))]
     #[case::xlsx(zip(&["[Content_Types].xml", "xl/workbook.xml"]), Some(&XLSX))]

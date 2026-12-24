@@ -8,23 +8,40 @@ mod widgets;
 use serde::{de, Deserialize, Deserializer, Serialize};
 use vespera::Schema;
 
-pub(crate) const PLUGIN_NAME: &str = "media";
-pub(crate) const HARD_UPLOAD_BYTES: usize = 10 * 1024 * 1024;
-const REQUEST_BODY_BYTES: usize = HARD_UPLOAD_BYTES + 64 * 1024;
-const DEFAULT_UPLOAD_MEGABYTES: u32 = 5;
-const MAX_UPLOAD_MEGABYTES: u32 = 10;
+use crate::format::MediaKind;
 
-/// Administrator-configured limit below the plugin's 10 MiB hard ceiling.
+pub(crate) const PLUGIN_NAME: &str = "media";
+const DEFAULT_IMAGE_MEGABYTES: u32 = 5;
+const MAX_IMAGE_MEGABYTES: u32 = 10;
+const DEFAULT_DOCUMENT_MEGABYTES: u32 = 20;
+/// Also written out in `UploadMediaRequest`, which takes only a literal.
+const MAX_DOCUMENT_MEGABYTES: u32 = 50;
+const REQUEST_BODY_BYTES: usize = MAX_DOCUMENT_MEGABYTES as usize * 1024 * 1024 + 64 * 1024;
+
+/// How large files may be. Documents hold many pictures, so they get more room.
 #[derive(Clone, Debug, Serialize, Schema)]
 #[serde(rename_all = "camelCase")]
 pub struct MediaSettings {
+    /// Largest image in megabytes, from 1 to 10
     pub max_upload_megabytes: u32,
+    /// Largest document in megabytes, from 1 to 50
+    pub max_document_megabytes: u32,
+}
+
+impl MediaSettings {
+    pub(crate) fn limit_megabytes(&self, kind: MediaKind) -> u32 {
+        match kind {
+            MediaKind::Image => self.max_upload_megabytes,
+            MediaKind::Document => self.max_document_megabytes,
+        }
+    }
 }
 
 impl Default for MediaSettings {
     fn default() -> Self {
         Self {
-            max_upload_megabytes: DEFAULT_UPLOAD_MEGABYTES,
+            max_upload_megabytes: DEFAULT_IMAGE_MEGABYTES,
+            max_document_megabytes: DEFAULT_DOCUMENT_MEGABYTES,
         }
     }
 }
@@ -33,6 +50,13 @@ impl Default for MediaSettings {
 #[serde(rename_all = "camelCase")]
 struct RawMediaSettings {
     max_upload_megabytes: u32,
+    /// Absent in settings from before documents had a limit of their own.
+    #[serde(default = "default_document_megabytes")]
+    max_document_megabytes: u32,
+}
+
+const fn default_document_megabytes() -> u32 {
+    DEFAULT_DOCUMENT_MEGABYTES
 }
 
 impl<'de> Deserialize<'de> for MediaSettings {
@@ -40,14 +64,31 @@ impl<'de> Deserialize<'de> for MediaSettings {
     where
         D: Deserializer<'de>,
     {
-        let raw = RawMediaSettings::deserialize(deserializer)?;
-        if !(1..=MAX_UPLOAD_MEGABYTES).contains(&raw.max_upload_megabytes) {
-            return Err(de::Error::custom(format!(
-                "maxUploadMegabytes must be between 1 and {MAX_UPLOAD_MEGABYTES}"
-            )));
+        let RawMediaSettings {
+            max_upload_megabytes,
+            max_document_megabytes,
+        } = RawMediaSettings::deserialize(deserializer)?;
+        for (name, value, most) in [
+            (
+                "maxUploadMegabytes",
+                max_upload_megabytes,
+                MAX_IMAGE_MEGABYTES,
+            ),
+            (
+                "maxDocumentMegabytes",
+                max_document_megabytes,
+                MAX_DOCUMENT_MEGABYTES,
+            ),
+        ] {
+            if !(1..=most).contains(&value) {
+                return Err(de::Error::custom(format!(
+                    "{name} must be between 1 and {most}"
+                )));
+            }
         }
         Ok(Self {
-            max_upload_megabytes: raw.max_upload_megabytes,
+            max_upload_megabytes,
+            max_document_megabytes,
         })
     }
 }
@@ -65,19 +106,30 @@ yeollin_plugin::yeollin_plugin! {
 
 #[cfg(test)]
 mod tests {
+    use rstest::rstest;
+    use serde_json::json;
+
     use super::*;
 
-    #[test]
-    fn upload_setting_is_bounded_by_the_hard_limit() {
-        for invalid in [0, MAX_UPLOAD_MEGABYTES + 1] {
-            let value = serde_json::json!({ "maxUploadMegabytes": invalid });
-            assert!(serde_json::from_value::<MediaSettings>(value).is_err());
-        }
-        let maximum: MediaSettings = serde_json::from_value(
-            serde_json::json!({ "maxUploadMegabytes": MAX_UPLOAD_MEGABYTES }),
-        )
-        .unwrap();
-        assert_eq!(maximum.max_upload_megabytes, MAX_UPLOAD_MEGABYTES);
+    #[rstest]
+    #[case(json!({ "maxUploadMegabytes": 5 }), Some((5, 20)))]
+    #[case(json!({ "maxUploadMegabytes": 10, "maxDocumentMegabytes": 50 }), Some((10, 50)))]
+    #[case(json!({ "maxUploadMegabytes": 0 }), None)]
+    #[case(json!({ "maxUploadMegabytes": 11 }), None)]
+    #[case(json!({ "maxUploadMegabytes": 5, "maxDocumentMegabytes": 0 }), None)]
+    #[case(json!({ "maxUploadMegabytes": 5, "maxDocumentMegabytes": 51 }), None)]
+    fn each_kind_of_file_has_a_bounded_limit(
+        #[case] value: serde_json::Value,
+        #[case] expected: Option<(u32, u32)>,
+    ) {
+        let settings = serde_json::from_value::<MediaSettings>(value).ok();
+        let limits = settings.map(|settings| {
+            (
+                settings.limit_megabytes(MediaKind::Image),
+                settings.limit_megabytes(MediaKind::Document),
+            )
+        });
+        assert_eq!(limits, expected);
     }
 
     #[test]

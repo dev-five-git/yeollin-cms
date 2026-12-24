@@ -25,7 +25,10 @@ export function dismissToast() {
   publish(null)
 }
 
-/** Confirm a finished action. A newer message replaces the one on screen. */
+/**
+ * Confirm a finished action. A newer message replaces the one on screen. Errors
+ * stay until someone closes them, as they may take longer to read.
+ */
 export function showToast(
   message: string,
   tone: ToastMessage['tone'] = 'success',
@@ -33,7 +36,7 @@ export function showToast(
   clearTimeout(timer)
   sequence += 1
   publish({ id: sequence, message, tone })
-  timer = setTimeout(() => publish(null), VISIBLE_MS)
+  if (tone !== 'error') timer = setTimeout(() => publish(null), VISIBLE_MS)
 }
 
 const subscribe = (listener: () => void) => {

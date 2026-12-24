@@ -6,8 +6,11 @@ import { useEffect, useRef, useState } from 'react'
 import { dashboardQuery } from '@/lib/dashboard'
 import {
   formatOfFile,
+  kindOfFormat,
   MediaError,
+  type MediaKind,
   mediaListKey,
+  OLD_FORMATS,
   uploadMedia,
 } from '@/lib/media'
 import { showToast } from '@/lib/toast'
@@ -23,19 +26,17 @@ export interface Upload {
 
 interface Failure {
   name: string
-  reason: keyof MediaText['reasons']
+  reason: string
 }
 
 const NAMED = 5
 
-function reasonOf(cause: unknown): Failure['reason'] {
-  const status = cause instanceof MediaError ? cause.status : 0
-  if (status === 413) return 'large'
-  return status === 415 ? 'type' : 'failed'
-}
-
 /** Uploads files one after another and says at the end how it went. */
-export function useUploads(limitMegabytes: number, text: MediaText) {
+export function useUploads(
+  /** In megabytes. */
+  limits: Record<MediaKind, number>,
+  text: MediaText,
+) {
   const queryClient = useQueryClient()
   const [uploads, setUploads] = useState<Upload[]>([])
   // The loop goes on while the page renders, and reads what is added meanwhile.
@@ -57,6 +58,25 @@ export function useUploads(limitMegabytes: number, text: MediaText) {
     }
   }, [])
 
+  const tooLarge = (file: File) =>
+    text.reasons.large(limits[kindOfFormat(formatOfFile(file)) ?? 'document'])
+
+  /** Why the server would refuse a file, as far as this page can tell. */
+  const refusalOf = (file: File) => {
+    const format = formatOfFile(file)
+    const kind = kindOfFormat(format)
+    if (OLD_FORMATS[format]) return text.reasons.old(OLD_FORMATS[format])
+    if (!kind) return text.reasons.type
+    if (file.size > limits[kind] * 1024 * 1024) return tooLarge(file)
+    return file.size === 0 ? text.reasons.empty : null
+  }
+
+  const reasonOf = (cause: unknown, file: File) => {
+    const status = cause instanceof MediaError ? cause.status : 0
+    if (status === 413) return tooLarge(file)
+    return status === 415 ? text.reasons.type : text.reasons.failed
+  }
+
   const drop = (id: number) =>
     setUploads((list) => list.filter((upload) => upload.id !== id))
 
@@ -67,10 +87,7 @@ export function useUploads(limitMegabytes: number, text: MediaText) {
     }
     const lines = failures
       .slice(0, NAMED)
-      .map(
-        ({ name, reason }) =>
-          `${name}: ${text.reasons[reason](limitMegabytes)}`,
-      )
+      .map(({ name, reason }) => `${name}: ${reason}`)
     showToast(
       [
         done
@@ -118,7 +135,10 @@ export function useUploads(limitMegabytes: number, text: MediaText) {
         await queryClient.invalidateQueries({ queryKey: mediaListKey })
       } catch (cause) {
         if (!controller.signal.aborted)
-          state.failures.push({ name: file.name, reason: reasonOf(cause) })
+          state.failures.push({
+            name: file.name,
+            reason: reasonOf(cause, file),
+          })
       }
       drop(id)
     }
@@ -132,13 +152,7 @@ export function useUploads(limitMegabytes: number, text: MediaText) {
     const state = queue.current
     const accepted: Upload[] = []
     for (const file of files) {
-      const reason = !formatOfFile(file)
-        ? 'type'
-        : file.size > limitMegabytes * 1024 * 1024
-          ? 'large'
-          : file.size === 0
-            ? 'empty'
-            : null
+      const reason = refusalOf(file)
       if (reason) state.failures.push({ name: file.name, reason })
       else {
         state.lastId += 1

@@ -54,6 +54,7 @@ const TEXT = {
     upload: 'Upload',
     uploadFailed: 'Could not upload the image. Try again.',
     uploadHint: (size: number) => `One image of up to ${size} MB`,
+    uploadNotice: 'Anyone who knows the address of an image can see it.',
     uploading: 'Uploading',
   },
   ko: {
@@ -109,6 +110,7 @@ const TEXT = {
     upload: '새로 올리기',
     uploadFailed: '이미지를 올리지 못했습니다. 다시 시도하세요.',
     uploadHint: (size: number) => `이미지 하나, 최대 ${size}MB`,
+    uploadNotice: '올린 이미지는 주소를 아는 사람이면 누구나 볼 수 있습니다.',
     uploading: '올리는 중',
   },
 }

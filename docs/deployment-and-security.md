@@ -321,6 +321,9 @@ Bind the application to an address your proxy can reach and nothing else.
 3001; adjust the host for your own application if it should only accept traffic
 from the proxy.
 
+Let request bodies of 51 MB through, as documents in the media library may have
+up to 50 MB. nginx stops at 1 MB unless `client_max_body_size` says otherwise.
+
 ## Back up the SQLite file
 
 `apps/example-app` stores everything in one SQLite file:

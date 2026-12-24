@@ -149,6 +149,14 @@ export function MediaPicker({
             <Text color="$caption" typography="body">
               {text.uploadHint(data?.maxUploadMegabytes ?? 5)}
             </Text>
+            <Text
+              color="$caption"
+              textAlign="center"
+              typography="body"
+              wordBreak="keep-all"
+            >
+              {text.uploadNotice}
+            </Text>
             {failed && (
               <Text color="$error" role="alert" typography="body">
                 {text.uploadFailed}
