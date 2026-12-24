@@ -17,7 +17,6 @@ axum = { workspace = true }
 chrono = { workspace = true }
 sea-orm = { workspace = true }
 anyhow = { workspace = true }
-tracing = { workspace = true }
 vespertide = { workspace = true }
 
 [dev-dependencies]

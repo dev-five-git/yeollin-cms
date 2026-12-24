@@ -1525,7 +1525,6 @@ dependencies = [
  "sea-orm",
  "serde",
  "serde_json",
- "tracing",
  "vespera",
  "vespertide",
  "yeollin-plugin",
