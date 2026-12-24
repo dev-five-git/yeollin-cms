@@ -146,6 +146,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Fixed
 
+- **The *Access security* page is part of the build.** Its menu entry led to a page that does not exist, because only folders in parentheses were copied from the `app/` folder of a plugin. Every folder is copied now, and a build fails if the menu or the access rules know an address without a page.
 - **Two administrators no longer undo each other's settings.** A settings page used to save everything it showed, so whoever saved last brought back what the page had been opened with: hidden languages became public again, and addresses that someone had just allowed were gone. Pages now save only what was changed on them, and of a list only the items that were added, changed, or removed. If someone else saved in the meantime, the message after saving says that their changes were loaded as well. **Breaking**: `PATCH /api/<plugin>/settings` and `PATCH /api/auth/security` replace `PUT`. They take the settings that are different, refuse names that do not exist, and answer `400` instead of `422` for values that do not fit. Lists take `{ "set": [items], "remove": [names], "order": [names] }`, or an array to replace them as a whole. Shortcuts on the dashboard have an `id` for this, and plugins name the lists in `settings_lists`.
 - The menu no longer has an entry called *settings* below *Media*.
 - After saving, the first press of the browser's back button did not ask about edits that were made since. It does now, on every screen that can be edited.

@@ -354,7 +354,36 @@ pub async fn run_prebuild(
         }
     }
 
+    check_pages(output_dir, metadata).await?;
+
     info!("Prebuild complete!");
+    Ok(())
+}
+
+/// Every address that the menu and the access rules know must have a page.
+///
+/// The binary finds routes by itself, so a page that was not copied would only be
+/// noticed by whoever follows the link.
+async fn check_pages(output_dir: &Path, metadata: Option<&ExportEnvelope>) -> Result<()> {
+    let app_dir = output_dir.join("src").join("app");
+    let mut pages = std::collections::HashSet::new();
+    let mut walker = WalkDir::new(&app_dir);
+    while let Some(entry) = walker.next().await {
+        let path = entry?.path();
+        if path.file_name().is_some_and(|name| name == "page.tsx") {
+            let dir = path.strip_prefix(&app_dir)?.parent().unwrap_or(Path::new(""));
+            pages.insert(Path::new("/").join(strip_route_groups(dir)));
+        }
+    }
+    let missing: Vec<_> = metadata
+        .into_iter()
+        .flat_map(|envelope| &envelope.routes)
+        .map(|route| route.path.as_str())
+        .filter(|path| !pages.contains(Path::new(path)))
+        .collect();
+    if !missing.is_empty() {
+        anyhow::bail!("these pages are missing from the assembled app: {}", missing.join(", "));
+    }
     Ok(())
 }
 
@@ -955,11 +984,17 @@ async fn copy_plugin_frontends(
                     let dir_name = entry.file_name();
                     let dir_name_str = dir_name.to_str().unwrap_or("");
 
-                    if dir_name_str.starts_with('(') && dir_name_str.ends_with(')') {
-                        copy_dir_contents_parallel(&entry_path, &dest_base).await?;
-                        info!("Copied plugin frontend: {} from {}", name, dir_name_str);
-                        copied_any = true;
-                    }
+                    // As the routes are found: a group adds nothing to the address,
+                    // and the settings page was copied above.
+                    let dest = match dir_name_str {
+                        "settings" => continue,
+                        hidden if hidden.starts_with(['.', '_']) => continue,
+                        group if group.starts_with('(') && group.ends_with(')') => dest_base.clone(),
+                        page => dest_base.join(page),
+                    };
+                    copy_dir_contents_parallel(&entry_path, &dest).await?;
+                    info!("Copied plugin frontend: {} from {}", name, dir_name_str);
+                    copied_any = true;
                 }
             }
         }
@@ -1272,8 +1307,8 @@ mod assembly_tests {
     use std::path::{Path, PathBuf};
     use tempfile::TempDir;
     use yeollin_core::{
-        ContentCollectionInfo, ExportEnvelope, PluginInfo, PluginSettingsInfo,
-        EXPORT_SCHEMA_VERSION,
+        compile_route_manifest, ContentCollectionInfo, ExportEnvelope, PluginInfo,
+        PluginSettingsInfo, RouteSource, EXPORT_SCHEMA_VERSION,
     };
 
     fn write(path: &Path, contents: &str) {
@@ -1343,6 +1378,7 @@ mod assembly_tests {
         let alpha = root.join("plugin-alpha").join("app");
         page(&alpha, "(alpha)");
         page(&alpha, "(alpha)/items");
+        page(&alpha, "security");
 
         let beta = root.join("plugin-beta").join("app");
         page(&beta, "(beta)");
@@ -1405,6 +1441,7 @@ mod assembly_tests {
             "src/app/(auth)/layout.tsx",
             "src/app/(auth)/plugin-alpha/page.tsx",
             "src/app/(auth)/plugin-alpha/items/page.tsx",
+            "src/app/(auth)/plugin-alpha/security/page.tsx",
             "src/app/(auth)/plugin-beta/page.tsx",
         ] {
             assert!(
@@ -1427,6 +1464,28 @@ mod assembly_tests {
             !files.iter().any(|file| file.contains("route-manifest")),
             "prebuild must not emit a route manifest"
         );
+    }
+
+    /// The menu would otherwise lead to a page that does not exist.
+    #[tokio::test]
+    async fn a_route_without_a_page_fails_the_build() {
+        let tmp = TempDir::new().unwrap();
+        let (app_dir, output_dir, frontend, mut metadata) = fixture(&tmp);
+        let alpha = PathBuf::from(metadata.plugins[0].frontend_path.as_ref().unwrap());
+        metadata.routes = compile_route_manifest(&[RouteSource::plugin("plugin-alpha", &alpha)])
+            .unwrap()
+            .routes;
+        let assemble = |metadata: ExportEnvelope| {
+            let (output_dir, app_dir, frontend) = (&output_dir, &app_dir, &frontend);
+            async move {
+                run_prebuild(output_dir, app_dir, Some(frontend), Some(&metadata), true, false).await
+            }
+        };
+        assemble(metadata.clone()).await.unwrap();
+
+        std::fs::remove_dir_all(alpha.join("security")).unwrap();
+        let error = assemble(metadata).await.unwrap_err().to_string();
+        assert!(error.ends_with(": /plugin-alpha/security"), "{error}");
     }
 
     #[tokio::test]
