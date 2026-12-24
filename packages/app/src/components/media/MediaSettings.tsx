@@ -18,6 +18,8 @@ import { Skeleton } from '@/components/common/Skeleton'
 import { TextInput } from '@/components/common/TextField'
 import { PageBody } from '@/components/layout/PageBody'
 import { ListMessage } from '@/components/list/ListMessage'
+import { MenuCard } from '@/components/settings/MenuCard'
+import { useInMenu } from '@/components/settings/use-in-menu'
 import { useLocale } from '@/lib/locale'
 import {
   type MediaKind,
@@ -48,6 +50,7 @@ export function MediaSettings() {
   const text = settingsText(useLocale())
   const client = useQueryClient()
   const { data, error, refetch } = useQuery(mediaSettingsQuery)
+  const inMenu = useInMenu('media')
   // Only what someone changed.
   const [changes, setChanges] = useState<Partial<Draft>>({})
   const [refused, setRefused] = useState<MediaKind[]>([])
@@ -59,7 +62,7 @@ export function MediaSettings() {
     image: String(data.maxUploadMegabytes),
   }
   const draft = saved && { ...saved, ...changes }
-  const changed =
+  const edited =
     draft &&
     (draft.alt !== saved.alt ||
       KINDS.some((kind) => draft[kind].trim() !== saved[kind]))
@@ -77,6 +80,13 @@ export function MediaSettings() {
     }
     setSaving(true)
     try {
+      await inMenu.save()
+      if (!edited) {
+        setChanges({})
+        showToast(text.saved)
+        setSaving(false)
+        return
+      }
       const answer = await saveMediaSettings({
         altTextRequired: draft.alt === 'required',
         maxDocumentMegabytes: Number(draft.document),
@@ -115,7 +125,8 @@ export function MediaSettings() {
       narrow
       title={text.title}
     >
-      {changed && <LeaveGuard />}
+      {(edited || inMenu.changed) && <LeaveGuard />}
+      {draft && <MenuCard inMenu={inMenu} stays="media" />}
       <Card>
         {error && !data ? (
           <ListMessage

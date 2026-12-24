@@ -11,6 +11,7 @@ import { answerSubmissions, demoForms, demoSubmissions } from './mock-forms'
 import type { SecuritySettings } from './security'
 
 interface DemoState {
+  hiddenMenus: string[]
   auditEvents: ReturnType<typeof demoRecords>
   contentEntries: DemoEntry[]
   deliveries: Array<Record<string, unknown>>
@@ -176,6 +177,7 @@ function demoAdministrators() {
 function createDemoState(): DemoState {
   return {
     auditEvents: demoRecords(),
+    hiddenMenus: [],
     contentEntries: demoEntries(),
     deliveries: [
       {
@@ -266,6 +268,12 @@ function createDemoState(): DemoState {
       '/api/example-plugin/settings': {
         homepageMessage: 'Welcome to the Yeollin CMS demo',
         maintenanceMode: false,
+      },
+      '/api/site/settings': {
+        defaultLocale: 'ko',
+        languages: [{ code: 'en', public: true }],
+        name: '',
+        timeZone: 'Asia/Seoul',
       },
       '/api/media/settings': {
         altTextRequired: true,
@@ -374,7 +382,7 @@ function handleUsers(path: string, method: string, init?: RequestInit) {
     return json({ required: false })
   }
   if (path === '/api/site/public' && method === 'GET') {
-    return json({ defaultLocale: 'ko', name: '', timeZone: 'Asia/Seoul' })
+    return json(state.settings['/api/site/settings'])
   }
   if (path === '/api/site/languages') return json(DEMO_LANGUAGES)
   if (path === '/api/auth/me' && method === 'GET') {
@@ -917,6 +925,15 @@ function handleContent(
   return answer && json(answer.body, answer.status)
 }
 
+function handleMenus(path: string, method: string, init?: RequestInit) {
+  if (path === '/api/menus/hidden') return json(state.hiddenMenus)
+  const plugin = path.match(/^\/api\/plugins\/([^/]+)\/menu$/)?.[1]
+  if (!plugin || method !== 'PUT') return null
+  state.hiddenMenus = state.hiddenMenus.filter((name) => name !== plugin)
+  if (!bodyOf(init).shown) state.hiddenMenus.push(plugin)
+  return json(state.hiddenMenus)
+}
+
 function handleSettings(path: string, method: string, init?: RequestInit) {
   if (!path.endsWith('/settings')) return null
   if (method === 'GET') return json(state.settings[path] ?? {})
@@ -941,6 +958,7 @@ function mockResponse(url: URL, method: string, init?: RequestInit): Response {
     handleSearch(path, method, url) ??
     handleWebhooks(path, method, init, url) ??
     handleContent(path, method, init, url) ??
+    handleMenus(path, method, init) ??
     handleSettings(path, method, init) ??
     json(
       { error: `No demo response is registered for ${method} ${path}.` },

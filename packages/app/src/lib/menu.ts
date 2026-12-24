@@ -19,6 +19,8 @@ export interface MenuEntry {
   labelKo?: string
   order: number
   path: string
+  /** Name of the plugin it comes from. Left out below the first level. */
+  plugin?: string
 }
 
 export type MenuLabel = Record<Locale, string>
@@ -28,6 +30,7 @@ export type MenuIconName = MenuGroup | 'dashboard' | 'other' | 'plugins'
 export interface MenuLink {
   label: MenuLabel
   path: string
+  plugin?: string
 }
 
 export interface MenuSection {
@@ -64,7 +67,13 @@ const DASHBOARD: MenuSection = {
   icon: 'dashboard',
   id: 'dashboard',
   label: { en: 'Dashboard', ko: '대시보드' },
-  links: [{ label: { en: 'Dashboard', ko: '대시보드' }, path: '/' }],
+  links: [
+    {
+      label: { en: 'Dashboard', ko: '대시보드' },
+      path: '/',
+      plugin: 'dashboard',
+    },
+  ],
   single: true,
 }
 
@@ -84,9 +93,9 @@ const labelOf = (entry: MenuEntry): MenuLabel => ({
   ko: entry.labelKo ?? entry.label,
 })
 
-const linksOf = (entry: MenuEntry): MenuLink[] => [
-  { label: labelOf(entry), path: entry.path },
-  ...(entry.children ?? []).flatMap(linksOf),
+const linksOf = (entry: MenuEntry, plugin = entry.plugin): MenuLink[] => [
+  { label: labelOf(entry), path: entry.path, plugin },
+  ...(entry.children ?? []).flatMap((child) => linksOf(child, plugin)),
 ]
 
 /** Arrange what the installed plugins contribute into the fixed admin menu. */
@@ -168,6 +177,29 @@ export function isAdminOnly(menu: Menu, pathname: string): boolean {
     (section) =>
       section.adminOnly && section.links.some((link) => link.path === active),
   )
+}
+
+/** What a plugin adds to the menu, whether it shows there or not. */
+export const linksBy = (menu: Menu, plugin: string): MenuLink[] =>
+  [...menu.main, ...menu.settings, ...menu.pinned]
+    .flatMap(({ links }) => links)
+    .filter((link) => link.plugin === plugin)
+
+/** The menu without the plugins that someone has hidden. */
+export function withoutPlugins(menu: Menu, hidden: string[]): Menu {
+  if (hidden.length === 0) return menu
+  const rest = (sections: MenuSection[]) =>
+    sections.flatMap((section) => {
+      const links = section.links.filter(
+        ({ plugin }) => !plugin || !hidden.includes(plugin),
+      )
+      return links.length > 0 ? [{ ...section, links }] : []
+    })
+  return {
+    main: rest(menu.main),
+    pinned: rest(menu.pinned),
+    settings: rest(menu.settings),
+  }
 }
 
 export function visibleTo(menu: Menu, isAdmin: boolean): Menu {

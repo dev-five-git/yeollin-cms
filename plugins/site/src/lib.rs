@@ -133,7 +133,6 @@ yeollin_plugin::yeollin_plugin! {
     title_ko: "사이트 설정",
     description: "Sets the name, default language, and time zone of the site.",
     description_ko: "사이트 이름, 기본 언어, 시간대를 정합니다.",
-    frontend: false,
     settings: SiteSettings,
     settings_check: check,
     public_api_routes: ["/public"],

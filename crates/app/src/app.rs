@@ -59,11 +59,10 @@ struct RedirectMiddlewareState {
 }
 
 /// Pages that every application gets from the frontend template.
-const TEMPLATE_PAGES: [&str; 7] = [
+const TEMPLATE_PAGES: [&str; 6] = [
     "/",
     "/account",
     "/account/two-step",
-    "/settings",
     "/settings/plugins",
     "/setup",
     "/signin",

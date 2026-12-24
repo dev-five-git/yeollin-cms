@@ -8,10 +8,18 @@ import { type ReactNode, useEffect } from 'react'
 import { Toaster } from '@/components/common/Toaster'
 import { ErrorPage } from '@/components/error/ErrorPage'
 import { setLocale, useLocale } from '@/lib/locale'
-import { activePath, isAdminOnly, type Menu, visibleTo } from '@/lib/menu'
+import {
+  activePath,
+  isAdminOnly,
+  type Menu,
+  visibleTo,
+  withoutPlugins,
+} from '@/lib/menu'
+import { useHiddenMenus } from '@/lib/plugins'
 import { currentUserQuery } from '@/lib/session'
 
 import { Header } from './Header'
+import { MenuProvider } from './menu-context'
 import { SessionKeeper } from './SessionKeeper'
 import { shellText } from './shell-text'
 import { Sidebar } from './Sidebar'
@@ -29,7 +37,10 @@ export function AppShell({
   const pathname = usePathname()
   const { data: user, isPending } = useQuery(currentUserQuery)
   // Until the role is known, show only what everyone may open.
-  const menu = visibleTo(fullMenu, user ? user.role !== 'user' : !isPending)
+  const menu = visibleTo(
+    withoutPlugins(fullMenu, useHiddenMenus()),
+    user ? user.role !== 'user' : !isPending,
+  )
   const active = activePath(fullMenu, pathname)
   const props = { active, locale, menu }
 
@@ -83,7 +94,7 @@ export function AppShell({
           overflow="auto"
           tabIndex={-1}
         >
-          {page}
+          <MenuProvider value={fullMenu}>{page}</MenuProvider>
         </Box>
       </Flex>
       <Toaster />

@@ -28,9 +28,16 @@ const TEXT = {
     pluginSettings: (name: string) => `${name} settings`,
     plugins: {
       'audit-log': 'Activity log',
+      content: 'Pages',
       dashboard: 'Dashboard',
+      'example-memo-plugin': 'Memo',
+      'example-plugin': 'Example',
+      forms: 'Forms',
       media: 'Media',
+      redirects: 'Redirects',
+      search: 'Content search',
       site: 'Site',
+      webhooks: 'Webhooks',
     } as Record<string, string>,
     recovered: 'Temporary password given out, two-step verification off',
     redirect: 'Redirect',
@@ -55,10 +62,12 @@ const TEXT = {
       maxDocumentMegabytes: 'Largest document',
       maxFailures: 'Lock after failures',
       maxUploadMegabytes: 'Largest image',
+      menu: 'Show in the menu',
       name: 'Name',
       requireOtp: 'Two-step verification for everyone',
       secret: 'Signing secret',
       shortcuts: 'Shortcuts',
+      siteName: 'Site name',
       timeoutSeconds: 'Time limit',
       timeZone: 'Time zone',
       url: 'Address',
@@ -99,9 +108,16 @@ const TEXT = {
     pluginSettings: (name: string) => `${name} 설정`,
     plugins: {
       'audit-log': '활동 기록',
+      content: '페이지',
       dashboard: '대시보드',
+      'example-memo-plugin': '메모',
+      'example-plugin': '예제',
+      forms: '폼',
       media: '미디어',
+      redirects: '리다이렉트',
+      search: '콘텐츠 검색',
       site: '사이트',
+      webhooks: '웹훅',
     } as Record<string, string>,
     recovered: '임시 비밀번호 발급, 2단계 인증 끔',
     redirect: '리다이렉트',
@@ -126,10 +142,12 @@ const TEXT = {
       maxDocumentMegabytes: '문서 최대 크기',
       maxFailures: '로그인 실패 잠금',
       maxUploadMegabytes: '이미지 최대 크기',
+      menu: '메뉴 표시',
       name: '이름',
       requireOtp: '2단계 인증 필수',
       secret: '서명 비밀값',
       shortcuts: '바로가기',
+      siteName: '사이트 이름',
       timeoutSeconds: '제한 시간',
       timeZone: '시간대',
       url: '받는 주소',
@@ -304,7 +322,12 @@ export function describe(
       return configured(
         text.pluginSettings(text.plugins[plugin] ?? plugin),
         '',
-        changesOf(payload),
+        changesOf(payload).map((change) =>
+          // As its screen says, where a webhook has only a name.
+          plugin === 'site' && change.key === 'name'
+            ? { ...change, key: 'siteName' }
+            : change,
+        ),
       )
     }
     case 'webhooks.created':
@@ -464,7 +487,7 @@ function settingNote({ after, before, key }: Change, locale: Locale): Note {
       if (key === 'altTextRequired') {
         return setting ? text.altTexts.on : text.altTexts.off
       }
-      if (key === 'enabled' || key === 'limitAddresses') {
+      if (['enabled', 'limitAddresses', 'menu'].includes(key)) {
         return setting ? text.used : text.notUsed
       }
       return setting ? text.on : text.off

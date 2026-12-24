@@ -37,6 +37,11 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Added
 
+- A new screen for the plugins of a build, `/settings/plugins`: what each is for, what it adds to the menu, its public APIs, and a link to its settings. The page `/settings`, which had the same list in English, is gone.
+- **Plugins can be hidden from the menu** under their settings, for every administrator. The pages still open by their address, and data, public APIs, and widgets stay as they are. The dashboard, administrator accounts, access security, and the activity log always stay. `GET /api/menus/hidden` tells which are hidden, and `PUT /api/plugins/{name}/menu` changes it.
+- `/site/settings` has a screen of its own for the name and the time zone of the site. Settings pages made from the settings of a plugin have the new design.
+- Plugins declare `title`, `title_ko`, and `description_ko` for the list of plugins, and `always_in_menu` if they cannot be hidden.
+- The activity log tells which allowed IP addresses were added and deleted, and calls settings what their screens call them.
 - A new screen for the activity log, `/audit-log`, with tabs for visits, the use of personal data, and changes of settings and accounts. It narrows the records down by period, administrator, action, and target, opens each one as a whole, and saves them as an Excel file once someone gives a reason. `/audit-log/settings` sets for how long records are kept and tells how many would be deleted before it shortens the time.
 - **The activity log records who signed in and who tried to**, with the IP address and the browser: success, wrong password, wrong second step, lock, address that is not allowed, and sign-out. Usernames that do not exist are not written down. Every other record has the IP address too, and changed plugin settings are recorded with their old and new values. Records from before the upgrade have no address. Someone who keeps trying while shut out, or with usernames that do not exist, is recorded once in five minutes.
 - **The activity log records who created, changed, or deleted a webhook**, with the old and the new events and other settings. Of the address it keeps only the host and the last four letters, because whoever knows the address of a messenger can post there, and of the secret only that there is another one.

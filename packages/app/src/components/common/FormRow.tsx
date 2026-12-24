@@ -14,6 +14,7 @@ export function FormRow({
   help,
   id,
   label,
+  tight = false,
 }: {
   children: ReactNode
   /** Controls that carry the name themselves. */
@@ -21,6 +22,8 @@ export function FormRow({
   help?: string
   id: string
   label: string
+  /** A switch as low as the other rows of plugin settings. */
+  tight?: boolean
 }) {
   return (
     <Flex flexDirection={['column', 'row']}>
@@ -58,7 +61,13 @@ export function FormRow({
         minH="52px"
         minW="0"
         px="16px"
-        py={group === 'switch' ? '14px' : help ? '12px' : ['14px', '7px']}
+        py={
+          group === 'switch' && !tight
+            ? '14px'
+            : help
+              ? '12px'
+              : ['14px', '7px']
+        }
       >
         {help && (
           <Text

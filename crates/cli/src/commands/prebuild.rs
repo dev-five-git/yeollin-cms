@@ -929,12 +929,12 @@ async fn copy_plugin_frontends(
                 copy_dir_contents_parallel(&source, &settings_dir).await?;
                 info!(plugin = name, "Copied custom plugin settings page");
             } else {
-                write_generated_settings_page(&settings_dir, name, settings).await?;
+                write_generated_settings_page(&settings_dir, plugin, settings).await?;
                 info!(plugin = name, "Generated plugin settings page");
             }
             copied_any = true;
         } else if plugin.settings_page().is_some() {
-            write_menu_settings_page(&dest_base.join("settings"), name).await?;
+            write_menu_settings_page(&dest_base.join("settings"), plugin).await?;
             info!(plugin = name, "Generated page to hide the plugin from the menu");
             copied_any = true;
         }
@@ -1060,28 +1060,37 @@ export default function ContentCollectionPage() {{
     Ok(())
 }
 
+/// Properties that name a plugin on its settings page.
+fn title_props(plugin: &PluginInfo) -> Result<String> {
+    let title = plugin.title.as_ref().unwrap_or(&plugin.name);
+    let title_ko = plugin.title_ko.as_ref().unwrap_or(title);
+    Ok(format!(
+        "plugin={{{}}}\n      title={{{}}}\n      titleKo={{{}}}",
+        serde_json::to_string(&plugin.name)?,
+        serde_json::to_string(title)?,
+        serde_json::to_string(title_ko)?,
+    ))
+}
+
 async fn write_generated_settings_page(
     settings_dir: &Path,
-    plugin_name: &str,
+    plugin: &PluginInfo,
     settings: &PluginSettingsInfo,
 ) -> Result<()> {
     fs::create_dir_all(settings_dir).await?;
-    let plugin_name = serde_json::to_string(plugin_name)?;
+    let titles = title_props(plugin)?;
     let api_path = serde_json::to_string(&settings.api_path)?;
     let schema = serde_json::to_string_pretty(&settings.schema)?;
-    let default_value = serde_json::to_string_pretty(&settings.default_value)?;
     let content = format!(
         r#"import {{ PluginSettingsForm, type SettingsSchema }} from '@/components/settings/PluginSettingsForm'
 
 const schema = {schema} as SettingsSchema
-const defaultValue = {default_value} as Record<string, unknown>
 
 export default function SettingsPage() {{
   return (
     <PluginSettingsForm
       apiPath={api_path}
-      defaultValue={{defaultValue}}
-      pluginName={plugin_name}
+      {titles}
       schema={{schema}}
     />
   )
@@ -1093,14 +1102,18 @@ export default function SettingsPage() {{
 }
 
 /// For a plugin that has nothing to configure but its place in the menu.
-async fn write_menu_settings_page(settings_dir: &Path, plugin_name: &str) -> Result<()> {
+async fn write_menu_settings_page(settings_dir: &Path, plugin: &PluginInfo) -> Result<()> {
     fs::create_dir_all(settings_dir).await?;
-    let plugin_name = serde_json::to_string(plugin_name)?;
+    let titles = title_props(plugin)?;
     let content = format!(
         r#"import {{ MenuSettings }} from '@/components/settings/MenuSettings'
 
 export default function SettingsPage() {{
-  return <MenuSettings plugin={plugin_name} />
+  return (
+    <MenuSettings
+      {titles}
+    />
+  )
 }}
 "#
     );
