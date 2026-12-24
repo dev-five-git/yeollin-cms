@@ -32,6 +32,7 @@ mod frontend;
 mod job;
 mod metadata;
 mod settings_change;
+mod shortcut;
 mod trash;
 mod widget;
 
@@ -44,6 +45,7 @@ pub use frontend::*;
 pub use job::*;
 pub use metadata::*;
 pub use settings_change::*;
+pub use shortcut::*;
 pub use trash::*;
 pub use widget::*;
 

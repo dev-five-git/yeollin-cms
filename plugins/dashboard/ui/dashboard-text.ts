@@ -3,12 +3,14 @@ import type { Locale } from '@/lib/locale'
 import type { WidgetKind } from './api'
 import type { Bar, Grouping } from './bars'
 
-/** Korean topic particle for a quoted name. Other scripts get both forms. */
-const topic = (name: string) => {
+/** The Korean particle that fits a name. Other scripts get both forms. */
+const particle = (name: string, closed: string, open: string) => {
   const code = name.charCodeAt(name.length - 1) - 0xac00
-  if (code < 0 || code > 11_171) return '은(는)'
-  return code % 28 ? '은' : '는'
+  if (code < 0 || code > 11_171) return `${closed}(${open})`
+  return code % 28 ? closed : open
 }
+const topic = (name: string) => particle(name, '은', '는')
+const object = (name: string) => particle(name, '을', '를')
 
 const quoted = (names: string[]) => names.map((name) => `‘${name}’`).join(', ')
 
@@ -26,6 +28,7 @@ const ko = {
   detail: {
     average: '하루 평균',
     busiest: '가장 많은 날',
+    byPart: (kind: string) => `${kind}별`,
     chart: '그래프',
     custom: '직접 고르기',
     days: (count: number) => `${count}일`,
@@ -37,6 +40,7 @@ const ko = {
     period: '기간',
     previous: (count: string) => `지난 기간 ${count}`,
     same: '지난 기간과 같습니다',
+    split: '나누어 보기',
     table: '표',
     title: '위젯 자세히',
     total: '합계',
@@ -58,13 +62,6 @@ const ko = {
   } satisfies Record<WidgetKind, string>,
   none: '대시보드에 보여 줄 위젯이 없습니다',
   outside: '새 창에서 열림',
-  /** Built-in plugins; others show the name they were installed under. */
-  plugins: {
-    content: '콘텐츠',
-    dashboard: '대시보드',
-    forms: '폼',
-    media: '미디어',
-  } as Record<string, string>,
   retry: '다시 시도',
   settings: '대시보드 설정',
   setup: {
@@ -84,16 +81,25 @@ const ko = {
     empty: '아직 추가한 바로가기가 없습니다',
     failed: '저장하지 못했습니다. 다시 시도해 주세요.',
     hidden: '사용 안 함',
+    kept: (kind: string) => `${kind}${particle(kind, '과', '와')} 함께`,
     kind: '종류',
     moved: (name: string, place: number) =>
       `${name}, ${place}번째로 옮겼습니다`,
     name: '이름',
     nameError: '이름을 넣어 주세요.',
     new: '새로',
-    newTitle: (plugins: string[], count: number) =>
-      plugins.length === 1
-        ? `새 플러그인 ‘${plugins[0]}’의 위젯 ${count}개가 생겼습니다`
-        : `새 위젯 ${count}개가 생겼습니다`,
+    newShortcut: (kind: string, owner: string) =>
+      `${kind} ‘${owner}’${object(owner)} 만들어 바로가기가 생겼습니다`,
+    newShortcutHelp: (kind: string) =>
+      `꺼진 채 목록에 올라갑니다. 켜고 저장하면 대시보드 바로가기 위젯에 보이고, ${kind}${object(kind)} 지우면 함께 사라집니다.`,
+    newShortcuts: (count: number) => `새 바로가기 ${count}개가 생겼습니다`,
+    /** `known` tells that the plugin had others before. */
+    newTitle: (plugins: string[], count: number, known: boolean) =>
+      plugins.length !== 1
+        ? `새 위젯 ${count}개가 생겼습니다`
+        : known
+          ? `‘${plugins[0]}’의 새 위젯 ${count}개가 생겼습니다`
+          : `새 플러그인 ‘${plugins[0]}’의 위젯 ${count}개가 생겼습니다`,
     newWidgets: (shown: string[], hidden: string[]) =>
       [
         shown.length &&
@@ -143,6 +149,7 @@ const en: typeof ko = {
   detail: {
     average: 'Daily average',
     busiest: 'Busiest day',
+    byPart: (kind) => `By ${kind.toLowerCase()}`,
     chart: 'Chart',
     custom: 'Custom',
     days: (count) => `${count} days`,
@@ -154,6 +161,7 @@ const en: typeof ko = {
     period: 'Period',
     previous: (count) => `${count} in the period before`,
     same: 'Same as the period before',
+    split: 'Split',
     table: 'Table',
     title: 'Widget details',
     total: 'Total',
@@ -171,12 +179,6 @@ const en: typeof ko = {
   kinds: { chart: 'Chart', number: 'Number', shortcuts: 'Shortcuts' },
   none: 'There are no widgets to show',
   outside: 'opens in a new window',
-  plugins: {
-    content: 'Content',
-    dashboard: 'Dashboard',
-    forms: 'Forms',
-    media: 'Media',
-  },
   retry: 'Try again',
   settings: 'Dashboard settings',
   setup: {
@@ -195,11 +197,17 @@ const en: typeof ko = {
     empty: 'No shortcuts yet',
     failed: 'Could not save. Try again.',
     hidden: 'Off',
+    kept: (kind) => `Goes with the ${kind.toLowerCase()}`,
     kind: 'Kind',
     moved: (name, place) => `${name} moved to position ${place}`,
     name: 'Name',
     nameError: 'Enter a name.',
     new: 'New',
+    newShortcut: (kind, owner) =>
+      `A shortcut came with the new ${kind.toLowerCase()} “${owner}”`,
+    newShortcutHelp: (kind) =>
+      `It is off at first. Turn it on and save to show it on the dashboard. It goes away with the ${kind.toLowerCase()}.`,
+    newShortcuts: (count) => `${count} new shortcuts`,
     newTitle: (plugins, count) =>
       `${count} new ${count === 1 ? 'widget' : 'widgets'}${plugins.length === 1 ? ` from the “${plugins[0]}” plugin` : ''}`,
     newWidgets: (shown, hidden) =>

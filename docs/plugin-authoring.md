@@ -113,6 +113,7 @@ collected automatically.
 | `subscribers` | no | expression list | Register observe-only Inline or Deferred event subscribers. |
 | `session_lookup` | no | function | Check every access token against the session it was issued for and the address (`ClientIp`) it is used from. For the one plugin that issues tokens. |
 | `widgets` | no | expression list | Offer numbers and charts for the dashboard. See [Dashboard widgets](#dashboard-widgets). |
+| `shortcuts` | no | expression list | Offer links for the shortcuts of the dashboard. See [Shortcuts](#shortcuts). |
 | `restores_trash` | no | bool literal | Keep what people delete, because this plugin brings it back. For the `trash` plugin, or one that takes its place. |
 | `serves_images` | no | bool literal | This plugin serves the images that content refers to with `media:`. Without one the public API and webhooks leave images out. For the `media` plugin, or one that takes its place. |
 | `needs_content` | no | bool literal | The pages of the plugin are of no use without content, so they stay out of the menu of an application without content collections. |
@@ -924,6 +925,7 @@ fn order_trend() -> Widget {
             Ok(ChartData {
                 subject: WidgetText::new("Orders", "주문"),
                 unit: WidgetText::new("orders", "건"),
+                note: None,
                 days: days.count(ordered_at),
             })
         },
@@ -949,6 +951,50 @@ yeollin_plugin::yeollin_plugin! {
 - Everyone who can sign in sees a widget. Add `.admin_only()` when its numbers
   belong to a menu for administrators.
 - Every widget loads by itself, so a slow or failing one does not hold up the rest.
+- Add `.only_if(|db| ...)` to a widget that means nothing in some sites. The dashboard
+  and its settings leave it out for as long as that is not true, and keep its place.
+- Add `.parts(title, |context| ...)` to a chart that adds up several things, such as
+  boards. The details page can then show what each of them contributes.
+- `note` of a chart is what people should know about the count, such as what it leaves
+  out. The details page shows it below the title.
+
+### Shortcuts
+
+A plugin can also offer links for the shortcuts of the dashboard, such as one for each
+board. An administrator turns them on and puts them in order among other links.
+
+```rust
+use yeollin_plugin::{OfferedShortcut, ShortcutSource, WidgetText};
+
+fn new_post() -> ShortcutSource {
+    let kind = WidgetText::new("Board", "게시판");
+    let help = WidgetText::new(
+        "A new board brings a shortcut, which is off at first and goes with the board.",
+        "게시판을 만들면 바로가기가 꺼진 채 생기고, 게시판을 지우면 함께 사라집니다.",
+    );
+    ShortcutSource::new("new-post", kind, help, |db| async move {
+        let boards = every_board(&db).await?;
+        Ok(boards.into_iter().map(|board| OfferedShortcut {
+            id: board.id,
+            name: WidgetText::new(
+                format!("New post in {}", board.name.en),
+                format!("{} 새 글 쓰기", board.name.ko),
+            ),
+            address: format!("/boards?board={}&edit=new", board.slug),
+            owner: board.name,
+        }).collect::<Vec<_>>())
+    })
+}
+
+yeollin_plugin::yeollin_plugin! {
+    name: "boards",
+    shortcuts: [new_post()],
+}
+```
+
+The plugin tells them anew each time, so they come and go with what they lead to. Give
+each the ID of that thing: an arrangement is saved by it, so a link that comes back from
+the trash is where it was.
 
 ## The trash
 

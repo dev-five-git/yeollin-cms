@@ -6060,6 +6060,128 @@ async fn assembled_system_arranges_the_dashboard() {
 }
 
 #[tokio::test]
+async fn assembled_system_shows_boards_on_the_dashboard() {
+    use reqwest::Method;
+
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let (admin, _) = sign_in(&client, &server, ADMIN).await;
+    add_user(&client, &server, &admin, "haneul").await;
+    let (member, _) = sign_in(&client, &server, "haneul").await;
+    let done = async |method: Method, path: &str, token: &str, body: Value| {
+        let request = client.request(method, server.url(path)).bearer_auth(token).json(&body);
+        let response = request.send().await.unwrap();
+        let (code, answer) = (response.status().as_u16(), response.json::<Value>().await.unwrap());
+        assert_eq!(code, 200, "{path}: {answer}");
+        answer
+    };
+    let make = async |slug: &str, name: &str| {
+        let board = serde_json::json!({ "slug": slug, "names": { "ko": name } });
+        let board = done(Method::POST, "/api/boards", &admin, board).await;
+        board["id"].as_str().unwrap().to_string()
+    };
+    let write = async |board: &str, more: Value| {
+        let mut post = serde_json::json!({
+            "boardId": board, "title": "글", "fields": { "body": "본문", "heroImage": null },
+        });
+        post.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        let post = done(Method::POST, "/api/boards/posts", &member, post).await;
+        format!("/api/boards/posts/{}", post["id"].as_str().unwrap())
+    };
+    let ids = |body: &Value| -> Vec<String> {
+        let widgets = body["widgets"].as_array().unwrap().iter();
+        widgets.map(|widget| widget["id"].as_str().unwrap().to_string()).collect()
+    };
+    let dashboard = async || done(Method::GET, "/api/dashboard", &member, Value::Null).await;
+    let arrangement = async || done(Method::GET, "/api/dashboard/arrangement", &admin, Value::Null).await;
+    let notice = make("notice", "공지사항").await;
+    let press = make("press", "보도자료").await;
+
+    // The number is there as long as somebody has to approve something.
+    let requests = "boards.review-requests".to_string();
+    assert!(!ids(&dashboard().await).contains(&requests));
+    let every = ids(&arrangement().await);
+    assert!(!every.contains(&requests) && every.contains(&"boards.post-trend".to_string()));
+    let at_press = format!("/api/boards/{press}");
+    let approving = |on: bool| serde_json::json!({ "approvalEnabled": on });
+    done(Method::PATCH, &at_press, &admin, approving(true)).await;
+    assert!(ids(&dashboard().await).contains(&requests));
+    let waiting = write(&press, serde_json::json!({})).await;
+    done(Method::POST, &format!("{waiting}/review"), &member, Value::Null).await;
+    let number = done(Method::GET, "/api/dashboard/widgets/boards.review-requests", &member, Value::Null).await;
+    assert_eq!(number["number"]["value"], 1.0);
+    done(Method::PATCH, &at_press, &admin, approving(false)).await;
+    assert!(!ids(&dashboard().await).contains(&requests));
+
+    // Counts what is published, of one board or of all. Drafts, planned posts, and those
+    // that were taken down do not count, but those whose last day is over do.
+    let trend = async |query: &str| {
+        let path = format!("/api/dashboard/widgets/boards.post-trend{query}");
+        let answer = done(Method::GET, &path, &member, Value::Null).await;
+        let days = answer["chart"]["days"].as_array().unwrap();
+        let count = |day: &Value| day["count"].as_u64().unwrap();
+        // By the name of the board, each with as many days as the whole.
+        let parts = answer["parts"]["items"].as_array().cloned().unwrap_or_default();
+        let parts: Vec<_> = parts
+            .iter()
+            .map(|part| {
+                let counts = part["counts"].as_array().unwrap();
+                assert_eq!(counts.len(), days.len());
+                let sum: u64 = counts.iter().map(|count| count.as_u64().unwrap()).sum();
+                (part["name"]["ko"].as_str().unwrap().to_string(), sum)
+            })
+            .collect();
+        (days.iter().map(count).sum::<u64>(), count(days.last().unwrap()), parts)
+    };
+    let boards = |notice: u64, press: u64| {
+        vec![("공지사항".to_string(), notice), ("보도자료".to_string(), press)]
+    };
+    let later = serde_json::json!({ "publishAt": "2999-01-01T09:00" });
+    let (first, second) = (write(&notice, serde_json::json!({})).await, write(&notice, serde_json::json!({})).await);
+    for post in [&first, &second, &waiting, &write(&notice, later).await] {
+        done(Method::POST, &format!("{post}/publish"), &member, Value::Null).await;
+    }
+    write(&notice, serde_json::json!({})).await;
+    assert_eq!(trend("").await, (3, 3, vec![]));
+    assert_eq!(trend("?parts=true&days=7").await, (3, 3, boards(2, 1)));
+    done(Method::POST, &format!("{second}/unpublish"), &member, Value::Null).await;
+    assert_eq!(trend("?parts=true").await, (2, 2, boards(1, 1)));
+    done(Method::DELETE, &first, &member, Value::Null).await;
+    assert_eq!(trend("?parts=true").await, (1, 1, boards(0, 1)));
+
+    // Every board has a shortcut that an administrator can turn on. It follows the board.
+    let shortcut = format!("boards.new-post.{notice}");
+    let offered = arrangement().await["shortcuts"].clone();
+    assert_eq!(offered.as_array().unwrap().len(), 2);
+    assert_eq!((&offered[0]["id"], &offered[0]["shown"]), (&shortcut.as_str().into(), &false.into()));
+    let offer = &offered[0]["offered"];
+    assert_eq!((&offer["kind"]["ko"], &offer["owner"]["ko"]), (&"게시판".into(), &"공지사항".into()));
+    let on = serde_json::json!({
+        "widgets": [{ "id": "dashboard.shortcuts", "shown": true }],
+        "shortcuts": [
+            { "id": shortcut, "name": "공지사항 새 글 쓰기", "address": "/", "shown": true },
+            { "name": "Visits", "address": "https://analytics.google.com/", "shown": true },
+        ],
+    });
+    done(Method::PATCH, "/api/dashboard/settings", &admin, on).await;
+    let at_notice = format!("/api/boards/{notice}");
+    let moved = serde_json::json!({ "slug": "news", "names": { "ko": "새 소식" } });
+    done(Method::PATCH, &at_notice, &admin, moved).await;
+    let link = serde_json::json!({
+        "id": shortcut,
+        "name": { "en": "New post in 새 소식", "ko": "새 소식 새 글 쓰기" },
+        "address": "/boards?board=news&edit=new",
+    });
+    assert_eq!(dashboard().await["shortcuts"][0], link);
+    done(Method::DELETE, &at_notice, &admin, Value::Null).await;
+    let left = dashboard().await["shortcuts"].clone();
+    assert_eq!((left.as_array().unwrap().len(), &left[0]["name"]["ko"]), (1, &"Visits".into()));
+    let back = serde_json::json!({ "ids": [notice] });
+    done(Method::POST, "/api/trash/restore", &admin, back).await;
+    assert_eq!(dashboard().await["shortcuts"][0], link);
+}
+
+#[tokio::test]
 async fn assembled_system_translates_content() {
     let server = start().await;
     let client = reqwest::Client::new();

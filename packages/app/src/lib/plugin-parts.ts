@@ -152,6 +152,10 @@ export interface DemoAnswers {
   restoresDeleted?: boolean
   /** The settings to begin with. */
   settings?: Record<string, unknown>
+  /** When its shortcuts come and go. */
+  shortcutHelp?: Record<Locale, string>
+  /** For the dashboard. */
+  shortcuts?: () => DemoShortcut[]
   /** What it puts into the trash. */
   trashKinds?: DemoTrashKind[]
   /** For the dashboard. */
@@ -195,12 +199,32 @@ export interface DemoWidget {
   /** Left out for a chart. */
   data?: () => { note: Record<Locale, string> | null; value: number }
   id: string
+  /** What people should know about the count of a chart. */
+  note?: Record<Locale, string>
+  /** Whether there is something to show at the moment. Left out if there always is. */
+  offered?: () => boolean
+  /** What a chart adds up, for its details. */
+  parts?: () => {
+    items: { id: string; name: Record<Locale, string> }[]
+    title: Record<Locale, string>
+  }
   /** Left out for a chart, which has a page of its own. */
   path?: string
   /** What the chart counts. */
   subject?: Record<Locale, string>
   title: Record<Locale, string>
   unit: Record<Locale, string>
+}
+
+/** A link for the shortcuts of the dashboard, which belongs to something. */
+export interface DemoShortcut {
+  address: string
+  id: string
+  /** What it belongs to, such as "board". */
+  kind: Record<Locale, string>
+  name: Record<Locale, string>
+  /** What that board is called. */
+  owner: Record<Locale, string>
 }
 
 /**

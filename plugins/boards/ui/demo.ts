@@ -36,6 +36,14 @@ const board = (
   ...more,
 })
 
+const BOARD = { en: 'Board', ko: '게시판' }
+const POSTS = { en: 'posts', ko: '건' }
+
+const called = (names: Names) => {
+  const any = names.ko ?? Object.values(names)[0] ?? ''
+  return { en: names.en ?? any, ko: any }
+}
+
 export const demo: PluginDemo = (server) => {
   let boards = [
     board('notice', { en: 'Notices', ko: '공지사항' }, 128, {
@@ -221,6 +229,48 @@ export const demo: PluginDemo = (server) => {
     },
     changeDefaultLanguage: posts.changeDefaultLanguage,
     documents: posts.documents,
+    shortcutHelp: {
+      en: 'A new board brings “New post in …”, which is off at first and goes with the board.',
+      ko: '게시판을 만들면 ‘○○ 새 글 쓰기’가 꺼진 채 생기고, 게시판을 지우면 함께 사라집니다.',
+    },
+    shortcuts: () =>
+      boards.map(({ id, names, slug }) => {
+        const owner = called(names)
+        return {
+          address: `/boards?board=${slug}&edit=new`,
+          id: `boards.new-post.${id}`,
+          kind: BOARD,
+          name: {
+            en: `New post in ${owner.en}`,
+            ko: `${owner.ko} 새 글 쓰기`,
+          },
+          owner,
+        }
+      }),
+    widgets: [
+      {
+        data: () => ({ note: null, value: posts.requested() }),
+        id: 'boards.review-requests',
+        offered: () => boards.some(({ approvalEnabled }) => approvalEnabled),
+        path: '/boards/approvals',
+        title: { en: 'Posts to approve', ko: '검토 요청 글' },
+        unit: POSTS,
+      },
+      {
+        id: 'boards.post-trend',
+        note: {
+          en: 'Posts that were taken down or deleted do not count.',
+          ko: '내리거나 지운 글은 세지 않습니다.',
+        },
+        parts: () => ({
+          items: boards.map(({ id, names }) => ({ id, name: called(names) })),
+          title: BOARD,
+        }),
+        subject: { en: 'Posts', ko: '글' },
+        title: { en: 'Post trend', ko: '글 추이' },
+        unit: POSTS,
+      },
+    ],
     records: [
       {
         action: 'reviewRequested',

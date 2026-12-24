@@ -14,6 +14,14 @@ export interface Bar {
   period: string
 }
 
+/** The bars of one part of a chart, for the same periods as those of the whole. */
+export interface PartBars {
+  bars: Bar[]
+  id: string
+  name: string
+  total: number
+}
+
 /** 12/4 for 2026-12-04. */
 const shortDate = (date: string) => {
   const [, month, day] = date.split('-').map(Number)

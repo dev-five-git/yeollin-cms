@@ -18,9 +18,13 @@ import { Switch } from '@/components/common/Switch'
 import type { DashboardText } from './dashboard-text'
 
 export interface ArrangeRow {
+  /** What it belongs to, next to its name. */
+  badge?: string
   /** What the columns between the name and the switch show. */
   cells: ReactNode[]
   key: string
+  /** In place of the buttons, for one that nobody edits or removes. */
+  kept?: string
   /** Marks a row that was not there when the list was last saved. */
   new?: boolean
   name: string
@@ -96,7 +100,7 @@ function ArrangeTable({
   text,
   title,
 }: ArrangeListProps & { move: Move }) {
-  const editable = rows.some((row) => row.onEdit)
+  const editable = rows.some((row) => row.onEdit || row.kept)
   // Narrower than this, the table scrolls inside its frame.
   const minWidth =
     WIDTHS.order +
@@ -191,6 +195,7 @@ function ArrangeTable({
                   >
                     {row.name}
                   </Text>
+                  {row.badge && <Badge>{row.badge}</Badge>}
                   {row.new && <Badge tone="primary">{text.new}</Badge>}
                 </Flex>
               </Box>
@@ -208,7 +213,18 @@ function ArrangeTable({
                   {row.shown ? text.shown : text.hidden}
                 </Switch>
               </Box>
-              {editable && (
+              {editable && !row.onEdit && (
+                <Box as="td" {...cell}>
+                  <Text
+                    color="$caption"
+                    typography="caption"
+                    wordBreak="keep-all"
+                  >
+                    {row.kept}
+                  </Text>
+                </Box>
+              )}
+              {editable && row.onEdit && (
                 <Box as="td" {...cell}>
                   <Flex gap="8px">
                     <Button
@@ -264,26 +280,27 @@ function ArrangeCards({
   const [openKey, setOpenKey] = useState<string | null>(null)
   const index = rows.findIndex((row) => row.key === openKey)
   const row = rows.at(index)
-  const actions: SheetAction[] = [
-    {
-      disabled: index <= 0,
+  const actions: SheetAction[] = []
+  if (index > 0) {
+    actions.push({
       icon: <ArrowUpIcon size={16} />,
       label: text.up,
       onSelect: () => move(index, -1),
-    },
-    {
-      disabled: index === rows.length - 1,
+    })
+  }
+  if (index < rows.length - 1) {
+    actions.push({
       icon: <ArrowDownIcon size={16} />,
       label: text.down,
       onSelect: () => move(index, 1),
-    },
-  ]
+    })
+  }
   if (row?.onEdit) {
     actions.push({
       icon: <PencilSimpleIcon size={16} />,
       label: text.change,
       onSelect: row.onEdit,
-      separated: true,
+      separated: actions.length > 0,
     })
   }
   if (row?.onRemove) {
@@ -311,6 +328,7 @@ function ArrangeCards({
             <VStack flex="1" gap="4px" minW="0">
               <Flex alignItems="center" flexWrap="wrap" gap="6px">
                 {item.new && <Badge tone="primary">{text.new}</Badge>}
+                {item.badge && <Badge>{item.badge}</Badge>}
                 <Text
                   color="$title"
                   overflowWrap="anywhere"
@@ -338,16 +356,18 @@ function ArrangeCards({
                 </Switch>
               </Flex>
             </VStack>
-            <IconButton
-              aria-haspopup="dialog"
-              aria-label={`${item.name}: ${text.actions}`}
-              onClick={() => {
-                setOpenKey(item.key)
-                setOpen(true)
-              }}
-            >
-              <DotsThreeVerticalIcon aria-hidden="true" size={20} />
-            </IconButton>
+            {(rows.length > 1 || item.onEdit) && (
+              <IconButton
+                aria-haspopup="dialog"
+                aria-label={`${item.name}: ${text.actions}`}
+                onClick={() => {
+                  setOpenKey(item.key)
+                  setOpen(true)
+                }}
+              >
+                <DotsThreeVerticalIcon aria-hidden="true" size={20} />
+              </IconButton>
+            )}
           </Flex>
         ))}
       </VStack>

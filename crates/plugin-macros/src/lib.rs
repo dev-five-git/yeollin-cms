@@ -693,6 +693,7 @@ struct PluginDef {
     jobs: Vec<Expr>,
     session_lookup: Option<Expr>,
     widgets: Vec<Expr>,
+    shortcuts: Vec<Expr>,
     trash: Vec<Expr>,
     restores_trash: bool,
     serves_images: bool,
@@ -727,6 +728,7 @@ impl Parse for PluginDef {
         let mut jobs = vec![];
         let mut session_lookup = None;
         let mut widgets = vec![];
+        let mut shortcuts = vec![];
         let mut trash = vec![];
         let mut restores_trash = false;
         let mut serves_images = false;
@@ -838,6 +840,13 @@ impl Parse for PluginDef {
                         .into_iter()
                         .collect();
                 }
+                "shortcuts" => {
+                    let content;
+                    bracketed!(content in input);
+                    shortcuts = Punctuated::<Expr, Token![,]>::parse_terminated(&content)?
+                        .into_iter()
+                        .collect();
+                }
                 "trash" => {
                     let content;
                     bracketed!(content in input);
@@ -920,6 +929,7 @@ impl Parse for PluginDef {
             jobs,
             session_lookup,
             widgets,
+            shortcuts,
             trash,
             restores_trash,
             serves_images,
@@ -1320,6 +1330,9 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
     let widget_setters = def.widgets.iter().map(|widget| {
         quote! { .widget(#widget) }
     });
+    let shortcut_setters = def.shortcuts.iter().map(|source| {
+        quote! { .shortcut(#source) }
+    });
     let trash_setters = def.trash.iter().map(|kind| {
         quote! { .trash_kind(#kind) }
     });
@@ -1392,6 +1405,7 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
                 #(#job_setters)*
                 #session_lookup_setter
                 #(#widget_setters)*
+                #(#shortcut_setters)*
                 #(#trash_setters)*
                 #restores_trash_setter
                 #serves_images_setter

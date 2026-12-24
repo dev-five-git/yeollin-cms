@@ -37,6 +37,8 @@ function start() {
         .flatMap((plugin) => plugin.records ?? [])
         .sort((a, b) => a.hours - b.hours),
     settings: {},
+    shortcutHelp: () => all().flatMap((plugin) => plugin.shortcutHelp ?? []),
+    shortcuts: () => all().flatMap((plugin) => plugin.shortcuts?.() ?? []),
     trashKinds: () => all().flatMap((plugin) => plugin.trashKinds ?? []),
     widgets: () =>
       Object.entries(plugins).flatMap(([plugin, { widgets = [] }]) =>

@@ -16,10 +16,12 @@ import { downloadExcel } from '@/lib/excel'
 import { useLocale } from '@/lib/locale'
 import { showToast } from '@/lib/toast'
 
-import { chartQuery, DashboardError, dashboardQuery, type Period } from './api'
+import { DashboardError, dashboardQuery, detailQuery, type Period } from './api'
 import { BarChart } from './BarChart'
 import { groupingOf, toBars } from './bars'
 import { dashboardText, shortBars } from './dashboard-text'
+import { PartCharts } from './PartCharts'
+import { PartTable } from './PartTable'
 import { PeriodBar } from './PeriodBar'
 import { PeriodSummary } from './PeriodSummary'
 import { PeriodTable } from './PeriodTable'
@@ -43,12 +45,13 @@ function Detail() {
   const text = dashboardText(locale)
   const [period, setPeriod] = useState(FIRST)
   const [view, setView] = useState<'chart' | 'table'>('chart')
+  const [split, setSplit] = useState<'parts' | 'total'>('total')
   const [menuOpen, setMenuOpen] = useState(false)
 
   // Always asked for, because its last day tells what today is at the site.
-  const latest = useQuery(chartQuery(id, FIRST))
+  const latest = useQuery(detailQuery(id, FIRST))
   const { data, error, isPlaceholderData, refetch } = useQuery({
-    ...chartQuery(id, period),
+    ...detailQuery(id, period),
     placeholderData: keepPreviousData,
   })
   const listed = useQuery(dashboardQuery).data?.widgets.find(
@@ -70,11 +73,30 @@ function Detail() {
   const grouping = text.groupings[groupingOf(chart?.days.length ?? 30)]
   const subject = latest.data?.chart?.subject[locale] ?? ''
   const heading = subject ? grouping.title(subject) : title
+  // A single one is the same as the whole.
+  const kind = data?.parts && data.parts.items.length > 1 && data.parts.title
+  const parts =
+    kind && chart
+      ? data.parts?.items.map(({ counts, id: part, name }) => ({
+          bars: toBars(
+            chart.days.map(({ date }, day) => ({ count: counts[day], date })),
+          ),
+          counts,
+          id: part,
+          name: name[locale],
+          total: counts.reduce((sum, count) => sum + count, 0),
+        }))
+      : undefined
+  const shownParts = split === 'parts' ? parts : undefined
   // The table spells out the days of every row instead.
-  const note =
+  const short =
     view === 'chart' && bars?.some((bar) => bar.count)
       ? shortBars(bars, text)
       : ''
+  const about = latest.data?.chart?.note?.[locale]
+  const note = [about, short && text.chart.sentence(short) + (about ? '.' : '')]
+    .filter(Boolean)
+    .join(' ')
 
   const download = async () => {
     if (!chart) return
@@ -84,10 +106,22 @@ function Detail() {
     try {
       await downloadExcel(
         `${title}_${from}_${to}`,
-        [text.groupings.day.column, `${subject} (${unit})`],
         [
-          ...days.map((day) => [day.date, day.count]),
-          [text.detail.total, days.reduce((sum, day) => sum + day.count, 0)],
+          text.groupings.day.column,
+          ...(parts?.map(({ name }) => `${name} (${unit})`) ?? []),
+          `${parts ? text.detail.total : subject} (${unit})`,
+        ],
+        [
+          ...days.map((day, index) => [
+            day.date,
+            ...(parts?.map(({ counts }) => counts[index]) ?? []),
+            day.count,
+          ]),
+          [
+            text.detail.total,
+            ...(parts?.map(({ total }) => total) ?? []),
+            days.reduce((sum, day) => sum + day.count, 0),
+          ],
         ],
       )
     } catch {
@@ -168,8 +202,13 @@ function Detail() {
           gap="16px"
           p={['16px', '24px']}
         >
-          <Flex alignItems="center" gap="12px" minH="44px">
-            <VStack flex="1" gap="2px" minW="0">
+          <Flex
+            alignItems={[kind ? 'stretch' : 'center', 'center']}
+            flexDirection={[kind ? 'column' : 'row', 'row']}
+            gap="12px"
+            minH="44px"
+          >
+            <VStack flex={[kind ? 'none' : '1', '1']} gap="2px" minW="0">
               <Text
                 as="h2"
                 color="$title"
@@ -185,19 +224,32 @@ function Detail() {
                   typography="caption"
                   wordBreak="keep-all"
                 >
-                  {text.chart.sentence(note)}
+                  {note}
                 </Text>
               )}
             </VStack>
-            <SegmentedControl
-              label={text.detail.view}
-              onChange={setView}
-              options={[
-                { label: text.detail.chart, value: 'chart' },
-                { label: text.detail.table, value: 'table' },
-              ]}
-              value={view}
-            />
+            <Flex flexShrink={0} flexWrap="wrap" gap="12px">
+              {kind && (
+                <SegmentedControl
+                  label={text.detail.split}
+                  onChange={setSplit}
+                  options={[
+                    { label: text.detail.total, value: 'total' },
+                    { label: text.detail.byPart(kind[locale]), value: 'parts' },
+                  ]}
+                  value={split}
+                />
+              )}
+              <SegmentedControl
+                label={text.detail.view}
+                onChange={setView}
+                options={[
+                  { label: text.detail.chart, value: 'chart' },
+                  { label: text.detail.table, value: 'table' },
+                ]}
+                value={view}
+              />
+            </Flex>
           </Flex>
           {failed ? (
             <VStack gap="16px" minH="200px">
@@ -210,6 +262,25 @@ function Detail() {
                 title={title || text.detail.title}
               />
             </VStack>
+          ) : shownParts && bars ? (
+            view === 'table' ? (
+              <PartTable
+                bars={bars}
+                column={grouping.column}
+                locale={locale}
+                parts={shownParts}
+                text={text}
+                title={heading}
+                unit={unit}
+              />
+            ) : (
+              <PartCharts
+                locale={locale}
+                parts={shownParts}
+                text={text}
+                unit={unit}
+              />
+            )
           ) : view === 'table' && bars ? (
             <PeriodTable
               bars={bars}
