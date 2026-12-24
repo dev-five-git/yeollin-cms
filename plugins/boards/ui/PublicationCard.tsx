@@ -175,7 +175,9 @@ export function PublicationCard({
                   locale={locale}
                   min={first}
                   onChange={(next) => change({ endsOn: next })}
-                  tooEarly={text.endTooEarly}
+                  tooEarly={
+                    text.endTooEarly[starts && !past ? 'planned' : 'atOnce']
+                  }
                   value={endsOn}
                 />
               </Box>
