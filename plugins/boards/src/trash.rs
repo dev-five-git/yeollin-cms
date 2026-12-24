@@ -32,6 +32,9 @@ pub(crate) fn discarded(board: &Board, name: &str) -> PluginResult<Discarded> {
 
 /// It comes back behind the other boards. Old slugs that lead to another one by now
 /// stay with that one.
+///
+/// The public API does not have it until an administrator says so, because all of its
+/// posts would be on the site again at once.
 fn restore<'a>(
     transaction: &'a mut EventTransaction,
     Restoring { item, actor, slug }: Restoring,
@@ -55,6 +58,7 @@ fn restore<'a>(
             }
         }
         board.old_slugs = old_slugs;
+        board.board.public = false;
         board.board.position = last_position(db).await?;
         board.insert(db).await?;
         let languages = ContentLanguages::load(db).await?;

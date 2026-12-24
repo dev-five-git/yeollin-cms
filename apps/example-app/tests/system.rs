@@ -4742,6 +4742,7 @@ async fn assembled_system_makes_boards() {
     let restored = list["boards"].as_array().unwrap().last().unwrap();
     assert_eq!((&restored["id"], &restored["slug"]), (&notice.as_str().into(), &"news-3".into()));
     assert_eq!(restored["oldSlugs"], serde_json::json!([]), "another board has it");
+    assert_eq!(restored["public"], false, "nothing is on the site again by itself");
     assert_eq!(restored["categories"][0]["names"]["en"], "Events");
 
     let db = Database::connect(server.writable_database_url()).await.unwrap();
