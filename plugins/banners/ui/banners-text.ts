@@ -22,6 +22,7 @@ const ko = {
   },
   locked: {
     alt: '대체 텍스트를 쓰면 체크할 수 있습니다. 체크한 번역만 사이트에 나갑니다.',
+    both: '이미지를 고르고 대체 텍스트를 쓰면 체크할 수 있습니다. 체크한 번역만 사이트에 나갑니다.',
     image:
       '이미지를 고르면 체크할 수 있습니다. 체크한 번역만 사이트에 나갑니다.',
   },
@@ -91,6 +92,7 @@ const en: typeof ko = {
   },
   locked: {
     alt: 'Can be checked once the alternative text is written. Only checked translations are on the site.',
+    both: 'Can be checked once there are an image and its alternative text. Only checked translations are on the site.',
     image:
       'Can be checked once there is an image. Only checked translations are on the site.',
   },

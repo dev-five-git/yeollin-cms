@@ -100,7 +100,9 @@ const kindOf = (
   },
   id: 'banner',
   locked: (fields) => {
-    if (!hasImage(fields)) return text.locked.image
+    if (!hasImage(fields)) {
+      return altRequired ? text.locked.both : text.locked.image
+    }
     return altRequired && !fields.alt.trim() ? text.locked.alt : undefined
   },
   nameOf: ({ name }) => name,
@@ -158,12 +160,21 @@ export function BannerEditor({
     owner,
     replaced,
     saved,
+    source,
     write,
     written,
   }: FieldsProps<BannerFields>) => (
     <>
       <SideCard
-        help={language ? text.images.helpIn(owner, language) : text.images.help}
+        help={
+          !language
+            ? text.images.help
+            : (['image', 'mobileImage'] as const).some(
+                  (name) => written[name] && written[name] === source?.[name],
+                )
+              ? text.images.helpIn(owner, language)
+              : undefined
+        }
         title={text.images.title}
       >
         <VStack gap="20px">

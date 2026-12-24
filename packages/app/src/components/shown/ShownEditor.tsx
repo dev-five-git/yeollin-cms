@@ -73,6 +73,8 @@ type Errors = Record<string, string>
 
 /** What the fields of one language get. */
 export interface FieldsProps<Written> {
+  /** Whether this translation is not saved yet, so that it has what it began with. */
+  begun: boolean
   errors: Errors
   /** The language of the tab in its own words, if it is not the default one. */
   language?: string
@@ -83,6 +85,8 @@ export interface FieldsProps<Written> {
   replaced: boolean
   /** What the server has in this language. */
   saved?: Written
+  /** What the default language has on the screen, for the others. */
+  source?: Written
   /** Changes when the fields start with something else, as for formatted text. */
   version: string
   write: (next: Partial<Written>) => void
@@ -889,6 +893,7 @@ export function ShownEditor<
       >
         <VStack gap={['16px', '24px']}>
           {renderFields({
+            begun: translation?.saved.revision === 0,
             errors,
             language: only,
             onReplaced: (on) =>
@@ -899,6 +904,7 @@ export function ShownEditor<
             owner: nativeName(owner),
             replaced: replaced.includes(tab),
             saved: known,
+            source: translation && written,
             version: `${tab}-${version}`,
             write,
             written: shown,

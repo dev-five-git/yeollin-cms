@@ -52,6 +52,7 @@ const ko = {
   linkPlaceholder: '예: /notice/parking 또는 https://…',
   locked: {
     alt: '제목과 대체 텍스트를 쓰면 체크할 수 있습니다. 체크한 번역만 사이트에 나갑니다.',
+    both: '제목과 대체 텍스트를 쓰고 이미지를 고르면 체크할 수 있습니다. 체크한 번역만 사이트에 나갑니다.',
     image:
       '제목을 쓰고 이미지를 고르면 체크할 수 있습니다. 체크한 번역만 사이트에 나갑니다.',
     text: '제목과 내용을 모두 쓰면 체크할 수 있습니다. 체크한 번역만 사이트에 나갑니다.',
@@ -68,14 +69,14 @@ const ko = {
 
 const en: typeof ko = {
   body: {
-    error: 'Enter a text.',
+    error: 'Enter the text.',
     label: 'Text',
-    placeholder: 'Enter a text',
+    placeholder: 'Enter the text',
   },
   display: {
     atOnce: 'At once',
     atOnceLabel: 'Popups at once',
-    autoAdvance: 'Next by itself',
+    autoAdvance: 'Autoplay',
     count: String,
     countUnit: '',
     failed: 'Could not save how popups show. Try again.',
@@ -83,7 +84,7 @@ const en: typeof ko = {
     helpOthers: 'Phones always show one. Administrators can change this.',
     interval: 'Time until the next one',
     now: (count, seconds) =>
-      `The site shows ${count} at once, and ${seconds ? `the next every ${seconds} seconds.` : 'visitors go to the next themselves.'}`,
+      `Shows ${count} at a time${seconds ? ` and moves to the next every ${seconds} seconds.` : ', and visitors move to the next themselves.'}`,
     saved: 'Saved how popups show.',
     seconds: (seconds) => `${seconds} seconds`,
     secondsUnit: ' s',
@@ -102,7 +103,7 @@ const en: typeof ko = {
     losesImage: {
       description:
         'The file stays in the media library. To go back, choose "Image" again before you save.',
-      title: 'Saving deletes the image, its description, and the address',
+      title: 'Saving deletes the image, alternative text, and address',
     },
     losesText: {
       description: 'To go back, choose "Editor" again before you save.',
@@ -113,6 +114,7 @@ const en: typeof ko = {
   linkPlaceholder: 'Such as: /notice/parking or https://…',
   locked: {
     alt: 'Can be checked once the title and the alternative text are written. Only checked translations are on the site.',
+    both: 'Can be checked once there are a title, an image, and its alternative text. Only checked translations are on the site.',
     image:
       'Can be checked once there are a title and an image. Only checked translations are on the site.',
     text: 'Can be checked once the title and the text are written. Only checked translations are on the site.',

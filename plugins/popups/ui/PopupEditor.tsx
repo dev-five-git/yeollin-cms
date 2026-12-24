@@ -86,7 +86,7 @@ const popupKind = (
     if (kindOf(written) === 'text') {
       return titled && !isEmpty(written.body) ? undefined : locked.text
     }
-    if (!written.image) return locked.image
+    if (!written.image) return altRequired ? locked.both : locked.image
     if (altRequired && !written.alt.trim()) return locked.alt
     return titled ? undefined : altRequired ? locked.alt : locked.title
   },
@@ -144,23 +144,32 @@ export function PopupEditor(props: {
   const altRequired = useAltRequired()
 
   const fields = ({
+    begun,
     errors,
     language,
     onReplaced,
     owner,
     replaced,
     saved,
+    source,
     version,
     write,
     written,
   }: FieldsProps<Written>) => {
     const kind = kindOf(written)
     const { alt, body, image, link } = written
+    // The image that a translation begins with is still there in the default language.
+    const given =
+      begun &&
+      saved &&
+      image === saved.image &&
+      link === saved.link &&
+      !alt.trim()
     // Whoever has written nothing on the other side loses nothing.
     const loses =
       kind === 'image'
         ? !isEmpty(body)
-        : Boolean(ImagePicker && (image ?? (alt.trim() || link)))
+        : Boolean(ImagePicker && !given && (image ?? (alt.trim() || link)))
     const lost = kind === 'image' ? text.kind.losesText : text.kind.losesImage
     return (
       <VStack
@@ -229,7 +238,14 @@ export function PopupEditor(props: {
               key={language}
               error={errors.image}
               height="240px"
-              help={language && image ? text.image.helpIn(owner, language) : ''}
+              help={
+                language &&
+                image &&
+                source?.kind === 'image' &&
+                image === source.image
+                  ? text.image.helpIn(owner, language)
+                  : undefined
+              }
               id="popup-image"
               image={image}
               missing={text.image.missing}
