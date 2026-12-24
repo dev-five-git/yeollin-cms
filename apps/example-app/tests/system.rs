@@ -6020,7 +6020,7 @@ async fn assembled_system_keeps_deleted_things_in_the_trash() {
     let newest = &listed["items"][0];
     assert_eq!((&newest["name"], &newest["deletedBy"]), (&"logo.png".into(), &"haneul".into()));
     let kinds: Vec<_> = listed["kinds"].as_array().unwrap().iter().map(|kind| &kind["name"]).collect();
-    assert_eq!(kinds, ["content.pages", "boards", "content.posts", "media"]);
+    assert_eq!(kinds, ["content.pages", "boards", "content.posts", "content.banners", "media"]);
     for (query, name) in [("kind=content.pages", "소개"), ("search=LOGO", "logo.png"), ("order=asc", "소개")] {
         let (_, found) = send(Method::GET, &format!("{trash}?{query}"), &admin, Value::Null).await;
         assert_eq!(found["items"][0]["name"], name, "{query}");
