@@ -88,7 +88,7 @@ function Table({
               borderBottom="solid 1px $border"
               color="$text"
               scope="col"
-              typography="body600"
+              typography="body700"
             >
               {column}
             </Box>
@@ -103,7 +103,7 @@ function Table({
                   color="$text"
                   minW="96px"
                   scope="col"
-                  typography="body600"
+                  typography="body700"
                   w="180px"
                   wordBreak="keep-all"
                 >

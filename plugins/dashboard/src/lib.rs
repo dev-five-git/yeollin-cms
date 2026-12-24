@@ -270,7 +270,7 @@ fn arrange_shortcuts(
     mut offered: Vec<InstalledShortcut>,
     settings: &DashboardSettings,
 ) -> Vec<ArrangedLink> {
-    let link = |offer: InstalledShortcut, shown, placed| ArrangedLink {
+    let link = |offer: InstalledShortcut, shown: bool, placed: bool| ArrangedLink {
         shortcut: Shortcut {
             id: offer.id.clone(),
             name: offer.name.ko.clone(),

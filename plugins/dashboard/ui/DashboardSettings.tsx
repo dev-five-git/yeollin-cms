@@ -337,8 +337,9 @@ function Shortcuts({
       <NewShortcuts locale={locale} shortcuts={shortcuts} text={setup} />
       <ArrangeList
         columns={[
-          { label: setup.address, width: 200 },
-          { label: setup.opens, width: 112 },
+          { label: setup.address, width: 170 },
+          // The English words are longer than those of the design.
+          { label: setup.opens, width: locale === 'en' ? 124 : 84 },
         ]}
         nameLabel={setup.name}
         onMove={(from, to) => change({ shortcuts: moved(shortcuts, from, to) })}

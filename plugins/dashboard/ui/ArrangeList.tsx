@@ -89,7 +89,14 @@ type Move = (index: number, by: -1 | 1) => number
 
 const cell = { px: '16px', py: '8px' } as const
 
-const WIDTHS = { actions: 142, name: 150, order: 110, shown: 140 }
+const WIDTHS = {
+  actions: 142,
+  /** With a badge next to the name. */
+  badged: 230,
+  name: 150,
+  order: 110,
+  shown: 140,
+}
 
 function ArrangeTable({
   columns,
@@ -104,7 +111,7 @@ function ArrangeTable({
   // Narrower than this, the table scrolls inside its frame.
   const minWidth =
     WIDTHS.order +
-    WIDTHS.name +
+    (rows.some((row) => row.badge) ? WIDTHS.badged : WIDTHS.name) +
     WIDTHS.shown +
     (editable ? WIDTHS.actions : 0) +
     columns.reduce((sum, column) => sum + column.width, 0)
@@ -263,7 +270,7 @@ function HeaderCell({ children, width }: { children: string; width?: number }) {
       scope="col"
       style={{ width }}
       textAlign="left"
-      typography="body600"
+      typography="body700"
       whiteSpace="nowrap"
     >
       {children}
