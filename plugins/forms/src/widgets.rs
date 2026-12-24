@@ -22,7 +22,8 @@ pub(crate) fn new_responses() -> Widget {
     Widget::number(
         "new-responses",
         WidgetText::new("New form responses", "새 폼 응답"),
-        "/forms",
+        // Every form, today.
+        "/forms/submissions?days=1",
         |db: DatabaseConnection, today: DayRange| async move {
             let count = submission::Entity::find()
                 .filter(within(&today))

@@ -1,0 +1,210 @@
+import { keepPreviousData, queryOptions } from '@tanstack/react-query'
+
+export type FieldKind =
+  | 'checkbox'
+  | 'consent'
+  | 'date'
+  | 'email'
+  | 'file'
+  | 'multiselect'
+  | 'number'
+  | 'phone'
+  | 'select'
+  | 'text'
+  | 'textarea'
+
+export interface FormField {
+  /** What people agree to in full. Only in `consent` fields. */
+  details: string | null
+  id: string
+  kind: FieldKind
+  label: string
+  maxFiles: number | null
+  options: string[]
+  placeholder: string | null
+  required: boolean
+}
+
+export interface Form {
+  createdAt: string
+  createdBy: string
+  description: string
+  enabled: boolean
+  fields: FormField[]
+  id: string
+  maxSubmissionsPerHour: number
+  name: string
+  submissionCount: number
+  successMessage: string
+  successMessageTranslations: Record<string, string>
+  updatedAt: string
+}
+
+export type AnswerValue = boolean | number | string | string[] | null
+
+export interface Answer {
+  kind: FieldKind
+  /** Nothing if the field was left empty or not part of the form yet. */
+  value: AnswerValue
+}
+
+export interface Column {
+  id: string
+  kind: FieldKind
+  label: string
+}
+
+export interface SubmissionRow {
+  answers: Answer[]
+  createdAt: string
+  formId: string
+  formName: string
+  id: string
+  number: number
+}
+
+export interface SubmissionPage {
+  /** The first fields of the form. Empty for responses of every form. */
+  columns: Column[]
+  page: number
+  pageSize: number
+  submissions: SubmissionRow[]
+  total: number
+}
+
+export interface SubmissionFile {
+  fieldId: string
+  id: string
+  name: string
+  sizeBytes: number
+}
+
+export interface Submission {
+  createdAt: string
+  /** As they were when the response was sent. */
+  fields: FormField[]
+  files: SubmissionFile[]
+  formId: string
+  formName: string
+  id: string
+  number: number
+  values: Record<string, AnswerValue>
+}
+
+/** Which responses are asked for. */
+export interface SubmissionConditions {
+  /** Every form if empty. */
+  formId: string
+  period: { days: number } | { from: string; to: string }
+  search: string
+}
+
+export const EXPORT_REASONS = [
+  'work',
+  'report',
+  'personRequest',
+  'audit',
+  'other',
+] as const
+export type ExportReason = (typeof EXPORT_REASONS)[number]
+
+export class FormRequestError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code?: string,
+  ) {
+    super(`forms answered ${status}`)
+  }
+}
+
+async function answer(path: string, init?: RequestInit) {
+  const response = await fetch(`/api/forms${path}`, init)
+  if (response.ok) return response
+  const body = (await response.json().catch(() => null)) as {
+    code?: string
+  } | null
+  throw new FormRequestError(response.status, body?.code)
+}
+
+const request = async <T>(path: string, init?: RequestInit): Promise<T> =>
+  (await answer(path, init)).json()
+
+const formsKey = ['forms']
+/** Every page of the inbox, whatever its conditions. */
+export const submissionListKey = [...formsKey, 'submissions']
+
+export const formsQuery = queryOptions({
+  queryFn: async () => (await request<{ forms: Form[] }>('')).forms,
+  queryKey: [...formsKey, 'list'],
+})
+
+export const submissionsQuery = (
+  { formId, period, search }: SubmissionConditions,
+  page: number,
+  pageSize: number,
+) =>
+  queryOptions({
+    placeholderData: keepPreviousData,
+    queryFn: () => {
+      const query = new URLSearchParams({
+        page: String(page),
+        pageSize: String(pageSize),
+        ...(formId && { formId }),
+        ...(search && { search }),
+        ...('days' in period ? { days: String(period.days) } : period),
+      })
+      return request<SubmissionPage>(`/submissions?${query}`)
+    },
+    queryKey: [
+      ...submissionListKey,
+      { formId, page, pageSize, period, search },
+    ],
+    // New ones come in all the time.
+    staleTime: 0,
+  })
+
+export const submissionQuery = (id: string) =>
+  queryOptions({
+    // Every time that someone opens a response goes on record, so it is asked
+    // for again when it is opened again, and not at any other time.
+    gcTime: 0,
+    queryFn: () => request<Submission>(`/submissions/${id}`),
+    queryKey: [...formsKey, 'submission', id],
+    refetchOnReconnect: false,
+    refetchOnWindowFocus: false,
+    retry: (failures, cause) =>
+      !(cause instanceof FormRequestError && cause.status === 404) &&
+      failures < 2,
+    staleTime: Infinity,
+  })
+
+export const deleteSubmission = (id: string) =>
+  request<unknown>(`/submissions/${id}`, { method: 'DELETE' })
+
+export interface SubmissionExport {
+  columns: Column[]
+  formName: string
+  submissions: { answers: Answer[]; createdAt: string; number: number }[]
+}
+
+export const exportSubmissions = (
+  { formId, period, search }: SubmissionConditions,
+  reason: ExportReason,
+  reasonDetail: string,
+) =>
+  request<SubmissionExport>('/submissions/export', {
+    body: JSON.stringify({ formId, reason, reasonDetail, search, ...period }),
+    headers: { 'Content-Type': 'application/json' },
+    method: 'POST',
+  })
+
+/** Files have no public address, so a link to them could not tell of a failure. */
+export async function downloadSubmissionFile({ id, name }: SubmissionFile) {
+  const url = URL.createObjectURL(await (await answer(`/files/${id}`)).blob())
+  const link = document.createElement('a')
+  link.href = url
+  link.download = name
+  link.click()
+  // The browser reads the file after the click returns.
+  setTimeout(() => URL.revokeObjectURL(url), 10_000)
+}

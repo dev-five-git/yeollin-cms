@@ -15,6 +15,8 @@ import { listText } from './list-text'
 export interface ListFilter {
   id: string
   label: string
+  /** What the list is about. It comes before the search, with room for names. */
+  leading?: boolean
   /** The first one means no condition. Its value is empty. */
   options: { label: string; value: string }[]
   value: string

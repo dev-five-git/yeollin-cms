@@ -52,6 +52,28 @@ export function ListTools({
       : [],
   )
   const conditions = [...(search ? [`"${search}"`] : []), ...chosen]
+  const leads = filters.some(({ leading }) => leading)
+
+  const selects = (leading: boolean) =>
+    filters
+      .filter((filter) => Boolean(filter.leading) === leading)
+      .map(({ id, label, options, value }) => (
+        <Box
+          key={id}
+          display={['none', 'block']}
+          flex={leading ? '0 1 280px' : '0 0 160px'}
+          minW="0"
+        >
+          <SelectField
+            hideLabel
+            id={`filter-${id}`}
+            label={label}
+            onChange={(next) => onChange({ [id]: next })}
+            options={options}
+            value={value}
+          />
+        </Box>
+      ))
 
   return (
     <>
@@ -62,7 +84,12 @@ export function ListTools({
         mb={['0', '4px']}
         mt={['0', '-4px']}
       >
-        <Box as="search" flex={['1', '0 1 320px']} minW="0">
+        {selects(true)}
+        <Box
+          as="search"
+          flex={['1', leads ? '0 1 280px' : '0 1 320px']}
+          minW="0"
+        >
           <TextInput
             aria-label={placeholder}
             onChange={(event) => setTyped(event.target.value)}
@@ -80,18 +107,7 @@ export function ListTools({
             value={typed}
           />
         </Box>
-        {filters.map(({ id, label, options, value }) => (
-          <Box key={id} display={['none', 'block']} w="160px">
-            <SelectField
-              hideLabel
-              id={`filter-${id}`}
-              label={label}
-              onChange={(next) => onChange({ [id]: next })}
-              options={options}
-              value={value}
-            />
-          </Box>
-        ))}
+        {selects(false)}
         <Box
           display={['block', 'none']}
           selectors={{ '& > button': { px: '13px' } }}
