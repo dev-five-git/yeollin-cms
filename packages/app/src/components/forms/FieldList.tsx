@@ -103,6 +103,7 @@ export function FieldList({
   onRemove,
   open,
   text,
+  wrong,
 }: {
   /** What a new consent field asks people to agree to. */
   consent: string
@@ -118,6 +119,8 @@ export function FieldList({
   onRemove: (id: string) => void
   open: string
   text: FormText
+  /** Ids of the fields that have to be corrected. */
+  wrong: string[]
 }) {
   const list = useRef<HTMLOListElement>(null)
   const [announcement, setAnnouncement] = useState('')
@@ -151,6 +154,7 @@ export function FieldList({
               onToggle={() => onOpen(open === field.id ? '' : field.id)}
               open={open === field.id}
               text={text}
+              wrong={wrong.includes(field.id)}
             />
           </Box>
         ))}

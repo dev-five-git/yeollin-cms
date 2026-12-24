@@ -358,6 +358,9 @@ function Editor({
               }}
               open={open}
               text={text}
+              wrong={mistakes.flatMap(({ field, id }) =>
+                field && refused.includes(id) ? [field] : [],
+              )}
             />
           ) : (
             <ListMessage
