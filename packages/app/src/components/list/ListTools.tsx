@@ -55,7 +55,13 @@ export function ListTools({
 
   return (
     <>
-      <Flex alignItems="center" gap={['8px', '12px']}>
+      <Flex
+        alignItems="center"
+        gap={['8px', '12px']}
+        // Closer to the title of the page than to the list.
+        mb={['0', '4px']}
+        mt={['0', '-4px']}
+      >
         <Box as="search" flex={['1', '0 1 320px']} minW="0">
           <TextInput
             aria-label={placeholder}
