@@ -23,7 +23,7 @@ use crate::{
     models::{post_edits, posts},
     post::{copies, repository, Post, PostFields, COLLECTION},
     review::{self, PostReview, ReviewState},
-    visibility::Clock,
+    visibility::{Clock, PostStatus},
 };
 
 const DEFAULT_PAGE_SIZE: u64 = 20;
@@ -79,6 +79,9 @@ pub struct Review {
     pub publish_at: Option<String>,
     /// Last day on the site after an approval.
     pub ends_on: Option<String>,
+    /// When the post appears as it was approved before, if it still waits for its time.
+    /// Nobody has seen it yet, although these are changes to it.
+    pub scheduled_at: Option<String>,
     pub review: PostReview,
 }
 
@@ -148,6 +151,7 @@ pub async fn list_reviews(
 
     let ids: Vec<_> = found.iter().map(|post| post.entry_id.clone()).collect();
     let copied = find_copies(&db, COLLECTION, &ids).await?;
+    let clock = Clock::read(&db).await?;
     let mut edits: HashMap<_, _> = post_edits::Entity::find()
         .filter(post_edits::Column::EntryId.is_in(ids))
         .all(&db)
@@ -160,9 +164,11 @@ pub async fn list_reviews(
     for own in found {
         let Some(review) = PostReview::of(&own) else { continue };
         let copy = copied.iter().find(|copy| copy.of == own.entry_id);
+        let record = repository.get(&own.entry_id).await?;
+        let waits = clock.status_of(&own, &record) == PostStatus::Scheduled;
         let title = match copy {
             Some(copy) => copies.get(&copy.id).await?.title,
-            None => repository.get(&own.entry_id).await?.title,
+            None => record.title,
         };
         let edit = edits.remove(&own.entry_id);
         let kind = if edit.is_some() { ReviewKind::Edit } else { ReviewKind::New };
@@ -176,6 +182,7 @@ pub async fn list_reviews(
             kind,
             publish_at: publish_at.map(|time| time.to_rfc3339()),
             ends_on: ends_on.map(|day| day.to_string()),
+            scheduled_at: record.published_at.filter(|_| waits),
             review,
         });
     }

@@ -56,7 +56,12 @@ export function Alert({ description, title, tone }: AlertProps) {
           {title}
         </Text>
         {description && (
-          <Text color="$text" typography="body" wordBreak="keep-all">
+          <Text
+            color="$text"
+            typography="body"
+            whiteSpace="pre-line"
+            wordBreak="keep-all"
+          >
             {description}
           </Text>
         )}

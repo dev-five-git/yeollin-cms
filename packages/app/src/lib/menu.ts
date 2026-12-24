@@ -35,6 +35,8 @@ export interface MenuLink {
   label: MenuLabel
   path: string
   plugin?: string
+  /** A line sets it apart from the links above. */
+  separated?: boolean
 }
 
 export interface MenuSection {

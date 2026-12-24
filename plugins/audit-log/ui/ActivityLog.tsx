@@ -25,12 +25,12 @@ import { useLocale } from '@/lib/locale'
 import { siteQuery } from '@/lib/site'
 import { showToast } from '@/lib/toast'
 
+import { actionsOf } from './actions'
 import { activityText } from './activity-text'
 import { ActivityDetail } from './ActivityDetail'
 import { ActivityTabs } from './ActivityTabs'
 import { ActivityTools } from './ActivityTools'
 import {
-  AUDIT_ACTIONS,
   auditListKey,
   auditQuery,
   type AuditRecord,
@@ -161,7 +161,7 @@ function Records() {
           label: kind === 'access' ? text.allResults : text.allActions,
           value: '',
         },
-        ...AUDIT_ACTIONS[kind].map((value) => ({
+        ...actionsOf(kind).map((value) => ({
           label: text.actions[value],
           value,
         })),

@@ -1,5 +1,6 @@
 import {
   keepPreviousData,
+  type QueryClient,
   queryOptions,
   useQueryClient,
 } from '@tanstack/react-query'
@@ -8,6 +9,19 @@ import type { ContentEdit } from './content-edit'
 import { OVERVIEW_KEY } from './overview'
 
 export type LanguageState = 'complete' | 'draft' | 'missing' | 'outdated'
+
+/** A request to someone else to approve an entry, or changes to it. */
+export interface ContentReview {
+  decidedAt: string | null
+  /** Username. */
+  decidedBy: string | null
+  /** Why it was rejected. */
+  reason: string | null
+  requestedAt: string
+  /** Username. */
+  requestedBy: string
+  state: 'rejected' | 'requested'
+}
 
 /** What only the plugin of the content knows about an entry, by name. */
 export type OwnValues = Record<string, unknown>
@@ -34,7 +48,10 @@ export interface ContentEntry {
   languages: { locale: string; state: LanguageState }[]
   /** For content that a plugin has its own API for. */
   own?: {
+    /** The last change that visitors do not see yet. The entry has it already. */
+    changed?: { editedAt: string; editedBy: string }
     edit: ContentEdit
+    review?: ContentReview
     /** How the plugin calls its status, if it has more of them. */
     state?: string
     values: OwnValues
@@ -201,20 +218,22 @@ async function mutate<T>(
 export const contentKey = ['content']
 
 /**
- * Sends a change of an entry. Lists and widgets that are not on the screen are
- * forgotten, as they would show the entry as it was for up to a minute.
+ * Forgets lists and widgets that are not on the screen, as they would show entries as
+ * they were for up to a minute.
  */
+export function forgetLists(client: QueryClient) {
+  client.removeQueries({ queryKey: contentKey, type: 'inactive' })
+  client.removeQueries({ queryKey: OVERVIEW_KEY, type: 'inactive' })
+}
+
+/** Sends a change of an entry. */
 export function useMutate() {
   const client = useQueryClient()
   return async <T>(path: string, method: string, body?: unknown) => {
     try {
       return await mutate<T>(path, method, body)
     } finally {
-      client.removeQueries({ queryKey: contentKey, type: 'inactive' })
-      client.removeQueries({
-        queryKey: OVERVIEW_KEY,
-        type: 'inactive',
-      })
+      forgetLists(client)
     }
   }
 }

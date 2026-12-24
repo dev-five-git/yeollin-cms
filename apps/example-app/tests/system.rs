@@ -5680,6 +5680,25 @@ async fn assembled_system_approves_posts_and_their_changes() {
             "content.unpublished 남길 제목 true false",
         ]
     );
+
+    // Changes to a post that nobody has seen yet say when the approved one appears.
+    let post = serde_json::json!({
+        "boardId": board, "title": "채용 설명회", "publishAt": "2999-01-01T09:00",
+        "fields": { "body": "본문", "heroImage": null },
+    });
+    let post = done(Method::POST, "/api/boards/posts", &member, post).await;
+    let at = format!("/api/boards/posts/{}", post["id"].as_str().unwrap());
+    let asked = done(Method::POST, &format!("{at}/review"), &member, Value::Null).await;
+    let first = |list: Value| list["reviews"][0].clone();
+    assert_eq!(first(reviews("requested").await)["scheduledAt"], Value::Null, "a new one");
+    decide("approve", &admin, &asked, "").await;
+    done(Method::PUT, &at, &member, serde_json::json!({ "publishAt": "" })).await;
+    let asked = done(Method::POST, &format!("{at}/review"), &member, Value::Null).await;
+    let waiting = first(reviews("requested").await);
+    assert_eq!((&waiting["kind"], &waiting["publishAt"]), (&"edit".into(), &Value::Null));
+    assert!(waiting["scheduledAt"].as_str().unwrap().starts_with("2999-01-01T00:00"), "{waiting}");
+    decide("approve", &admin, &asked, "").await;
+    assert_eq!(done(Method::GET, &at, &member, Value::Null).await["status"], "published");
 }
 
 #[tokio::test]

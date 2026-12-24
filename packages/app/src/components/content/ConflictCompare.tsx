@@ -1,6 +1,6 @@
 'use client'
 
-import { Box, Flex, Image, Text, VStack } from '@devup-ui/react'
+import { Text } from '@devup-ui/react'
 
 import { Button } from '@/components/common/Button'
 import {
@@ -9,10 +9,10 @@ import {
   ModalBody,
   useCloseModal,
 } from '@/components/common/Modal'
-import { imageAddress, useImageInfo } from '@/lib/images'
 
 import { type EditWords, type SeenEdit, useEditText } from './edit-text'
 import { EditDescription } from './EditDescription'
+import { Versions } from './Versions'
 
 export interface Difference {
   /** The values are references to images. */
@@ -22,71 +22,6 @@ export interface Difference {
   mine: string
   /** The edit that `latest` comes from. */
   part: string
-}
-
-function ImageVersion({ reference }: { reference: string }) {
-  const info = useImageInfo(reference)
-  return (
-    <VStack gap="8px">
-      <Image
-        alt=""
-        borderRadius="4px"
-        maxH="160px"
-        objectFit="contain"
-        src={imageAddress(reference)}
-        w="100%"
-      />
-      {info && (
-        <Text color="$text" overflowWrap="anywhere" typography="caption">
-          {info.originalName}
-        </Text>
-      )}
-    </VStack>
-  )
-}
-
-function Version({
-  children,
-  empty,
-  image = false,
-  label,
-  latest = false,
-}: {
-  children: string
-  /** Stands in for a field without a value. */
-  empty: string
-  image?: boolean
-  label: string
-  latest?: boolean
-}) {
-  return (
-    <VStack flex="1" gap="4px" minW="0">
-      <Text color="$caption" typography="caption">
-        {label}
-      </Text>
-      <Box
-        bg={latest ? '$gray100' : 'transparent'}
-        border="solid 1px $border"
-        borderRadius="8px"
-        flex="1"
-        px="12px"
-        py="10px"
-      >
-        {image && children ? (
-          <ImageVersion reference={children} />
-        ) : (
-          <Text
-            color={children ? '$text' : '$caption'}
-            overflowWrap="anywhere"
-            typography="body"
-            whiteSpace="pre-wrap"
-          >
-            {children || empty}
-          </Text>
-        )}
-      </Box>
-    </VStack>
-  )
 }
 
 function BackButton({ children }: { children: string }) {
@@ -140,28 +75,19 @@ export function ConflictCompare({
           const edit = edits.find((seen) => seen.part === part)
           return (
             // Two of them may have the same name.
-            <VStack key={index} gap="8px">
-              <Text color="$text" typography="body600">
-                {label}
-              </Text>
-              <Flex flexDir={['column', 'row']} gap={['12px', '16px']}>
-                <Version empty={text.empty} image={image} label={text.mine}>
-                  {mine}
-                </Version>
-                <Version
-                  empty={text.empty}
-                  image={image}
-                  label={
-                    edit
-                      ? `${text.latest} · ${edit.by} ${time(edit.at)}`
-                      : text.latest
-                  }
-                  latest
-                >
-                  {latest}
-                </Version>
-              </Flex>
-            </VStack>
+            <Versions
+              key={index}
+              empty={text.empty}
+              image={image}
+              label={label}
+              newer={{
+                label: edit
+                  ? `${text.latest} · ${edit.by} ${time(edit.at)}`
+                  : text.latest,
+                value: latest,
+              }}
+              older={{ label: text.mine, value: mine }}
+            />
           )
         })}
       </ModalBody>

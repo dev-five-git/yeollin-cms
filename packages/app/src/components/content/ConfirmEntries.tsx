@@ -38,6 +38,7 @@ export function ConfirmEntries({
   action,
   effect,
   entries,
+  note,
   onClose,
   onConfirm,
   text,
@@ -47,6 +48,8 @@ export function ConfirmEntries({
   effect?: string
   /** Everything that is selected. */
   entries: { status: string; title: string }[]
+  /** Said after everything else. */
+  note?: string
   onClose: () => void
   onConfirm: () => void
   text: ContentText
@@ -75,7 +78,13 @@ export function ConfirmEntries({
           more={text.more}
           names={named.map(({ title }) => title || text.untitled)}
         />
-        <Text color="$text" typography="body" wordBreak="keep-all">
+        <Text
+          color="$text"
+          typography="body"
+          // An effect may have a line of its own.
+          whiteSpace="pre-line"
+          wordBreak="keep-all"
+        >
           {removing
             ? warning +
               (kept ? '' : text.deleteAll) +
@@ -87,6 +96,7 @@ export function ConfirmEntries({
                     : text.deleteLive(live.length)))
             : (effect ?? text.unpublishNote) +
               (drafts ? text.unpublishDrafts(drafts) : '')}
+          {note}
         </Text>
       </VStack>
       <Actions

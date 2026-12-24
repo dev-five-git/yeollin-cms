@@ -43,8 +43,8 @@ export function SelectField({
           as="select"
           bg="transparent"
           border="none"
-          color="$text"
-          cursor="pointer"
+          color={disabled ? '$gray400' : '$text'}
+          cursor={disabled ? 'not-allowed' : 'pointer'}
           disabled={disabled}
           flex="1"
           h="100%"

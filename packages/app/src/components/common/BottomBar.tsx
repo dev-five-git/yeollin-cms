@@ -6,13 +6,23 @@ import { type ReactNode, useRef } from 'react'
 import { useAboveBar } from '@/lib/above-bar'
 
 /** Buttons that stay at the bottom of the screen on mobile. */
-export function BottomBar({ children }: { children: ReactNode }) {
+export function BottomBar({
+  children,
+  note,
+}: {
+  children: ReactNode
+  /** What people should know before they press one of them. */
+  note?: ReactNode
+}) {
   const bar = useRef<HTMLDivElement>(null)
   useAboveBar(bar, 16)
   return (
     <>
       {/* Lets the last card scroll out from behind the bar. */}
-      <Box display={['block', 'none']} h="72px" />
+      <Box
+        display={['block', 'none']}
+        h={note ? 'var(--above-bar, 72px)' : '72px'}
+      />
       <Flex
         ref={bar}
         bg="$containerBackground"
@@ -20,6 +30,7 @@ export function BottomBar({ children }: { children: ReactNode }) {
         bottom="0"
         boxShadow="0 -4px 16px $shadow"
         display={['flex', 'none']}
+        flexWrap="wrap"
         gap="8px"
         left="0"
         pb="calc(12px + env(safe-area-inset-bottom))"
@@ -30,6 +41,7 @@ export function BottomBar({ children }: { children: ReactNode }) {
         selectors={{ '& > button': { flex: '1' } }}
         zIndex={10}
       >
+        {note && <Box w="100%">{note}</Box>}
         {children}
       </Flex>
     </>

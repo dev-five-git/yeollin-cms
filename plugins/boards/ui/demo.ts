@@ -179,7 +179,7 @@ export const demo: PluginDemo = (server) => {
   return {
     answer: (request) => {
       const { body, method, path } = request
-      if (/^\/api\/boards\/(attachments|posts)(\/|$)/.test(path)) {
+      if (/^\/api\/boards\/(attachments|posts|reviews)(\/|$)/.test(path)) {
         return posts.answer(request)
       }
       const [, id, position] =
@@ -215,12 +215,40 @@ export const demo: PluginDemo = (server) => {
       if (problem) return json({ ...problem, error: problem.code }, 409)
       const after = changed(found, body)
       posts.forget((body as BoardChanges).removeCategories ?? [])
+      if (!after.approvalEnabled) posts.clearReviews(id)
       boards = boards.map((other) => (other === found ? after : other))
       return json(counted(after))
     },
     changeDefaultLanguage: posts.changeDefaultLanguage,
     documents: posts.documents,
     records: [
+      {
+        action: 'reviewRequested',
+        actor: 'seojun',
+        hours: 1,
+        kind: 'change',
+        name: 'boards.review_requested',
+        payload: {
+          board: 'notice',
+          number: 125,
+          title: '2026 하반기 채용 공고',
+        },
+        subject: '2026 하반기 채용 공고',
+      },
+      {
+        action: 'rejected',
+        actor: 'editor',
+        hours: 2,
+        kind: 'change',
+        name: 'boards.review_rejected',
+        payload: {
+          board: 'press',
+          number: 172,
+          reason: '게시판 양식에 맞게 제목과 첨부 파일을 고쳐 주세요.',
+          title: '보도자료: 겨울 특별전',
+        },
+        subject: '보도자료: 겨울 특별전',
+      },
       {
         action: 'published',
         actor: 'editor',

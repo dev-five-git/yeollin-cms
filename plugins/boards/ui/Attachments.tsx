@@ -90,6 +90,7 @@ export function Attachments({
   board,
   change,
   errors,
+  locked,
   text: { attachments: text },
   values,
   wait,
@@ -112,7 +113,7 @@ export function Attachments({
     words: text,
   })
   const room = MOST_FILES - files.length - uploads.length
-  const dragging = useFileDrop(enabled ? add : undefined)
+  const dragging = useFileDrop(enabled && !locked ? add : undefined)
 
   const uploading = uploads.length > 0
   useEffect(() => {
@@ -177,6 +178,7 @@ export function Attachments({
               <IconButton
                 aria-label={text.remove(file.name)}
                 data-remove=""
+                disabled={locked}
                 onClick={() => remove(index)}
               >
                 <XIcon aria-hidden="true" size={20} />
@@ -255,9 +257,9 @@ export function Attachments({
             </Flex>
           ) : (
             <Button
-              disabled={room <= 0}
+              disabled={locked || room <= 0}
               icon={
-                <Flex color="$caption">
+                <Flex color={locked ? '$gray400' : '$caption'}>
                   <PlusIcon aria-hidden="true" size={16} />
                 </Flex>
               }

@@ -20,12 +20,14 @@ const TEXT = {
 
 /** A time of day. Figma: 260:76311. */
 export function TimeField({
+  disabled,
   invalid,
   label,
   locale,
   onChange,
   value,
 }: {
+  disabled?: boolean
   invalid?: boolean
   label: string
   locale: Locale
@@ -43,6 +45,7 @@ export function TimeField({
         primary20: 'var(--primaryBg)',
         primaryFocus: 'var(--primary)',
       }}
+      disabled={disabled}
       error={invalid}
       hour12={false}
       labels={{ ...TEXT[locale], cancel, close, confirm, title: label }}

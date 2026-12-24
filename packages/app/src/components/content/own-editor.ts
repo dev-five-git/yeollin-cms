@@ -16,13 +16,47 @@ export interface OwnTools {
   editor?: string
   /** Nothing for a new one. */
   entry: ContentEntry | null
+  /** Nobody can change it until someone has decided about it. */
+  locked: boolean
+  /** Puts what the server has answered in place of everything on the screen. */
+  replace: (answer: unknown) => void
   values: OwnValues
   /** Nobody can save or leave unasked while something is on its way. */
   wait: (waiting: boolean) => void
 }
 
+/** For content that someone else approves before visitors see it. */
+export interface ApprovalWords {
+  ask: string
+  askAgain: string
+  asked: string
+  cancel: string
+  cancelFailed: string
+  cancelled: string
+}
+
+/** Asked before changes reach visitors that nobody has approved. */
+export interface ChangesQuestion {
+  confirm: string
+  /** Who made the changes, and when. */
+  name: string
+  note: string
+  title: string
+}
+
 /** What a plugin adds to the editor for content that only it has an API for. */
 export interface OwnEditor {
+  /** Set if people ask for an approval instead of publishing. */
+  approval?: ApprovalWords
+  /** State of changes that visitors do not see yet, next to the one of the entry. */
+  changesOf?: (
+    entry: ContentEntry,
+  ) => { label: string; tone: BadgeProps['tone'] } | undefined
+  /**
+   * Asks before saving shows changes to visitors that nobody has approved, as nobody
+   * has to any more.
+   */
+  confirmChanges?: (entry: ContentEntry, editor: string) => ChangesQuestion
   /** In place of the card about the publication. */
   cards: (tools: OwnTools) => ReactNode
   /** Below the texts, for what every language shares. */
@@ -39,8 +73,8 @@ export interface OwnEditor {
   place: Record<string, unknown>
   /** What people should know before they go on, above everything else. */
   notice?: (entry: ContentEntry) => ReactNode
-  /** Whether people can publish it without asking anyone. */
-  publishable: boolean
+  /** Reasons of the server that are about no field, by its code. */
+  reasons?: Record<string, string>
   /** What the server takes for the values, if they are more than it needs. */
   request?: (values: OwnValues) => Record<string, unknown>
   /** What the server means by a code, and which value it is about. */

@@ -7,12 +7,13 @@ import { SelectField } from '@/components/common/SelectField'
 import { ContentEditor } from '@/components/content/ContentEditor'
 import type { OwnEditor } from '@/components/content/own-editor'
 import { SideCard } from '@/components/content/SideCard'
+import { useKeepsDeleted } from '@/components/layout/build-context'
 import { useLocale } from '@/lib/locale'
 import { siteQuery } from '@/lib/site'
 
 import { type Board, nameOf } from './api'
 import { Attachments } from './Attachments'
-import { deletionEffect } from './post-effects'
+import { deletionEffect, keepNote } from './post-effects'
 import {
   attachmentsOf,
   isOnSite,
@@ -22,6 +23,8 @@ import {
 } from './posts-api'
 import { postsText, STATUS_TONES } from './posts-text'
 import { PublicationCard } from './PublicationCard'
+import { CHANGE_TONES, reviewText } from './review-text'
+import { ReviewNotice } from './ReviewNotice'
 import { localTime } from './site-time'
 
 const BLANK = { body: { html: '' }, heroAlt: '', heroImage: null }
@@ -60,7 +63,12 @@ export function PostEditor({
     })),
   ]
 
+  const review = reviewText(locale)
+  const keepsDeleted = useKeepsDeleted()
+  const { approvalEnabled } = board
+
   const own: OwnEditor = {
+    approval: approvalEnabled ? review.approval : undefined,
     cards: (tools) => (
       <>
         <PublicationCard
@@ -73,6 +81,7 @@ export function PostEditor({
         {board.categoriesEnabled && (
           <SideCard title={text.category}>
             <SelectField
+              disabled={tools.locked}
               hideLabel
               id="post-category"
               label={text.category}
@@ -84,13 +93,36 @@ export function PostEditor({
         )}
       </>
     ),
+    changesOf: ({ own: known }) => {
+      if (!known?.changed) return undefined
+      const state = known.review?.state ?? 'edited'
+      return { label: review.apart[state], tone: CHANGE_TONES[state] }
+    },
+    confirmChanges: ({ own: known, publishedAt }, person) => {
+      const { confirm, note, noteFirst, title } = review.applying
+      return {
+        confirm,
+        name: review.changedBy(
+          person,
+          localTime(known?.changed?.editedAt ?? '', timeZone),
+        ),
+        note:
+          known?.state === 'scheduled' && publishedAt
+            ? noteFirst(localTime(publishedAt, timeZone))
+            : note,
+        title,
+      }
+    },
     deletionEffect: ({ own: known, publishedAt }) =>
       deletionEffect(
         [{ publishedAt, status: (known?.state ?? 'draft') as PostStatus }],
         board,
         text,
         timeZone,
-      ),
+      ) +
+      (known?.changed
+        ? `${keepsDeleted ? ` ${review.effects.deleteOne}` : ''}\n${keepNote(known, review)}`
+        : ''),
     describe: ({ attachments, categoryId, endsOn, pinned, publishAt }) => [
       {
         label: text.attachments.title,
@@ -121,27 +153,27 @@ export function PostEditor({
       pinned: false,
       publishAt: '',
     },
-    notice: ({ own: known }) => (
+    notice: (entry) => (
       <>
-        {!board.public && isOnSite(known?.state) && (
+        {!board.public && isOnSite(entry.own?.state) && (
           <Alert
             description={text.privateHelp[isAdmin ? 'admin' : 'user']}
             title={text.privateNote}
             tone="info"
           />
         )}
-        {known?.state === 'ended' && (
-          <Alert
-            description={text.endedNote}
-            title={text.endedTitle(String(known.values.endsOn))}
-            tone="info"
-          />
-        )}
+        <ReviewNotice
+          board={board}
+          entry={entry}
+          locale={locale}
+          text={text}
+          timeZone={timeZone}
+        />
       </>
     ),
     parse: parsePost,
     place: { boardId: board.id },
-    publishable: !board.approvalEnabled,
+    reasons: review.reasons,
     refusals: (entry, { publishAt }) => {
       const state = entry?.own?.state
       const waits = publishAt && state !== 'published' && state !== 'ended'
@@ -177,24 +209,41 @@ export function PostEditor({
       return { label: text.statuses[shown], tone: STATUS_TONES[shown] }
     },
     thing: text.thing,
-    words: (entry, values) => ({
-      ...text.editor,
-      ...((entry?.own?.state === 'ended' || !board.public) && {
-        unpublishNote: text.effects.hidden,
-      }),
-      ...(entry?.own?.state === 'scheduled' && {
-        ...text.cancelPlan,
-        unpublishNote: text.plannedNote(
-          localTime(entry.publishedAt ?? '', timeZone),
-        ),
-        // It does not wait any longer once that is saved.
-        ...(!values.publishAt && text.publishAtOnce),
-      }),
-      ...(Boolean(values.publishAt) && { published: text.plannedToast }),
-      ...((entry?.own?.state ?? 'draft') === 'draft' && {
-        save: text.saveDraft,
-      }),
-    }),
+    words: (entry, values) => {
+      const known = entry?.own
+      const state = known?.state ?? 'draft'
+      const planned = state === 'scheduled'
+      const time = planned ? localTime(entry?.publishedAt ?? '', timeZone) : ''
+      const hidden = state === 'ended' || !board.public
+      const { effects } = review
+      return {
+        ...text.editor,
+        ...(hidden && { unpublishNote: text.effects.hidden }),
+        ...(planned && {
+          ...text.cancelPlan,
+          unpublishNote: text.plannedNote(time),
+          // It does not wait any longer once that is saved.
+          ...(!values.publishAt && !approvalEnabled && text.publishAtOnce),
+        }),
+        ...(planned &&
+          approvalEnabled && {
+            unpublishNote: effects.cancelPlanOnly(time),
+            unpublishNote2: '',
+          }),
+        ...(known?.changed && {
+          unpublishNote: planned
+            ? effects.cancelPlan(time)
+            : hidden
+              ? effects.hidden
+              : effects.unpublish,
+          unpublishNote2: keepNote(known, review),
+        }),
+        ...(Boolean(values.publishAt) && { published: text.plannedToast }),
+        ...(['draft', 'rejected'].includes(state) && { save: text.saveDraft }),
+        ...(approvalEnabled &&
+          entry?.status === 'published' && { save: review.saveChanges }),
+      }
+    },
   }
 
   return (

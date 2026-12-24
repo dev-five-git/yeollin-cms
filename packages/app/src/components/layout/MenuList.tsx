@@ -138,6 +138,16 @@ function MenuGroupRow({
         >
           {section.links.map((link, index) => (
             <Box key={link.path} as="li" pt={index === 0 ? '2px' : '0'}>
+              {link.separated && index > 0 && (
+                <Box
+                  bg="$borderLight"
+                  h="1px"
+                  mb="8px"
+                  ml="44px"
+                  mr="12px"
+                  mt="6px"
+                />
+              )}
               <MenuLinkRow
                 {...props}
                 label={link.label[props.locale]}

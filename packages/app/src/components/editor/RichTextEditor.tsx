@@ -32,6 +32,7 @@ import { cleanPaste } from '@/lib/rich-text-paste'
 import { showToast } from '@/lib/toast'
 
 import { AltDialog } from './AltDialog'
+import { Blocks } from './Blocks'
 import { editorText } from './editor-text'
 import { extensions } from './extensions'
 import { LinkDialog, type LinkValue } from './LinkDialog'
@@ -367,7 +368,7 @@ function EditorFrame({
           ? 'inset 0 0 0 1px $error'
           : 'inset 0 0 0 1px $primary',
       }}
-      bg="$innerBg"
+      bg={disabled ? '$gray100' : '$innerBg'}
       border="solid 1px"
       borderColor={invalid ? '$error' : '$border'}
       borderRadius="8px"
@@ -420,79 +421,9 @@ function EditorFrame({
           ))}
         </Flex>
       )}
-      <Box
-        color="$text"
-        selectors={{
-          '& .ProseMirror': {
-            minHeight: '320px',
-            outline: 'none',
-            overflowWrap: 'anywhere',
-            padding: '20px 24px 24px',
-          },
-          // The class twice, to win over the margins of the blocks below.
-          '& .ProseMirror.ProseMirror > * + *': { marginTop: '12px' },
-          '& .ProseMirror:has(> p:only-child > br:only-child)::before': {
-            color: '$caption',
-            content: 'attr(data-placeholder)',
-            float: 'left',
-            height: '0',
-            pointerEvents: 'none',
-          },
-          '& .ProseMirror a': {
-            color: '$link',
-            textDecoration: 'underline',
-          },
-          '& .ProseMirror blockquote': {
-            borderLeft: 'solid 3px $border',
-            margin: '0',
-            paddingLeft: '16px',
-          },
-          '& .ProseMirror h2': {
-            color: '$title',
-            fontSize: '22px',
-            fontWeight: '700',
-            lineHeight: '32px',
-            margin: '0',
-          },
-          '& .ProseMirror h3': {
-            color: '$title',
-            fontSize: '18px',
-            fontWeight: '700',
-            lineHeight: '28px',
-            margin: '0',
-          },
-          '& .ProseMirror img': {
-            borderRadius: '8px',
-            display: 'block',
-            maxWidth: '100%',
-          },
-          '& .ProseMirror img.ProseMirror-selectednode, & .ProseMirror [data-absent].ProseMirror-selectednode':
-            {
-              outline: 'solid 2px $primary',
-            },
-          '& .ProseMirror p': { margin: '0' },
-          '& .ProseMirror .tableWrapper': { overflowX: 'auto' },
-          '& .ProseMirror table': {
-            borderCollapse: 'collapse',
-            minWidth: '100%',
-          },
-          '& .ProseMirror td, & .ProseMirror th': {
-            border: 'solid 1px $border',
-            minWidth: '80px',
-            padding: '8px 12px',
-            textAlign: 'left',
-            verticalAlign: 'top',
-          },
-          '& .ProseMirror th': { background: '$gray100', fontWeight: '600' },
-          '& .ProseMirror ul, & .ProseMirror ol': {
-            margin: '0',
-            paddingLeft: '24px',
-          },
-        }}
-        typography="body"
-      >
+      <Blocks writing>
         <EditorContent editor={editor} />
-      </Box>
+      </Blocks>
 
       {/* Outside of the page's own form, as a form cannot hold another. */}
       {dialog &&
