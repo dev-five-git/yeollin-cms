@@ -18,7 +18,7 @@ yeollin_plugin::yeollin_plugin! {
     author: "DevFive",
     title: "FAQ",
     title_ko: "FAQ",
-    description: "Writes frequent questions and their answers by category, and sets their order.",
+    description: "Manages frequent questions and answers by category, and sets their order.",
     description_ko: "자주 묻는 질문과 답변을 분류별로 쓰고 순서를 정합니다.",
     public_api_routes: ["/public"],
     own_content: [question::content()],
