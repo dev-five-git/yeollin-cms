@@ -28,7 +28,10 @@ async fn log_memo_change(event: EventEnvelope, _db: DatabaseConnection) -> anyho
 yeollin_plugin::yeollin_plugin! {
     name: "example-memo-plugin",
     author: "DevFive",
-    description: "Example memo plugin with database CRUD operations",
+    title: "Memo",
+    title_ko: "메모",
+    description: "An example for developers that saves memos.",
+    description_ko: "메모를 저장하는 개발자용 예제입니다.",
     settings: MemoSettings,
     subscribers: [SubscriberRegistration::deferred(
         "change-log",

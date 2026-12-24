@@ -6,7 +6,10 @@ pub mod routes;
 yeollin_plugin::yeollin_plugin! {
     name: "redirects",
     author: "DevFive",
-    description: "Permanent URL redirects before auth and static fallback",
+    title: "Redirects",
+    title_ko: "리다이렉트",
+    description: "Sends old addresses on the Yeollin CMS server to new ones.",
+    description_ko: "열린 CMS 서버로 들어온 옛 주소를 새 주소로 보냅니다.",
     redirect_resolver: routes::resolve_redirect,
 }
 

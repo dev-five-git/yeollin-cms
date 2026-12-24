@@ -646,7 +646,11 @@ pub fn yeollin_content_collection(input: TokenStream) -> TokenStream {
 struct PluginDef {
     name: LitStr,
     author: Option<LitStr>,
+    title: Option<LitStr>,
+    title_ko: Option<LitStr>,
     description: Option<LitStr>,
+    description_ko: Option<LitStr>,
+    always_in_menu: bool,
     on_init: Option<Expr>,
     frontend: Option<bool>,
     api_base: Option<LitStr>,
@@ -667,7 +671,11 @@ impl Parse for PluginDef {
     fn parse(input: ParseStream) -> syn::Result<Self> {
         let mut name: Option<LitStr> = None;
         let mut author: Option<LitStr> = None;
+        let mut title: Option<LitStr> = None;
+        let mut title_ko: Option<LitStr> = None;
         let mut description: Option<LitStr> = None;
+        let mut description_ko: Option<LitStr> = None;
+        let mut always_in_menu = false;
         let mut on_init: Option<Expr> = None;
         let mut frontend: Option<bool> = None;
         let mut api_base: Option<LitStr> = None;
@@ -696,6 +704,19 @@ impl Parse for PluginDef {
                 }
                 "description" => {
                     description = Some(input.parse()?);
+                }
+                "title" => {
+                    title = Some(input.parse()?);
+                }
+                "title_ko" => {
+                    title_ko = Some(input.parse()?);
+                }
+                "description_ko" => {
+                    description_ko = Some(input.parse()?);
+                }
+                "always_in_menu" => {
+                    let val: LitBool = input.parse()?;
+                    always_in_menu = val.value();
                 }
                 "on_init" => {
                     on_init = Some(input.parse()?);
@@ -781,7 +802,11 @@ impl Parse for PluginDef {
         Ok(PluginDef {
             name,
             author,
+            title,
+            title_ko,
             description,
+            description_ko,
+            always_in_menu,
             on_init,
             frontend,
             api_base,
@@ -1064,6 +1089,7 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
     let settings_check = def.settings_check.as_ref().map(|check| {
         quote! { #check(transaction.connection(), &value).await?; }
     });
+    let titles: Vec<_> = [&def.title, &def.title_ko].into_iter().flatten().collect();
     let settings_tokens = def.settings.as_ref().map(|settings_type| {
         quote! {
             pub async fn __yeollin_get_plugin_settings(
@@ -1101,6 +1127,7 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
                     .await?;
                 if let Some(changed) = yeollin_plugin::SettingsChanged::between(
                     #name_lit,
+                    &[#(#titles),*],
                     current.sub,
                     &before,
                     &saved,
@@ -1173,6 +1200,18 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
         }
     });
 
+    let title_setters = [
+        ("title", &def.title),
+        ("title_ko", &def.title_ko),
+        ("description_ko", &def.description_ko),
+    ]
+    .into_iter()
+    .filter_map(|(setter, text)| {
+        let setter = format_ident!("{setter}");
+        text.as_ref().map(|text| quote! { .#setter(#text) })
+    });
+    let always_in_menu_setter = def.always_in_menu.then(|| quote! { .always_in_menu() });
+
     let expanded = quote! {
         #settings_tokens
 
@@ -1189,7 +1228,9 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
         pub fn metadata() -> yeollin_plugin::PluginMetadata {
             yeollin_plugin::PluginMetadata::builder(#name_lit, env!("CARGO_PKG_VERSION"))
                 #author_setter
+                #(#title_setters)*
                 #description_setter
+                #always_in_menu_setter
                 .license(env!("CARGO_PKG_LICENSE"))
                 .router(#metadata_router)
                 #on_init_setter

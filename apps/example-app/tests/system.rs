@@ -3161,6 +3161,51 @@ async fn assembled_system_limits_guesses_at_the_current_password() {
 }
 
 #[tokio::test]
+async fn assembled_system_hides_plugins_from_the_menu() {
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let admin = admin_token(&client, &server).await;
+    add_user(&client, &server, &admin, "haneul").await;
+    let (member, _) = sign_in(&client, &server, "haneul").await;
+    let show = async |token: &str, plugin: &str, shown: bool| {
+        let path = format!("/api/plugins/{plugin}/menu");
+        let request = client.put(server.url(&path)).bearer_auth(token);
+        let request = request.json(&serde_json::json!({ "shown": shown }));
+        let response = request.send().await.unwrap();
+        (response.status().as_u16(), response.json::<Value>().await.unwrap())
+    };
+    let get = async |token: &str, path: &str| {
+        let request = client.get(server.url(path)).bearer_auth(token);
+        let response = request.send().await.unwrap();
+        (response.status().as_u16(), response.json::<Value>().await.unwrap())
+    };
+
+    assert_eq!(show(&member, "media", false).await.0, 403);
+    for (plugin, status) in [("audit-log", 409), ("auth", 409), ("dashboard", 404), ("nothing", 404)] {
+        assert_eq!(show(&admin, plugin, false).await.0, status, "{plugin}");
+    }
+    for _ in 0..2 {
+        assert_eq!(show(&admin, "media", false).await, (200, serde_json::json!(["media"])));
+    }
+    // For everyone, and only in the menu.
+    assert_eq!(get(&member, "/api/menus/hidden").await.1, serde_json::json!(["media"]));
+    assert_eq!(get(&member, "/api/media").await.0, 200);
+    let anonymous = client.get(server.url("/api/menus/hidden")).send().await.unwrap();
+    assert_eq!(anonymous.status(), 401);
+
+    let (_, log) = get(&admin, "/api/audit-log?kind=change&search=미디어 설정").await;
+    assert_eq!(log["total"], 1, "saving the same again changes nothing: {log}");
+    assert_eq!(
+        log["events"][0]["payload"],
+        serde_json::json!({
+            "plugin": "media", "by": ADMIN,
+            "changes": [{ "key": "menu", "before": true, "after": false }],
+        })
+    );
+    assert_eq!(show(&admin, "media", true).await.1, serde_json::json!([]));
+}
+
+#[tokio::test]
 async fn assembled_system_keeps_who_came_from_where() {
     let server = start().await;
     let client = reqwest::Client::new();

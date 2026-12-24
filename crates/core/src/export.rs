@@ -66,8 +66,25 @@ pub struct PluginInfo {
     pub version: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub author: Option<String>,
+    /// Name for people. `name` stands in without it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title_ko: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description_ko: Option<String>,
+    /// Whether nobody can hide the plugin from the menu.
+    #[serde(default)]
+    pub always_in_menu: bool,
+    /// Whether it adds anything to the menu.
+    #[serde(default)]
+    pub in_menu: bool,
+    /// Paths that answer without signing in.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schema(default = "[]")]
+    pub public_api_routes: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub license: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -77,6 +94,18 @@ pub struct PluginInfo {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[schema(default = "[]")]
     pub collections: Vec<ContentCollectionInfo>,
+}
+
+impl PluginInfo {
+    /// Address of the page where the plugin is configured. A plugin without settings
+    /// of its own has one as well if it can be hidden from the menu there.
+    pub fn settings_page(&self) -> Option<String> {
+        match &self.settings {
+            Some(settings) => Some(settings.page_path.clone()),
+            None => (self.in_menu && !self.always_in_menu)
+                .then(|| format!("/{}/settings", self.name)),
+        }
+    }
 }
 
 /// Everything prebuild needs from a built binary, in one document.

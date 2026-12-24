@@ -6,14 +6,16 @@ use anyhow::{Context, Result};
 use async_walkdir::{DirEntry, WalkDir};
 use clap::Args;
 use futures_util::stream::{FuturesUnordered, StreamExt};
+use serde::Serialize;
+use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use tokio::fs;
 use tokio::process::Command;
 use tracing::{debug, info};
 use yeollin_core::{
-    ContentCollectionInfo, ExportEnvelope, PluginSettingsInfo, EXPORT_ENV_VAR,
-    EXPORT_SCHEMA_VERSION,
+    ContentCollectionInfo, ExportEnvelope, MenuItem, PluginInfo, PluginSettingsInfo,
+    EXPORT_ENV_VAR, EXPORT_SCHEMA_VERSION,
 };
 
 use crate::template::AppTemplate;
@@ -337,7 +339,7 @@ pub async fn run_prebuild(
     }
 
     // 6. Write the generated manifests
-    write_manifests(output_dir, metadata).await?;
+    write_manifests(app_dir, output_dir, metadata).await?;
 
     // 7. Copy plugin frontend files (always copy, no proxy for plugins)
     let has_plugins = copy_plugin_frontends(output_dir, metadata).await?;
@@ -798,22 +800,81 @@ async fn generate_auth_layout(auth_dir: &Path) -> Result<()> {
     Ok(())
 }
 
+/// A menu entry with the plugin it comes from, which can be hidden from the menu.
+#[derive(Serialize)]
+struct OwnedMenuItem<'a> {
+    plugin: &'a str,
+    #[serde(flatten)]
+    item: &'a MenuItem,
+}
+
+/// A plugin as the list of plugins shows it.
+#[derive(Serialize)]
+struct ListedPlugin<'a> {
+    #[serde(flatten)]
+    plugin: &'a PluginInfo,
+    /// Where it can be configured, if anywhere.
+    settings_page: Option<String>,
+    /// Such as `GET /api/media/file`.
+    public_apis: Vec<String>,
+}
+
+/// Public paths with their methods. Paths say nothing about methods where they are
+/// declared, but the OpenAPI document of the application does.
+fn public_apis(plugin: &PluginInfo, openapi: &Value) -> Vec<String> {
+    let methods_of = |route: &str| {
+        let known: Vec<_> = ["get", "post", "put", "patch", "delete"]
+            .into_iter()
+            .filter(|method| openapi["paths"][route][method].is_object())
+            .map(str::to_uppercase)
+            .collect();
+        // Collections are mounted at run time and can only be read by the public.
+        match known.is_empty() {
+            true => vec!["GET".to_string()],
+            false => known,
+        }
+    };
+    plugin
+        .public_api_routes
+        .iter()
+        .flat_map(|route| methods_of(route).into_iter().map(move |method| format!("{method} {route}")))
+        .collect()
+}
+
 /// Write the manifests the frontend reads at build time.
 ///
 /// Route access rules are deliberately absent: they are compiled into the binary
 /// by `yeollin_plugin!`, so emitting them here as well would create a second
 /// copy that nothing reads and that could silently disagree.
-async fn write_manifests(output_dir: &Path, metadata: Option<&ExportEnvelope>) -> Result<()> {
+async fn write_manifests(
+    app_dir: &Path,
+    output_dir: &Path,
+    metadata: Option<&ExportEnvelope>,
+) -> Result<()> {
     let src_dir = output_dir.join("src");
+    // Written when the application was compiled, just before this.
+    let openapi = fs::read(app_dir.join("openapi.json")).await.unwrap_or_default();
+    let openapi: Value = serde_json::from_slice(&openapi).unwrap_or_default();
 
     let (menu_items, plugins) = match metadata {
         Some(envelope) => (
             envelope
                 .menus
                 .iter()
-                .flat_map(|config| config.items.iter().cloned())
+                .flat_map(|config| {
+                    let plugin = config.plugin.as_str();
+                    config.items.iter().map(move |item| OwnedMenuItem { plugin, item })
+                })
                 .collect(),
-            envelope.plugins.clone(),
+            envelope
+                .plugins
+                .iter()
+                .map(|plugin| ListedPlugin {
+                    plugin,
+                    settings_page: plugin.settings_page(),
+                    public_apis: public_apis(plugin, &openapi),
+                })
+                .collect(),
         ),
         None => (vec![], vec![]),
     };
@@ -871,6 +932,10 @@ async fn copy_plugin_frontends(
                 write_generated_settings_page(&settings_dir, name, settings).await?;
                 info!(plugin = name, "Generated plugin settings page");
             }
+            copied_any = true;
+        } else if plugin.settings_page().is_some() {
+            write_menu_settings_page(&dest_base.join("settings"), name).await?;
+            info!(plugin = name, "Generated page to hide the plugin from the menu");
             copied_any = true;
         }
 
@@ -1027,6 +1092,22 @@ export default function SettingsPage() {{
     Ok(())
 }
 
+/// For a plugin that has nothing to configure but its place in the menu.
+async fn write_menu_settings_page(settings_dir: &Path, plugin_name: &str) -> Result<()> {
+    fs::create_dir_all(settings_dir).await?;
+    let plugin_name = serde_json::to_string(plugin_name)?;
+    let content = format!(
+        r#"import {{ MenuSettings }} from '@/components/settings/MenuSettings'
+
+export default function SettingsPage() {{
+  return <MenuSettings plugin={plugin_name} />
+}}
+"#
+    );
+    fs::write(settings_dir.join("page.tsx"), content).await?;
+    Ok(())
+}
+
 /// Copy contents of a directory to destination with parallel file copying
 pub(super) async fn copy_dir_contents_parallel(src: &Path, dst: &Path) -> Result<()> {
     fs::create_dir_all(dst).await?;
@@ -1174,7 +1255,7 @@ mod export_tests {
 
 #[cfg(test)]
 mod assembly_tests {
-    use super::{run_prebuild, AppFrontend};
+    use super::{public_apis, run_prebuild, AppFrontend};
     use std::path::{Path, PathBuf};
     use tempfile::TempDir;
     use yeollin_core::{
@@ -1199,12 +1280,38 @@ mod assembly_tests {
             name: name.to_string(),
             version: "0.1.0".to_string(),
             author: None,
+            title: None,
+            title_ko: None,
             description: None,
+            description_ko: None,
+            always_in_menu: false,
+            in_menu: false,
+            public_api_routes: vec![],
             license: None,
             frontend_path: Some(dir.to_string_lossy().into_owned()),
             settings: None,
             collections: vec![],
         }
+    }
+
+    #[test]
+    fn public_paths_are_listed_with_their_methods() {
+        let mut plugin = plugin("auth", Path::new("auth"));
+        plugin.public_api_routes = vec![
+            "/api/auth/setup".to_string(),
+            "/api/content/pages/published".to_string(),
+        ];
+        let openapi = serde_json::json!({
+            "paths": { "/api/auth/setup": { "get": {}, "post": {}, "parameters": [] } }
+        });
+        assert_eq!(
+            public_apis(&plugin, &openapi),
+            [
+                "GET /api/auth/setup",
+                "POST /api/auth/setup",
+                "GET /api/content/pages/published",
+            ]
+        );
     }
 
     /// One host app plus two plugin frontends, all inside a temp directory so

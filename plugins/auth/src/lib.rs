@@ -54,7 +54,11 @@ pub fn validate_password(password: &str) -> Result<(), String> {
 yeollin_plugin::yeollin_plugin! {
     name: "auth",
     author: "DevFive",
-    description: "Database-backed users and sessions",
+    title: "Admin & security",
+    title_ko: "관리자·보안",
+    description: "Manages administrator accounts, signing in, and two-step verification.",
+    description_ko: "관리자 계정, 로그인, 2단계 인증을 관리합니다.",
+    always_in_menu: true,
     on_init: initialize,
     public_api_routes: ["/setup", "/setup/verify"],
     session_lookup: live::lookup,

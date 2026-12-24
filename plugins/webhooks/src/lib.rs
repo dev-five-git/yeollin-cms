@@ -11,7 +11,10 @@ use yeollin_plugin::SubscriberRegistration;
 yeollin_plugin::yeollin_plugin! {
     name: "webhooks",
     author: "DevFive",
-    description: "Signed event webhooks with SSRF-safe delivery",
+    title: "Webhooks",
+    title_ko: "웹훅",
+    description: "Tells other services when something is saved or published.",
+    description_ko: "저장이나 게시 같은 일이 생기면 다른 서비스에 알립니다.",
     subscribers: [SubscriberRegistration::deferred(
         "deliver",
         outgoing::SOURCES,
