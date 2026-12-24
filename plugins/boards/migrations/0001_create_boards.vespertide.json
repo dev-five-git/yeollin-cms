@@ -1,0 +1,171 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/migration.schema.json",
+  "actions": [
+    {
+      "columns": [
+        {
+          "name": "id",
+          "nullable": false,
+          "primary_key": true,
+          "type": "text"
+        },
+        {
+          "name": "slug",
+          "nullable": false,
+          "type": "text"
+        },
+        {
+          "comment": "By language",
+          "name": "names",
+          "nullable": false,
+          "type": "json"
+        },
+        {
+          "comment": "Place in the menu",
+          "default": 0,
+          "index": true,
+          "name": "position",
+          "nullable": false,
+          "type": "integer"
+        },
+        {
+          "default": true,
+          "name": "in_menu",
+          "nullable": false,
+          "type": "boolean"
+        },
+        {
+          "comment": "Whether the public API has it",
+          "default": true,
+          "name": "public",
+          "nullable": false,
+          "type": "boolean"
+        },
+        {
+          "default": false,
+          "name": "categories_enabled",
+          "nullable": false,
+          "type": "boolean"
+        },
+        {
+          "default": true,
+          "name": "attachments_enabled",
+          "nullable": false,
+          "type": "boolean"
+        },
+        {
+          "default": 20,
+          "name": "attachment_max_mb",
+          "nullable": false,
+          "type": "integer"
+        },
+        {
+          "default": true,
+          "name": "pinning_enabled",
+          "nullable": false,
+          "type": "boolean"
+        },
+        {
+          "default": false,
+          "name": "periods_enabled",
+          "nullable": false,
+          "type": "boolean"
+        },
+        {
+          "default": false,
+          "name": "approval_enabled",
+          "nullable": false,
+          "type": "boolean"
+        },
+        {
+          "name": "created_by",
+          "nullable": false,
+          "type": "text"
+        },
+        {
+          "default": "NOW()",
+          "name": "created_at",
+          "nullable": false,
+          "type": "timestamptz"
+        },
+        {
+          "default": "NOW()",
+          "name": "updated_at",
+          "nullable": false,
+          "type": "timestamptz"
+        }
+      ],
+      "constraints": [
+        {
+          "columns": [
+            "slug"
+          ],
+          "name": "uq_boards_boards_slug",
+          "type": "unique"
+        }
+      ],
+      "table": "boards",
+      "type": "create_table"
+    },
+    {
+      "columns": [
+        {
+          "name": "id",
+          "nullable": false,
+          "primary_key": true,
+          "type": "text"
+        },
+        {
+          "index": true,
+          "name": "board_id",
+          "nullable": false,
+          "type": "text"
+        },
+        {
+          "comment": "By language",
+          "name": "names",
+          "nullable": false,
+          "type": "json"
+        },
+        {
+          "default": 0,
+          "name": "position",
+          "nullable": false,
+          "type": "integer"
+        }
+      ],
+      "constraints": [],
+      "table": "categories",
+      "type": "create_table"
+    },
+    {
+      "columns": [
+        {
+          "name": "slug",
+          "nullable": false,
+          "primary_key": true,
+          "type": "text"
+        },
+        {
+          "index": true,
+          "name": "board_id",
+          "nullable": false,
+          "type": "text"
+        },
+        {
+          "default": "NOW()",
+          "name": "created_at",
+          "nullable": false,
+          "type": "timestamptz"
+        }
+      ],
+      "constraints": [],
+      "table": "old_slugs",
+      "type": "create_table"
+    }
+  ],
+  "comment": "create boards",
+  "created_at": "2026-12-24T14:56:58Z",
+  "id": "41503153-3970-4029-99bc-1b3d1a90adcf",
+  "version": 1
+}

@@ -927,6 +927,11 @@ yeollin_plugin::yeollin_plugin! {
 }
 ```
 
+`restore` gets a `Restoring` with the item, the username of the administrator, and
+another `slug` if they chose one. It answers `Restored::Done`, or `Restored::SlugTaken`
+with a free one to suggest. Then the item stays in the trash, and the screen asks for
+another slug.
+
 - `data` may wait through an upgrade. Give new properties a default, so that what the
   version before has stored can still be read.
 - For a file in the runtime storage, set `storage` to its namespace and use its key as
