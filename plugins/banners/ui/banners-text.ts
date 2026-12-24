@@ -96,7 +96,7 @@ const ko = {
     confirm: '추가',
     deleted: '위치를 삭제했습니다.',
     deleteText: (slug: string) =>
-      `사이트가 '${slug}'로 배너를 가져가고 있으면 그 자리가 비게 됩니다. 되돌릴 수 없습니다.`,
+      `사이트가 이 주소 이름(${slug})으로 배너를 가져가고 있으면 그 자리가 비게 됩니다. 되돌릴 수 없습니다.`,
     deleteTitle: '위치를 삭제할까요?',
     help: '배너 목록의 탭이 이 순서대로 보입니다. 사이트는 주소 이름으로 배너를 가져갑니다.',
     inUse: (name: string, count: number) =>
