@@ -295,8 +295,10 @@ The object name contains no original filename or extension. The database keeps
 the filename, detected MIME, byte count, owner, and the stable
 `media:<32-lowercase-hex>` reference. `/api/media/file?reference=...` is the one
 exact public serving path; neighbouring paths remain protected. Responses use
-the detected MIME, `nosniff`, an immutable cache policy, and an ETag derived from
-the never-reused ID. Browsers show images and PDF files and save other documents,
+the detected MIME, `nosniff`, and an ETag derived from the never-reused ID.
+Browsers and proxies may keep a copy but ask the server every time they show it
+(`no-cache`), so a deleted file can no longer be opened. An unchanged file
+answers `304` without its content. Do not let a proxy or CDN override this. Browsers show images and PDF files and save other documents,
 under a name whose extension fits the detected MIME.
 
 In production, set `YEOLLIN_STORAGE_DIR` to a dedicated persistent volume and

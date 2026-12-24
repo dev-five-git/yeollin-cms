@@ -5,7 +5,7 @@ use std::io::ErrorKind;
 use axum::{
     body::Body,
     extract::Query,
-    http::{header, HeaderValue, Response, StatusCode},
+    http::{header, HeaderMap, HeaderValue, Response, StatusCode},
     Extension, Json,
 };
 use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
@@ -19,17 +19,14 @@ use vespera::{
     multipart::{FieldData, TypedMultipart},
     Schema,
 };
+use yeollin_plugin::yeollin_core::{contains, media_uses, MediaUse};
 use yeollin_plugin::{
     format::{safe_file_name, Format, MediaKind, PDF},
     Authorize, CurrentUser, Event, EventBus, PluginError, PluginResult, RuntimeStorage,
     SettingsStore, StorageError,
 };
-use yeollin_plugin::yeollin_core::{contains, media_uses, MediaUse};
 
-use crate::{
-    models::asset,
-    MediaSettings, PLUGIN_NAME,
-};
+use crate::{models::asset, MediaSettings, PLUGIN_NAME};
 
 const DEFAULT_PAGE_SIZE: u64 = 24;
 const MAX_PAGE_SIZE: u64 = 100;
@@ -310,11 +307,13 @@ pub async fn upload_media(
     }
 }
 
-/// Serve one immutable media object by its stable reference.
+/// Serve one media object by its stable reference. Browsers and proxies may keep
+/// a copy, but ask here every time they show it, so a deleted file is gone.
 #[vespera::route(get, path = "/file", tags = ["media"])]
 pub async fn serve_media(
     Extension(db): Extension<DatabaseConnection>,
     Extension(storage): Extension<RuntimeStorage>,
+    request: HeaderMap,
     Query(query): Query<MediaFileQuery>,
 ) -> Result<Response<Body>, PluginError> {
     let id = parse_reference(&query.reference)
@@ -322,6 +321,25 @@ pub async fn serve_media(
     let Some(model) = asset::Entity::find_by_id(id).one(&db).await? else {
         return Err(PluginError::not_found("Media not found"));
     };
+
+    // The content of an id never changes, so the id says which copy it is.
+    let etag = HeaderValue::from_str(&format!("\"{}\"", model.id)).map_err(|error| {
+        tracing::error!(%error, id = %model.id, "Stored media ID cannot form an ETag");
+        PluginError::internal()
+    })?;
+    let caching = [
+        (
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("public, no-cache"),
+        ),
+        (header::ETAG, etag),
+    ];
+    if has_copy(&request, &model.id) {
+        let mut unchanged = Response::new(Body::empty());
+        *unchanged.status_mut() = StatusCode::NOT_MODIFIED;
+        unchanged.headers_mut().extend(caching);
+        return Ok(unchanged);
+    }
 
     let file = match storage.open_file(PLUGIN_NAME, &model.id).await {
         Ok(file) => file,
@@ -339,10 +357,6 @@ pub async fn serve_media(
         tracing::error!(%error, id = %model.id, "Stored media name cannot form a header");
         PluginError::internal()
     })?;
-    let etag = HeaderValue::from_str(&format!("\"{}\"", model.id)).map_err(|error| {
-        tracing::error!(%error, id = %model.id, "Stored media ID cannot form an ETag");
-        PluginError::internal()
-    })?;
     let mut response = Response::new(Body::from_stream(ReaderStream::new(file)));
     *response.status_mut() = StatusCode::OK;
     let headers = response.headers_mut();
@@ -355,16 +369,24 @@ pub async fn serve_media(
             PluginError::internal()
         })?,
     );
-    headers.insert(
-        header::CACHE_CONTROL,
-        HeaderValue::from_static("public, max-age=31536000, immutable"),
-    );
-    headers.insert(header::ETAG, etag);
+    headers.extend(caching);
     headers.insert(
         header::X_CONTENT_TYPE_OPTIONS,
         HeaderValue::from_static("nosniff"),
     );
     Ok(response)
+}
+
+/// Whether the browser or proxy that asks still has the file with this id.
+fn has_copy(request: &HeaderMap, id: &str) -> bool {
+    request
+        .get_all(header::IF_NONE_MATCH)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(','))
+        // Proxies that compress a file mark its tag as weak.
+        .map(|tag| tag.trim().trim_start_matches("W/").trim_matches('"'))
+        .any(|tag| tag == id)
 }
 
 /// Tell what is asked of files, to everyone who uploads or describes them.
@@ -545,7 +567,23 @@ fn is_media_id(id: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use rstest::rstest;
+
     use super::*;
+
+    #[rstest]
+    #[case::nothing(None, false)]
+    #[case::this_file(Some(r#""0123""#), true)]
+    #[case::weak(Some(r#"W/"0123""#), true)]
+    #[case::one_of_several(Some(r#""4567", "0123""#), true)]
+    #[case::other_file(Some(r#""4567""#), false)]
+    fn a_kept_copy_is_known_by_its_tag(#[case] tag: Option<&'static str>, #[case] kept: bool) {
+        let request: HeaderMap = tag
+            .map(|tag| (header::IF_NONE_MATCH, HeaderValue::from_static(tag)))
+            .into_iter()
+            .collect();
+        assert_eq!(has_copy(&request, "0123"), kept);
+    }
 
     #[test]
     fn references_are_canonical_and_path_free() {
