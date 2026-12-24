@@ -1,5 +1,6 @@
-//! Runtime-backed image library for Yeollin CMS.
+//! Runtime-backed library of images and documents for Yeollin CMS.
 
+mod format;
 pub mod models;
 pub mod routes;
 mod widgets;
@@ -54,7 +55,7 @@ impl<'de> Deserialize<'de> for MediaSettings {
 yeollin_plugin::yeollin_plugin! {
     name: "media",
     author: "DevFive",
-    description: "Runtime-backed image uploads with stable content references",
+    description: "Runtime-backed images and documents with stable content references",
     settings: MediaSettings,
     public_api_routes: ["/file"],
     runtime_storage: true,

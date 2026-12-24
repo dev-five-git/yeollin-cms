@@ -163,10 +163,11 @@ names, not prefixes. The generated **audit-log settings** page controls retentio
 (90 days by default); both the history API and its setting require the `admin`
 role.
 
-Open **Media library** to upload a JPEG, PNG, GIF, or WebP image. The file is
-written below `./storage/media/objects/`, not into the embedded frontend bundle,
-and the UI returns an opaque `media:<32-lowercase-hex>` reference. Content stores
-that reference rather than a filesystem path or deployment URL. The generated
+Open **Media library** to upload a JPEG, PNG, GIF, or WebP image. The API also
+takes PDF, HWP, DOCX, XLSX, and PPTX documents. The file is written below
+`./storage/media/objects/`, not into the embedded frontend bundle, and the UI
+returns an opaque `media:<32-lowercase-hex>` reference. Content stores that
+reference rather than a filesystem path or deployment URL. The generated
 **media settings** page controls the upload limit from 1 through 10 MiB (5 MiB
 by default). Listing, upload, settings, and delete require `admin`; the fixed
 `/api/media/file?reference=...` serving path is public so published pages can

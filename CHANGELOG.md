@@ -25,6 +25,9 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Added
 
+- The media library takes documents: PDF, HWP, DOCX, XLSX, and PPTX. They are told by their content like images, and Office documents with macros are refused. `GET /api/media` takes `kind=image` or `kind=document` and answers `totalBytes`. Files are served with their name, and documents other than PDF are saved instead of shown.
+- Images of the media library have an alternative text, `altText`, that `PATCH /api/media/{id}` changes. Content keeps a text of its own.
+- `GET /api/media/{id}/uses` lists the content that refers to a file in any language. Replacing the main image of an entry now also removes the old one from its translations.
 - A new editor for content: every language in a tab of its own, with a mark for a changed original or image and a check that makes a translation public, the main image with a description per language, old addresses, and publishing with the reasons below the fields if something is missing. A published entry that gets another address asks whether to remember the old one.
 - Entries answer `sourceRevision`, and `oldSlugs` tells until when each one was used. `GET /api/media/{id}` answers the name and size of one file.
 - An editor for formatted text: headings, bold, italic, underline, lists, quotes, links, images of the media library with a description, and tables. Pasting from a document keeps these formats and merged cells, drops fonts, colors, and sizes, and tells how many images were left out. Every screen with a formatted text can use it.

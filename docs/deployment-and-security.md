@@ -296,7 +296,8 @@ the filename, detected MIME, byte count, owner, and the stable
 `media:<32-lowercase-hex>` reference. `/api/media/file?reference=...` is the one
 exact public serving path; neighbouring paths remain protected. Responses use
 the detected MIME, `nosniff`, an immutable cache policy, and an ETag derived from
-the never-reused ID.
+the never-reused ID. Browsers show images and PDF files and save other documents,
+under a name whose extension fits the detected MIME.
 
 In production, set `YEOLLIN_STORAGE_DIR` to a dedicated persistent volume and
 pin its absolute path. The process user needs read/write access. Do not point it

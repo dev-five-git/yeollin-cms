@@ -1,0 +1,20 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/migration.schema.json",
+  "actions": [
+    {
+      "column": {
+        "default": "''",
+        "name": "alt_text",
+        "nullable": false,
+        "type": "text"
+      },
+      "fill_with": null,
+      "table": "assets",
+      "type": "add_column"
+    }
+  ],
+  "comment": "describe images",
+  "created_at": "2026-12-24T00:27:49Z",
+  "id": "9adcee3e-d9e2-46fa-b2e3-a48f82afb90d",
+  "version": 2
+}

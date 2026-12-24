@@ -792,6 +792,90 @@ async fn assembled_system_uploads_serves_and_deletes_runtime_media() {
 }
 
 #[tokio::test]
+async fn assembled_system_keeps_documents_and_tells_where_files_are_used() {
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let token = admin_token(&client, &server).await;
+    let answer = async |request: reqwest::RequestBuilder| {
+        let response = request.bearer_auth(&token).send().await.unwrap();
+        (response.status().as_u16(), response.json::<Value>().await.unwrap_or_default())
+    };
+    let upload = async |name: &str, mime: &str, bytes: &[u8]| {
+        let file = reqwest::multipart::Part::bytes(bytes.to_vec())
+            .file_name(name.to_string())
+            .mime_str(mime)
+            .unwrap();
+        let form = reqwest::multipart::Form::new().part("file", file);
+        answer(client.post(server.url("/api/media")).multipart(form)).await
+    };
+    let png = b"\x89PNG\r\n\x1a\nimage";
+    let pdf = b"%PDF-1.7 document";
+    let (code, image) = upload("본관 전경.png", "image/png", png).await;
+    assert_eq!(code, 200, "{image}");
+    let (code, document) = upload("사업계획서.pdf", "application/x-pdf", pdf).await;
+    assert_eq!(code, 200, "computers name the type of a document differently: {document}");
+    assert_eq!(document["mimeType"], "application/pdf");
+    assert_eq!(upload("본관.png", "image/png", pdf).await.0, 415);
+
+    for (query, names, bytes) in [
+        ("", vec!["사업계획서.pdf", "본관 전경.png"], png.len() + pdf.len()),
+        ("?kind=image", vec!["본관 전경.png"], png.len()),
+        ("?kind=document", vec!["사업계획서.pdf"], pdf.len()),
+        ("?kind=document&search=본관", vec![], 0),
+    ] {
+        let (_, list) = answer(client.get(server.url(&format!("/api/media{query}")))).await;
+        let found: Vec<_> = list["media"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|file| file["originalName"].as_str().unwrap())
+            .collect();
+        assert_eq!(found, names, "{query}");
+        assert_eq!(list["total"], names.len(), "{query}");
+        assert_eq!(list["totalBytes"], bytes, "{query}");
+    }
+
+    let served = client
+        .get(server.url(document["url"].as_str().unwrap()))
+        .send()
+        .await
+        .unwrap();
+    let disposition = served.headers()["content-disposition"].to_str().unwrap();
+    assert!(disposition.starts_with("inline; filename*=UTF-8''%EC%82%AC"), "{disposition}");
+
+    let path = |file: &Value| server.url(&format!("/api/media/{}", file["id"].as_str().unwrap()));
+    let describe = async |file: &Value, text: &str| {
+        let body = serde_json::json!({ "altText": text });
+        answer(client.patch(path(file)).json(&body)).await
+    };
+    let (code, described) = describe(&image, "  본관 건물 정면 ").await;
+    assert_eq!((code, &described["altText"]), (200, &"본관 건물 정면".into()));
+    assert_eq!(describe(&image, &"가".repeat(241)).await.0, 400);
+    assert_eq!(describe(&document, "사업계획서").await.0, 400);
+    let (_, audit) = answer(client.get(server.url("/api/audit-log?eventName=media.updated"))).await;
+    assert_eq!(audit["total"], 1);
+
+    let uses = async |file: &Value| {
+        let (code, found) = answer(client.get(format!("{}/uses", path(file)))).await;
+        assert_eq!(code, 200, "{found}");
+        found["uses"].clone()
+    };
+    assert_eq!(uses(&image).await, serde_json::json!([]));
+    let body = format!(r#"<p><img src="{}" alt="본관"></p>"#, image["reference"].as_str().unwrap());
+    let page = serde_json::json!({
+        "title": "오시는 길", "slug": "map",
+        "fields": { "excerpt": "", "body": { "html": body }, "heroImage": null },
+    });
+    let (code, page) = answer(client.post(server.url("/api/content/pages")).json(&page)).await;
+    assert_eq!(code, 200, "{page}");
+    assert_eq!(
+        uses(&image).await,
+        serde_json::json!([{ "collection": "pages", "id": page["id"], "title": "오시는 길" }])
+    );
+    assert_eq!(uses(&document).await, serde_json::json!([]));
+}
+
+#[tokio::test]
 async fn assembled_system_manages_typed_content_publication() {
     let server = start().await;
     let client = reqwest::Client::new();
