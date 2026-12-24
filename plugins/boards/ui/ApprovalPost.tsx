@@ -178,6 +178,7 @@ export function ApprovalPost({
           states={words.shared.states}
           tabs={post.languages}
           value={language}
+          wrap
         />
       )}
       {(error || translation.error) && (

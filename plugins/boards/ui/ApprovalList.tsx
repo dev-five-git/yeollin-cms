@@ -97,11 +97,13 @@ export function ApprovalList({
                   border="none"
                   color="$title"
                   cursor="pointer"
+                  display="-webkit-box"
                   flex="1"
                   id={`approval-${review.id}`}
                   minW="0"
                   onClick={() => onOpen(review)}
                   overflow="hidden"
+                  overflowWrap="anywhere"
                   p="0"
                   selectors={{
                     '&:focus-visible::after': {
@@ -109,11 +111,12 @@ export function ApprovalList({
                     },
                   }}
                   textAlign="left"
-                  textOverflow="ellipsis"
                   title={review.title}
                   type="button"
                   typography="body600"
-                  whiteSpace="nowrap"
+                  WebkitBoxOrient="vertical"
+                  WebkitLineClamp="2"
+                  wordBreak="keep-all"
                 >
                   {review.title}
                 </Button>

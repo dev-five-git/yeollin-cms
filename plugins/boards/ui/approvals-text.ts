@@ -104,7 +104,7 @@ const TEXT = {
       kind: 'Kind',
       languages: 'Languages',
       method: 'Publishing',
-      period: 'Until',
+      period: 'Period',
       person: 'By',
       pinned: 'Pin',
       rejected: 'Rejected',
@@ -131,7 +131,7 @@ const TEXT = {
     title: 'Approvals',
     unfinished:
       'The title, the body, or the alternative text is missing. Reject it to have it written.',
-    until: (day: string) => day,
+    until: (day: string) => `Until ${day}`,
     waitingEdit: 'Change to a published post',
     waitingPlanned: 'Change to a scheduled post',
   },

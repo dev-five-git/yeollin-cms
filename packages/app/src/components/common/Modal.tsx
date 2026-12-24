@@ -124,6 +124,10 @@ export function Modal({
         event.preventDefault()
         close()
       }}
+      // Browsers close it at once if someone presses Esc again.
+      onClose={({ currentTarget }: React.SyntheticEvent<HTMLDialogElement>) => {
+        if (currentTarget.isConnected && !currentTarget.open) onClose()
+      }}
       p="24px"
       role={role}
       w={[large ? '100%' : 'calc(100% - 32px)', 'calc(100% - 32px)']}

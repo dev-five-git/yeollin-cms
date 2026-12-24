@@ -139,7 +139,9 @@ export function ApprovalInfo({
         {rejected ? text.rejectInfo : text.info}
       </Text>
       <VStack as="dl" m="0">
-        <Row term={rows.board}>{boardName}</Row>
+        <Row term={rows.board}>
+          {board.public ? boardName : `${boardName} · ${words.privateBoard}`}
+        </Row>
         {!rejected && (
           <Row term={rows.kind}>
             {kind === 'new'
@@ -171,8 +173,12 @@ export function ApprovalInfo({
                   ? words.plannedFor(localTime(publishAt, timeZone))
                   : text.atOnce}
             </Row>
-            {endsOn && <Row term={rows.period}>{text.until(endsOn)}</Row>}
             {/* Also what is missing, so that people notice it before they approve. */}
+            {(board.periodsEnabled || endsOn) && (
+              <Row term={rows.period}>
+                {endsOn ? text.until(endsOn) : words.stays}
+              </Row>
+            )}
             {board.categoriesEnabled && (
               <Row term={rows.category}>
                 {post &&

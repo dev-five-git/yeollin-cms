@@ -55,6 +55,8 @@ export function Approvals() {
 
 const keyOf = ({ id, review }: Review) => `${id} ${review.requestedAt}`
 const cardOf = (id: string) => `approval-${id}`
+/** What people read once nothing is left. */
+const NOTHING_LEFT = 'approval-nothing-left'
 /** Of the tab that is chosen. */
 const TAB = 'approval-tab'
 
@@ -106,7 +108,8 @@ function Screen() {
   const focusing = useRef<string | null>(null)
   useEffect(() => {
     if (busy || !focusing.current) return
-    const element = document.getElementById(focusing.current)
+    const element =
+      document.getElementById(focusing.current) ?? document.getElementById(TAB)
     // A small screen shows the list once the post is closed.
     if (element && !element.offsetParent) return
     focusing.current = null
@@ -239,7 +242,7 @@ function Screen() {
         ? over
         : (reviews.slice(place + 1).find(isLeft) ??
           reviews.slice(0, Math.max(place, 0)).findLast(isLeft))
-      focusing.current = next ? cardOf(next.id) : TAB
+      focusing.current = next ? cardOf(next.id) : NOTHING_LEFT
       if (over === shown && !isLeft(over)) {
         setLast(
           next ? { list, review: next, since: next.review.requestedAt } : null,
@@ -338,6 +341,7 @@ function Screen() {
       <ListMessage
         icon={<CheckCircleIcon size={24} />}
         title={text.empty[state]}
+        titleId={NOTHING_LEFT}
       />
     ) : null
   const buttons = shown && (
@@ -348,7 +352,9 @@ function Screen() {
       text={text}
     />
   )
-  const warnings = shown && warningsOf(shown, again, text, timeZone)
+  // Nobody can approve their own, so there is nothing to look at again.
+  const warnings =
+    shown && warningsOf(shown, again && !mine(shown), text, timeZone)
   const detailOf = (review: Review) => {
     const { decidedAt, decidedBy, requestedAt, requestedBy } = review.review
     return [
