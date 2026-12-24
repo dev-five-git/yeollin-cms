@@ -183,8 +183,11 @@ async fn confirm_replacement(
     confirm_password(db, account, password).await
 }
 
-fn new_enrollment(config: &AuthConfig, account: &user::Model) -> StartOtpResponse {
-    let enrollment = otp::new_nonce();
+fn secret_for(
+    config: &AuthConfig,
+    account: &user::Model,
+    enrollment: String,
+) -> StartOtpResponse {
     let secret = otp::secret(&config.jwt_secret, account.id, &enrollment);
     StartOtpResponse {
         secret: otp::encode_secret(&secret),
@@ -202,13 +205,18 @@ pub async fn start_otp(
 ) -> Result<Json<StartOtpResponse>, PluginError> {
     let account = current_account(&db, &current).await?;
     confirm_replacement(&db, &account, body.current_password.as_deref()).await?;
-    Ok(Json(new_enrollment(&config, &account)))
+    Ok(Json(secret_for(&config, &account, otp::new_nonce())))
 }
 
 /// Connect the first app of someone who may not sign in without one.
 ///
 /// Until it is confirmed there is no session, so the server refuses everything
 /// else on its own.
+///
+/// An `enrollment` without a code asks for the same secret again. A phone may load
+/// the page anew while its owner puts the secret in the app. Only the browser that
+/// got the enrollment has it, so someone else who knows the password gets another
+/// secret instead of a copy of this one.
 pub(super) async fn connect_first_app(
     db: &DatabaseConnection,
     config: &AuthConfig,
@@ -217,7 +225,10 @@ pub(super) async fn connect_first_app(
     code: Option<&str>,
 ) -> Result<Vec<String>, PluginError> {
     let (Some(enrollment), Some(code)) = (enrollment, code) else {
-        let StartOtpResponse { enrollment, secret } = new_enrollment(config, account);
+        let enrollment = enrollment
+            .filter(|enrollment| otp::is_nonce(enrollment))
+            .map_or_else(otp::new_nonce, str::to_string);
+        let StartOtpResponse { enrollment, secret } = secret_for(config, account, enrollment);
         return Err(PluginError::unauthorized("Set up two-step verification")
             .with_code("OTP_SETUP_REQUIRED")
             .with_enrollment(enrollment, secret));

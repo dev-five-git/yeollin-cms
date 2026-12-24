@@ -25,6 +25,13 @@ pub fn new_nonce() -> String {
     BASE32_NOPAD.encode(&rand::random::<[u8; NONCE_BYTES]>())
 }
 
+/// Whether [`new_nonce`] could have made this.
+pub fn is_nonce(text: &str) -> bool {
+    BASE32_NOPAD
+        .decode(text.as_bytes())
+        .is_ok_and(|bytes| bytes.len() == NONCE_BYTES)
+}
+
 /// Secret shared with the app, as raw bytes.
 pub fn secret(signing_key: &str, user_id: i32, nonce: &str) -> [u8; SECRET_BYTES] {
     let mut mac = Hmac::<Sha256>::new_from_slice(signing_key.as_bytes())
@@ -103,6 +110,14 @@ pub fn normalize_recovery_code(raw: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_nonce_is_taken_for_one() {
+        assert!(is_nonce(&new_nonce()));
+        for other in ["", "made-up", "MFRGG"] {
+            assert!(!is_nonce(other), "{other}");
+        }
+    }
 
     #[test]
     fn codes_match_the_rfc_6238_test_vectors() {

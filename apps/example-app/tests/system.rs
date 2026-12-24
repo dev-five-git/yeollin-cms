@@ -3563,6 +3563,14 @@ async fn assembled_system_requires_two_step_verification_at_the_next_sign_in() {
     assert_eq!((status, &asked["code"]), (401, &"OTP_SETUP_REQUIRED".into()));
     assert!(asked["access_token"].is_null());
     let secret = secret_of(&asked);
+    let same = serde_json::json!({ "enrollment": asked["enrollment"] });
+    let (_, again) = sign_in(chosen, same).await;
+    assert_eq!(again["secret"], asked["secret"], "the page was loaded again");
+    for more in [serde_json::json!({}), serde_json::json!({ "enrollment": "made-up" })] {
+        let (_, other) = sign_in(chosen, more).await;
+        assert_eq!(other["code"], "OTP_SETUP_REQUIRED");
+        assert_ne!(other["secret"], asked["secret"], "another browser gets its own");
+    }
     let wrong = serde_json::json!({ "enrollment": asked["enrollment"], "otpCode": "not-a-code" });
     let (status, body) = sign_in(chosen, wrong).await;
     assert_eq!((status, &body["code"]), (401, &"OTP_INVALID".into()));

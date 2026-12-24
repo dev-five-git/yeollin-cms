@@ -171,7 +171,9 @@ is not interrupted. Until then `POST /api/auth/login` answers `401 OTP_SETUP_REQ
 with an `enrollment` and the `secret` for an authenticator app, and there is no session
 that could be used for anything else. Sending both the `enrollment` and the first
 `otpCode` with the credentials connects the app, signs in, and answers
-`recovery_codes` once.
+`recovery_codes` once. Sending the `enrollment` alone answers the same `secret` again,
+which the sign-in page does for ten minutes in the browser that started. Anyone else
+who knows the password gets a secret of their own.
 
 While it is required, nobody can turn off their own (`409 OTP_MANDATORY`). An
 administrator can still reset it for someone who lost their phone, who then sets it up

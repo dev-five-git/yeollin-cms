@@ -43,7 +43,7 @@ pub struct LoginRequest {
     /// Recovery code to use instead of the app.
     pub recovery_code: Option<String>,
     /// From an `OTP_SETUP_REQUIRED` answer. Together with `otpCode` it connects
-    /// the app that signs in from now on.
+    /// the app that signs in from now on. Alone it asks for the same secret again.
     pub enrollment: Option<String>,
     /// Password to use from now on, for accounts that hold a temporary one.
     pub new_password: Option<String>,
