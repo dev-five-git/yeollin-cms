@@ -7,6 +7,7 @@ import { showToast } from '@/lib/toast'
 
 import { MenuCard } from './MenuCard'
 import { pluginText } from './plugin-text'
+import { savedNotice } from './saved-notice'
 import { SettingsBody } from './SettingsBody'
 import { useInMenu } from './use-in-menu'
 
@@ -29,8 +30,7 @@ export function MenuSettings({
     if (saving) return
     setSaving(true)
     try {
-      await inMenu.save()
-      showToast(text.saved)
+      showToast(savedNotice(locale, await inMenu.save()))
     } catch {
       showToast(text.saveFailed, 'error')
     }

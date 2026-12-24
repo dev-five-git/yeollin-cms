@@ -12,11 +12,12 @@ import { SelectField } from '@/components/common/SelectField'
 import { Switch } from '@/components/common/Switch'
 import { TextInput } from '@/components/common/TextField'
 import { useLocale } from '@/lib/locale'
-import { changedSettings } from '@/lib/settings'
+import { keptWhileEditing, saveSettings } from '@/lib/settings'
 import { showToast } from '@/lib/toast'
 
 import { MenuCard } from './MenuCard'
 import { pluginText } from './plugin-text'
+import { savedNotice } from './saved-notice'
 import { SettingsBody } from './SettingsBody'
 import { useInMenu } from './use-in-menu'
 
@@ -60,6 +61,7 @@ const labelOf = (name: string, { title }: SettingsSchema) =>
 
 const settingsQuery = (apiPath: string) =>
   queryOptions({
+    ...keptWhileEditing,
     queryFn: async (): Promise<Values> => {
       const response = await fetch(apiPath)
       if (!response.ok) throw new Error(`settings answered ${response.status}`)
@@ -119,26 +121,17 @@ export function PluginSettingsForm({
     }
     setSaving(true)
     try {
-      await inMenu.save()
-      if (edited) {
-        const now = Object.fromEntries(
-          fields.map(([name, field]) => [
-            name,
-            isNumber(field) ? Number(draft[name]) : draft[name],
-          ]),
-        )
-        const response = await fetch(apiPath, {
-          // What someone else changed in the meantime stays.
-          body: JSON.stringify(changedSettings(data, now)),
-          headers: { 'Content-Type': 'application/json' },
-          method: 'PATCH',
-        })
-        if (!response.ok)
-          throw new Error(`settings answered ${response.status}`)
-        client.setQueryData(query.queryKey, await response.json())
-      }
+      const moved = await inMenu.save()
+      const now = Object.fromEntries(
+        fields.map(([name, field]) => [
+          name,
+          isNumber(field) ? Number(draft[name]) : draft[name],
+        ]),
+      )
+      const { others, settings } = await saveSettings(apiPath, data, now)
+      client.setQueryData(query.queryKey, settings)
       setChanges({})
-      showToast(text.saved)
+      showToast(savedNotice(locale, moved || others))
     } catch {
       showToast(text.saveFailed, 'error')
     }

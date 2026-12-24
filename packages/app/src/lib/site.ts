@@ -3,7 +3,7 @@
 import { queryOptions, useQuery } from '@tanstack/react-query'
 
 import type { Locale } from './locale'
-import { changedSettings } from './settings'
+import { keptWhileEditing, saveSettings } from './settings'
 
 export interface Site {
   defaultLocale: string
@@ -26,6 +26,7 @@ export interface SiteSettings extends Site {
 }
 
 export const siteSettingsQuery = queryOptions({
+  ...keptWhileEditing,
   queryFn: async (): Promise<SiteSettings> => {
     const response = await fetch('/api/site/settings')
     if (!response.ok) throw new Error(`settings answered ${response.status}`)
@@ -34,19 +35,10 @@ export const siteSettingsQuery = queryOptions({
   queryKey: ['site-settings'],
 })
 
-/** Keeps what someone else changed since the settings were `opened`. */
-export async function saveSiteSettings(
+export const saveSiteSettings = (
   opened: SiteSettings,
   now: Partial<SiteSettings>,
-): Promise<SiteSettings> {
-  const response = await fetch('/api/site/settings', {
-    body: JSON.stringify(changedSettings(opened, now)),
-    headers: { 'Content-Type': 'application/json' },
-    method: 'PATCH',
-  })
-  if (!response.ok) throw new Error(`settings answered ${response.status}`)
-  return response.json()
-}
+) => saveSettings('/api/site/settings', opened, now)
 
 /** Codes of every content language, also those that are not public yet. */
 export const siteLanguagesQuery = queryOptions({

@@ -9,8 +9,8 @@ import {
   type DemoEntry,
 } from './mock-content'
 import { answerSubmissions, demoForms, demoSubmissions } from './mock-forms'
-import { mergeSettings } from './mock-settings'
 import type { SecuritySettings } from './security'
+import { withChanges } from './settings'
 
 interface DemoState {
   hiddenMenus: string[]
@@ -267,6 +267,7 @@ function createDemoState(): DemoState {
     },
     settings: {
       '/api/audit-log/settings': { accessYears: 1, changeYears: 3 },
+      '/api/dashboard/settings': { shortcuts: [], widgets: [] },
       '/api/example-plugin/settings': {
         homepageMessage: 'Welcome to the Yeollin CMS demo',
         maintenanceMode: false,
@@ -355,7 +356,10 @@ function handleSecurity(path: string, method: string, init?: RequestInit) {
       lockMeOut: boolean
       settings: Record<string, unknown>
     }
-    const settings = mergeSettings(state.security, changes)
+    const settings = withChanges(state.security, changes)
+    if (settings.limitAddresses && settings.allowedAddresses.length === 0) {
+      return json({ code: 'NO_ALLOWED_ADDRESS' }, 400)
+    }
     const allowed = settings.allowedAddresses.some(({ range }) =>
       rangeKey(DEMO_ADDRESS)?.startsWith(rangeKey(range) ?? '-'),
     )
@@ -942,10 +946,7 @@ function handleSettings(path: string, method: string, init?: RequestInit) {
   if (!path.endsWith('/settings')) return null
   if (method === 'GET') return json(state.settings[path] ?? {})
   if (method === 'PATCH') {
-    state.settings[path] = mergeSettings(
-      state.settings[path] ?? {},
-      bodyOf(init),
-    )
+    state.settings[path] = withChanges(state.settings[path] ?? {}, bodyOf(init))
     return json(state.settings[path])
   }
   return null

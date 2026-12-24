@@ -137,7 +137,6 @@ const ko = {
     plugin: '플러그인',
     remove: '빼기',
     save: '저장',
-    saved: '저장했습니다',
     shortcutsHelp:
       '대시보드 바로가기 위젯에 보일 링크입니다. 관리자 화면 안의 주소(/로 시작)나 https 주소를 넣을 수 있고, 바깥 주소는 새 창으로 열립니다.',
     show: (name: string) => `${name} 표시`,
@@ -268,7 +267,6 @@ const en: typeof ko = {
     plugin: 'Plugin',
     remove: 'Remove',
     save: 'Save',
-    saved: 'Saved',
     shortcutsHelp:
       'Links in the shortcuts widget. Use an admin address that starts with / or an https address, which opens in a new window.',
     show: (name) => `Show ${name}`,

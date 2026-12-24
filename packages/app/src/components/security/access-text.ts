@@ -55,7 +55,6 @@ const TEXT = {
     retry: 'Try again',
     save: 'Save',
     saveFailed: 'Could not save. Try again.',
-    saved: 'Saved.',
     title: 'Access security',
   },
   ko: {
@@ -110,7 +109,6 @@ const TEXT = {
     retry: '다시 시도',
     save: '저장',
     saveFailed: '저장하지 못했습니다. 다시 시도해 주세요.',
-    saved: '저장했습니다.',
     title: '접속 보안',
   },
 }
