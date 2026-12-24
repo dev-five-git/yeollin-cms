@@ -4,6 +4,7 @@ import type { BadgeProps } from '@/components/common/Badge'
 import type { ContentEntry, OwnValues } from '@/lib/content'
 
 import type { EditorWords } from './editor-words'
+import type { ContentText } from './list-words'
 
 /** What a plugin adds to the editor for content that only it has an API for. */
 export interface OwnEditor {
@@ -18,6 +19,8 @@ export interface OwnEditor {
     entry: ContentEntry | null
     values: OwnValues
   }) => ReactNode
+  /** What deleting it changes on the site. Empty if it is nothing. */
+  deletionEffect: (entry: ContentEntry) => string
   /** Its values in words, to compare two versions. Always in the same order. */
   describe: (values: OwnValues) => { label: string; value: string }[]
   /** Values of a new entry. */
@@ -31,11 +34,16 @@ export interface OwnEditor {
   /** Whether people can publish it without asking anyone. */
   publishable: boolean
   /** What the server means by a code, and which value it is about. */
-  refusals: Record<string, { message: string; value: string }>
+  refusals: (
+    entry: ContentEntry | null,
+    values: OwnValues,
+  ) => Record<string, { message: string; value: string }>
   statusOf: (entry: ContentEntry) => {
     label: string
     tone: BadgeProps['tone']
   }
+  /** Words of the dialogs that are the same in the list. */
+  shared: ContentText
   /** What one entry is called in a sentence. */
   thing: string
   /** Where it says something else than for pages. */
