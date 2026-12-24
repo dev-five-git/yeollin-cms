@@ -7,7 +7,7 @@ import { TrashIcon } from '@phosphor-icons/react/dist/ssr/Trash'
 import type { MouseEvent } from 'react'
 
 import { ActionMenu } from '@/components/common/ActionMenu'
-import { Badge } from '@/components/common/Badge'
+import { Badge, TintedGround } from '@/components/common/Badge'
 import { IconButton } from '@/components/common/IconButton'
 import { Skeleton } from '@/components/common/Skeleton'
 import { Switch } from '@/components/common/Switch'
@@ -224,7 +224,9 @@ export function WebhookRows({
                   <EventTags names={webhook.eventNames} text={text} />
                 </Box>
                 <Box {...cell} as="td">
-                  <Flex>{latest(webhook)}</Flex>
+                  <TintedGround tinted={webhook.id === selected}>
+                    <Flex>{latest(webhook)}</Flex>
+                  </TintedGround>
                 </Box>
                 <Box {...cell} as="td">
                   {use(webhook)}

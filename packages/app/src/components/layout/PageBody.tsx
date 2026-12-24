@@ -5,6 +5,7 @@ import { ArrowLeftIcon } from '@phosphor-icons/react/dist/ssr/ArrowLeft'
 import Link from 'next/link'
 import { type ReactNode, useEffect, useRef } from 'react'
 
+import { TintedGround } from '@/components/common/Badge'
 import { Button } from '@/components/common/Button'
 import { IconButton } from '@/components/common/IconButton'
 import { useLocale } from '@/lib/locale'
@@ -141,7 +142,7 @@ export function PageBody({
             >
               {title}
             </Text>
-            {badge}
+            {badge && <TintedGround>{badge}</TintedGround>}
           </Flex>
           {action}
         </Flex>
