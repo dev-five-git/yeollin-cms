@@ -1,8 +1,9 @@
 'use client'
 
-import { Center, Flex, Text, VStack } from '@devup-ui/react'
+import { Flex, Text, VStack } from '@devup-ui/react'
 import type { ReactNode } from 'react'
 
+import { BrandMark } from '@/components/common/BrandMark'
 import type { Locale } from '@/lib/locale'
 import { useBrand } from '@/lib/site'
 
@@ -46,18 +47,8 @@ export function AuthCard({
         w="100%"
       >
         <Flex alignItems="center" gap="12px">
-          <Center
-            aria-hidden="true"
-            bg="$primary"
-            borderRadius="10px"
-            boxSize="40px"
-            flexShrink={0}
-          >
-            <Text color="#FFF" typography="h3">
-              {brand.mark}
-            </Text>
-          </Center>
-          <Text color="$title" typography="bodyLg600">
+          <BrandMark brand={brand} large />
+          <Text color="$title" minW="0" typography="bodyLg600">
             {brand.title}
           </Text>
         </Flex>

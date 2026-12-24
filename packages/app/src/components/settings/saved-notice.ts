@@ -12,5 +12,8 @@ const TEXT = {
 }
 
 /** After saving settings. Values that nobody touched here may look different. */
-export const savedNotice = (locale: Locale, others: boolean) =>
-  TEXT[locale][others ? 'others' : 'saved']
+export const savedNotice = (
+  locale: Locale,
+  others: boolean,
+  saved = TEXT[locale].saved,
+) => (others ? TEXT[locale].others : saved)

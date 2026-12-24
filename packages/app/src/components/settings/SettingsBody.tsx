@@ -16,11 +16,12 @@ import { useLocale } from '@/lib/locale'
 
 import { pluginText } from './plugin-text'
 
-/** Settings page of a plugin with one button that saves all of it. */
+/** Settings with one button that saves all of them. */
 export function SettingsBody({
   changed,
   children,
   failed,
+  inMenu = false,
   onRetry,
   onSave,
   ready,
@@ -31,6 +32,8 @@ export function SettingsBody({
   changed: boolean
   children: ReactNode
   failed: boolean
+  /** The page has an entry of its own instead of coming from the list of plugins. */
+  inMenu?: boolean
   onRetry: () => void
   onSave: () => void
   ready: boolean
@@ -50,7 +53,9 @@ export function SettingsBody({
           {saveButton}
         </Flex>
       }
-      back={{ href: '/settings/plugins', label: text.back }}
+      back={
+        inMenu ? undefined : { href: '/settings/plugins', label: text.back }
+      }
       narrow
       title={title}
     >

@@ -100,10 +100,10 @@ impl RouteManifest {
 ///
 /// Routes are attached to the deepest already-emitted ancestor, so a page whose
 /// parent directory has no `page.tsx` still appears rather than being dropped.
-/// When the root itself is hidden from the menu, its children take its place.
+/// When there is no root, or it is hidden from the menu, its children take its place.
 pub fn build_menu(routes: &[RouteEntry], plugin: &str) -> Option<MenuConfig> {
     let root_path = format!("/{plugin}");
-    let root_entry = routes.iter().find(|route| route.path == root_path)?;
+    let root_entry = routes.iter().find(|route| route.path == root_path);
     let mut owned: Vec<&RouteEntry> = routes
         .iter()
         .filter(|route| route.menu && route.path.starts_with(&root_path))
@@ -117,7 +117,19 @@ pub fn build_menu(routes: &[RouteEntry], plugin: &str) -> Option<MenuConfig> {
             .then_with(|| a.path.cmp(&b.path))
     });
 
-    let mut root = menu_item(root_entry);
+    let mut root = root_entry.map_or_else(
+        || MenuItem {
+            id: plugin.to_string(),
+            label: plugin.to_string(),
+            label_ko: None,
+            group: None,
+            icon: None,
+            path: root_path.clone(),
+            order: DEFAULT_ORDER,
+            children: vec![],
+        },
+        menu_item,
+    );
 
     for route in owned.iter().filter(|route| route.path != root_path) {
         let item = menu_item(route);
@@ -126,7 +138,7 @@ pub fn build_menu(routes: &[RouteEntry], plugin: &str) -> Option<MenuConfig> {
 
     sort_children(&mut root);
 
-    let items = if root_entry.menu {
+    let items = if root_entry.is_some_and(|entry| entry.menu) {
         vec![root]
     } else {
         root.children
