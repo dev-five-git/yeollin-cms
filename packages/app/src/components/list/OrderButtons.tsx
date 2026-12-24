@@ -11,12 +11,15 @@ import { IconButton } from '@/components/common/IconButton'
 export function OrderButtons({
   count,
   index,
+  locked = false,
   name,
   onMove,
   text,
 }: {
   count: number
   index: number
+  /** Nobody can move anything now. */
+  locked?: boolean
   name: string
   onMove: (by: -1 | 1) => void
   text: { down: string; up: string }
@@ -45,7 +48,7 @@ export function OrderButtons({
     <Flex ref={buttons} gap="4px">
       <IconButton
         aria-label={`${name}: ${text.up}`}
-        disabled={index === 0}
+        disabled={locked || index === 0}
         onClick={() => move(0)}
         outlined
       >
@@ -53,7 +56,7 @@ export function OrderButtons({
       </IconButton>
       <IconButton
         aria-label={`${name}: ${text.down}`}
-        disabled={index === count - 1}
+        disabled={locked || index === count - 1}
         onClick={() => move(1)}
         outlined
       >

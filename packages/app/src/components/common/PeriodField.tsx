@@ -36,6 +36,7 @@ export function PeriodField({
       classNames={{ field: css({ h: ['48px', '40px'] }) }}
       colors={{
         icon: 'var(--caption)',
+        inputBackground: 'var(--innerBg)',
         primary20: 'var(--primaryBg)',
         primaryBackground: 'var(--primaryBg)',
         primaryFocus: 'var(--primary)',
