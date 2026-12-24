@@ -164,7 +164,7 @@ pub async fn public_posts(
     if let Some(category) = &query.category {
         // Without categories nobody can know the ID of one.
         let known = board.board.categories_enabled;
-        own.push(posts::Column::CategoryId.eq(if known { category } else { "" }));
+        own.push(posts::Column::CategoryId.eq(if known { category.as_str() } else { "" }));
     }
     let mut only = vec![entry_published_by(clock.now, true)];
     only.push(entry_in(entry_ids(&board.board.id, own)));

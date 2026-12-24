@@ -5,10 +5,13 @@ use chrono::{DateTime, Utc};
 use sea_orm::{
     prelude::DateTimeWithTimeZone,
     sea_query::{SelectStatement, SimpleExpr},
-    ColumnTrait, Condition,
+    ColumnTrait, Condition, EntityTrait, QueryFilter, QuerySelect, QueryTrait,
 };
 
-use crate::{contains, models::content_entries::Column};
+use crate::{
+    contains,
+    models::{content_entries::Column, content_translations},
+};
 
 /// Entries whose ID is one of those that `ids` selects.
 pub fn entry_in(ids: SelectStatement) -> SimpleExpr {
@@ -37,4 +40,14 @@ pub fn entry_published_by(now: DateTime<Utc>, has_come: bool) -> SimpleExpr {
         true => Column::PublishedAt.lte(now),
         false => Column::PublishedAt.gt(now),
     }
+}
+
+/// Entries with a finished translation into the language.
+pub fn entry_translated_into(locale: &str) -> SimpleExpr {
+    let translated = content_translations::Entity::find()
+        .select_only()
+        .column(content_translations::Column::EntryId)
+        .filter(content_translations::Column::Locale.eq(locale))
+        .filter(content_translations::Column::Complete.eq(true));
+    Column::Id.in_subquery(translated.into_query())
 }

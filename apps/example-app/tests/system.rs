@@ -5067,6 +5067,112 @@ async fn assembled_system_shows_posts_from_one_time_to_another() {
 }
 
 #[tokio::test]
+async fn assembled_system_answers_sites_about_posts() {
+    use reqwest::Method;
+
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let (admin, _) = sign_in(&client, &server, ADMIN).await;
+    let done = async |method: Method, path: &str, body: Value| {
+        let request = client.request(method, server.url(path)).bearer_auth(&admin).json(&body);
+        let response = request.send().await.unwrap();
+        let (code, answer) = (response.status().as_u16(), response.json::<Value>().await.unwrap());
+        assert_eq!(code, 200, "{path}: {answer}");
+        answer
+    };
+    // Without an account.
+    let ask = async |path: &str| {
+        let response = client.get(server.url(&format!("/api/boards/public{path}"))).send().await.unwrap();
+        (response.status().as_u16(), response.json::<Value>().await.unwrap_or_default())
+    };
+    let languages = |missing: &str| serde_json::json!({
+        "languages": [{ "code": "en", "public": true }], "missingTranslation": missing,
+    });
+    done(Method::PATCH, "/api/site/settings", languages("defaultLanguage")).await;
+    let board = serde_json::json!({
+        "slug": "notice", "names": { "ko": "공지사항", "en": "Notices" }, "categoriesEnabled": true,
+        "addCategories": [{ "names": { "ko": "공지" } }, { "names": { "ko": "행사", "en": "Events" } }],
+    });
+    let board = done(Method::POST, "/api/boards", board).await;
+    let at_board = format!("/api/boards/{}", board["id"].as_str().unwrap());
+    let events = board["categories"][1]["id"].as_str().unwrap();
+    let hidden = serde_json::json!({ "slug": "internal", "names": { "ko": "내부" }, "public": false });
+    done(Method::POST, "/api/boards", hidden).await;
+    let write = async |title: &str, more: Value| {
+        let mut post = serde_json::json!({
+            "boardId": board["id"], "title": title, "fields": { "body": "본문", "heroImage": null },
+        });
+        post.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        let post = done(Method::POST, "/api/boards/posts", post).await;
+        format!("/api/boards/posts/{}", post["id"].as_str().unwrap())
+    };
+    let pinned = write("축제", serde_json::json!({ "categoryId": events, "pinned": true })).await;
+    let newest = write("휴관", serde_json::json!({})).await;
+    write("초안", serde_json::json!({})).await;
+    let planned = write("예약", serde_json::json!({ "publishAt": "2999-01-01T09:00" })).await;
+    for post in [&pinned, &newest, &planned] {
+        done(Method::POST, &format!("{post}/publish"), Value::Null).await;
+    }
+    let english = serde_json::json!({
+        "title": "Festival", "complete": true, "fields": { "body": "Text", "heroImage": null },
+    });
+    done(Method::PUT, &format!("{pinned}/translations/en"), english).await;
+
+    let (_, boards) = ask("?locale=en").await;
+    assert_eq!(
+        boards["boards"],
+        serde_json::json!([{
+            "slug": "notice", "name": "Notices",
+            // Nobody has translated the first one.
+            "categories": [
+                { "id": board["categories"][0]["id"], "name": "공지" }, { "id": events, "name": "Events" },
+            ],
+        }])
+    );
+    let titles = |list: &Value| -> Vec<String> {
+        let posts = list["posts"].as_array().unwrap().iter();
+        posts.map(|post| post["title"].as_str().unwrap().to_string()).collect()
+    };
+    let (_, list) = ask("/posts?board=notice").await;
+    assert_eq!((titles(&list), &list["total"]), (vec!["축제".to_string(), "휴관".to_string()], &2.into()));
+    assert_eq!(list["posts"][0].get("fields"), None, "the body is for one post");
+    let (_, list) = ask(&format!("/posts?board=notice&category={events}")).await;
+    assert_eq!(titles(&list), ["축제"]);
+    let (_, list) = ask("/posts?board=notice&locale=en").await;
+    assert_eq!(titles(&list), ["Festival", "휴관"]);
+    assert_eq!((&list["posts"][1]["locale"], &list["posts"][1]["translated"]), (&"ko".into(), &false.into()));
+    done(Method::PATCH, "/api/site/settings", languages("empty")).await;
+    let (_, list) = ask("/posts?board=notice&locale=en").await;
+    assert_eq!((titles(&list), &list["total"]), (vec!["Festival".to_string()], &1.into()));
+
+    // One post, by the number that nobody can guess anything from.
+    let (_, post) = ask("/post?number=1&locale=en").await;
+    assert_eq!((&post["title"], &post["board"], &post["category"]["name"]), (&"Festival".into(), &"notice".into(), &"Events".into()));
+    assert!(post["fields"]["body"]["html"].as_str().unwrap().contains("Text"), "{post}");
+    let (_, nothing) = ask("/post?number=99").await;
+    for number in [3, 4] {
+        assert_eq!(ask(&format!("/post?number={number}")).await, (404, nothing.clone()));
+    }
+    for path in ["/posts?board=internal", "/posts?board=gone"] {
+        assert_eq!(ask(path).await.0, 404, "{path}");
+    }
+
+    // The board moves, and stops using categories and pins.
+    let changes = serde_json::json!({
+        "slug": "news", "rememberOldSlug": true, "categoriesEnabled": false, "pinningEnabled": false,
+    });
+    done(Method::PATCH, &at_board, changes).await;
+    let (code, moved) = ask("/posts?board=notice").await;
+    assert_eq!((code, &moved["code"], &moved["movedTo"]), (410, &"MOVED".into(), &"news".into()));
+    let (_, list) = ask("/posts?board=news").await;
+    assert_eq!(titles(&list), ["휴관", "축제"]);
+    assert_eq!((&list["posts"][1]["category"], &list["posts"][1]["pinned"]), (&Value::Null, &false.into()));
+    done(Method::PATCH, &at_board, serde_json::json!({ "public": false })).await;
+    assert_eq!(ask("/posts?board=news").await.0, 404);
+    assert_eq!(ask("/post?number=1").await, (404, nothing));
+}
+
+#[tokio::test]
 async fn assembled_system_keeps_deleted_things_in_the_trash() {
     use reqwest::{multipart, Method};
 
