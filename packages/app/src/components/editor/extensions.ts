@@ -23,6 +23,7 @@ function absentImage() {
     typography: 'caption',
     wordBreak: 'keep-all',
   })
+  box.dataset.absent = ''
   box.textContent = editorText(readLocale()).imageAbsent
   return box
 }

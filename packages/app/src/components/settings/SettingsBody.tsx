@@ -18,6 +18,7 @@ import { pluginText } from './plugin-text'
 
 /** Settings with one button that saves all of them. */
 export function SettingsBody({
+  action,
   changed,
   children,
   failed,
@@ -28,6 +29,8 @@ export function SettingsBody({
   saving,
   title,
 }: {
+  /** Next to the button that saves, or alone at the top on mobile. */
+  action?: ReactNode
   /** Whether something would be lost by leaving. */
   changed: boolean
   children: ReactNode
@@ -49,8 +52,9 @@ export function SettingsBody({
   return (
     <PageBody
       action={
-        <Flex display={['none', 'flex']} flexShrink={0}>
-          {saveButton}
+        <Flex flexShrink={0} gap="12px">
+          {action}
+          <Flex display={['none', 'flex']}>{saveButton}</Flex>
         </Flex>
       }
       back={

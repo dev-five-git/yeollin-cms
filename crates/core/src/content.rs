@@ -14,13 +14,13 @@ use vespera::Schema;
 
 use crate::{
     rich_text::{is_media, RichText},
-    content_trash::{discard_entry, has_content_in_trash},
+    content_trash::{discard_entry, count_content_in_trash},
     models::{
         content_deletions, content_entries, content_old_slugs, content_translations, settings,
         trash,
     },
-    ContentCollectionInfo, ContentLanguage, ContentLanguages, Event, EventBus, LanguageState, LanguageStatus,
-    Trash,
+    ContentCollectionInfo, ContentLanguage, ContentLanguages, ContentShape, Event, EventBus,
+    LanguageState, LanguageStatus, MissingTranslation, Trash,
 };
 
 pub const DEFAULT_CONTENT_PAGE_SIZE: u64 = 20;
@@ -33,6 +33,7 @@ pub const CONTENT_DELETED_EVENT: &str = "content.deleted";
 pub const CONTENT_RESTORED_EVENT: &str = "content.restored";
 pub const CONTENT_OLD_SLUGS_CHANGED_EVENT: &str = "content.old_slugs_changed";
 pub const CONTENT_TRANSLATION_SAVED_EVENT: &str = "content.translation_saved";
+pub const CONTENT_LANGUAGES_CHANGED_EVENT: &str = "content.languages_changed";
 
 /// Fields supplied by a collection author.
 ///
@@ -327,6 +328,7 @@ pub struct ContentCollectionRegistration {
     order: i32,
     schema: Value,
     default_value: Value,
+    shape: ContentShape,
     plugin_name: Option<&'static str>,
     api_path: Option<String>,
     page_path: Option<String>,
@@ -336,7 +338,7 @@ pub struct ContentCollectionRegistration {
 impl ContentCollectionRegistration {
     pub fn new<T>(name: &'static str, label: &'static str, order: i32, schema: Value) -> Self
     where
-        T: Serialize + Default,
+        T: ContentFields + Default,
     {
         assert_valid_collection_name(name);
         assert!(
@@ -352,6 +354,7 @@ impl ContentCollectionRegistration {
             schema,
             default_value: serde_json::to_value(T::default())
                 .expect("content collection Default must serialize as JSON"),
+            shape: ContentShape::new::<T>(name, label),
             plugin_name: None,
             api_path: None,
             page_path: None,
@@ -363,6 +366,7 @@ impl ContentCollectionRegistration {
     #[must_use]
     pub fn with_label_ko(mut self, label: &'static str) -> Self {
         self.label_ko = Some(label);
+        self.shape.label_ko = Some(label);
         self
     }
 
@@ -379,6 +383,11 @@ impl ContentCollectionRegistration {
 
     pub fn name(&self) -> &'static str {
         self.name
+    }
+
+    /// What works on its entries without their type.
+    pub fn shape(&self) -> ContentShape {
+        self.shape
     }
 
     pub fn label(&self) -> &'static str {
@@ -463,7 +472,7 @@ pub async fn count_content(
 /// from the trash.
 pub async fn has_content(db: &impl ConnectionTrait) -> Result<bool, sea_orm::DbErr> {
     let stored = content_entries::Entity::find().one(db).await?.is_some();
-    Ok(stored || has_content_in_trash(db).await?)
+    Ok(stored || count_content_in_trash(db).await? > 0)
 }
 
 /// Shared CRUD implementation used by concrete generated collection handlers.
@@ -624,12 +633,15 @@ where
     /// published entry used to have it.
     ///
     /// Without a complete translation into `locale` the default language stands
-    /// in for it.
+    /// in for it, or the entry comes without a text if the site prefers that.
     pub async fn published(
         &self,
         slug: &str,
         locale: Option<&str>,
-    ) -> Result<PublishedContent<T>, ContentError> {
+    ) -> Result<PublishedContent<T>, ContentError>
+    where
+        T: Default,
+    {
         let slug = normalize_slug(slug)?;
         let published = content_entries::Entity::find()
             .filter(content_entries::Column::Collection.eq(self.collection))
@@ -660,10 +672,20 @@ where
                     translated: true,
                 });
             }
+            let translated = locale.is_none_or(|locale| locale == languages.default);
+            if !translated && languages.missing_translation == MissingTranslation::Empty {
+                record.title.clear();
+                record.fields = T::default();
+                return Ok(PublishedContent {
+                    record,
+                    translated,
+                    locale: locale.unwrap_or(&languages.default).to_string(),
+                });
+            }
             record.fields = self.shown(record.fields)?;
             return Ok(PublishedContent {
                 record,
-                translated: locale.is_none_or(|locale| locale == languages.default),
+                translated,
                 locale: languages.default,
             });
         }
@@ -1254,7 +1276,7 @@ fn drop_images(value: &mut Value) {
 }
 
 /// Grows with every change that translators have to look at.
-fn source_revision(entry: &content_entries::Model) -> i32 {
+pub(crate) fn source_revision(entry: &content_entries::Model) -> i32 {
     entry.text_revision.max(entry.media_revision)
 }
 
@@ -1262,7 +1284,7 @@ pub(crate) fn first_published_at(entry: &content_entries::Model) -> Option<DateT
     entry.first_published_at.or(entry.published_at)
 }
 
-fn is_blank(title: &str, fields: &impl ContentFields) -> Result<bool, serde_json::Error> {
+pub(crate) fn is_blank(title: &str, fields: &impl ContentFields) -> Result<bool, serde_json::Error> {
     fn has_text(value: &Value) -> bool {
         match value {
             Value::String(text) => !text.trim().is_empty(),
@@ -1274,7 +1296,10 @@ fn is_blank(title: &str, fields: &impl ContentFields) -> Result<bool, serde_json
     Ok(title.is_empty() && !has_text(&fields.text()?))
 }
 
-fn source_state(title: &str, fields: &impl ContentFields) -> Result<LanguageState, ContentError> {
+pub(crate) fn source_state(
+    title: &str,
+    fields: &impl ContentFields,
+) -> Result<LanguageState, ContentError> {
     Ok(if is_blank(title, fields)? {
         LanguageState::Missing
     } else if title.is_empty() || !fields.missing_text().is_empty() {
@@ -1706,6 +1731,17 @@ content_event!(ContentUnpublished, CONTENT_UNPUBLISHED_EVENT);
 content_event!(ContentDeleted, CONTENT_DELETED_EVENT);
 content_event!(ContentRestored, CONTENT_RESTORED_EVENT);
 
+/// An entry shows other texts since the languages of the site have changed. Nobody
+/// edited it, so the activity log only has the change of the settings.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ContentLanguagesChanged {
+    pub content: ContentSnapshot,
+}
+
+impl Event for ContentLanguagesChanged {
+    const NAME: &'static str = CONTENT_LANGUAGES_CHANGED_EVENT;
+}
+
 /// Someone saved an entry in one of the other languages.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1784,6 +1820,9 @@ pub enum ContentError {
     /// Carries the JSON names of the texts that are still empty.
     #[error("content is incomplete: {}", .0.join(", "))]
     Incomplete(Vec<String>),
+    /// The new default language is not finished everywhere.
+    #[error("{entries} entries and {in_trash} in the trash are not finished in the new default language")]
+    DefaultLanguageIncomplete { entries: u64, in_trash: u64 },
     #[error("`{0}` is not one of the other languages of this site")]
     UnknownLanguage(String),
     /// Carries the slug that the entry has now.

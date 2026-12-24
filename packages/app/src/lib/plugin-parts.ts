@@ -108,6 +108,8 @@ export interface PluginActivity {
 export type PluginDemo = (server: DemoServer) => DemoAnswers
 
 export interface DemoAnswers {
+  /** Texts move when the site gets another default language. */
+  changeDefaultLanguage?: (from: string, to: string) => void
   /** Nothing for what is not an address of the plugin. */
   answer?: (
     request: DemoRequest,
@@ -140,6 +142,8 @@ export interface DemoDocument {
   collection: string
   excerpt: string
   id: string
+  /** How far it is in each language, the default one among them. */
+  languages: { locale: string; state: string }[]
   status: string
   /** Everything that is written in it. */
   text: string

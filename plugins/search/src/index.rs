@@ -89,13 +89,14 @@ ON CONFLICT (subject, subject_id) DO UPDATE SET
     updated_at = excluded.updated_at
 "#;
 
-const CONTENT_EVENTS: [&str; 6] = [
+const CONTENT_EVENTS: [&str; 7] = [
     yeollin_plugin::yeollin_core::CONTENT_CREATED_EVENT,
     yeollin_plugin::yeollin_core::CONTENT_UPDATED_EVENT,
     yeollin_plugin::yeollin_core::CONTENT_PUBLISHED_EVENT,
     yeollin_plugin::yeollin_core::CONTENT_UNPUBLISHED_EVENT,
     yeollin_plugin::yeollin_core::CONTENT_DELETED_EVENT,
     yeollin_plugin::yeollin_core::CONTENT_RESTORED_EVENT,
+    yeollin_plugin::yeollin_core::CONTENT_LANGUAGES_CHANGED_EVENT,
 ];
 
 #[derive(Deserialize)]

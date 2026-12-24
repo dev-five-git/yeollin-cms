@@ -2,7 +2,8 @@ import type { LanguageState } from '@/lib/content'
 import { isEmpty } from '@/lib/content-draft'
 import type { ContentEdit } from '@/lib/content-edit'
 
-export const DEMO_LANGUAGES = ['ko', 'en']
+/** Codes, the default one first. */
+type Languages = string[]
 
 const ME = 'admin'
 const ROOT = '/api/content/pages'
@@ -212,11 +213,11 @@ function translationState(entry: DemoEntry, locale: string): LanguageState {
   return stateOf(known.title, known.fields) === 'missing' ? 'missing' : 'draft'
 }
 
-function answerOf(entry: DemoEntry) {
+export function answerOf(entry: DemoEntry, languages: Languages) {
   const { translations: _, ...shown } = entry
   return {
     ...shown,
-    languages: DEMO_LANGUAGES.map((locale, index) => ({
+    languages: languages.map((locale, index) => ({
       locale,
       state:
         index === 0
@@ -311,12 +312,12 @@ function change(entry: DemoEntry, input: Record<string, unknown>, at: string) {
   Object.assign(entry, { fields, slug, title, updatedAt: at, updatedBy: ME })
 }
 
-function list(entries: DemoEntry[], url: URL): Answer {
+function list(entries: DemoEntry[], url: URL, languages: Languages): Answer {
   const read = (name: string) => url.searchParams.get(name) ?? ''
   const direction = read('order') === 'asc' ? 1 : -1
   const sort = read('sort') === 'title' ? 'title' : 'updatedAt'
   const found = entries
-    .map(answerOf)
+    .map((entry) => answerOf(entry, languages))
     .filter((entry) => !read('status') || entry.status === read('status'))
     .filter((entry) =>
       `${entry.title}\n${entry.slug}`
@@ -352,9 +353,10 @@ export function answerContent(
   input: Record<string, unknown>,
   url: URL,
   nextId: () => string,
+  languages: Languages,
 ): Answer | null {
   const at = new Date().toISOString()
-  if (path === ROOT && method === 'GET') return list(entries, url)
+  if (path === ROOT && method === 'GET') return list(entries, url, languages)
   if (path === ROOT && method === 'POST') {
     const slug = String(input.slug)
     const taken = slugTaken(entries, slug)
@@ -362,7 +364,7 @@ export function answerContent(
     const fields = input.fields as Fields
     const entry = newEntry(nextId(), String(input.title), slug, fields, at)
     entries.unshift(entry)
-    return { body: answerOf(entry), status: 201 }
+    return { body: answerOf(entry, languages), status: 201 }
   }
 
   const match = path.match(
@@ -407,5 +409,30 @@ export function answerContent(
   } else if (method === 'DELETE') {
     entries.splice(entries.indexOf(entry), 1)
   }
-  return { body: answerOf(entry) }
+  return { body: answerOf(entry, languages) }
+}
+
+/** Lets the texts of two languages change places, as the server does. */
+export function changeDefault(entry: DemoEntry, from: string, to: string) {
+  const { [to]: next, ...others } = entry.translations
+  if (!next) return
+  entry.translations = {
+    ...others,
+    [from]: {
+      complete: stateOf(entry.title, entry.fields) === 'complete',
+      fields: entry.fields,
+      revision: entry.contentEdit.revision + next.revision + 1,
+      sourceRevision: sourceRevision(entry),
+      title: entry.title,
+      updatedAt: entry.contentEdit.editedAt ?? entry.updatedAt,
+      updatedBy: entry.contentEdit.editedBy ?? entry.updatedBy,
+    },
+  }
+  entry.contentEdit = {
+    editedAt: next.updatedAt,
+    editedBy: next.updatedBy,
+    revision: entry.contentEdit.revision + next.revision + 1,
+  }
+  entry.fields = { ...next.fields, heroImage: entry.fields.heroImage }
+  entry.title = next.title
 }

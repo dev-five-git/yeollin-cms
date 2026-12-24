@@ -1,8 +1,15 @@
-import { json } from '@/lib/demo'
+import { type DemoServer, json } from '@/lib/demo'
 import type { PluginDemo } from '@/lib/plugin-parts'
+import { withChanges } from '@/lib/settings'
 import type { Logo } from '@/lib/site'
 
-import { type Background, BACKGROUNDS, type LogoFile } from './api'
+import {
+  type Background,
+  BACKGROUNDS,
+  type LanguagesProgress,
+  type LogoFile,
+} from './api'
+import type { LanguageDraft } from './language-draft'
 import { mistakeOf, pngSize } from './logo-file'
 
 export const demo: PluginDemo = (server) => {
@@ -24,7 +31,7 @@ export const demo: PluginDemo = (server) => {
   }
 
   return {
-    answer: ({ file, method, path }) => {
+    answer: ({ body, file, method, path }) => {
       if (path === '/api/site/public' && method === 'GET') {
         const { dark, light } = files()
         return json({
@@ -33,7 +40,31 @@ export const demo: PluginDemo = (server) => {
           logoLight: light,
         })
       }
-      if (path === '/api/site/languages') return json(['ko', 'en'])
+      const site = server.settings.site as unknown as LanguageDraft
+      const codes = [
+        ...new Set([
+          site.defaultLocale,
+          ...site.languages.map(({ code }) => code),
+        ]),
+      ]
+      if (path === '/api/site/languages') return json(codes)
+      if (path === '/api/site/languages/progress') {
+        return json(progress(codes, server))
+      }
+      if (path === '/api/site/settings' && method === 'PATCH') {
+        const next = withChanges(site, body)
+        if (next.defaultLocale !== site.defaultLocale) {
+          const language = progress(codes, server).languages.find(
+            ({ code }) => code === next.defaultLocale,
+          )
+          if (!language || language.incomplete + language.incompleteInTrash) {
+            return json({ code: 'DEFAULT_LANGUAGE_INCOMPLETE' }, 409)
+          }
+          server.changeDefaultLanguage(site.defaultLocale, next.defaultLocale)
+        }
+        server.settings.site = { ...next }
+        return json(next)
+      }
       if (path === '/api/site/logos') return json(files())
       const background = BACKGROUNDS.find(
         (name) => path === `/api/site/logos/${name}`,
@@ -47,8 +78,49 @@ export const demo: PluginDemo = (server) => {
       adminName: '',
       defaultLocale: 'ko',
       languages: [{ code: 'en', public: true }],
+      missingTranslation: 'defaultLanguage',
       name: '',
       timeZone: 'Asia/Seoul',
     },
+  }
+}
+
+/** Every entry of the demo in the trash is only in Korean. */
+function progress(codes: string[], server: DemoServer): LanguagesProgress {
+  const documents = server.documents()
+  const inTrash = server.keepsDeleted()
+    ? server.deleted.filter(({ kind }) => kind.startsWith('content.')).length
+    : 0
+  const known = documents.flatMap(({ languages }) =>
+    languages.map(({ locale }) => locale),
+  )
+  return {
+    entriesInTrash: inTrash,
+    languages: [...new Set([...codes, ...known])].map((code) => {
+      const states = documents.map(({ languages, status }) => ({
+        state:
+          languages.find(({ locale }) => locale === code)?.state ?? 'missing',
+        status,
+      }))
+      const finished = states.filter(
+        ({ state }) => state === 'complete' || state === 'outdated',
+      )
+      return {
+        code,
+        collections: [
+          {
+            complete: finished.length,
+            label: 'Pages',
+            labelKo: '페이지',
+            total: documents.length,
+          },
+        ],
+        incomplete: states.filter(({ state }) => state !== 'complete').length,
+        incompleteInTrash: code === 'ko' ? 0 : inTrash,
+        published: finished.filter(({ status }) => status === 'published')
+          .length,
+        written: states.filter(({ state }) => state !== 'missing').length,
+      }
+    }),
   }
 }

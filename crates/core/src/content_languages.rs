@@ -15,8 +15,21 @@ const SITE_SETTINGS: &str = "site";
 pub struct ContentLanguages {
     #[serde(rename = "defaultLocale")]
     pub default: String,
+    /// May have the default one as well, for its place among the others.
     #[serde(rename = "languages")]
     pub others: Vec<ContentLanguage>,
+    pub missing_translation: MissingTranslation,
+}
+
+/// What the public API answers in a language that an entry is not finished in.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub enum MissingTranslation {
+    /// The text of the default language.
+    #[default]
+    DefaultLanguage,
+    /// The entry without a text.
+    Empty,
 }
 
 /// A language that content is translated into.
@@ -34,6 +47,7 @@ impl Default for ContentLanguages {
         Self {
             default: "ko".to_string(),
             others: vec![],
+            missing_translation: MissingTranslation::default(),
         }
     }
 }

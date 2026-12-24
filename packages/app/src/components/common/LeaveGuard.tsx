@@ -4,12 +4,13 @@ import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 
 import { LeaveDialog, type LeaveText } from '@/components/common/LeaveDialog'
+import { LEAVING } from '@/lib/leave'
 import { SIGNING_OUT } from '@/lib/session'
 
 /** Marks the second entry of a page in the history of the tab. */
 const GUARD = 'yeollinGuard'
 
-/** Asks before a link or a closed tab throws edits away. Figma: MD-02. */
+/** Asks before a link, a button, or a closed tab throws edits away. Figma: MD-02. */
 export function LeaveGuard({ text }: { text?: LeaveText }) {
   const router = useRouter()
   const [target, setTarget] = useState<string | null>(null)
@@ -43,15 +44,21 @@ export function LeaveGuard({ text }: { text?: LeaveText }) {
       event.stopPropagation()
       setTarget(link.getAttribute('href'))
     }
+    const onLeaving = (event: Event) => {
+      event.preventDefault()
+      setTarget((event as CustomEvent<string>).detail)
+    }
     // Nobody may hold up the end of a session.
     const allowUnload = () =>
       window.removeEventListener('beforeunload', onUnload)
     window.addEventListener(SIGNING_OUT, allowUnload)
     window.addEventListener('beforeunload', onUnload)
+    window.addEventListener(LEAVING, onLeaving)
     document.addEventListener('click', onClick, true)
     return () => {
       allowUnload()
       window.removeEventListener(SIGNING_OUT, allowUnload)
+      window.removeEventListener(LEAVING, onLeaving)
       document.removeEventListener('click', onClick, true)
     }
   }, [])

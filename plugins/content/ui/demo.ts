@@ -3,6 +3,8 @@ import type { DemoRecord, PluginDemo } from '@/lib/plugin-parts'
 
 import {
   answerContent,
+  answerOf,
+  changeDefault,
   demoEntries,
   type DemoEntry,
   newEntry,
@@ -72,6 +74,14 @@ export const demo: PluginDemo = (server) => {
     deleted('trash-visit', '구 오시는 길', 'visit', 26, 'admin'),
   )
 
+  const languages = () => {
+    const { defaultLocale, languages: others = [] } = (server.settings.site ??
+      {}) as { defaultLocale?: string; languages?: { code: string }[] }
+    return [
+      ...new Set([defaultLocale ?? 'ko', ...others.map(({ code }) => code)]),
+    ]
+  }
+
   return {
     answer: ({ body, method, path, url }) => {
       const named = path.split('/')[4]
@@ -96,17 +106,23 @@ export const demo: PluginDemo = (server) => {
         body,
         url,
         () => `page-${server.next()}`,
+        languages(),
       )
       if (entry && method === 'DELETE') {
         server.deleted.unshift(discard(entry, daysAgo(0), DEMO_USER))
       }
       return answer && json(answer.body, answer.status)
     },
+    changeDefaultLanguage: (from, to) =>
+      entries.forEach((entry) => changeDefault(entry, from, to)),
     documents: () =>
       entries.map((entry) => ({
         collection: entry.collection,
         excerpt: String(entry.fields.excerpt ?? ''),
         id: entry.id,
+        languages: answerOf(entry, [
+          ...new Set([...languages(), ...Object.keys(entry.translations)]),
+        ]).languages,
         status: entry.status,
         text: `${entry.title} ${entry.slug} ${JSON.stringify(entry.fields)}`,
         title: entry.title,

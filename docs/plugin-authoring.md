@@ -106,7 +106,7 @@ collected automatically.
 | `frontend` | no | bool literal | `true` by default. Set `false` for an API-only plugin with neither `app/` nor `ui/`. |
 | `api_base` | no | string literal | Override the API namespace derived from `name`; never include `api`. |
 | `settings` | no | Rust type path | Register a typed settings contract and its generated API and page. |
-| `settings_check` | no | function | Refuse settings that do not fit the data. Runs in the transaction that saves them. |
+| `settings_check` | no | function | Gets a `SettingsChange` to refuse settings that do not fit the data, or to change the data so that it does. Runs in the transaction that saves them. |
 | `settings_lists` | no | `{ list: "property" }` | Settings that are lists, each with the property that names its items, so that two people can change different ones. |
 | `collections` | no | expression list | Register compile-time typed content collections and their generated CRUD surfaces. |
 | `subscribers` | no | expression list | Register observe-only Inline or Deferred event subscribers. |
@@ -468,13 +468,18 @@ into. An entry carries the default language itself. The others have an endpoint:
   Send back the `sourceRevision` that came with it, so that saving does not clear
   a change nobody has seen.
 
-The default language cannot change while there is content, because an entry is
-always in the default one.
+An entry is always in the default language, so another default language makes the two
+change places in every entry: the old one becomes a translation that is up to date.
+All entries have to be `complete` in the new one for that, also those in the trash, or
+saving the settings fails with `DEFAULT_LANGUAGE_INCOMPLETE`. Every entry gets a
+`content.languages_changed` event, as does every published one that looks different
+since a language became public or private.
 
 The public answer has the title, slug, fields, `publishedAt`, and `updatedAt`. It
 names no accounts. It also has the `locale` of its content and `translated`. Without a
 complete translation, or while the language is not public, the default language
-stands in and `translated` is `false`.
+stands in and `translated` is `false`. A site can choose to send the entry without a
+text instead, with `missingTranslation` in the settings of the `site` plugin.
 
 A collection says what belongs to all languages by implementing more of
 `ContentFields`:

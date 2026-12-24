@@ -20,7 +20,7 @@ use std::{path::PathBuf, sync::Arc};
 use vespera::Schema;
 use yeollin_auth::{auth_middleware, AuthConfig, AuthState, SessionUnavailable};
 use yeollin_core::{
-    build_menu, compile_route_manifest, start_trash_expiry, EventBus, ExportEnvelope, Images, MenuConfig, PluginInfo,
+    build_menu, compile_route_manifest, start_trash_expiry, ContentCollections, EventBus, ExportEnvelope, Images, MenuConfig, PluginInfo,
     MenuGroup, RouteAccess, RouteEntry, RouteSource, RuntimeStorage, SettingsRegistration, SettingsStore,
     SubscriberRegistration, EXPORT_ENV_VAR, EXPORT_SCHEMA_VERSION,
 };
@@ -525,6 +525,7 @@ impl YeollinAppBuilder {
         let mut widgets = vec![];
         let mut trash_kinds = vec![];
         let mut images = Images::Missing;
+        let mut shapes = vec![];
         let mut request_body_limit = None;
         let mut collection_names = std::collections::HashSet::new();
 
@@ -578,6 +579,7 @@ impl YeollinAppBuilder {
                         );
                     }
                     public_api_routes.push(collection.public_api_path().to_string());
+                    shapes.push(collection.shape());
                     collection.export_info()
                 })
                 .collect::<Vec<_>>();
@@ -775,6 +777,7 @@ impl YeollinAppBuilder {
             .layer(Extension(TrashKinds::new(trash_kinds)))
             .layer(Extension(trash))
             .layer(Extension(images))
+            .layer(Extension(ContentCollections::new(shapes, images)))
             .layer(Extension(admin_pages.clone()));
 
         // Add database connection if configured

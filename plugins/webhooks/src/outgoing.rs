@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{from_value, json, to_value, Value};
 use yeollin_plugin::{
     yeollin_core::{
-        ContentSnapshot, CONTENT_DELETED_EVENT, CONTENT_PUBLISHED_EVENT,
+        ContentSnapshot, CONTENT_DELETED_EVENT, CONTENT_LANGUAGES_CHANGED_EVENT, CONTENT_PUBLISHED_EVENT,
         CONTENT_TRANSLATION_SAVED_EVENT, CONTENT_UNPUBLISHED_EVENT, CONTENT_UPDATED_EVENT,
     },
     ContentStatus, EventEnvelope,
@@ -31,8 +31,9 @@ pub(crate) const EVENT_NAMES: [&str; 7] = [
 ];
 
 /// The events inside the CMS that lead to one of them.
-pub(crate) const SOURCES: [&str; 9] = [
+pub(crate) const SOURCES: [&str; 10] = [
     CONTENT_DELETED_EVENT,
+    CONTENT_LANGUAGES_CHANGED_EVENT,
     CONTENT_PUBLISHED_EVENT,
     CONTENT_TRANSLATION_SAVED_EVENT,
     CONTENT_UNPUBLISHED_EVENT,
@@ -59,7 +60,7 @@ impl Message {
     pub fn from_event(event: &EventEnvelope) -> serde_json::Result<Option<Self>> {
         let payload = event.payload.clone();
         let told = match event.name.as_str() {
-            CONTENT_PUBLISHED_EVENT | CONTENT_UPDATED_EVENT => {
+            CONTENT_PUBLISHED_EVENT | CONTENT_UPDATED_EVENT | CONTENT_LANGUAGES_CHANGED_EVENT => {
                 let OfContent { content } = from_value(payload)?;
                 is_public(&content).then(|| json!({ "content": shown(content) }))
             }
@@ -83,7 +84,9 @@ impl Message {
         // For the site that shows it, a translation is a change of the entry, and a
         // file from the trash is there like a new one.
         let name = match event.name.as_str() {
-            CONTENT_TRANSLATION_SAVED_EVENT => CONTENT_UPDATED_EVENT,
+            CONTENT_TRANSLATION_SAVED_EVENT | CONTENT_LANGUAGES_CHANGED_EVENT => {
+                CONTENT_UPDATED_EVENT
+            }
             MEDIA_RESTORED_EVENT => MEDIA_UPLOADED_EVENT,
             name => name,
         };
@@ -221,6 +224,8 @@ mod tests {
     #[rstest]
     #[case::published("content.published", change("published"), Some(("content.published", json!({ "content": public() }))))]
     #[case::updated("content.updated", change("published"), Some(("content.updated", json!({ "content": public() }))))]
+    #[case::other_languages("content.languages_changed", change("published"), Some(("content.updated", json!({ "content": public() }))))]
+    #[case::other_languages_of_a_draft("content.languages_changed", change("draft"), None)]
     #[case::draft_saved("content.updated", change("draft"), None)]
     #[case::draft_created("content.created", change("draft"), None)]
     #[case::unpublished("content.unpublished", change("draft"), Some(("content.unpublished", removed())))]

@@ -34,9 +34,12 @@ export function editTime(value: string, timeZone: string, now = new Date()) {
   return day === format.format(now).split(' ')[0] ? time : `${day} ${time}`
 }
 
-/** What a language calls itself, as on its tab: 한국어, English. */
-export const nativeName = (code: string) =>
-  new Intl.DisplayNames(code, { type: 'language' }).of(code) ?? code
+/** What a language calls itself, as on its tab: 한국어, English, Français. */
+export function nativeName(code: string) {
+  const [first = '', ...rest] =
+    new Intl.DisplayNames(code, { type: 'language' }).of(code) ?? code
+  return first.toLocaleUpperCase(code) + rest.join('')
+}
 
 export function languageName(code: string, locale: Locale) {
   return new Intl.DisplayNames(locale, { type: 'language' }).of(code) ?? code

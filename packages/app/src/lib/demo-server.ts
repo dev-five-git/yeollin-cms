@@ -24,6 +24,8 @@ function start() {
   const all = () => Object.values(plugins)
   let last = 100
   const server: DemoServer = {
+    changeDefaultLanguage: (from, to) =>
+      all().forEach((plugin) => plugin.changeDefaultLanguage?.(from, to)),
     deleted: [],
     documents: () => all().flatMap((plugin) => plugin.documents?.() ?? []),
     keepsDeleted: () => all().some((plugin) => plugin.restoresDeleted),

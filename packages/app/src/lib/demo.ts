@@ -30,6 +30,7 @@ export interface DemoDeleted {
 
 /** What the plugins of the demo know of each other. */
 export interface DemoServer {
+  changeDefaultLanguage: (from: string, to: string) => void
   /** What was deleted, for a plugin that brings it back. */
   deleted: DemoDeleted[]
   documents: () => DemoDocument[]

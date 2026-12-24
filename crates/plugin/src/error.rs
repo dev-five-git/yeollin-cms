@@ -341,6 +341,9 @@ impl From<yeollin_core::ContentError> for PluginError {
                 error.details.missing = Some(missing);
                 error
             }
+            error @ yeollin_core::ContentError::DefaultLanguageIncomplete { .. } => {
+                Self::conflict(error.to_string()).with_code("DEFAULT_LANGUAGE_INCOMPLETE")
+            }
             yeollin_core::ContentError::UnknownLanguage(locale) => {
                 Self::not_found(format!("This site has no other language `{locale}`"))
                     .with_code("UNKNOWN_LANGUAGE")

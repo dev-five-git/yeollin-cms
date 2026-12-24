@@ -4729,20 +4729,56 @@ async fn assembled_system_translates_content() {
         "anyone can read this, so accounts must stay out"
     );
 
+    // Another page without English keeps it from becoming the default language.
+    let visit = serde_json::json!({
+        "title": "오시는 길", "slug": "visit",
+        "fields": { "excerpt": "", "body": "본문", "heroImage": null },
+    });
+    let (_, visit) = send(Method::POST, "/api/content/pages", &member, visit).await;
+    let visit = format!("/api/content/pages/{}", visit["id"].as_str().unwrap());
     let (code, refused) = site("en", "ko").await;
-    assert_eq!((code, &refused["code"]), (409, &"DEFAULT_LANGUAGE_IN_USE".into()));
+    assert_eq!((code, &refused["code"]), (409, &"DEFAULT_LANGUAGE_INCOMPLETE".into()));
     assert_eq!(public("").await["locale"], "ko");
     assert_eq!(site("ko", "en").await.0, 200, "other settings can still change");
+    let progress = "/api/site/languages/progress";
+    assert_eq!(send(Method::GET, progress, &member, Value::Null).await.0, 403);
+    let (_, told) = send(Method::GET, progress, &admin, Value::Null).await;
+    let english = &told["languages"][1];
+    assert_eq!((&english["code"], &english["incomplete"]), (&"en".into(), &1.into()), "{told}");
+    assert_eq!(english["collections"][0]["labelKo"], "페이지");
+
+    let translation = serde_json::json!({
+        "title": "Visit us", "complete": true, "sourceRevision": null,
+        "fields": { "excerpt": "", "body": "Body", "heroImage": null },
+    });
+    let english = format!("{visit}/translations/en");
+    assert_eq!(send(Method::PUT, &english, &member, translation).await.0, 200);
+    // One setting is enough. The old default language stays public.
+    let default = async |code: &str| {
+        let change = serde_json::json!({ "defaultLocale": code });
+        send(Method::PATCH, "/api/site/settings", &admin, change).await
+    };
+    let (code, saved) = default("en").await;
+    assert_eq!(code, 200, "{saved}");
+    let korean = serde_json::json!({ "code": "ko", "public": true });
+    assert!(saved["languages"].as_array().unwrap().contains(&korean), "{saved}");
+    assert_eq!(public("").await["title"], "About us");
+    assert_eq!(public("&locale=ko").await["title"], "기관 소개");
+    let (_, found) = send(Method::GET, "/api/search?q=About", &member, Value::Null).await;
+    assert_eq!(found["total"], 1, "the search follows the default language: {found}");
+    assert_eq!(default("ko").await.0, 200);
+    assert_eq!(public("").await["title"], "기관 소개");
 
     let (_, listed) = send(Method::GET, "/api/content/pages", &member, Value::Null).await;
-    assert_eq!(
-        listed["entries"][0]["languages"],
-        serde_json::json!([
-            { "locale": "ko", "state": "complete" },
-            { "locale": "en", "state": "complete" },
-            { "locale": "ja", "state": "missing" },
-        ])
-    );
+    let languages = &listed["entries"][0]["languages"];
+    for state in [
+        serde_json::json!({ "locale": "ko", "state": "complete" }),
+        serde_json::json!({ "locale": "en", "state": "complete" }),
+        serde_json::json!({ "locale": "ja", "state": "missing" }),
+    ] {
+        assert!(languages.as_array().unwrap().contains(&state), "{languages}");
+    }
+    assert_eq!(languages[0]["locale"], "ko", "the default language comes first");
     assert_eq!(listed["entries"][0]["updatedBy"], "haneul");
     let history = "/api/audit-log?eventName=content.translation_saved";
     let (_, history) = send(Method::GET, history, &admin, Value::Null).await;
