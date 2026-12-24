@@ -153,6 +153,7 @@ export const demo: PluginDemo = (server) => {
 
   const discard = (item: Board) => {
     boards = boards.filter((other) => other !== item)
+    const bringBack = posts.discardAll(item.id)
     if (!server.keepsDeleted()) return
     server.deleted.unshift({
       deletedAt: new Date().toISOString(),
@@ -170,6 +171,7 @@ export const demo: PluginDemo = (server) => {
           ...boards,
           { ...item, public: false, publishedPosts: 0, slug },
         ]
+        bringBack()
       },
     })
   }

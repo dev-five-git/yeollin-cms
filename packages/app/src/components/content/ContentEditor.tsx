@@ -171,7 +171,7 @@ export function ContentEditor({
   // A second press while the first request is on its way does nothing.
   const sending = useRef(false)
 
-  const words = { ...editorWords(locale, name), ...own?.words(entry) }
+  const words = { ...editorWords(locale, name), ...own?.words(entry, values) }
   const owner = codes?.[0] ?? site?.defaultLocale ?? 'ko'
   const languages = codes ?? [owner]
   const tab = openTab ?? owner
@@ -307,7 +307,7 @@ export function ContentEditor({
           first === roles.alt ? 'content-alt' : `content-${first}`,
         )
         const control =
-          place?.querySelector<HTMLElement>('.ProseMirror') ?? place
+          place?.querySelector<HTMLElement>('.ProseMirror, input') ?? place
         control?.focus({ preventScroll: true })
         control?.scrollIntoView({ block: 'center' })
       }),
@@ -380,6 +380,11 @@ export function ContentEditor({
         deletedBy: await accountName(String(body.deletedBy)),
         restorable: body.restorable === true,
       })
+      return true
+    }
+    const refusal = own?.refusals[String(body.code)]
+    if (refusal) {
+      refuse(owner, { [refusal.value]: refusal.message })
       return true
     }
     if (body.code === 'DUPLICATE_SLUG') {
@@ -866,6 +871,7 @@ export function ContentEditor({
           value={tab}
         />
       )}
+      {entry && own?.notice?.(entry)}
       {saved && changedAt && (
         <Alert
           description={
@@ -980,10 +986,13 @@ export function ContentEditor({
           {translationCard}
           {own ? (
             own.cards({
-              change: (next) =>
-                setValues((current) => ({ ...current, ...next })),
+              change: (next) => {
+                setValues((current) => ({ ...current, ...next }))
+                Object.keys(next).forEach(clearError)
+              },
               editor: editorName,
               entry,
+              errors,
               values,
             })
           ) : (

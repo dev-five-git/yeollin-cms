@@ -46,10 +46,13 @@ pub struct LanguageProgress {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Schema)]
 #[serde(rename_all = "camelCase")]
 pub struct CollectionProgress {
+    pub name: String,
     pub label: String,
     pub label_ko: Option<String>,
     /// Entries that are finished in the language, also if the default one is newer.
     pub complete: u64,
+    /// Entries that keep the language from becoming the default one.
+    pub incomplete: u64,
     pub total: u64,
 }
 
@@ -74,9 +77,11 @@ pub async fn language_progress(
     let empty: Vec<_> = collections
         .iter()
         .map(|shape| CollectionProgress {
+            name: shape.name.to_string(),
             label: shape.label.to_string(),
             label_ko: shape.label_ko.map(str::to_string),
             complete: 0,
+            incomplete: 0,
             total: 0,
         })
         .collect();
@@ -99,12 +104,14 @@ pub async fn language_progress(
             let published = entry.status == ContentStatus::Published.as_str();
             for language in &mut progress {
                 let text = Text::of(shape, &entry, &translations, &language.code, &languages)?;
+                let incomplete = u64::from(!text.complete || text.outdated);
                 let counted = &mut language.collections[place];
                 counted.total += 1;
+                counted.incomplete += incomplete;
                 counted.complete += u64::from(text.complete);
                 language.written += u64::from(text.written);
                 language.published += u64::from(published && text.complete);
-                language.incomplete += u64::from(!text.complete || text.outdated);
+                language.incomplete += incomplete;
             }
         }
     }

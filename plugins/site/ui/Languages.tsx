@@ -86,7 +86,9 @@ export function Languages() {
     const collections =
       progressOf(code)?.collections ??
       any?.collections.map((collection) => ({ ...collection, complete: 0 }))
-    return (collections ?? [])
+    const used = collections?.filter(({ total }) => total > 0) ?? []
+    // Kinds that nobody has written anything of say nothing, unless all are like that.
+    return (used.length > 0 ? used : (collections ?? []).slice(0, 1))
       .map(({ complete, label, labelKo, total }) =>
         text.collection((locale === 'ko' && labelKo) || label, complete, total),
       )
@@ -105,7 +107,12 @@ export function Languages() {
       ? language.incomplete
       : everything.reduce((sum, { total }) => sum + total, 0)
     if (left + inTrash === 0) return undefined
-    const [collection] = plugins.flatMap(({ collections = [] }) => collections)
+    const [first] =
+      language?.collections.filter(({ incomplete }) => incomplete > 0) ??
+      everything.filter(({ total }) => total > 0)
+    const collection = plugins
+      .flatMap(({ collections = [] }) => collections)
+      .find(({ name }) => name === first?.name)
     const trash = plugins.find((plugin) => plugin.restores_trash)
     // The list can only look for languages that are saved.
     const known =

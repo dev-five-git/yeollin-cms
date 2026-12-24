@@ -10,6 +10,8 @@ export interface OwnEditor {
   /** In place of the card about the publication. */
   cards: (tools: {
     change: (values: OwnValues) => void
+    /** Reasons of the server by the name of the value. */
+    errors: Record<string, string>
     /** Name of the person who saved it last. */
     editor?: string
     /** Nothing for a new one. */
@@ -24,8 +26,12 @@ export interface OwnEditor {
   parse: (value: unknown) => ContentEntry | null
   /** What a new entry needs besides its values, such as where it belongs. */
   place: Record<string, unknown>
+  /** What people should know before they go on, above everything else. */
+  notice?: (entry: ContentEntry) => ReactNode
   /** Whether people can publish it without asking anyone. */
   publishable: boolean
+  /** What the server means by a code, and which value it is about. */
+  refusals: Record<string, { message: string; value: string }>
   statusOf: (entry: ContentEntry) => {
     label: string
     tone: BadgeProps['tone']
@@ -33,5 +39,5 @@ export interface OwnEditor {
   /** What one entry is called in a sentence. */
   thing: string
   /** Where it says something else than for pages. */
-  words: (entry: ContentEntry | null) => Partial<EditorWords>
+  words: (entry: ContentEntry | null, values: OwnValues) => Partial<EditorWords>
 }

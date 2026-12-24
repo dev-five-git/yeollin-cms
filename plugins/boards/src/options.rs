@@ -1,6 +1,6 @@
 //! What people choose for a post besides its content.
 
-use chrono::{DateTime, NaiveDate};
+use chrono::NaiveDate;
 use sea_orm::prelude::DateTimeWithTimeZone;
 use yeollin_plugin::{PluginError, PluginResult};
 
@@ -50,9 +50,7 @@ impl Options {
             self.pinned = pinned;
         }
         if let Some(time) = changes.publish_at {
-            self.publish_at = read(&time, |time| {
-                DateTime::parse_from_rfc3339(time).map(|time| time.to_utc().into())
-            })?;
+            self.publish_at = read(&time, |time| clock.moment(time).map(Into::into))?;
         }
         if let Some(day) = changes.ends_on {
             self.ends_on = read(&day, str::parse)?;

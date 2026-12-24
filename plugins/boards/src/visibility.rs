@@ -2,7 +2,7 @@
 
 use std::{future::Future, pin::Pin, time::Duration};
 
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, NaiveDate, NaiveDateTime, TimeZone, Utc};
 use chrono_tz::Tz;
 use sea_orm::{
     prelude::DateTimeWithTimeZone, ColumnTrait, ConnectionTrait, DatabaseTransaction, EntityTrait,
@@ -65,6 +65,18 @@ impl Clock {
 
     pub fn day_of(&self, time: DateTime<Utc>) -> NaiveDate {
         today(time, self.zone)
+    }
+
+    /// A moment such as `2026-12-20T09:00:00+09:00`, or without an offset what clocks at
+    /// the site show then.
+    pub fn moment(&self, text: &str) -> Result<DateTime<Utc>, chrono::ParseError> {
+        let Ok(local) = NaiveDateTime::parse_from_str(text, "%Y-%m-%dT%H:%M") else {
+            return DateTime::parse_from_rfc3339(text).map(|time| time.to_utc());
+        };
+        // Clocks skip an hour in spring.
+        let later = |quarters| local + chrono::Duration::minutes(15 * quarters);
+        let found = (0..=8).find_map(|more| self.zone.from_local_datetime(&later(more)).earliest());
+        Ok(found.map_or_else(|| local.and_utc(), |time| time.to_utc()))
     }
 
     /// For [`VISIBLE`].

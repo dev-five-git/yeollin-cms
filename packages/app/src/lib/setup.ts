@@ -2,6 +2,7 @@
 
 import { queryOptions } from '@tanstack/react-query'
 
+import type { Locale } from './locale'
 import type { Tokens } from './session'
 import type { Site } from './site'
 
@@ -116,3 +117,9 @@ export const timeZoneOptions = (locale: 'en' | 'ko') =>
     label: `${zone[locale]} (${offsetOf(zone.id)})`,
     value: zone.id,
   }))
+
+/** What people call a time zone, such as 서울, or its city. */
+export const timeZoneName = (id: string, locale: Locale) =>
+  ZONES.find((zone) => zone.id === id)?.[locale] ??
+  id.split('/').at(-1)?.replaceAll('_', ' ') ??
+  id

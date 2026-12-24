@@ -41,8 +41,11 @@ export interface LanguageProgress {
   collections: {
     /** Finished, also if the default language is newer. */
     complete: number
+    /** Those that keep it from becoming the default language. */
+    incomplete: number
     label: string
     labelKo: string | null
+    name: string
     total: number
   }[]
   /** Keep it from becoming the default language. */

@@ -121,6 +121,7 @@ export const demo: PluginDemo = (server) => {
       entries.map((entry) => ({
         collection: entry.collection,
         id: entry.id,
+        label: { en: 'Pages', ko: '페이지' },
         languages: answerOf(entry, [
           ...new Set([...languages(), ...Object.keys(entry.translations)]),
         ]).languages,

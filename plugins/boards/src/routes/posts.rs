@@ -145,7 +145,8 @@ pub struct CreatePostRequest {
     pub category_id: Option<String>,
     #[serde(default)]
     pub pinned: bool,
-    /// Such as `2026-12-20T09:00:00+09:00`.
+    /// Such as `2026-12-20T09:00:00+09:00`, or `2026-12-20T09:00` in the time zone of
+    /// the site.
     pub publish_at: Option<String>,
     /// Such as `2026-11-09`.
     pub ends_on: Option<String>,

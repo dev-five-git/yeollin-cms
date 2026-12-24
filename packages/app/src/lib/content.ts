@@ -33,7 +33,12 @@ export interface ContentEntry {
   firstPublishedBy: string | null
   languages: { locale: string; state: LanguageState }[]
   /** For content that a plugin has its own API for. */
-  own?: { edit: ContentEdit; values: OwnValues }
+  own?: {
+    edit: ContentEdit
+    /** How the plugin calls its status, if it has more of them. */
+    state?: string
+    values: OwnValues
+  }
 }
 
 export interface ContentPage {
