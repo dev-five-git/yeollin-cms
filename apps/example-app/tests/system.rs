@@ -3166,6 +3166,7 @@ async fn assembled_system_lets_standard_administrators_do_the_daily_work() {
     for path in [
         "/api/forms",
         "/api/media",
+        "/api/media/rules",
         "/api/content/pages",
         "/api/search?q=welcome",
         "/api/example-memo-plugin",

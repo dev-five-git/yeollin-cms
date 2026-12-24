@@ -14,13 +14,14 @@ export function TextArea({
   optional,
   placeholder,
   value,
+  warning,
 }: FieldProps & {
   maxLength?: number
   onChange: (value: string) => void
   placeholder?: string
   value: string
 }) {
-  const field = { error, help, id, label, optional }
+  const field = { error, help, id, label, optional, warning }
   return (
     <Field {...field}>
       <Box

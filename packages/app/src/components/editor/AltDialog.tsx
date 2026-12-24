@@ -1,11 +1,13 @@
 'use client'
 
 import { VStack } from '@devup-ui/react'
+import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 
 import { Button } from '@/components/common/Button'
 import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
 import { TextField } from '@/components/common/TextField'
+import { mediaRulesQuery } from '@/lib/media'
 
 import type { EditorText } from './editor-text'
 
@@ -30,13 +32,15 @@ export function AltDialog({
   text: EditorText
 }) {
   const [alt, setAlt] = useState(initial)
+  const required = useQuery(mediaRulesQuery).data?.altTextRequired ?? true
+  const missing = !alt.trim()
   return (
     <Modal onClose={onClose} title={text.editAlt}>
       <form
         onSubmit={(event) => {
           event.preventDefault()
           event.stopPropagation()
-          if (alt.trim()) onSave(alt.trim())
+          if (!required || !missing) onSave(alt.trim())
         }}
       >
         <VStack gap="24px">
@@ -46,10 +50,11 @@ export function AltDialog({
             label={text.alt}
             onChange={(event) => setAlt(event.target.value)}
             value={alt}
+            warning={!required && missing ? text.altMissing.save : undefined}
           />
           <ModalActions>
             <CancelButton>{text.cancel}</CancelButton>
-            <Button disabled={!alt.trim()} type="submit">
+            <Button disabled={required && missing} type="submit">
               {text.save}
             </Button>
           </ModalActions>

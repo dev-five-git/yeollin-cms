@@ -22,9 +22,10 @@ export function TextField({
   id,
   label,
   trailing,
+  warning,
   ...props
 }: TextFieldProps) {
-  const field = { error, help, hideLabel, id, label }
+  const field = { error, help, hideLabel, id, label, warning }
   return (
     <Field {...field}>
       <TextInput

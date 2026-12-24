@@ -15,6 +15,8 @@ export function editorWords(locale: Locale, name: string) {
       altError: 'Enter the alternative text.',
       altHelp: 'Read out to people who cannot see the image.',
       altPlaceholder: 'Enter a description',
+      altWarning:
+        'Without an alternative text, screen readers skip this image. You can save it like this.',
       back: `To ${name}`,
       cancel: 'Cancel',
       change: 'Change',
@@ -111,6 +113,8 @@ export function editorWords(locale: Locale, name: string) {
     altError: '대체 텍스트를 입력하세요.',
     altHelp: '이미지를 볼 수 없는 사용자에게 읽어 줍니다.',
     altPlaceholder: '설명을 입력하세요',
+    altWarning:
+      '대체 텍스트가 비어 있어 화면 낭독기가 이 이미지를 건너뜁니다. 이대로 저장할 수 있습니다.',
     back: `${name} 목록으로`,
     cancel: '취소',
     change: '바꾸기',

@@ -30,6 +30,12 @@ export interface MediaPage {
   totalBytes: number
 }
 
+/** What the site asks of files. */
+interface MediaRules {
+  /** Whether content needs a description of its image to be public. */
+  altTextRequired: boolean
+}
+
 /** An entry that refers to a file. */
 export interface MediaUse {
   collection: string
@@ -73,6 +79,11 @@ export const mediaQuery = (conditions: {
     },
     queryKey: [...mediaListKey, conditions],
   })
+
+export const mediaRulesQuery = queryOptions({
+  queryFn: () => request<MediaRules>('/rules'),
+  queryKey: [...mediaKey, 'rules'],
+})
 
 export const mediaInfoQuery = (reference: string) =>
   queryOptions({

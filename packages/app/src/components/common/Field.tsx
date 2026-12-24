@@ -12,11 +12,22 @@ export interface FieldProps {
   label: string
   /** Said after the label, such as (optional). */
   optional?: string
+  /** What to know about a value that is accepted. An error comes first. */
+  warning?: string
 }
 
 /** Ids that tie the help and error texts to the control. */
-export const describedBy = ({ error, help, hideLabel, id }: FieldProps) =>
-  [help && !(hideLabel && error) && `${id}-help`, error && `${id}-error`]
+export const describedBy = ({
+  error,
+  help,
+  hideLabel,
+  id,
+  warning,
+}: FieldProps) =>
+  [
+    help && !(hideLabel && error) && `${id}-help`,
+    error ? `${id}-error` : warning && `${id}-warning`,
+  ]
     .filter(Boolean)
     .join(' ') || undefined
 
@@ -29,6 +40,7 @@ export function Field({
   id,
   label,
   optional,
+  warning,
 }: FieldProps & { children: ReactNode }) {
   const helpText = help && (
     <Text
@@ -68,7 +80,25 @@ export function Field({
       )}
       {children}
       {hideLabel && !error && helpText}
-      {error && <FieldError id={id}>{error}</FieldError>}
+      {error ? (
+        <FieldError id={id}>{error}</FieldError>
+      ) : (
+        warning && (
+          <Flex
+            alignItems="flex-start"
+            color="$warning"
+            gap="4px"
+            id={`${id}-warning`}
+          >
+            <Flex aria-hidden="true" flexShrink={0} mt="1px">
+              <WarningCircleIcon size={16} />
+            </Flex>
+            <Text flex="1" typography="caption" wordBreak="keep-all">
+              {warning}
+            </Text>
+          </Flex>
+        )
+      )}
     </VStack>
   )
 }

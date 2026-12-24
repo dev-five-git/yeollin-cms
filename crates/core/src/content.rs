@@ -13,7 +13,9 @@ use serde_json::Value;
 use vespera::Schema;
 
 use crate::{
-    models::{content_deletions, content_entries, content_old_slugs, content_translations},
+    models::{
+        content_deletions, content_entries, content_old_slugs, content_translations, settings,
+    },
     ContentCollectionInfo, ContentLanguages, Event, EventBus, LanguageState, LanguageStatus,
 };
 
@@ -45,7 +47,8 @@ pub trait ContentFields: Serialize + DeserializeOwned + Clone + Send + Sync + 's
         vec![]
     }
 
-    /// Like [`Self::missing_text`], for descriptions of [`Self::media`].
+    /// Like [`Self::missing_text`], for descriptions of [`Self::media`]. Sites
+    /// can make them optional.
     fn missing_media_text(&self) -> Vec<&'static str> {
         vec![]
     }
@@ -738,7 +741,7 @@ where
         }
         fields.validate().map_err(ContentError::Invalid)?;
         if ContentStatus::from_str(&model.status)? == ContentStatus::Published {
-            ensure_complete(&title, &fields)?;
+            ensure_complete(transaction.connection(), &title, &fields).await?;
         }
         let now = chrono::Utc::now();
         let next_revision = source_revision(&model) + 1;
@@ -868,7 +871,7 @@ where
         }
         if status == ContentStatus::Published {
             let fields: T = serde_json::from_value(model.fields.clone())?;
-            ensure_complete(&model.title, &fields)?;
+            ensure_complete(transaction.connection(), &model.title, &fields).await?;
         }
 
         let now = chrono::Utc::now();
@@ -986,7 +989,7 @@ where
         fields.share_media(&serde_json::from_value(entry.fields.clone())?);
         fields.validate().map_err(ContentError::Invalid)?;
         if input.complete {
-            ensure_complete(&title, &fields)?;
+            ensure_complete(transaction.connection(), &title, &fields).await?;
         }
 
         let known = content_translations::Entity::find_by_id((id.to_string(), locale.clone()))
@@ -1131,20 +1134,37 @@ async fn other_language(
         .ok_or_else(|| ContentError::UnknownLanguage(locale.to_string()))
 }
 
-fn ensure_complete(title: &str, fields: &impl ContentFields) -> Result<(), ContentError> {
-    let missing: Vec<_> = title
+async fn ensure_complete(
+    db: &impl ConnectionTrait,
+    title: &str,
+    fields: &impl ContentFields,
+) -> Result<(), ContentError> {
+    let mut missing: Vec<_> = title
         .is_empty()
         .then_some("title")
         .into_iter()
         .chain(fields.missing_text())
-        .chain(fields.missing_media_text())
-        .map(String::from)
         .collect();
+    let media_text = fields.missing_media_text();
+    if !media_text.is_empty() && needs_media_text(db).await? {
+        missing.extend(media_text);
+    }
     if missing.is_empty() {
         Ok(())
     } else {
-        Err(ContentError::Incomplete(missing))
+        Err(ContentError::Incomplete(
+            missing.into_iter().map(String::from).collect(),
+        ))
     }
+}
+
+/// Whether an image needs a description before it is public. It does, unless
+/// the settings of the `media` plugin say otherwise.
+async fn needs_media_text(db: &impl ConnectionTrait) -> Result<bool, ContentError> {
+    let row = settings::Entity::find_by_id("media").one(db).await?;
+    Ok(row
+        .and_then(|row| row.value.get("altTextRequired")?.as_bool())
+        .unwrap_or(true))
 }
 
 /// Grows with every change that translators have to look at.

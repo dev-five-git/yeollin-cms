@@ -367,6 +367,16 @@ pub async fn serve_media(
     Ok(response)
 }
 
+/// Tell what is asked of files, to everyone who uploads or describes them.
+#[vespera::route(get, path = "/rules", tags = ["media"])]
+pub async fn media_rules(
+    Extension(settings): Extension<SettingsStore>,
+    Extension(current): Extension<CurrentUser>,
+) -> Result<Json<MediaSettings>, PluginError> {
+    current.require_staff()?;
+    Ok(Json(settings.get::<MediaSettings>(PLUGIN_NAME).await?))
+}
+
 /// Tell the name and size of one file, for content that refers to it.
 #[vespera::route(get, path = "/{id}", tags = ["media"])]
 pub async fn get_media(

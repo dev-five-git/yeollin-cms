@@ -1,7 +1,9 @@
 'use client'
 
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { Suspense } from 'react'
+import { Suspense, useEffect } from 'react'
+
+import { dismissError } from '@/lib/toast'
 
 import { ContentEditor } from './ContentEditor'
 import { ContentList } from './ContentList'
@@ -38,6 +40,9 @@ function Collection({
   const pathname = usePathname()
   const params = useSearchParams()
   const edit = params.get('edit')
+  const editing = edit !== null
+  // The list and the editor are two screens at one path.
+  useEffect(() => dismissError, [editing])
 
   const address = (id: string | null) => {
     const next = new URLSearchParams(params)
