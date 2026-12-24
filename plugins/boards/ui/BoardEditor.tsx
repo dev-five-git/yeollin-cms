@@ -28,6 +28,7 @@ import { SideCard } from '@/components/content/SideCard'
 import { PageBody } from '@/components/layout/PageBody'
 import { ListMessage } from '@/components/list/ListMessage'
 import { pluginText } from '@/components/settings/plugin-text'
+import { nativeName } from '@/lib/content-edit'
 import { useLocale } from '@/lib/locale'
 import { siteLanguagesQuery, siteQuery } from '@/lib/site'
 import { dismissError, showToast } from '@/lib/toast'
@@ -55,7 +56,7 @@ import {
 } from './board-draft'
 import { boardsText } from './boards-text'
 import { CategoryDialog } from './CategoryDialog'
-import { CategoryRows } from './CategoryRows'
+import { CategoryRows, focusCategory } from './CategoryRows'
 import { DeleteBoard } from './DeleteBoard'
 import { Question } from './Question'
 
@@ -130,6 +131,7 @@ type Errors = Partial<Record<'megabytes' | 'name' | 'slug', string>>
 /** What to ask before saving, in this order. */
 type Doubt = 'approval' | 'hide' | 'slug'
 
+const ADD_CATEGORY = 'add-category'
 const FIELDS = {
   megabytes: 'board-megabytes',
   name: 'board-name',
@@ -291,8 +293,11 @@ function Editor({
     }
     setCategory(null)
   }
-  const removeCategory = ({ key }: CategoryDraft) =>
-    change({ categories: draft.categories.filter((one) => one.key !== key) })
+  const removeCategory = ({ key }: CategoryDraft) => {
+    const index = draft.categories.findIndex((one) => one.key === key)
+    change({ categories: draft.categories.toSpliced(index, 1) })
+    focusCategory(index, ADD_CATEGORY)
+  }
   const moveCategory = (index: number, by: -1 | 1) =>
     change({
       categories: draft.categories
@@ -416,6 +421,11 @@ function Editor({
             id={FIELDS.name}
             label={text.name.label}
             maxLength={100}
+            note={
+              language === owner
+                ? undefined
+                : text.categories.fallback(nativeName(owner))
+            }
             onChange={(event) => {
               if (language === owner) clearError('name')
               change({
@@ -500,6 +510,7 @@ function Editor({
                 <Flex>
                   <Button
                     icon={<PlusIcon aria-hidden="true" size={16} />}
+                    id={ADD_CATEGORY}
                     onClick={() => setCategory('new')}
                     size="sm"
                     variant="secondary"
@@ -509,6 +520,7 @@ function Editor({
                 </Flex>
               </VStack>
             ),
+            help: text.categories.help,
             top: draft.categoriesEnabled,
           })}
           {row('attachmentsEnabled', text.writing.attachments, {
@@ -550,7 +562,9 @@ function Editor({
             help: text.writing.attachmentsHelp(MOST_MEGABYTES),
             on: text.writing.attachmentsOn,
           })}
-          {row('pinningEnabled', text.writing.pinning)}
+          {row('pinningEnabled', text.writing.pinning, {
+            help: text.writing.pinningHelp,
+          })}
           {row('periodsEnabled', text.writing.periods, {
             help: text.writing.periodsHelp,
           })}

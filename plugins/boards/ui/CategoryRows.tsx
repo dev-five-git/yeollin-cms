@@ -16,6 +16,26 @@ import type { BoardsText } from './boards-text'
 import { OrderButtons } from './OrderButtons'
 import { cell, head, oneLine } from './table'
 
+/** What `focusCategory` looks for. */
+const ROW = 'data-category'
+
+/** After one was deleted: to the one that took its place, or to `otherwise`. */
+export function focusCategory(index: number, otherwise: string) {
+  requestAnimationFrame(() => {
+    // The dialog gives the focus back once it is closed.
+    if (document.querySelector('dialog[open]')) {
+      return focusCategory(index, otherwise)
+    }
+    const rows = [...document.querySelectorAll<HTMLElement>(`[${ROW}]`)].filter(
+      (row) => row.offsetParent,
+    )
+    const next = rows[index]?.querySelector<HTMLElement>(
+      'button:not(:disabled)',
+    )
+    ;(next ?? document.getElementById(otherwise))?.focus()
+  })
+}
+
 /** Categories in the order in which people choose them. Figma: 260:71368. */
 export function CategoryRows({
   categories,
@@ -48,7 +68,8 @@ export function CategoryRows({
         bg="$containerBackground"
         border="solid 1px $borderLight"
         borderRadius="12px"
-        display={['none', 'block']}
+        // The names would have no room next to the other columns.
+        display={['none', null, null, 'block']}
         overflow="hidden"
       >
         <Box
@@ -81,7 +102,7 @@ export function CategoryRows({
           </thead>
           <tbody>
             {rows.map(({ category, name, translations }, index) => (
-              <Box key={category.key} as="tr" h="64px">
+              <Box key={category.key} {...{ [ROW]: '' }} as="tr" h="64px">
                 <Box {...cell} as="td">
                   <OrderButtons
                     count={rows.length}
@@ -139,7 +160,7 @@ export function CategoryRows({
 
       <VStack
         as="ul"
-        display={['flex', 'none']}
+        display={['flex', null, null, 'none']}
         gap="8px"
         listStyle="none"
         m="0"
@@ -148,6 +169,7 @@ export function CategoryRows({
         {rows.map(({ category, name, translations }, index) => (
           <Flex
             key={category.key}
+            {...{ [ROW]: '' }}
             as="li"
             border="solid 1px $borderLight"
             borderRadius="12px"

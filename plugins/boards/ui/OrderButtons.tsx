@@ -3,7 +3,7 @@
 import { Flex } from '@devup-ui/react'
 import { ArrowDownIcon } from '@phosphor-icons/react/dist/ssr/ArrowDown'
 import { ArrowUpIcon } from '@phosphor-icons/react/dist/ssr/ArrowUp'
-import { flushSync } from 'react-dom'
+import { useEffect, useRef } from 'react'
 
 import { IconButton } from '@/components/common/IconButton'
 
@@ -21,18 +21,32 @@ export function OrderButtons({
   onMove: (by: -1 | 1) => void
   text: { down: string; up: string }
 }) {
-  const move = (button: HTMLButtonElement, by: -1 | 1) => {
-    flushSync(() => onMove(by))
-    // At either end that button has nothing left to do, so the other one gets it.
-    const other = button.nextElementSibling ?? button.previousElementSibling
-    ;(button.disabled ? (other as HTMLElement | null) : button)?.focus()
+  const buttons = useRef<HTMLDivElement>(null)
+  /** The button that someone pressed, until the row is in its new place. */
+  const pressed = useRef<0 | 1 | null>(null)
+
+  // Moving the row takes the focus off the button. At either end that button has
+  // nothing left to do, so the other one gets it.
+  useEffect(() => {
+    const place = pressed.current
+    if (place === null) return
+    pressed.current = null
+    const both = buttons.current?.querySelectorAll('button')
+    const own = both?.[place]
+    ;(own?.disabled ? both?.[1 - place] : own)?.focus()
+  }, [index])
+
+  const move = (place: 0 | 1) => {
+    pressed.current = place
+    onMove(place === 0 ? -1 : 1)
   }
+
   return (
-    <Flex gap="4px">
+    <Flex ref={buttons} gap="4px">
       <IconButton
         aria-label={`${name}: ${text.up}`}
         disabled={index === 0}
-        onClick={(event) => move(event.currentTarget, -1)}
+        onClick={() => move(0)}
         outlined
       >
         <ArrowUpIcon aria-hidden="true" size={20} />
@@ -40,7 +54,7 @@ export function OrderButtons({
       <IconButton
         aria-label={`${name}: ${text.down}`}
         disabled={index === count - 1}
-        onClick={(event) => move(event.currentTarget, 1)}
+        onClick={() => move(1)}
         outlined
       >
         <ArrowDownIcon aria-hidden="true" size={20} />

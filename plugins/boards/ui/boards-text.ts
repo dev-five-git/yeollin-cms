@@ -6,13 +6,13 @@ const en = {
   added: 'The board was created.',
   address: {
     deleted: (name: string) =>
-      `This is an old address of the board ${name}. You can use it once it is removed there.`,
-    help: 'Only lowercase letters, numbers, and hyphens (-).',
-    label: 'Address',
-    missing: 'Enter an address.',
-    placeholder: 'Such as /notice',
-    taken: (name: string) => `The board ${name} uses this address.`,
-    wrong: 'Use only lowercase letters, numbers, and hyphens (-).',
+      `This is an old slug of the board ${name}. You can use it once it is removed there.`,
+    help: 'Only small letters, numbers, and hyphens (-).',
+    label: 'Slug',
+    missing: 'Enter a slug.',
+    placeholder: 'Such as: /notice',
+    taken: (name: string) => `The board ${name} uses this slug.`,
+    wrong: 'Use only small letters, numbers, and hyphens (-).',
   },
   alone: {
     confirm: 'Turn it on anyway',
@@ -36,12 +36,15 @@ const en = {
     add: 'Add category',
     change: 'Change category',
     count: (count: number) => `${count}`,
+    countOf: (count: number) =>
+      `${count} ${count === 1 ? 'category' : 'categories'}`,
     deleteText: (count: number) =>
       `${count} ${count === 1 ? 'post' : 'posts'} with this category will stay and have no category. It takes effect once you save.`,
     deleteTitle: 'Delete this category?',
     down: 'Move down',
     fallback: (language: string) =>
       `If this is empty, the site gets the name in ${language}.`,
+    help: 'Sorts posts into categories. If this is off, the site does not get them either. They return when it is on again.',
     label: 'Categories',
     missing: 'Enter a name for the category.',
     moved: (name: string, place: number) => `${name}: now number ${place}`,
@@ -131,14 +134,14 @@ const en = {
   states: { complete: 'Complete', missing: 'Missing' },
   title: 'Board settings',
   total: (count: number) => `${count} in total`,
-  visibility: { all: 'Public and private', label: 'Visibility' },
+  visibility: { all: 'All', label: 'Visibility' },
   writing: {
     approval: 'Approval',
     approvalHelp:
       'If this is on, people send posts for review instead of publishing them.',
     attachments: 'Attachments',
     attachmentsHelp: (most: number) =>
-      `They can be opened as long as the post is on the site. One file may have up to ${most} MB.`,
+      `They can be opened as long as the post is on the site. One file may have up to ${most} MB. If this is off, files that are there already can still be opened.`,
     attachmentsOn: 'Allowed',
     megabytes: 'MB at most',
     megabytesOf: 'Largest attachment in MB',
@@ -146,6 +149,8 @@ const en = {
     periodsHelp:
       'Posts can have a last day. If you turn this off, days that are set already stay.',
     pinning: 'Pinned posts',
+    pinningHelp:
+      'Keeps important posts at the top of the list. If this is off, they are sorted by date like the others. They return when it is on again.',
     public: 'Public',
     publicHelp:
       'If this is off, the site does not get the posts of this board.',
@@ -193,11 +198,13 @@ const ko: BoardsText = {
     add: '분류 추가',
     change: '분류 수정',
     count: (count) => `${count}개`,
+    countOf: (count) => `분류 ${count}개`,
     deleteText: (count) =>
       `이 분류를 쓰는 글 ${count}건은 지워지지 않고 '분류 없음'이 됩니다. [저장]을 눌러야 반영됩니다.`,
     deleteTitle: '분류를 삭제할까요?',
     down: '아래로',
     fallback: (language) => `비우면 ${language} 이름을 보냅니다.`,
+    help: '글을 분류로 나눕니다. 끄면 사이트에도 분류가 나오지 않고, 다시 켜면 돌아옵니다.',
     label: '분류',
     missing: '분류 이름을 입력하세요.',
     moved: (name, place) => `${name}: ${place}번째로 옮김`,
@@ -229,7 +236,7 @@ const ko: BoardsText = {
         : '휴지통에서 30일 동안 복원할 수 있습니다.',
   },
   deleteTitle: '게시판을 삭제할까요?',
-  empty: '아직 게시판이 없습니다',
+  empty: '아직 만든 게시판이 없습니다',
   failed: '게시판을 불러오지 못했습니다',
   gone: '다른 관리자가 이미 삭제한 게시판입니다.',
   hide: {
@@ -293,7 +300,7 @@ const ko: BoardsText = {
     approvalHelp: '켜면 게시 대신 검토 요청을 보냅니다.',
     attachments: '첨부 파일',
     attachmentsHelp: (most) =>
-      `글이 사이트에 보이는 동안에만 열립니다. 파일 하나의 크기는 ${most}MB까지 정할 수 있습니다.`,
+      `글이 사이트에 보이는 동안에만 열립니다. 파일 하나의 크기는 ${most}MB까지 정할 수 있습니다. 꺼도 이미 올린 파일은 계속 열립니다.`,
     attachmentsOn: '허용',
     megabytes: 'MB까지',
     megabytesOf: '첨부 파일 최대 크기(MB)',
@@ -301,6 +308,8 @@ const ko: BoardsText = {
     periodsHelp:
       '글마다 끝나는 날을 정할 수 있습니다. 꺼도 이미 정한 기간은 그대로 지킵니다.',
     pinning: '상단 고정',
+    pinningHelp:
+      '중요한 글을 목록 맨 위에 둡니다. 끄면 고정한 글도 날짜 순서대로 나오고, 다시 켜면 돌아옵니다.',
     public: '공개',
     publicHelp: '끄면 이 게시판의 글을 사이트에 보내지 않습니다.',
     publicOff: '비공개',

@@ -286,7 +286,11 @@ export function BoardRows({
                 /{board.slug}
               </Text>
               <Text color="$caption" typography="caption">
-                {[(board.posts ?? 0).toLocaleString(), categoriesOf(board)]
+                {[
+                  text.categories.postsIn(board.posts ?? 0),
+                  categoriesOf(board) &&
+                    text.categories.countOf(board.categories.length),
+                ]
                   .filter(Boolean)
                   .join(' · ')}
               </Text>
