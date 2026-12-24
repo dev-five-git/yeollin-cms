@@ -8,6 +8,8 @@ const ko = {
   images: {
     error: 'PC 화면이나 모바일 화면 이미지 중 하나는 고르세요.',
     help: '하나만 올려도 됩니다. 하나만 올리면 다른 화면에서는 그 이미지를 가운데 기준으로 잘라 씁니다.',
+    helpIn: (owner: string, language: string) =>
+      `${owner} 이미지를 미리 넣었습니다. ${language} 이미지가 따로 있으면 바꾸세요.`,
     mobile: '모바일 화면',
     mobileMissing: '비워 두면 PC 이미지를 잘라 씁니다',
     title: '이미지',
@@ -75,6 +77,8 @@ const en: typeof ko = {
   images: {
     error: 'Choose an image for wide screens or for phones.',
     help: 'One is enough. The other screens then show it cut around its middle.',
+    helpIn: (owner, language) =>
+      `The ${owner} images are filled in. Change them if there are others in ${language}.`,
     mobile: 'Phones',
     mobileMissing: 'Phones show the wide image, cut to fit',
     title: 'Images',

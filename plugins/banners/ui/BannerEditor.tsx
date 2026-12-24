@@ -163,7 +163,7 @@ export function BannerEditor({
   }: FieldsProps<BannerFields>) => (
     <>
       <SideCard
-        help={language ? text.image.helpIn(owner, language) : text.images.help}
+        help={language ? text.images.helpIn(owner, language) : text.images.help}
         title={text.images.title}
       >
         <VStack gap="20px">
