@@ -10,10 +10,10 @@ const TEXT = {
   en: {
     accessSecurity: 'Access security',
     account: 'Administrator account',
-    addressLimitOff: 'Limit to allowed IP addresses turned off',
-    addresses: (count: number) => `${count} addresses`,
+    addresses: { added: 'added', changed: 'note', removed: 'deleted' },
     another: 'changed',
     altText: 'Alternative text',
+    altTexts: { off: 'Recommended', on: 'Required' },
     attachment: 'attached file',
     collections: { pages: 'Page' } as Record<string, string>,
     count: (count: number) => `${count.toLocaleString()} records`,
@@ -43,14 +43,14 @@ const TEXT = {
       accessYears: 'Visits and personal data',
       allowedAddresses: 'Allowed IP addresses',
       allowPrivateNetworks: 'Internal addresses',
-      altTextRequired: 'Required alternative text',
+      altTextRequired: 'Alternative text',
       changeYears: 'Settings and accounts',
       defaultLocale: 'Default language',
       enabled: 'Use',
       eventNames: 'Events',
       idleMinutes: 'Automatic sign-out',
       languages: 'Languages',
-      limitAddresses: 'Limit to allowed IP addresses',
+      limitAddresses: 'Allowed IP addresses',
       lockMinutes: 'Length of the lock',
       maxDocumentMegabytes: 'Largest document',
       maxFailures: 'Lock after failures',
@@ -81,10 +81,10 @@ const TEXT = {
   ko: {
     accessSecurity: '접속 보안',
     account: '관리자 계정',
-    addressLimitOff: '허용 IP 제한 끔',
-    addresses: (count: number) => `${count}개`,
+    addresses: { added: '추가', changed: '메모', removed: '삭제' },
     another: '바꿈',
     altText: '대체 텍스트',
+    altTexts: { off: '권장', on: '필수' },
     attachment: '첨부 파일',
     collections: { pages: '페이지' } as Record<string, string>,
     count: (count: number) => `${count.toLocaleString()}건`,
@@ -111,26 +111,26 @@ const TEXT = {
       string
     >,
     settings: {
-      accessYears: '접속·개인정보 처리 기록 보관',
+      accessYears: '접속 기록, 개인정보 처리 기록',
       allowedAddresses: '허용 IP',
       allowPrivateNetworks: '내부망 주소 허용',
-      altTextRequired: '대체 텍스트 필수',
-      changeYears: '설정·계정 변경 기록 보관',
+      altTextRequired: '대체 텍스트',
+      changeYears: '설정·계정 변경 기록',
       defaultLocale: '기본 언어',
       enabled: '사용 여부',
       eventNames: '보낼 이벤트',
       idleMinutes: '자동 로그아웃',
       languages: '언어',
-      limitAddresses: '허용 IP 제한',
+      limitAddresses: '허용 IP',
       lockMinutes: '잠금 시간',
       maxDocumentMegabytes: '문서 최대 크기',
-      maxFailures: '로그인 실패 횟수',
+      maxFailures: '로그인 실패 잠금',
       maxUploadMegabytes: '이미지 최대 크기',
       name: '이름',
       requireOtp: '2단계 인증 필수',
       secret: '서명 비밀값',
       shortcuts: '바로가기',
-      timeoutSeconds: '응답 대기 시간',
+      timeoutSeconds: '제한 시간',
       timeZone: '시간대',
       url: '받는 주소',
       widgets: '위젯',
@@ -147,7 +147,13 @@ const TEXT = {
       'media.deleted': '미디어 삭제',
       'media.uploaded': '미디어 올림',
     } as Record<string, string>,
-    units: { Megabytes: 'MB', Minutes: '분', Seconds: '초', Years: '년' },
+    units: {
+      Failures: '회',
+      Megabytes: 'MB',
+      Minutes: '분',
+      Seconds: '초',
+      Years: '년',
+    },
   },
 }
 
@@ -223,8 +229,9 @@ export function describe(
   }
   /** Settings of something. Only one of them fits into the list as a whole. */
   const configured = (kind: string, title: string, changes: Change[]) => {
-    const notes = changes.map((change) => settingNote(change, locale))
+    const notes = changes.flatMap((change) => settingNotes(change, locale))
     const [only] = notes
+    const names = changes.map(({ key }) => text.settings[key] ?? key)
     return on(
       kind,
       title,
@@ -234,7 +241,7 @@ export function describe(
           [changes[0].key === 'enabled' ? '' : only.label, only.value]
             .filter(Boolean)
             .join(' ')
-        : notes.map(({ label }) => label).join(', '),
+        : [...new Set(names)].join(', '),
     )
   }
   const account = (notes: string[] = []) =>
@@ -247,7 +254,9 @@ export function describe(
       return file(on(activityText(locale).title, kind), record, locale)
     }
     case 'auth.address_limit.turned_off':
-      return on(text.accessSecurity, '', [text.addressLimitOff])
+      return configured(text.accessSecurity, '', [
+        { after: false, before: true, key: 'limitAddresses' },
+      ])
     case 'auth.admin.recovered':
       return account([text.recovered])
     case 'auth.security.changed':
@@ -306,7 +315,7 @@ export function describe(
         before: undefined,
         key,
       }))
-      const { label, value } = settingNote(all[0], locale)
+      const [{ label, value }] = settingNotes(all[0], locale)
       const { notes } = configured('', '', all)
       return on(
         text.webhook,
@@ -401,8 +410,50 @@ function differences(payload: Record<string, unknown>): Change[] {
     )
 }
 
+interface Note {
+  label: string
+  value: string
+}
+
+/** Old and new value of a setting, or which addresses came and went. */
+function settingNotes(change: Change, locale: Locale): Note[] {
+  return change.key === 'allowedAddresses'
+    ? addressNotes(change, locale)
+    : [settingNote(change, locale)]
+}
+
+function addressNotes({ after, before, key }: Change, locale: Locale): Note[] {
+  const text = TEXT[locale]
+  const listed = (setting: unknown) =>
+    new Map(
+      (Array.isArray(setting) ? setting : []).map((entry) => {
+        const { note, range } = object(entry)
+        return [string(range), string(note)]
+      }),
+    )
+  const [old, now] = [listed(before), listed(after)]
+  const ranges = {
+    added: [...now.keys()].filter((range) => !old.has(range)),
+    // Only what people wrote next to it.
+    changed: [...now.keys()].filter(
+      (range) => old.has(range) && old.get(range) !== now.get(range),
+    ),
+    removed: [...old.keys()].filter((range) => !now.has(range)),
+  }
+  return (['added', 'removed', 'changed'] as const).flatMap((what) =>
+    ranges[what].length > 0
+      ? [
+          {
+            label: `${text.settings[key]} ${text.addresses[what]}`,
+            value: ranges[what].join(', '),
+          },
+        ]
+      : [],
+  )
+}
+
 /** Old and new value of a setting, unless it has none that fits into a line. */
-function settingNote({ after, before, key }: Change, locale: Locale) {
+function settingNote({ after, before, key }: Change, locale: Locale): Note {
   const text = TEXT[locale]
   const label = text.settings[key] ?? key
   // Nobody may read these, so they only tell that there is another one.
@@ -410,7 +461,12 @@ function settingNote({ after, before, key }: Change, locale: Locale) {
   const unit = Object.entries(text.units).find(([end]) => key.endsWith(end))
   const words = (setting: unknown) => {
     if (typeof setting === 'boolean') {
-      if (key === 'enabled') return setting ? text.used : text.notUsed
+      if (key === 'altTextRequired') {
+        return setting ? text.altTexts.on : text.altTexts.off
+      }
+      if (key === 'enabled' || key === 'limitAddresses') {
+        return setting ? text.used : text.notUsed
+      }
       return setting ? text.on : text.off
     }
     if (typeof setting === 'number') return `${setting}${unit?.[1] ?? ''}`
@@ -419,9 +475,7 @@ function settingNote({ after, before, key }: Change, locale: Locale) {
       const names = strings(setting)
       return names.map((name) => text.webhookEvents[name] ?? name).join(', ')
     }
-    return key === 'allowedAddresses' && Array.isArray(setting)
-      ? text.addresses(setting.length)
-      : ''
+    return ''
   }
   const [old, now] = [words(before), words(after)]
   if (!old || !now || old === now) {
