@@ -1,7 +1,6 @@
 //! Finds content by what is written in it, in every language of the site.
 
 mod excerpt;
-mod index;
 mod routes;
 
 yeollin_plugin::yeollin_plugin! {
@@ -12,5 +11,5 @@ yeollin_plugin::yeollin_plugin! {
     description: "Finds the titles and text of all content.",
     description_ko: "모든 콘텐츠의 제목과 내용을 찾습니다.",
     needs_content: true,
-    on_init: index::create,
+    on_init: yeollin_plugin::yeollin_core::content_index::create,
 }

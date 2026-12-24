@@ -5,13 +5,18 @@
 use std::collections::HashMap;
 
 use axum::{body::Body, extract::Query, http::Response, Extension, Json};
-use sea_orm::{ColumnTrait, Condition, ConnectionTrait, DatabaseConnection, EntityTrait, QueryFilter};
+use sea_orm::{
+    sea_query::{ExprTrait, SimpleExpr},
+    ColumnTrait, Condition, ConnectionTrait, DatabaseConnection, EntityTrait, QueryFilter,
+};
 use serde::{Deserialize, Serialize};
 use vespera::Schema;
 use yeollin_plugin::{
     yeollin_core::{
-        entry_in, entry_published_by, entry_translated_into, ContentLanguages, ContentQuery,
-        ContentSort, Images, MissingTranslation, PublishedContent, SortOrder,
+        content_index::{entry_says, update, words_of},
+        entry_in, entry_published_by, entry_translated_into, ContentCollections,
+        ContentLanguages, ContentQuery, ContentSort, Images, MissingTranslation,
+        PublishedContent, SortOrder,
     },
     ContentRecord, ContentStatus, PluginError, PluginResult, RuntimeStorage,
     DEFAULT_CONTENT_PAGE_SIZE,
@@ -23,7 +28,7 @@ use crate::{
     models::{attachments, categories, posts},
     names,
     post::{entry_ids, repository, PostFields},
-    visibility::{Clock, PostStatus},
+    visibility::{neighbors, Clock, Neighbor, PostStatus},
 };
 
 #[derive(Debug, Deserialize, Schema)]
@@ -61,6 +66,9 @@ pub struct PublicPostsQuery {
     /// ID of a category.
     pub category: Option<String>,
     pub locale: Option<String>,
+    /// Words of 2 to 200 letters in all. Finds posts that have every one of them in the
+    /// title or the text that this answers with, also as a part of a longer word.
+    pub search: Option<String>,
     pub page: Option<u64>,
     /// 20 when left out, at most 100.
     pub page_size: Option<u64>,
@@ -69,7 +77,7 @@ pub struct PublicPostsQuery {
 #[derive(Debug, Serialize, Schema)]
 #[serde(rename_all = "camelCase")]
 pub struct PublicPostsResponse {
-    /// Pinned posts first, then the newest.
+    /// Pinned posts first, then the newest. Without pinned ones first if there is a search.
     pub posts: Vec<PublicPostSummary>,
     pub total: u64,
     pub page: u64,
@@ -113,12 +121,23 @@ pub struct PublicPost {
     pub pinned: bool,
     /// The same in every language.
     pub attachments: Vec<PublicAttachment>,
+    /// The post of the board that was published right before this one, whether or not one
+    /// of them is pinned.
+    pub previous: Option<PublicNeighbor>,
+    /// The one that was published right after it.
+    pub next: Option<PublicNeighbor>,
     pub published_at: Option<String>,
     pub updated_at: String,
     /// Language of the title and the fields.
     pub locale: String,
     /// False when the default language stands in for the one asked for.
     pub translated: bool,
+}
+
+#[derive(Debug, Serialize, Schema)]
+pub struct PublicNeighbor {
+    pub number: i32,
+    pub title: String,
 }
 
 #[derive(Debug, Serialize, Schema)]
@@ -180,6 +199,7 @@ pub async fn public_boards(
 pub async fn public_posts(
     Extension(db): Extension<DatabaseConnection>,
     Extension(images): Extension<Images>,
+    Extension(collections): Extension<ContentCollections>,
     Query(query): Query<PublicPostsQuery>,
 ) -> Result<Json<PublicPostsResponse>, PluginError> {
     let languages = ContentLanguages::load(&db).await?;
@@ -198,10 +218,12 @@ pub async fn public_posts(
     }
     let mut only = vec![entry_published_by(clock.now, true)];
     only.push(entry_in(entry_ids(&board.board.id, own)));
-    let other = locale.filter(|locale| *locale != languages.default);
-    if let (Some(locale), MissingTranslation::Empty) = (other, languages.missing_translation) {
-        let public = languages.other(locale).is_some_and(|language| language.public);
-        only.push(entry_translated_into(if public { locale } else { "" }));
+    only.extend(needed_language(&languages, locale).map(entry_translated_into));
+    let search = query.search.as_deref().map(str::trim).filter(|search| !search.is_empty());
+    if let Some(search) = search {
+        let words = words_of(search)?;
+        update(&db, &collections, &languages.default).await?;
+        only.push(shown_text_says(&words, &languages, locale));
     }
     let pinned = vec![posts::Column::Pinned.eq(true)];
     let repository = repository(db.clone(), images);
@@ -213,9 +235,7 @@ pub async fn public_posts(
             sort: ContentSort::PublishedAt,
             order: SortOrder::Desc,
             only,
-            first: board
-                .board
-                .pinning_enabled
+            first: (board.board.pinning_enabled && search.is_none())
                 .then(|| entry_in(entry_ids(&board.board.id, pinned))),
             ..ContentQuery::default()
         })
@@ -271,7 +291,20 @@ pub async fn public_post(
     let (board, record) = seen.ok_or_else(missing)?;
     let files = of_post(&db, &own.entry_id).await?;
     let locale = query.locale.as_deref();
+    let clock = Clock::read(&db).await?;
+    let beside = neighbors(&db, &clock, &own, needed_language(&languages, locale)).await?;
     let repository = repository(db, images);
+    let mut titles = [None, None];
+    for (title, neighbor) in titles.iter_mut().zip(beside) {
+        let Some(Neighbor { entry, number }) = neighbor else { continue };
+        let record = repository.get(&entry).await?;
+        let shown = repository.shown_in(vec![record], locale).await?.pop();
+        *title = shown.map(|shown| PublicNeighbor {
+            number,
+            title: shown.record.title,
+        });
+    }
+    let [previous, next] = titles;
     let content = repository.shown_in(vec![record], locale).await?.pop().ok_or_else(missing)?;
     Ok(Json(PublicPost {
         number: own.number,
@@ -279,6 +312,8 @@ pub async fn public_post(
         pinned: own.pinned && board.board.pinning_enabled,
         board: board.board.slug,
         attachments: files.into_iter().map(PublicAttachment::from).collect(),
+        previous,
+        next,
         title: content.record.title,
         fields: content.record.fields,
         published_at: content.record.published_at,
@@ -306,6 +341,36 @@ pub async fn public_file(
     }
     // Browsers ask every time, because the post may be gone by then.
     serve(&storage, file, "no-cache").await
+}
+
+/// The language into which a post has to be translated, or visitors would get an empty one.
+/// No post has the empty one, which stands for a language that is not public.
+fn needed_language<'a>(languages: &ContentLanguages, locale: Option<&'a str>) -> Option<&'a str> {
+    let empty = languages.missing_translation == MissingTranslation::Empty;
+    let other = locale.filter(|locale| empty && *locale != languages.default)?;
+    Some(if is_public(languages, other) { other } else { "" })
+}
+
+fn is_public(languages: &ContentLanguages, locale: &str) -> bool {
+    languages.other(locale).is_some_and(|language| language.public)
+}
+
+/// Posts with the words in what visitors get in the language, which is the default one
+/// where a translation is missing.
+fn shown_text_says(
+    words: &[String],
+    languages: &ContentLanguages,
+    locale: Option<&str>,
+) -> SimpleExpr {
+    let in_default = entry_says(words, &languages.default);
+    let Some(locale) = locale.filter(|locale| is_public(languages, locale)) else {
+        return in_default;
+    };
+    let translated = || entry_translated_into(locale);
+    Condition::any()
+        .add(Condition::all().add(translated()).add(entry_says(words, locale)))
+        .add(Condition::all().add(translated().not()).add(in_default))
+        .into()
 }
 
 /// The post with its board, if visitors can see it now.

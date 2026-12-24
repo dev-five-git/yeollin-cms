@@ -6,6 +6,7 @@ mod content;
 mod content_collections;
 mod content_conditions;
 mod content_copies;
+pub mod content_index;
 mod content_languages;
 mod content_texts;
 mod content_trash;

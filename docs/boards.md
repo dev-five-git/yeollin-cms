@@ -36,6 +36,7 @@ in the language comes in the default one.
 |-----------|---------|
 | `board` | Slug of the board. |
 | `category` | ID of one of its categories. |
+| `search` | Words to look for, 2 to 200 letters in all. |
 | `locale` | Language code. |
 | `page`, `pageSize` | 20 on a page, at most 100. |
 
@@ -64,6 +65,12 @@ in the language comes in the default one.
 Pinned posts come first, also within a category, and then the newest. Mark them with
 `pinned` if your list looks different for them.
 
+`search` finds posts that have every one of the words in the title or the text, also as a
+part of a longer word. It looks into what the list answers with in the language, so a post
+whose translation is missing is found by its text in the default one. The newest come
+first then, and pinned posts have no place of their own. An empty `search` counts as none,
+and a single letter answers `400`.
+
 If the board has another slug by now, the answer is `410` with the code `MOVED` and the
 present slug in `movedTo`. Send your visitor there.
 
@@ -75,6 +82,11 @@ other post ever gets the number. Use it in the addresses of your site.
 `attachments` lists the files of the post in order, each with its `name`, `mimeType`,
 `sizeBytes`, and the `url` to download it from. The address answers `404` as soon as
 visitors cannot see the post any more.
+
+`previous` is the post of the board that was published right before this one, and `next`
+the one right after it, each with its `number` and `title`, or `null` at either end. Pinned
+posts stand where their date puts them. Both skip what a list in the same language would
+leave out.
 
 The answer has `fields` with the `body` as HTML that is safe to show, `heroImage`, and
 `heroAlt`, and `board` with the present slug of its board. Images refer to the media

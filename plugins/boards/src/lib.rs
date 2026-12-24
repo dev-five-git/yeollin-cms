@@ -15,7 +15,8 @@ pub mod routes;
 mod trash;
 mod visibility;
 
-use yeollin_plugin::PluginJob;
+use sea_orm::DatabaseConnection;
+use yeollin_plugin::{yeollin_core::content_index, PluginJob};
 
 pub(crate) const PLUGIN_NAME: &str = "boards";
 /// The largest file that a board can take, and what surrounds it.
@@ -32,11 +33,18 @@ yeollin_plugin::yeollin_plugin! {
     runtime_storage: true,
     request_body_limit: REQUEST_BODY_BYTES,
     own_content: [post::content()],
+    on_init: initialize,
     trash: [trash::boards(), trash::posts()],
     jobs: [
         PluginJob::new("visibility", visibility::PAUSE, visibility::watch),
         PluginJob::new("unsaved attachments", attachments::PAUSE, attachments::forget_unsaved),
     ],
+}
+
+/// Sites search posts, also without the `search` plugin.
+async fn initialize(db: DatabaseConnection) -> anyhow::Result<()> {
+    vespertide::vespertide_migration!(&db).await?;
+    content_index::create(db).await
 }
 
 pub use models::{boards, categories, old_slugs, posts};

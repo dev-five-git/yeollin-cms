@@ -144,6 +144,57 @@ async fn changed(db: &impl ConnectionTrait, clock: &Clock) -> PluginResult<Vec<S
         .collect::<Result<_, _>>()?)
 }
 
+/// A post beside another one in its board.
+pub(crate) struct Neighbor {
+    pub entry: String,
+    pub number: i32,
+}
+
+/// The posts that visitors see right before and right after another one, by the time when
+/// they were published. Only those with a finished translation if there is a language.
+pub(crate) async fn neighbors(
+    db: &impl ConnectionTrait,
+    clock: &Clock,
+    post: &posts::Model,
+    translated: Option<&str>,
+) -> PluginResult<[Option<Neighbor>; 2]> {
+    let translation = match translated {
+        Some(_) => {
+            "AND EXISTS (SELECT 1 FROM content_translations text
+                 WHERE text.entry_id = entry.id AND text.locale = ? AND text.complete)"
+        }
+        None => "",
+    };
+    let mut found = [None, None];
+    // Lists have posts of the same time in the order of their IDs.
+    for (place, (than, by_time, by_id)) in
+        [(("<", ">"), "DESC", "ASC"), ((">", "<"), "ASC", "DESC")].into_iter().enumerate()
+    {
+        let sql = format!(
+            "SELECT entry.id, post.number FROM boards_posts post
+             JOIN boards_boards board ON board.id = post.board_id
+             JOIN content_entries entry ON entry.id = post.entry_id
+             JOIN content_entries this ON this.id = ?
+             WHERE post.board_id = ? AND {VISIBLE} {translation}
+                 AND (entry.published_at {} this.published_at
+                     OR (entry.published_at = this.published_at AND entry.id {} this.id))
+             ORDER BY entry.published_at {by_time}, entry.id {by_id} LIMIT 1",
+            than.0, than.1
+        );
+        let mut values: Vec<Value> = vec![post.entry_id.as_str().into(), post.board_id.as_str().into()];
+        values.extend(clock.values());
+        values.extend(translated.map(Value::from));
+        let query = Statement::from_sql_and_values(db.get_database_backend(), sql, values);
+        if let Some(row) = db.query_one_raw(query).await? {
+            found[place] = Some(Neighbor {
+                entry: row.try_get("", "id")?,
+                number: row.try_get("", "number")?,
+            });
+        }
+    }
+    Ok(found)
+}
+
 /// Runs now and then, so that planned posts are told in time. After the server was
 /// off, it tells what has changed in the meantime.
 pub(crate) async fn watch(context: JobContext) -> anyhow::Result<()> {
