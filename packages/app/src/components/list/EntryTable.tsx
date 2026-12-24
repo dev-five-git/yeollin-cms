@@ -11,6 +11,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import type { MouseEvent, ReactNode } from 'react'
 
+import { TintedGround } from '@/components/common/Badge'
 import { Button } from '@/components/common/Button'
 import { Skeleton } from '@/components/common/Skeleton'
 import type { ListQuery } from '@/lib/content'
@@ -398,7 +399,9 @@ export function EntryTable<T extends { id: string }>({
                     </Box>
                     {columns.map((column) => (
                       <Box key={column.key} {...cell} as="td">
-                        {column.cell(entry)}
+                        <TintedGround tinted={has(entry.id)}>
+                          {column.cell(entry)}
+                        </TintedGround>
                       </Box>
                     ))}
                     {rowAction && (
@@ -450,7 +453,9 @@ export function EntryTable<T extends { id: string }>({
                   {select(entry)}
                 </Box>
                 <VStack flex="1" gap="6px" minW="0">
-                  {card(entry)}
+                  <TintedGround tinted={has(entry.id)}>
+                    {card(entry)}
+                  </TintedGround>
                 </VStack>
                 {rowAction && (
                   <Box flexShrink={0} m="-8px">
