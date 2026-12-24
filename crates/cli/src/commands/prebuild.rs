@@ -1458,6 +1458,7 @@ mod assembly_tests {
             frontend_path: Some(dir.to_string_lossy().into_owned()),
             settings: None,
             collections: vec![],
+            own_content: vec![],
         }
     }
 
