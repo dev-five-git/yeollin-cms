@@ -6,12 +6,15 @@ export function Card({
   aside,
   children,
   description,
+  gap = '16px',
   title,
 }: {
   /** Shown at the end of the title row, for example a status badge. */
   aside?: ReactNode
   children: ReactNode
   description?: string
+  /** Between the title and the parts below it. */
+  gap?: string
   /** Left out if the title of the page says it already. */
   title?: string
 }) {
@@ -21,7 +24,7 @@ export function Card({
       bg="$containerBackground"
       border="solid 1px $borderLight"
       borderRadius="12px"
-      gap="16px"
+      gap={gap}
       p={['16px', '24px']}
     >
       {title && (

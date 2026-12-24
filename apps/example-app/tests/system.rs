@@ -2267,7 +2267,7 @@ async fn assembled_system_validates_private_form_submissions() {
     assert_eq!(quota.status(), 429, "the form's public quota is enforced");
 
     let inbox: Value = client
-        .get(server.url(&format!("/api/forms/{form_id}/submissions")))
+        .get(server.url(&format!("/api/forms/submissions?formId={form_id}")))
         .bearer_auth(&token)
         .send()
         .await
@@ -2276,11 +2276,9 @@ async fn assembled_system_validates_private_form_submissions() {
         .await
         .unwrap();
     assert_eq!(inbox["total"], 1);
-    assert_eq!(
-        inbox["submissions"][0]["values"]["email"],
-        "ada@example.com"
-    );
-    assert_eq!(inbox["submissions"][0]["values"]["terms"], true);
+    let answers = &inbox["submissions"][0]["answers"];
+    assert_eq!(answers[0]["value"], "ada@example.com");
+    assert_eq!(answers[1]["value"], true);
 
     let db = Database::connect(server.database_url()).await.unwrap();
     let event = db

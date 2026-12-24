@@ -141,7 +141,6 @@ fn every_plugin_route_lives_under_its_declared_namespace() {
             "/api/forms/submit",
             "/api/forms/submit-files",
             "/api/forms/{id}",
-            "/api/forms/{id}/submissions",
             "/api/media",
             "/api/media/file",
             "/api/media/rules",

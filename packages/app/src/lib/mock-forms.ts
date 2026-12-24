@@ -39,6 +39,19 @@ const EVENT_FIELDS = [
 
 const LETTER_FIELDS = [field('email', '이메일', 'email', { required: true })]
 
+const SURVEY_FIELDS = [
+  field('score', '홈페이지가 도움이 되었나요?', 'select', {
+    options: ['매우 그렇다', '그렇다', '보통이다', '그렇지 않다'],
+    required: true,
+  }),
+  field('visits', '한 달에 몇 번 방문하나요?', 'number'),
+  field('opinion', '바라는 점', 'textarea', {
+    placeholder: '예: 행사 일정을 달력으로 보고 싶어요',
+  }),
+  // From before there was a kind for consent.
+  field('terms', '개인정보 수집에 동의합니다.', 'checkbox', { required: true }),
+]
+
 const PEOPLE = [
   ['김하늘', 'sky'],
   ['이도윤', 'doyun'],
@@ -76,6 +89,15 @@ export const demoForms = () => [
     EVENT_FIELDS,
   ),
   form('letter-form', '뉴스레터 신청', '매달 한 번 보냅니다.', LETTER_FIELDS),
+  {
+    ...form(
+      'survey-form',
+      '홈페이지 만족도 조사',
+      '2026 하반기',
+      SURVEY_FIELDS,
+    ),
+    enabled: false,
+  },
 ]
 
 /** Newest first. The latest are from today, so every period has some. */

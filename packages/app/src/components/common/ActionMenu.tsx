@@ -1,0 +1,193 @@
+'use client'
+
+import { Button, Flex, Text, VStack } from '@devup-ui/react'
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from 'react'
+
+import { ActionSheet, type SheetAction } from './ActionSheet'
+
+/** What the button needs that opens the menu. */
+export interface MenuTrigger {
+  'aria-expanded': boolean
+  'aria-haspopup': 'menu'
+  id: string
+  onClick: () => void
+}
+
+interface Place {
+  bottom?: number
+  right: number
+  top?: number
+}
+
+const GAP = 4
+const EDGE = 16
+/** Below this width the actions come up in a sheet. */
+const DESKTOP = '(min-width: 640px)'
+
+/**
+ * Actions behind one button: a list next to it, or a sheet on mobile.
+ * Figma: 10:14966 and 124:169045.
+ */
+export function ActionMenu({
+  actions,
+  children,
+  id,
+  label,
+  mobileActions = actions,
+  width = 184,
+}: {
+  actions: SheetAction[]
+  children: (trigger: MenuTrigger) => ReactNode
+  id: string
+  /** What the actions apply to. */
+  label: string
+  /** If there are more on mobile, where rows show less. */
+  mobileActions?: SheetAction[]
+  /** In pixels. */
+  width?: number
+}) {
+  const menu = useRef<HTMLDivElement>(null)
+  const [place, setPlace] = useState<Place | null>(null)
+  const [sheet, setSheet] = useState(false)
+
+  const options = () => [
+    ...(menu.current?.querySelectorAll<HTMLElement>('[role=menuitem]') ?? []),
+  ]
+
+  const open = () => {
+    if (!window.matchMedia(DESKTOP).matches) return setSheet(true)
+    if (place) return setPlace(null)
+    const box = document.getElementById(id)?.getBoundingClientRect()
+    if (!box) return
+    const height = actions.length * 40 + 18
+    const right = document.documentElement.clientWidth - box.right
+    // Above the button where there is no room below.
+    setPlace(
+      box.bottom + GAP + height + EDGE > window.innerHeight && box.top > height
+        ? { bottom: window.innerHeight - box.top + GAP, right }
+        : { right, top: box.bottom + GAP },
+    )
+  }
+
+  const opened = place !== null
+  useEffect(() => {
+    if (!opened) return
+    options()[0]?.focus({ preventScroll: true })
+    const close = () => setPlace(null)
+    const dismiss = (event: PointerEvent) => {
+      const target = event.target as Element
+      if (!menu.current?.contains(target) && !target.closest(`#${id}`)) close()
+    }
+    document.addEventListener('pointerdown', dismiss)
+    // It does not move with the page.
+    window.addEventListener('scroll', close, true)
+    window.addEventListener('resize', close)
+    return () => {
+      document.removeEventListener('pointerdown', dismiss)
+      window.removeEventListener('scroll', close, true)
+      window.removeEventListener('resize', close)
+    }
+  }, [id, opened])
+
+  const back = () => {
+    setPlace(null)
+    document.getElementById(id)?.focus()
+  }
+
+  const handleKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    const all = options()
+    const index = all.indexOf(document.activeElement as HTMLElement)
+    const next = {
+      ArrowDown: (index + 1) % all.length,
+      ArrowUp: (index - 1 + all.length) % all.length,
+      End: all.length - 1,
+      Home: 0,
+    }[event.key]
+    if (next !== undefined) {
+      event.preventDefault()
+      all[next]?.focus()
+    } else if (event.key === 'Escape') {
+      event.preventDefault()
+      back()
+    } else if (event.key === 'Tab') {
+      setPlace(null)
+    }
+  }
+
+  return (
+    <>
+      {children({
+        'aria-expanded': opened || sheet,
+        'aria-haspopup': 'menu',
+        id,
+        onClick: open,
+      })}
+      {place && (
+        <VStack
+          ref={menu}
+          aria-label={label}
+          bg="$containerBackground"
+          border="solid 1px $border"
+          borderRadius="12px"
+          boxShadow="0 4px 16px $shadow"
+          onKeyDown={handleKey}
+          p="8px"
+          pos="fixed"
+          role="menu"
+          style={{ ...place, width }}
+          zIndex={20}
+        >
+          {actions.map((action) => (
+            <Button
+              key={action.label}
+              _disabled={{ color: '$gray400', cursor: 'not-allowed' }}
+              _focusVisible={{
+                boxShadow: 'inset 0 0 0 2px $primary',
+                outline: 'none',
+              }}
+              _hover={{ bg: '$gray100' }}
+              alignItems="center"
+              bg="transparent"
+              border="none"
+              borderRadius="8px"
+              color="$text"
+              cursor="pointer"
+              disabled={action.disabled}
+              display="flex"
+              flexShrink={0}
+              gap="12px"
+              h="40px"
+              onClick={() => {
+                back()
+                action.onSelect()
+              }}
+              px="12px"
+              role="menuitem"
+              tabIndex={-1}
+              textAlign="left"
+              type="button"
+            >
+              <Flex aria-hidden="true" color="$caption" flexShrink={0}>
+                {action.icon}
+              </Flex>
+              <Text typography="body">{action.label}</Text>
+            </Button>
+          ))}
+        </VStack>
+      )}
+      <ActionSheet
+        actions={mobileActions}
+        label={label}
+        large
+        onClose={() => setSheet(false)}
+        open={sheet}
+      />
+    </>
+  )
+}

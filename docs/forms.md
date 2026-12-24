@@ -1,7 +1,8 @@
 # Forms plugin
 
-`forms` supplies one administrator screen at `/forms`, a public form-definition
-endpoint, and a public submission endpoint. It is registered in
+`forms` supplies the list of forms at `/forms` with an editor at `/forms?edit=<ID>`,
+an inbox at `/forms/submissions`, a public form-definition endpoint, and a public
+submission endpoint. It is registered in
 `apps/example-app`; another application registers it in the usual way:
 
 ```bash
@@ -14,8 +15,10 @@ yeollin plugin doctor
 
 Administrators create forms in the **Forms** screen. A form has a display name,
 description, success message, enabled switch, hourly submission limit, and 1–20
-fields. Field IDs are stable lowercase kebab-case names; changing an ID creates
-a different value in future submissions.
+fields. Fields are put in order by dragging or with the arrow keys. A field gets
+a stable lowercase kebab-case ID when it is added and keeps it when it is renamed
+or moved; answers are stored under it. The editor warns before it saves a form
+that asks for an email address, a phone number, or files without a consent field.
 
 | Kind | Asks for | Answer |
 |---|---|---|
