@@ -1675,6 +1675,13 @@ pub fn normalize_slug(value: &str) -> Result<String, ContentError> {
     Ok(slug)
 }
 
+/// A normalized slug with a number, such as `about-2`, that is not too long either.
+pub fn numbered_slug(slug: &str, number: u32) -> String {
+    let end = format!("-{number}");
+    let kept = slug.len().min(100 - end.len());
+    format!("{}{end}", slug[..kept].trim_end_matches('-'))
+}
+
 fn random_id() -> String {
     rand::random::<[u8; 16]>()
         .iter()

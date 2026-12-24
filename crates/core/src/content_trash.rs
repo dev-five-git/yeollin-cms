@@ -10,7 +10,7 @@ use crate::{
     content::{ensure_slug_available, first_published_at},
     language_change::relocate,
     models::{content_deletions, content_entries, content_old_slugs, content_translations, trash},
-    normalize_slug, ContentCollections, ContentError, ContentLanguages, ContentRestored, ContentStatus, Discarded,
+    normalize_slug, numbered_slug, ContentCollections, ContentError, ContentLanguages, ContentRestored, ContentStatus, Discarded,
     EventTransaction, Trash,
 };
 
@@ -141,10 +141,7 @@ pub async fn suggest_slug(
 ) -> Result<String, ContentError> {
     let EntryInTrash { entry, .. } = serde_json::from_value(item.data.clone())?;
     for number in 2.. {
-        // A slug has at most 100 letters.
-        let end = format!("-{number}");
-        let kept = entry.slug.len().min(100 - end.len());
-        let slug = format!("{}{end}", entry.slug[..kept].trim_end_matches('-'));
+        let slug = numbered_slug(&entry.slug, number);
         match ensure_slug_available(transaction.connection(), &entry.collection, &slug, None).await
         {
             Ok(()) => return Ok(slug),

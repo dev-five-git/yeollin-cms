@@ -1,0 +1,107 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/model.schema.json",
+  "name": "boards",
+  "description": "Boards that administrators make, with what their posts can have",
+  "columns": [
+    {
+      "name": "id",
+      "type": "text",
+      "nullable": false,
+      "primary_key": true
+    },
+    {
+      "name": "slug",
+      "type": "text",
+      "nullable": false
+    },
+    {
+      "name": "names",
+      "type": "json",
+      "nullable": false,
+      "comment": "By language"
+    },
+    {
+      "name": "position",
+      "type": "integer",
+      "nullable": false,
+      "default": 0,
+      "index": true,
+      "comment": "Place in the menu"
+    },
+    {
+      "name": "in_menu",
+      "type": "boolean",
+      "nullable": false,
+      "default": true
+    },
+    {
+      "name": "public",
+      "type": "boolean",
+      "nullable": false,
+      "default": true,
+      "comment": "Whether the public API has it"
+    },
+    {
+      "name": "categories_enabled",
+      "type": "boolean",
+      "nullable": false,
+      "default": false
+    },
+    {
+      "name": "attachments_enabled",
+      "type": "boolean",
+      "nullable": false,
+      "default": true
+    },
+    {
+      "name": "attachment_max_mb",
+      "type": "integer",
+      "nullable": false,
+      "default": 20
+    },
+    {
+      "name": "pinning_enabled",
+      "type": "boolean",
+      "nullable": false,
+      "default": true
+    },
+    {
+      "name": "periods_enabled",
+      "type": "boolean",
+      "nullable": false,
+      "default": false
+    },
+    {
+      "name": "approval_enabled",
+      "type": "boolean",
+      "nullable": false,
+      "default": false
+    },
+    {
+      "name": "created_by",
+      "type": "text",
+      "nullable": false
+    },
+    {
+      "name": "created_at",
+      "type": "timestamptz",
+      "nullable": false,
+      "default": "NOW()"
+    },
+    {
+      "name": "updated_at",
+      "type": "timestamptz",
+      "nullable": false,
+      "default": "NOW()"
+    }
+  ],
+  "constraints": [
+    {
+      "type": "unique",
+      "name": "uq_boards_boards_slug",
+      "columns": [
+        "slug"
+      ]
+    }
+  ]
+}

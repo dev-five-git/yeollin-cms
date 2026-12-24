@@ -5,7 +5,8 @@ use std::{future::Future, pin::Pin};
 use sea_orm::{ActiveModelTrait, ConnectionTrait, EntityTrait, Set};
 use serde::Serialize;
 use yeollin_plugin::{
-    Discarded, Event, EventTransaction, PluginError, PluginResult, Trash, TrashKind, WidgetText,
+    Discarded, Event, EventTransaction, PluginError, PluginResult, Restored, Restoring, Trash,
+    TrashKind, WidgetText,
 };
 
 use crate::{models::asset, routes::MediaResponse, PLUGIN_NAME};
@@ -39,9 +40,8 @@ pub(crate) async fn discard(
 /// Content that refers to the file shows it again, as its address is the same.
 fn restore<'a>(
     transaction: &'a mut EventTransaction,
-    item: Discarded,
-    actor: String,
-) -> Pin<Box<dyn Future<Output = PluginResult<()>> + Send + 'a>> {
+    Restoring { item, actor, .. }: Restoring,
+) -> Pin<Box<dyn Future<Output = PluginResult<Restored>> + Send + 'a>> {
     Box::pin(async move {
         let media: MediaResponse = serde_json::from_value(item.data).map_err(unreadable)?;
         asset::ActiveModel {
@@ -57,7 +57,7 @@ fn restore<'a>(
         .insert(transaction.connection())
         .await?;
         transaction.emit(&MediaRestored { actor, media }).await?;
-        Ok(())
+        Ok(Restored::Done)
     })
 }
 

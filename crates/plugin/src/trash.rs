@@ -10,13 +10,31 @@ use yeollin_core::{content_trash_kind, Discarded, EventTransaction};
 
 use crate::{PluginError, WidgetText};
 
-/// Writes an item back that has just left the trash, for the administrator with
-/// this username.
+/// Writes an item back that has just left the trash.
 pub type Restore = for<'a> fn(
     &'a mut EventTransaction,
-    Discarded,
-    String,
-) -> Pin<Box<dyn Future<Output = Result<(), PluginError>> + Send + 'a>>;
+    Restoring,
+) -> Pin<Box<dyn Future<Output = Result<Restored, PluginError>> + Send + 'a>>;
+
+/// What an administrator wants back.
+pub struct Restoring {
+    pub item: Discarded,
+    /// Username of the administrator.
+    pub actor: String,
+    /// Another slug for it, after its own one was [`Restored::SlugTaken`].
+    pub slug: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Restored {
+    Done,
+    /// Something else has its slug by now, so the item stays in the trash.
+    SlugTaken {
+        slug: String,
+        /// One that is free, such as `about-2`.
+        suggestion: String,
+    },
+}
 
 #[derive(Clone, Debug)]
 pub struct TrashKind {

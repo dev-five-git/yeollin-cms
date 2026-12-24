@@ -680,6 +680,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "boards"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "chrono",
+ "rand 0.10.5",
+ "rstest",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "tracing",
+ "vespera",
+ "vespertide",
+ "yeollin-plugin",
+]
+
+[[package]]
 name = "borsh"
 version = "1.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1421,6 +1439,7 @@ dependencies = [
  "audit-log",
  "auth",
  "axum",
+ "boards",
  "content",
  "dashboard",
  "data-encoding",

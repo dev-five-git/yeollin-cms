@@ -9,7 +9,8 @@ use yeollin_plugin::{
         list_trash, purge_trash, restore_content, suggest_slug, take_from_trash, ContentCollections, ContentError,
         TrashFilter, TRASH_DAYS,
     },
-    Authorize, CurrentUser, EventBus, PluginError, RuntimeStorage, TrashKinds, WidgetText,
+    Authorize, CurrentUser, EventBus, EventTransaction, PluginError, PluginResult, Restored,
+    Restoring, RuntimeStorage, TrashKinds, WidgetText,
 };
 
 const DEFAULT_PAGE_SIZE: u64 = 20;
@@ -183,30 +184,51 @@ pub async fn restore_deleted(
         let kind = kinds.get(&item.kind).ok_or_else(|| {
             PluginError::conflict(format!("No plugin restores `{}`", item.kind))
         })?;
-        if let Some(restore) = kind.restore() {
-            restore(&mut transaction, item, current.sub.clone()).await?;
-        } else {
-            let slug = request.slug.as_deref();
-            match restore_content(&mut transaction, &collections, &current.sub, &item, slug).await {
-                Ok(()) => {}
-                Err(ContentError::DuplicateSlug(slug) | ContentError::OldSlug { slug, .. }) => {
-                    let suggestion = suggest_slug(&transaction, &item).await?;
-                    transaction.rollback().await?;
-                    response.taken.push(TakenSlug {
-                        id,
-                        name: item.name,
-                        slug,
-                        suggestion,
-                    });
-                    continue;
-                }
-                Err(error) => return Err(error.into()),
+        let name = item.name.clone();
+        let wanted = Restoring {
+            item,
+            actor: current.sub.clone(),
+            slug: request.slug.clone(),
+        };
+        let restored = match kind.restore() {
+            Some(restore) => restore(&mut transaction, wanted).await?,
+            None => restore_entry(&mut transaction, &collections, wanted).await?,
+        };
+        match restored {
+            Restored::Done => {
+                transaction.commit().await?;
+                response.restored.push(id);
+            }
+            Restored::SlugTaken { slug, suggestion } => {
+                transaction.rollback().await?;
+                response.taken.push(TakenSlug {
+                    id,
+                    name,
+                    slug,
+                    suggestion,
+                });
             }
         }
-        transaction.commit().await?;
-        response.restored.push(id);
     }
     Ok(Json(response))
+}
+
+/// Entries of content collections, which no plugin has to write back.
+async fn restore_entry(
+    transaction: &mut EventTransaction,
+    collections: &ContentCollections,
+    Restoring { item, actor, slug }: Restoring,
+) -> PluginResult<Restored> {
+    match restore_content(transaction, collections, &actor, &item, slug.as_deref()).await {
+        Ok(()) => Ok(Restored::Done),
+        Err(ContentError::DuplicateSlug(slug) | ContentError::OldSlug { slug, .. }) => {
+            Ok(Restored::SlugTaken {
+                suggestion: suggest_slug(transaction, &item).await?,
+                slug,
+            })
+        }
+        Err(error) => Err(error.into()),
+    }
 }
 
 /// Delete items and their files for good.

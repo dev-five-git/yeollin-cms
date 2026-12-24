@@ -1,0 +1,32 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/model.schema.json",
+  "name": "categories",
+  "description": "Categories of the posts of a board",
+  "columns": [
+    {
+      "name": "id",
+      "type": "text",
+      "nullable": false,
+      "primary_key": true
+    },
+    {
+      "name": "board_id",
+      "type": "text",
+      "nullable": false,
+      "index": true
+    },
+    {
+      "name": "names",
+      "type": "json",
+      "nullable": false,
+      "comment": "By language"
+    },
+    {
+      "name": "position",
+      "type": "integer",
+      "nullable": false,
+      "default": 0
+    }
+  ],
+  "constraints": []
+}

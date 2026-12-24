@@ -1,0 +1,26 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/model.schema.json",
+  "name": "old_slugs",
+  "description": "Slugs that boards had before, so the public API can tell where they went",
+  "columns": [
+    {
+      "name": "slug",
+      "type": "text",
+      "nullable": false,
+      "primary_key": true
+    },
+    {
+      "name": "board_id",
+      "type": "text",
+      "nullable": false,
+      "index": true
+    },
+    {
+      "name": "created_at",
+      "type": "timestamptz",
+      "nullable": false,
+      "default": "NOW()"
+    }
+  ],
+  "constraints": []
+}

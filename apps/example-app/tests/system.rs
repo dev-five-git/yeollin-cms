@@ -4559,6 +4559,7 @@ async fn assembled_system_lets_standard_administrators_do_the_daily_work() {
     // Everything behind the content and engagement menus.
     let mut refused = vec![];
     for path in [
+        "/api/boards",
         "/api/forms",
         "/api/media",
         "/api/media/rules",
@@ -4594,6 +4595,189 @@ async fn assembled_system_lets_standard_administrators_do_the_daily_work() {
     ] {
         assert_eq!(status(Method::GET, path, None).await.0, 403, "{path}");
     }
+}
+
+#[tokio::test]
+async fn assembled_system_makes_boards() {
+    use reqwest::Method;
+
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let (admin, _) = sign_in(&client, &server, ADMIN).await;
+    add_user(&client, &server, &admin, "haneul").await;
+    let (member, _) = sign_in(&client, &server, "haneul").await;
+    let send = async |method: Method, path: &str, token: &str, body: Value| {
+        let request = client.request(method, server.url(path)).bearer_auth(token);
+        let response = request.json(&body).send().await.unwrap();
+        (response.status().as_u16(), response.json::<Value>().await.unwrap_or_default())
+    };
+    let boards = "/api/boards";
+    let order = |list: &Value| -> Vec<String> {
+        let boards = list["boards"].as_array().unwrap().iter();
+        boards.map(|board| board["slug"].as_str().unwrap().to_string()).collect()
+    };
+    let english = serde_json::json!({ "languages": [{ "code": "en", "public": true }] });
+    let (code, answer) = send(Method::PATCH, "/api/site/settings", &admin, english).await;
+    assert_eq!(code, 200, "{answer}");
+
+    let mut ids = vec![];
+    for (slug, name) in [("notice", "공지사항"), ("press", "보도자료"), ("careers", "채용 공고")] {
+        let board = serde_json::json!({ "slug": slug, "names": { "ko": name } });
+        let (code, created) = send(Method::POST, boards, &admin, board).await;
+        assert_eq!(code, 200, "{created}");
+        assert_eq!(created["attachmentMaxMb"], 20);
+        ids.push(created["id"].as_str().unwrap().to_string());
+    }
+    let [notice, press, careers] = &ids[..] else { unreachable!() };
+    let at = |id: &str| format!("{boards}/{id}");
+
+    // Everyone in the admin sees them in the menu. Only administrators change them.
+    let (_, list) = send(Method::GET, boards, &member, Value::Null).await;
+    assert_eq!(order(&list), ["notice", "press", "careers"]);
+    let nothing = serde_json::json!({});
+    for (method, path) in [
+        (Method::POST, boards.to_string()),
+        (Method::PATCH, at(notice)),
+        (Method::DELETE, at(notice)),
+        (Method::PUT, format!("{}/position", at(notice))),
+    ] {
+        assert_eq!(send(method, &path, &member, nothing.clone()).await.0, 403, "{path}");
+    }
+
+    // Two people change different things of the same board.
+    let categories = serde_json::json!({
+        "categoriesEnabled": true,
+        "addCategories": [
+            { "names": { "ko": "공지" } },
+            { "names": { "ko": "행사", "en": "Events" } },
+        ],
+    });
+    let (code, answer) = send(Method::PATCH, &at(notice), &admin, categories).await;
+    assert_eq!(code, 200, "{answer}");
+    let first = answer["categories"][0]["id"].as_str().unwrap();
+    let translated = serde_json::json!({
+        "names": { "en": "Notices" }, "renameCategories": { first: { "en": "News" } },
+    });
+    let (_, answer) = send(Method::PATCH, &at(notice), &admin, translated).await;
+    assert_eq!(answer["names"], serde_json::json!({ "en": "Notices", "ko": "공지사항" }));
+    assert_eq!(answer["categoriesEnabled"], true);
+    let names: Vec<_> = answer["categories"].as_array().unwrap().iter().map(|one| &one["names"]).collect();
+    assert_eq!(
+        names,
+        [
+            &serde_json::json!({ "en": "News", "ko": "공지" }),
+            &serde_json::json!({ "en": "Events", "ko": "행사" }),
+        ]
+    );
+    // A new one between the others, and one that the order does not know.
+    let second = answer["categories"][1]["id"].as_str().unwrap();
+    let sorted = serde_json::json!({
+        "addCategories": [{ "names": { "ko": "기타" } }, { "key": "new", "names": { "ko": "채용" } }],
+        "categoryOrder": [second, "new", first],
+    });
+    let (_, answer) = send(Method::PATCH, &at(notice), &admin, sorted).await;
+    let sorted: Vec<_> =
+        answer["categories"].as_array().unwrap().iter().map(|one| &one["names"]["ko"]).collect();
+    assert_eq!(sorted, ["행사", "채용", "공지", "기타"]);
+    let removal = serde_json::json!({ "removeCategories": [first] });
+    let (_, answer) = send(Method::PATCH, &at(notice), &admin, removal).await;
+    assert_eq!(answer["categories"].as_array().unwrap().len(), 3);
+
+    // The slug before stays taken, for as long as the board remembers it.
+    let moved = serde_json::json!({ "slug": "news", "rememberOldSlug": true });
+    let (_, answer) = send(Method::PATCH, &at(notice), &admin, moved).await;
+    assert_eq!((&answer["slug"], &answer["oldSlugs"][0]["slug"]), (&"news".into(), &"notice".into()));
+    for (change, status, code) in [
+        (serde_json::json!({ "slug": "press" }), 409, "DUPLICATE_SLUG"),
+        (serde_json::json!({ "slug": "notice" }), 409, "OLD_SLUG"),
+        (serde_json::json!({ "slug": "공지" }), 400, "BAD_REQUEST"),
+        (serde_json::json!({ "names": { "ko": " " } }), 400, "NAME_REQUIRED"),
+        (serde_json::json!({ "attachmentMaxMb": 51 }), 400, "BAD_REQUEST"),
+        (
+            serde_json::json!({
+                "addCategories": [{ "names": { "ko": "A" } }, { "names": { "ko": "a" } }],
+            }),
+            409,
+            "DUPLICATE_CATEGORY",
+        ),
+    ] {
+        let (refused, body) = send(Method::PATCH, &at(careers), &admin, change.clone()).await;
+        assert_eq!((refused, &body["code"]), (status, &code.into()), "{change}");
+        if code == "OLD_SLUG" {
+            assert_eq!(body["usedBy"], "공지사항");
+        }
+    }
+
+    // Behind another one, and to the top.
+    let position = |id: &str| format!("{}/position", at(id));
+    let after = serde_json::json!({ "after": careers });
+    let (_, list) = send(Method::PUT, &position(notice), &admin, after).await;
+    assert_eq!(order(&list), ["press", "careers", "news"]);
+    let top = serde_json::json!({ "after": null });
+    let (_, list) = send(Method::PUT, &position(careers), &admin, top).await;
+    assert_eq!(order(&list), ["careers", "press", "news"]);
+    let gone = serde_json::json!({ "after": "gone" });
+    assert_eq!(send(Method::PUT, &position(press), &admin, gone).await.0, 404);
+
+    // Another board takes the slugs while it is in the trash.
+    assert_eq!(send(Method::DELETE, &at(notice), &admin, Value::Null).await.0, 200);
+    assert_eq!(send(Method::GET, &at(notice), &admin, Value::Null).await.0, 404);
+    for slug in ["news", "notice", "news-2"] {
+        let board = serde_json::json!({ "slug": slug, "names": { "ko": slug } });
+        assert_eq!(send(Method::POST, boards, &admin, board).await.0, 200, "{slug}");
+    }
+    let restore = "/api/trash/restore";
+    let mut wanted = serde_json::json!({ "ids": [notice] });
+    let (_, answer) = send(Method::POST, restore, &admin, wanted.clone()).await;
+    assert_eq!(
+        answer["taken"],
+        serde_json::json!([
+            { "id": notice, "name": "공지사항", "slug": "news", "suggestion": "news-3" }
+        ])
+    );
+    wanted["slug"] = "news-3".into();
+    let (_, answer) = send(Method::POST, restore, &admin, wanted).await;
+    assert_eq!(answer["restored"], serde_json::json!([notice]));
+    let (_, list) = send(Method::GET, boards, &member, Value::Null).await;
+    let restored = list["boards"].as_array().unwrap().last().unwrap();
+    assert_eq!((&restored["id"], &restored["slug"]), (&notice.as_str().into(), &"news-3".into()));
+    assert_eq!(restored["oldSlugs"], serde_json::json!([]), "another board has it");
+    assert_eq!(restored["public"], false, "nothing is on the site again by itself");
+    assert_eq!(restored["categories"][0]["names"]["en"], "Events");
+
+    let db = Database::connect(server.writable_database_url()).await.unwrap();
+    let kept = db
+        .query_all_raw(Statement::from_string(
+            DbBackend::Sqlite,
+            "SELECT name, payload FROM events WHERE name LIKE 'boards.%' AND audit ORDER BY id",
+        ))
+        .await
+        .unwrap();
+    let kept: Vec<(String, Value)> = kept
+        .iter()
+        .map(|row| (row.try_get("", "name").unwrap(), row.try_get("", "payload").unwrap()))
+        .collect();
+    let changes: Vec<_> = kept
+        .iter()
+        .filter(|(name, _)| name == "boards.changed")
+        .map(|(_, payload)| {
+            let changes = payload["changes"].as_array().unwrap().iter();
+            changes.map(|change| change["key"].as_str().unwrap()).collect::<Vec<_>>()
+        })
+        .collect();
+    assert_eq!(
+        changes,
+        [
+            vec!["categories", "categoriesEnabled"],
+            vec!["categories", "names"],
+            vec!["categories"],
+            vec!["categories"],
+            vec!["oldSlugs", "slug"],
+            vec!["position"],
+            vec!["position"],
+        ]
+    );
+    assert_eq!(kept.iter().filter(|(name, _)| name == "boards.restored").count(), 1);
 }
 
 #[tokio::test]
@@ -4665,7 +4849,7 @@ async fn assembled_system_keeps_deleted_things_in_the_trash() {
     let newest = &listed["items"][0];
     assert_eq!((&newest["name"], &newest["deletedBy"]), (&"logo.png".into(), &"haneul".into()));
     let kinds: Vec<_> = listed["kinds"].as_array().unwrap().iter().map(|kind| &kind["name"]).collect();
-    assert_eq!(kinds, ["content.pages", "media"]);
+    assert_eq!(kinds, ["content.pages", "boards", "media"]);
     for (query, name) in [("kind=content.pages", "소개"), ("search=LOGO", "logo.png"), ("order=asc", "소개")] {
         let (_, found) = send(Method::GET, &format!("{trash}?{query}"), &admin, Value::Null).await;
         assert_eq!(found["items"][0]["name"], name, "{query}");
