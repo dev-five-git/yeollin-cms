@@ -3,9 +3,10 @@
 import { Box, css, Flex, Text, VStack } from '@devup-ui/react'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/ssr/ArrowLeft'
 import Link from 'next/link'
-import type { ReactNode } from 'react'
+import { type ReactNode, useEffect, useRef } from 'react'
 
 import { Button } from '@/components/common/Button'
+import { IconButton } from '@/components/common/IconButton'
 import { useLocale } from '@/lib/locale'
 
 /** Secondary button for the title row. Only its icon fits on mobile. */
@@ -38,12 +39,34 @@ export function PageAction({
   )
 }
 
+/** Only on mobile, in place of the title row. */
+function BackToList({ onBack, title }: { onBack: () => void; title: string }) {
+  const locale = useLocale()
+  const row = useRef<HTMLDivElement>(null)
+  // What was focused is hidden now.
+  useEffect(() => row.current?.querySelector('button')?.focus(), [])
+  return (
+    <Flex ref={row} alignItems="center" display={['flex', 'none']} gap="4px">
+      <IconButton
+        aria-label={locale === 'en' ? `Back to ${title}` : `${title} 목록으로`}
+        onClick={onBack}
+      >
+        <ArrowLeftIcon aria-hidden="true" size={20} />
+      </IconButton>
+      <Text color="$caption" typography="body600">
+        {title}
+      </Text>
+    </Flex>
+  )
+}
+
 /** Padding, width, and title of an admin page. */
 export function PageBody({
   action,
   back,
   badge,
   children,
+  item,
   narrow = false,
   title,
 }: {
@@ -54,6 +77,8 @@ export function PageBody({
   /** State of what the page is about, next to its title. */
   badge?: ReactNode
   children: ReactNode
+  /** On mobile the page shows one of its items, with a way back to the rest. */
+  item?: { onBack: () => void }
   /** Forms and settings stop at 1040px; lists may use 1440px. */
   narrow?: boolean
   title: string
@@ -69,7 +94,12 @@ export function PageBody({
       px={['16px', '24px', '40px']}
       w="100%"
     >
-      <Flex alignItems="center" gap={['8px', '16px']}>
+      {item && <BackToList onBack={item.onBack} title={title} />}
+      <Flex
+        alignItems="center"
+        display={[item ? 'none' : 'flex', 'flex']}
+        gap={['8px', '16px']}
+      >
         {back && (
           <Link
             aria-label={back.label}

@@ -38,6 +38,20 @@ export const markRenewed = () => write(KEYS.renewed, String(Date.now()))
 export const lastUsed = () => Number(read(KEYS.used))
 export const lastRenewed = () => Number(read(KEYS.renewed))
 
+let uploads = 0
+
+/** Sending a large file is use, even while nobody touches the page. */
+export async function whileUploading<T>(upload: Promise<T>): Promise<T> {
+  uploads += 1
+  try {
+    return await upload
+  } finally {
+    uploads -= 1
+  }
+}
+
+export const isUploading = () => uploads > 0
+
 export const markEnded = (ending: Ending) =>
   write(KEYS.ended, `${Date.now()} ${ending}`)
 

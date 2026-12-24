@@ -19,7 +19,12 @@ import { Button } from '@/components/common/Button'
 import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
 import { TextField, TextInput } from '@/components/common/TextField'
 import { ListPages } from '@/components/list/ListPages'
-import { type MediaItem, mediaQuery, uploadMedia } from '@/lib/media'
+import {
+  type MediaItem,
+  mediaListKey,
+  mediaQuery,
+  uploadMedia,
+} from '@/lib/media'
 
 import type { EditorText } from './editor-text'
 
@@ -51,7 +56,12 @@ export function MediaPicker({
   const file = useRef<HTMLInputElement>(null)
   const queryClient = useQueryClient()
   const { data, error, refetch } = useQuery(
-    mediaQuery(useDeferredValue(search.trim()), page),
+    mediaQuery({
+      kind: 'image',
+      page,
+      pageSize: 12,
+      search: useDeferredValue(search.trim()),
+    }),
   )
 
   const choose = (item: MediaItem) => {
@@ -69,7 +79,7 @@ export function MediaPicker({
       setSearch('')
       setPage(1)
       setTab('library')
-      await queryClient.invalidateQueries(mediaQuery('', 1))
+      await queryClient.invalidateQueries({ queryKey: mediaListKey })
     } catch {
       setFailed(true)
     } finally {

@@ -25,6 +25,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Added
 
+- A new media library: files show in a grid, several can be uploaded at once or dropped on the page, with the progress of each and a way to cancel, and one that is refused says why. The details of a file show its size, where it is used, its reference, and its alternative text. Deleting names the content that loses the file.
 - The media library takes documents: PDF, HWP, DOCX, XLSX, and PPTX. They are told by their content like images, and Office documents with macros are refused. `GET /api/media` takes `kind=image` or `kind=document` and answers `totalBytes`. Files are served with their name, and documents other than PDF are saved instead of shown.
 - Images of the media library have an alternative text, `altText`, that `PATCH /api/media/{id}` changes. Content keeps a text of its own.
 - `GET /api/media/{id}/uses` lists the content that refers to a file in any language. Replacing the main image of an entry now also removes the old one from its translations.
@@ -103,7 +104,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Fixed
 
-- On mobile, messages appear above the buttons at the bottom of the page editor instead of over them.
+- On mobile, messages appear 16 pixels above the buttons at the bottom of the page editor instead of over them.
 - The list of pages and the dashboard show a page as it was just saved, published, or deleted. They could show the old title and state for up to a minute.
 - The help below the address of a page says that every language uses it only if the site has more than one language.
 - Pages in the online demo have two languages, a changed original, an old address, images, and formatted text, so every state of the editor can be tried.

@@ -21,13 +21,9 @@ const TEXT = {
   },
 }
 
-function Choices({
-  onLeave,
-  text,
-}: {
-  onLeave: () => void
-  text: typeof TEXT.ko
-}) {
+export type LeaveText = (typeof TEXT)['ko']
+
+function Choices({ onLeave, text }: { onLeave: () => void; text: LeaveText }) {
   const close = useCloseModal()
   return (
     <ModalActions>
@@ -43,11 +39,15 @@ function Choices({
 export function LeaveDialog({
   onLeave,
   onStay,
+  text: given,
 }: {
   onLeave: () => void
   onStay: () => void
+  /** Where something else than edits would be lost. */
+  text?: LeaveText
 }) {
-  const text = TEXT[useLocale()]
+  const locale = useLocale()
+  const text = given ?? TEXT[locale]
   return (
     <Modal
       describedBy="leave-description"

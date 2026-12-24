@@ -3,11 +3,14 @@
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 
-import { LeaveDialog } from '@/components/common/LeaveDialog'
+import { LeaveDialog, type LeaveText } from '@/components/common/LeaveDialog'
 import { SIGNING_OUT } from '@/lib/session'
 
+/** Marks the second entry of a page in the history of the tab. */
+const GUARD = 'yeollinGuard'
+
 /** Asks before a link or a closed tab throws edits away. Figma: MD-02. */
-export function LeaveGuard() {
+export function LeaveGuard({ text }: { text?: LeaveText }) {
   const router = useRouter()
   const [target, setTarget] = useState<string | null>(null)
   const [goingBack, setGoingBack] = useState(false)
@@ -56,11 +59,17 @@ export function LeaveGuard() {
   useEffect(() => {
     // A second entry for this page, so going back first arrives here again.
     const stay = () =>
-      window.history.pushState(window.history.state, '', window.location.href)
+      window.history.pushState(
+        { ...window.history.state, [GUARD]: true },
+        '',
+        window.location.href,
+      )
     const address = window.location.href
     stay()
     const onBack = (event: PopStateEvent) => {
       if (window.location.href !== address) return
+      // Back from something that was opened on this page.
+      if (event.state?.[GUARD]) return
       // The router would load the page again and drop what was typed.
       event.stopImmediatePropagation()
       stay()
@@ -76,6 +85,7 @@ export function LeaveGuard() {
         // Past the second entry and this page.
         onLeave={() => window.history.go(-2)}
         onStay={() => setGoingBack(false)}
+        text={text}
       />
     )
   }
@@ -84,6 +94,7 @@ export function LeaveGuard() {
     <LeaveDialog
       onLeave={() => router.push(target)}
       onStay={() => setTarget(null)}
+      text={text}
     />
   )
 }
