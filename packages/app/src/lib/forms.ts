@@ -1,5 +1,7 @@
 import { keepPreviousData, queryOptions } from '@tanstack/react-query'
 
+import type { ContentEdit } from './content-edit'
+
 export type FieldKind =
   | 'checkbox'
   | 'consent'
@@ -29,6 +31,8 @@ export interface Form {
   createdAt: string
   createdBy: string
   description: string
+  /** Last edit of every part that someone changed. */
+  edits: Record<string, ContentEdit>
   enabled: boolean
   fields: FormField[]
   id: string
@@ -111,19 +115,29 @@ export type ExportReason = (typeof EXPORT_REASONS)[number]
 export class FormRequestError extends Error {
   constructor(
     readonly status: number,
-    readonly code?: string,
+    readonly body: Record<string, unknown>,
   ) {
     super(`forms answered ${status}`)
+  }
+
+  get code() {
+    return this.body.code
+  }
+
+  /** The form is not there, or not anymore. */
+  get missing() {
+    return this.status === 404 || this.status === 410
   }
 }
 
 async function answer(path: string, init?: RequestInit) {
   const response = await fetch(`/api/forms${path}`, init)
   if (response.ok) return response
-  const body = (await response.json().catch(() => null)) as {
-    code?: string
-  } | null
-  throw new FormRequestError(response.status, body?.code)
+  const body = (await response.json().catch(() => null)) as Record<
+    string,
+    unknown
+  > | null
+  throw new FormRequestError(response.status, body ?? {})
 }
 
 const request = async <T>(path: string, init?: RequestInit): Promise<T> =>
@@ -138,11 +152,13 @@ export const formsQuery = queryOptions({
   queryKey: [...formsKey, 'list'],
 })
 
+export const loadForm = (id: string) => request<Form>(`/${id}`)
+
 export const formQuery = (id: string) =>
   queryOptions({
     // Edits start from what the server has now.
     gcTime: 0,
-    queryFn: () => request<Form>(`/${id}`),
+    queryFn: () => loadForm(id),
     queryKey: [...formsKey, 'form', id],
     refetchOnReconnect: false,
     refetchOnWindowFocus: false,
@@ -163,13 +179,21 @@ export type FormChanges = Pick<
   | 'successMessageTranslations'
 >
 
-/** Without an id, it makes a new form. */
-export const saveForm = (id: string, changes: FormChanges) =>
-  request<Form>(id && `/${id}`, {
-    body: JSON.stringify(changes),
+const send = (path: string, method: 'POST' | 'PUT', body: unknown) =>
+  request<Form>(path, {
+    body: JSON.stringify(body),
     headers: { 'Content-Type': 'application/json' },
-    method: id ? 'PUT' : 'POST',
+    method,
   })
+
+export const createForm = (form: FormChanges) => send('', 'POST', form)
+
+/** `base` has the revisions of the parts as they were on the screen. */
+export const updateForm = (
+  id: string,
+  changes: Partial<FormChanges>,
+  base: Record<string, number>,
+) => send(`/${id}`, 'PUT', { ...changes, base })
 
 export const deleteForm = (id: string) =>
   request<unknown>(`/${id}`, { method: 'DELETE' })

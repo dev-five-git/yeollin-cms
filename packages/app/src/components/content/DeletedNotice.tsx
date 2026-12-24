@@ -7,7 +7,7 @@ import { LeaveDialog } from '@/components/common/LeaveDialog'
 import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
 import type { ContentDeletion } from '@/lib/content-edit'
 
-import { useEditText } from './edit-text'
+import { type EditWords, useEditText } from './edit-text'
 import { EditDescription } from './EditDescription'
 
 function DeletedActions({
@@ -15,7 +15,7 @@ function DeletedActions({
   text,
 }: {
   onLeave: () => void
-  text: ReturnType<typeof useEditText>['text']
+  text: EditWords
 }) {
   return (
     <ModalActions>
@@ -32,12 +32,14 @@ export function DeletedNotice({
   deletion,
   onClose,
   onLeave,
+  text,
 }: {
   deletion: ContentDeletion
   onClose: () => void
   onLeave: () => void
+  text: EditWords
 }) {
-  const { text, time } = useEditText()
+  const { time } = useEditText()
   const [leaving, setLeaving] = useState(false)
   if (leaving) return <LeaveDialog onLeave={onLeave} onStay={onClose} />
   return (

@@ -2,31 +2,29 @@
 
 import { Button } from '@/components/common/Button'
 import { Modal, ModalActions } from '@/components/common/Modal'
-import { type ContentConflict, languageName } from '@/lib/content-edit'
 
-import { useEditText, who } from './edit-text'
+import { type EditWords, type SeenEdit, useEditText } from './edit-text'
 import { EditDescription } from './EditDescription'
 
 /** Names everyone once, although one person may have changed both parts. */
-const everyone = (conflicts: ContentConflict[]) =>
-  [...new Set(conflicts.map(who))].join(', ')
+const everyone = (edits: SeenEdit[]) =>
+  [...new Set(edits.map(({ by }) => by))].join(', ')
 
 /** Saving would undo an edit nobody here has seen. Figma: ST-10 (225:55473). */
 export function ConflictNotice({
-  conflicts,
-  language,
+  edits,
   onClose,
   onSave,
   onShow,
+  text,
 }: {
-  conflicts: ContentConflict[]
-  /** Code of the language that was being saved. */
-  language: string
+  edits: SeenEdit[]
   onClose: () => void
   onSave: () => void
   onShow: () => void
+  text: EditWords
 }) {
-  const { locale, text, time } = useEditText()
+  const { time } = useEditText()
   return (
     <Modal
       describedBy="conflict-description"
@@ -36,14 +34,10 @@ export function ConflictNotice({
     >
       <EditDescription id="conflict-description">
         {[
-          ...conflicts.map((conflict) =>
-            text.changed(
-              who(conflict),
-              time(conflict.edit.editedAt ?? ''),
-              text.changedPart[conflict.part](languageName(language, locale)),
-            ),
+          ...edits.map(({ at, by, changed }) =>
+            text.changed(by, time(at), changed),
           ),
-          text.kept(everyone(conflicts)),
+          text.kept(everyone(edits)),
         ].join(' ')}
       </EditDescription>
       <ModalActions>

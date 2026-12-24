@@ -71,7 +71,6 @@ const TEXT = {
     files: 'Number of files',
     filesNote:
       'Images and documents of up to 10 MB each, and 20 MB in one response.',
-    gone: 'Someone deleted this form, so it cannot be saved.',
     hint: 'Hint',
     kind: 'Kind',
     kinds: {
@@ -200,7 +199,6 @@ const TEXT = {
     files: '받을 파일 수',
     filesNote:
       '이미지와 문서를 파일 하나에 10MB까지 받습니다. 응답 하나에 합쳐서 20MB까지입니다.',
-    gone: '다른 관리자가 이 폼을 삭제해서 저장할 수 없습니다.',
     hint: '안내 글',
     kind: '종류',
     kinds: {

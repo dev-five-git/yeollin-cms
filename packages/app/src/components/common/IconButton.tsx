@@ -30,7 +30,7 @@ export function IconButton({
       border="solid 1px"
       borderColor={outlined ? '$border' : 'transparent'}
       borderRadius="8px"
-      boxSize={['44px', '38px']}
+      boxSize={['44px', '36px']}
       color="$text"
       cursor="pointer"
       display="inline-flex"

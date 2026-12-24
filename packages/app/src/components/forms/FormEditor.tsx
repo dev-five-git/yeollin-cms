@@ -20,13 +20,25 @@ import { Skeleton } from '@/components/common/Skeleton'
 import { Switch } from '@/components/common/Switch'
 import { TextArea } from '@/components/common/TextArea'
 import { TextField, TextInput } from '@/components/common/TextField'
+import {
+  ConflictCompare,
+  type Difference,
+} from '@/components/content/ConflictCompare'
+import { ConflictNotice } from '@/components/content/ConflictNotice'
+import { DeletedNotice } from '@/components/content/DeletedNotice'
 import { LanguageTabs } from '@/components/content/LanguageTabs'
 import { ErrorPage } from '@/components/error/ErrorPage'
 import { PageBody } from '@/components/layout/PageBody'
 import { listText } from '@/components/list/list-text'
 import { ListMessage } from '@/components/list/ListMessage'
-import { nativeName } from '@/lib/content-edit'
 import {
+  accountName,
+  type ContentDeletion,
+  nativeName,
+  withNames,
+} from '@/lib/content-edit'
+import {
+  changedParts,
   changesOf,
   draftOf,
   type FormDraft,
@@ -36,15 +48,18 @@ import {
   NEW_KINDS,
   newDraft,
   newField,
+  onlyParts,
   withoutConsent,
 } from '@/lib/form-draft'
 import {
+  createForm,
   type FieldKind,
   type Form,
   formQuery,
   FormRequestError,
   formsQuery,
-  saveForm,
+  loadForm,
+  updateForm,
 } from '@/lib/forms'
 import { useLocale } from '@/lib/locale'
 import { siteLanguagesQuery } from '@/lib/site'
@@ -52,6 +67,12 @@ import { dismissError, showToast } from '@/lib/toast'
 
 import { ConsentWarning } from './ConsentWarning'
 import { FieldList } from './FieldList'
+import {
+  conflictWords,
+  differencesIn,
+  type FormConflict,
+  formEdits,
+} from './form-conflict'
 import { defaultsFor, type FormText, formText } from './form-text'
 import { KIND_ICONS } from './kinds'
 
@@ -70,7 +91,7 @@ export function FormEditor({ id, listAddress, onClose }: FormEditorProps) {
   const languages = useQuery(siteLanguagesQuery)
   const form = useQuery({ ...formQuery(id), enabled: Boolean(id) })
 
-  if (form.error instanceof FormRequestError && form.error.status === 404) {
+  if (form.error instanceof FormRequestError && form.error.missing) {
     return <ErrorPage kind="missing" />
   }
   if (languages.data && (form.data || !id)) {
@@ -143,7 +164,8 @@ function Editor({
   listAddress,
   onClose,
 }: Omit<FormEditorProps, 'id'> & { form?: Form; languages: string[] }) {
-  const text = formText(useLocale())
+  const locale = useLocale()
+  const text = formText(locale)
   const client = useQueryClient()
   const [owner] = languages
   const defaults = defaultsFor(owner)
@@ -158,12 +180,19 @@ function Editor({
   const [refused, setRefused] = useState<string[]>([])
   const [taken, setTaken] = useState('')
   const [asking, setAsking] = useState(false)
+  const [conflict, setConflict] = useState<{
+    /** Once someone wants to compare. */
+    differences?: Difference[]
+    items: FormConflict[]
+  } | null>(null)
+  const [deletion, setDeletion] = useState<ContentDeletion | null>(null)
   const [saving, setSaving] = useState(false)
   const sending = useRef(false)
 
   const before = changesOf(start, languages)
   const changes = changesOf(draft, languages)
-  const changed = JSON.stringify(before) !== JSON.stringify(changes)
+  const parts = changedParts(before, changes, languages)
+  const changed = parts.length > 0
   const mistakes = mistakesIn(draft, owner, taken)
   const errorOf = (id: string) => {
     const mistake = mistakes.find((item) => item.id === id)
@@ -186,12 +215,24 @@ function Editor({
     showToast(text.check(found.length), 'error')
   }
 
-  const send = async () => {
+  /** `seen` are edits of others that may be replaced. */
+  const send = async (seen: FormConflict[] = []) => {
     if (sending.current) return
     sending.current = true
     setSaving(true)
+    setConflict(null)
     try {
-      await saveForm(form?.id ?? '', changes)
+      if (!form) await createForm(changes)
+      else if (changed) {
+        const base = Object.fromEntries(
+          parts.map((part) => [
+            part,
+            (seen.find((item) => item.part === part)?.edit ?? form.edits[part])
+              ?.revision ?? 0,
+          ]),
+        )
+        await updateForm(form.id, onlyParts(changes, parts, languages), base)
+      }
       // The list is not on the page yet, and would show what it had before.
       await client.invalidateQueries({
         queryKey: formsQuery.queryKey,
@@ -204,14 +245,53 @@ function Editor({
       if (failure?.code === 'FORM_NAME_IN_USE') {
         setTaken(changes.name)
         refuse(mistakesIn(draft, owner, changes.name))
-      } else {
-        showToast(
-          failure?.status === 404 ? text.gone : text.saveFailed,
-          'error',
-        )
+      } else if (!(await explain(cause))) {
+        showToast(text.saveFailed, 'error')
       }
       sending.current = false
       setSaving(false)
+    }
+  }
+
+  /** True if a dialog explains why it was not saved. */
+  const explain = async (cause: unknown) => {
+    if (!(cause instanceof FormRequestError)) return false
+    const { body, code } = cause
+    if (code === 'EDIT_CONFLICT') {
+      setConflict({ items: await withNames(body.conflicts as FormConflict[]) })
+      return true
+    }
+    if (code === 'DELETED') {
+      setDeletion({
+        deletedAt: String(body.deletedAt),
+        deletedBy: await accountName(String(body.deletedBy)),
+      })
+      return true
+    }
+    return false
+  }
+
+  const compare = async () => {
+    if (!form || !conflict) return
+    try {
+      const latest = await loadForm(form.id)
+      const shown = conflict.items.map(({ part }) => part)
+      setConflict({
+        differences: differencesIn(
+          shown,
+          changes,
+          changesOf(draftOf(latest, owner), languages),
+          languages,
+          locale,
+        ),
+        // The comparison names the edits that it shows, not the ones before.
+        items: await withNames(
+          shown.map((part) => ({ edit: latest.edits[part], part })),
+        ),
+      })
+    } catch (cause) {
+      setConflict(null)
+      if (!(await explain(cause))) showToast(text.failed, 'error')
     }
   }
 
@@ -396,6 +476,32 @@ function Editor({
             void send()
           }}
           text={text.consent}
+        />
+      )}
+      {conflict && !conflict.differences && (
+        <ConflictNotice
+          edits={formEdits(conflict.items, languages, locale)}
+          onClose={() => setConflict(null)}
+          onSave={() => void send(conflict.items)}
+          onShow={() => void compare()}
+          text={conflictWords(locale)}
+        />
+      )}
+      {conflict?.differences && (
+        <ConflictCompare
+          differences={conflict.differences}
+          edits={formEdits(conflict.items, languages, locale)}
+          onClose={() => setConflict(null)}
+          onSave={() => void send(conflict.items)}
+          text={conflictWords(locale)}
+        />
+      )}
+      {deletion && (
+        <DeletedNotice
+          deletion={deletion}
+          onClose={() => setDeletion(null)}
+          onLeave={onClose}
+          text={conflictWords(locale)}
         />
       )}
     </PageBody>

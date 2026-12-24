@@ -604,6 +604,7 @@ function handleForms(
       ...bodyOf(init),
       createdAt: DEMO_NOW,
       createdBy: 'demo-admin',
+      edits: {},
       id: id('form'),
       updatedAt: DEMO_NOW,
     }
@@ -614,8 +615,16 @@ function handleForms(
   if (!match) return null
   if (!form) return json({ error: 'Form not found.' }, 404)
   if (method === 'PUT') {
-    if (taken(bodyOf(init).name)) return json(FORM_NAME_IN_USE, 409)
-    Object.assign(form, bodyOf(init), { updatedAt: DEMO_NOW })
+    const { base: _base, ...changes } = bodyOf(init)
+    if (taken(changes.name)) return json(FORM_NAME_IN_USE, 409)
+    Object.assign(form, changes, {
+      // Languages that are left out keep their message.
+      successMessageTranslations: {
+        ...(form.successMessageTranslations as object),
+        ...(changes.successMessageTranslations as object | undefined),
+      },
+      updatedAt: DEMO_NOW,
+    })
   }
   if (method === 'DELETE') {
     state.forms = state.forms.filter((item) => item !== form)
