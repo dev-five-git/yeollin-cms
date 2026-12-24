@@ -104,6 +104,7 @@ CI additionally builds the release binary with
 
 - [Architecture overview](docs/architecture.md)
 - [Plugin authoring](docs/plugin-authoring.md)
+- [Boards on your site](docs/boards.md)
 - [Forms plugin](docs/forms.md)
 - [Redirects plugin](docs/redirects.md)
 - [Contributing guide](CONTRIBUTING.md)

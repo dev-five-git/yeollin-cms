@@ -629,6 +629,67 @@ where
         })
     }
 
+    /// Published entries as the public reads them in `locale`, in the same order.
+    ///
+    /// Without a complete translation the default language stands in for it, or the
+    /// entry comes without a text if the site prefers that.
+    pub async fn shown_in(
+        &self,
+        records: Vec<ContentRecord<T>>,
+        locale: Option<&str>,
+    ) -> Result<Vec<PublishedContent<T>>, ContentError>
+    where
+        T: Default,
+    {
+        let languages = ContentLanguages::load(&self.db).await?;
+        let mut translations = HashMap::new();
+        let public = locale
+            .and_then(|locale| languages.other(locale))
+            .filter(|language| language.public);
+        if let Some(language) = public {
+            let ids = records.iter().map(|record| record.id.clone());
+            let found = content_translations::Entity::find()
+                .filter(content_translations::Column::EntryId.is_in(ids))
+                .filter(content_translations::Column::Locale.eq(&language.code))
+                .filter(content_translations::Column::Complete.eq(true))
+                .all(&self.db)
+                .await?;
+            translations.extend(found.into_iter().map(|own| (own.entry_id.clone(), own)));
+        }
+        let is_default = locale.is_none_or(|locale| locale == languages.default);
+        records
+            .into_iter()
+            .map(|mut record| {
+                if let Some(translation) = translations.remove(&record.id) {
+                    let mut fields: T = serde_json::from_value(translation.fields)?;
+                    fields.share_media(&record.fields);
+                    record.title = translation.title;
+                    record.fields = self.shown(fields)?;
+                    return Ok(PublishedContent {
+                        record,
+                        locale: translation.locale,
+                        translated: true,
+                    });
+                }
+                if !is_default && languages.missing_translation == MissingTranslation::Empty {
+                    record.title.clear();
+                    record.fields = T::default();
+                    return Ok(PublishedContent {
+                        record,
+                        translated: false,
+                        locale: locale.unwrap_or(&languages.default).to_string(),
+                    });
+                }
+                record.fields = self.shown(record.fields)?;
+                Ok(PublishedContent {
+                    record,
+                    translated: is_default,
+                    locale: languages.default.clone(),
+                })
+            })
+            .collect()
+    }
+
     async fn decode_all(
         &self,
         models: Vec<content_entries::Model>,
@@ -680,40 +741,9 @@ where
         {
             let languages = ContentLanguages::load(&self.db).await?;
             let attached = Attached::load(&self.db, &model.id).await?;
-            let translation = locale
-                .and_then(|locale| languages.other(locale))
-                .filter(|language| language.public)
-                .and_then(|language| attached.translation(&language.code))
-                .filter(|translation| translation.complete)
-                .cloned();
-            let mut record: ContentRecord<T> = decode_record(model, attached, &languages)?;
-            if let Some(translation) = translation {
-                let mut fields: T = serde_json::from_value(translation.fields)?;
-                fields.share_media(&record.fields);
-                record.title = translation.title;
-                record.fields = self.shown(fields)?;
-                return Ok(PublishedContent {
-                    record,
-                    locale: translation.locale,
-                    translated: true,
-                });
-            }
-            let translated = locale.is_none_or(|locale| locale == languages.default);
-            if !translated && languages.missing_translation == MissingTranslation::Empty {
-                record.title.clear();
-                record.fields = T::default();
-                return Ok(PublishedContent {
-                    record,
-                    translated,
-                    locale: locale.unwrap_or(&languages.default).to_string(),
-                });
-            }
-            record.fields = self.shown(record.fields)?;
-            return Ok(PublishedContent {
-                record,
-                translated,
-                locale: languages.default,
-            });
+            let record = decode_record(model, attached, &languages)?;
+            let shown = self.shown_in(vec![record], locale).await?.pop();
+            return shown.ok_or(ContentError::NotFound);
         }
 
         let old = content_old_slugs::Entity::find_by_id((self.collection.to_string(), slug))

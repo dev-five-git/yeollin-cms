@@ -2,6 +2,7 @@
 //! because the menu and the editor of posts need them. Administrators change them.
 
 pub mod posts;
+pub mod public;
 
 use std::{
     collections::{BTreeMap, HashMap},
