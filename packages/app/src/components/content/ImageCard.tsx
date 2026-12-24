@@ -19,6 +19,7 @@ export function ImageCard({
   altError,
   altRequired,
   clears,
+  disabled = false,
   image,
   onAlt,
   onImage,
@@ -30,6 +31,8 @@ export function ImageCard({
   altRequired: boolean
   /** Saving empties the descriptions in the other languages. */
   clears: boolean
+  /** Nobody can change anything of the entry now. */
+  disabled?: boolean
   /** Reference in the media library, or empty. */
   image: string
   onAlt: (alt: string) => void
@@ -81,7 +84,7 @@ export function ImageCard({
           <Text typography="caption">{words.imageMissing}</Text>
         </Center>
       )}
-      {onImage ? (
+      {disabled ? null : onImage ? (
         <Flex gap="8px">
           <Button
             icon={
@@ -121,6 +124,7 @@ export function ImageCard({
       )}
       {image && (
         <TextField
+          disabled={disabled}
           error={altError}
           help={words.altHelp}
           id="content-alt"

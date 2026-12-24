@@ -3,6 +3,7 @@
 import { Checkbox } from '@devup-ui/components'
 import { Box, Flex, Grid, Text, VStack } from '@devup-ui/react'
 import { ArrowCounterClockwiseIcon } from '@phosphor-icons/react/dist/ssr/ArrowCounterClockwise'
+import { ArrowLineDownIcon } from '@phosphor-icons/react/dist/ssr/ArrowLineDown'
 import { DotsThreeVerticalIcon } from '@phosphor-icons/react/dist/ssr/DotsThreeVertical'
 import { TrashIcon } from '@phosphor-icons/react/dist/ssr/Trash'
 import { WifiSlashIcon } from '@phosphor-icons/react/dist/ssr/WifiSlash'
@@ -58,6 +59,7 @@ import type { RichText } from '@/lib/rich-text'
 import { siteLanguagesQuery, siteQuery } from '@/lib/site'
 import { showToast } from '@/lib/toast'
 
+import { ConfirmChanges } from './ConfirmChanges'
 import { ConfirmEntries } from './ConfirmEntries'
 import { ConflictCompare, type Difference } from './ConflictCompare'
 import { ConflictNotice } from './ConflictNotice'
@@ -89,11 +91,14 @@ interface Translation {
 }
 
 interface SaveOptions {
-  publish?: boolean
+  /** What to do with it once it is saved. */
+  next?: 'ask' | 'publish'
   /** Answer to the question about the old address. */
   remember?: boolean
   /** Edits of others that the person chose to replace, by language. */
   shown?: Record<string, ContentConflict[]>
+  /** The person knows that saving shows everything to visitors. */
+  sure?: boolean
 }
 
 const draftOf = ({ fields, title }: Draft): Draft => ({ fields, title })
@@ -158,9 +163,9 @@ export function ContentEditor({
   const [failure, setFailure] = useState<unknown>(null)
   const [attempt, setAttempt] = useState(0)
   const [menuOpen, setMenuOpen] = useState(false)
-  const [asking, setAsking] = useState<'delete' | 'slug' | 'unpublish' | null>(
-    null,
-  )
+  const [asking, setAsking] = useState<
+    'changes' | 'delete' | 'slug' | 'unpublish' | null
+  >(null)
   const [pending, setPending] = useState<SaveOptions>({})
   const [conflict, setConflict] = useState<{
     items: ContentConflict[]
@@ -170,11 +175,16 @@ export function ContentEditor({
   const [deletion, setDeletion] = useState<ContentDeletion | null>(null)
   /** Whether a part of the plugin has something on its way. */
   const [waiting, setWaiting] = useState(false)
+  /** Goes up when other texts take the place of those on the screen. */
+  const [version, setVersion] = useState(0)
   const ownCards = useRef<HTMLDivElement>(null)
   // A second press while the first request is on its way does nothing.
   const sending = useRef(false)
 
   const words = { ...editorWords(locale, name), ...own?.words(entry, values) }
+  const approval = own?.approval
+  const review = entry?.own?.review
+  const locked = review?.state === 'requested'
   const owner = codes?.[0] ?? site?.defaultLocale ?? 'ko'
   const languages = codes ?? [owner]
   const tab = openTab ?? owner
@@ -206,6 +216,16 @@ export function ContentEditor({
     setSlug(loaded.slug)
     setRemovedSlugs([])
     setValues(loaded.own?.values ?? {})
+  }
+
+  const replace = (answer: unknown) => {
+    const loaded = parse(answer)
+    if (!loaded) return
+    show(loaded)
+    setTranslations({})
+    setErrors({})
+    setOpenTab(owner)
+    setVersion((current) => current + 1)
   }
 
   const take = (language: string, saved: ContentTranslation) =>
@@ -335,9 +355,10 @@ export function ContentEditor({
       ]),
     )
 
-  const check = (publish: boolean) => {
+  const check = (next: SaveOptions['next']) => {
     const found: Record<string, string> = {}
-    if (publish || entry?.status === 'published') {
+    // What waits for an approval may be unfinished until then.
+    if (next || (entry?.status === 'published' && !approval)) {
       Object.assign(found, missingErrors(missingIn(draft, needed)))
     }
     if (!own && !isSlug(slug)) {
@@ -407,6 +428,11 @@ export function ContentEditor({
       refuse(owner, { [refusal.value]: refusal.message })
       return true
     }
+    const reason = own?.reasons?.[String(body.code)]
+    if (reason) {
+      showToast(reason, 'error')
+      return true
+    }
     if (body.code === 'DUPLICATE_SLUG') {
       refuse(owner, { slug: words.slugTaken })
       return true
@@ -423,7 +449,12 @@ export function ContentEditor({
   }
 
   const save = async (options: SaveOptions = {}) => {
-    if (sending.current || !check(options.publish ?? false)) return
+    if (sending.current || !check(options.next)) return
+    if (entry?.own?.changed && !approval && !options.sure) {
+      setPending(options)
+      setAsking('changes')
+      return
+    }
     if (
       entry?.status === 'published' &&
       slugChanged &&
@@ -525,17 +556,20 @@ export function ContentEditor({
       }
       language = owner
 
-      if (options.publish) {
-        const published = parse(
-          await mutate<unknown>(`${apiPath}/${current.id}/publish`, 'POST'),
+      if (options.next) {
+        const step = options.next === 'ask' ? 'review' : 'publish'
+        const done = parse(
+          await mutate<unknown>(`${apiPath}/${current.id}/${step}`, 'POST'),
         )
-        if (published) show(published)
+        if (done) show(done)
       }
       if (changedAgain) {
         show(await loadEntry(apiPath, current.id, parse))
         showToast(words.savedButChanged(nativeName(owner)), 'info')
-      } else if (options.publish) {
-        showToast(words.published)
+      } else if (options.next) {
+        showToast(
+          options.next === 'ask' && approval ? approval.asked : words.published,
+        )
         if (!before) onCreated(current.id)
       } else {
         showToast(words.saved)
@@ -674,6 +708,33 @@ export function ContentEditor({
     }
   }
 
+  /** Takes the request back. What was written stays. */
+  const cancelRequest = async () => {
+    if (!entry || !approval || sending.current) return
+    sending.current = true
+    setBusy(true)
+    try {
+      replace(await mutate<unknown>(`${apiPath}/${entry.id}/review`, 'DELETE'))
+      showToast(approval.cancelled)
+    } catch (cause) {
+      const explained = await explain(cause, owner)
+      if (!explained) showToast(approval.cancelFailed, 'error')
+      else if (cause instanceof ContentRequestError && cause.status === 409) {
+        // Someone has decided in the meantime.
+        const loaded = await loadEntry(apiPath, entry.id, parse).catch(
+          () => null,
+        )
+        if (loaded) {
+          show(loaded)
+          setVersion((current) => current + 1)
+        }
+      }
+    } finally {
+      sending.current = false
+      setBusy(false)
+    }
+  }
+
   const remove = async () => {
     if (!entry || sending.current) return
     setAsking(null)
@@ -789,7 +850,7 @@ export function ContentEditor({
         <Flex>
           <Checkbox
             checked={translation.complete}
-            disabled={!translation.complete && !canComplete}
+            disabled={locked || (!translation.complete && !canComplete)}
             onChange={(complete) =>
               setTranslations((current) => ({
                 ...current,
@@ -819,22 +880,20 @@ export function ContentEditor({
     editor: editorName,
     entry,
     errors,
+    locked,
+    replace,
     values,
     wait: setWaiting,
   }
 
-  const deleteAction = entry && {
-    danger: true,
-    disabled: busy,
-    icon: <TrashIcon size={16} />,
-    label: listWords.delete,
-    onSelect: () => setAsking('delete'),
-  }
-  const saveButton = (
+  const changes = entry && own?.changesOf?.(entry)
+  const question =
+    entry && own?.confirmChanges?.(entry, editorName ?? entry.updatedBy)
+  const saveButton = !locked && (
     <Button
       disabled={busy || waiting}
       onClick={() => void save()}
-      variant={live ? 'primary' : 'secondary'}
+      variant={live && !approval ? 'primary' : 'secondary'}
     >
       {words.save}
     </Button>
@@ -848,21 +907,65 @@ export function ContentEditor({
       {words.unpublish}
     </Button>
   )
-  const publishButton = !live && own?.publishable !== false && (
-    <Button
-      disabled={busy || waiting}
-      onClick={() => void save({ publish: true })}
-    >
-      {words.publish}
-    </Button>
+  const publishButton = approval ? (
+    locked ? (
+      <Button
+        disabled={busy}
+        onClick={() => void cancelRequest()}
+        variant="secondary"
+      >
+        {approval.cancel}
+      </Button>
+    ) : (
+      <Button
+        // There is nothing to approve while visitors see everything.
+        disabled={busy || waiting || (live && !changes && !dirty)}
+        onClick={() => void save({ next: 'ask' })}
+      >
+        {review ? approval.askAgain : approval.ask}
+      </Button>
+    )
+  ) : (
+    !live && (
+      <Button
+        disabled={busy || waiting}
+        onClick={() => void save({ next: 'publish' })}
+      >
+        {words.publish}
+      </Button>
+    )
   )
+  // Two buttons fit at the bottom of a small screen. The others are in the menu.
+  const unpublishBelow = !approval || locked
+  const menuActions =
+    entry && !locked
+      ? [
+          ...(live && !unpublishBelow
+            ? [
+                {
+                  disabled: busy,
+                  icon: <ArrowLineDownIcon size={16} />,
+                  label: words.unpublish,
+                  onSelect: () => setAsking('unpublish'),
+                },
+              ]
+            : []),
+          {
+            danger: true,
+            disabled: busy,
+            icon: <TrashIcon size={16} />,
+            label: listWords.delete,
+            onSelect: () => setAsking('delete'),
+          },
+        ]
+      : []
 
   return (
     <PageBody
       action={
         <>
           <Flex display={['none', 'flex']} flexShrink={0} gap="16px">
-            {entry && (
+            {entry && !locked && (
               <Button
                 disabled={busy}
                 icon={
@@ -880,7 +983,7 @@ export function ContentEditor({
             {saveButton}
             {publishButton}
           </Flex>
-          {deleteAction && (
+          {menuActions.length > 0 && (
             <>
               <Box
                 display={['block', 'none']}
@@ -896,7 +999,7 @@ export function ContentEditor({
                 </Button>
               </Box>
               <ActionSheet
-                actions={[deleteAction]}
+                actions={menuActions}
                 label={words.menu}
                 onClose={() => setMenuOpen(false)}
                 open={menuOpen}
@@ -906,7 +1009,14 @@ export function ContentEditor({
         </>
       }
       back={back}
-      badge={entry && <Badge tone={status.tone}>{status.label}</Badge>}
+      badge={
+        entry && (
+          <Flex flexWrap="wrap" gap={['6px', '12px']}>
+            <Badge tone={status.tone}>{status.label}</Badge>
+            {changes && <Badge tone={changes.tone}>{changes.label}</Badge>}
+          </Flex>
+        )
+      }
       title={entry ? (saved ?? entry).title || listWords.untitled : words.new}
     >
       {(dirty || waiting) && !busy && <LeaveGuard />}
@@ -955,6 +1065,7 @@ export function ContentEditor({
           p={['16px', '24px']}
         >
           <TextField
+            disabled={locked}
             error={errors.title}
             id="content-title"
             label={words.label('title')}
@@ -1000,7 +1111,12 @@ export function ContentEditor({
             />
           ))}
           {roles.rich.map((field) => (
-            <VStack key={`${tab}-${field}`} gap="8px" id={`content-${field}`}>
+            <VStack
+              // The editor reads its text once.
+              key={[tab, field, version, locked].join()}
+              gap="8px"
+              id={`content-${field}`}
+            >
               <Text
                 color="$title"
                 id={`content-${field}-label`}
@@ -1009,6 +1125,7 @@ export function ContentEditor({
                 {words.label(field)}
               </Text>
               <RichTextEditor
+                disabled={locked}
                 invalid={Boolean(errors[field])}
                 labelledBy={`content-${field}-label`}
                 onChange={(value) => writeField(field, value)}
@@ -1122,6 +1239,7 @@ export function ContentEditor({
                 Boolean(savedImage) &&
                 sharedImage !== savedImage
               }
+              disabled={locked}
               image={sharedImage}
               onAlt={(value) => roles.alt && writeField(roles.alt, value)}
               onImage={
@@ -1147,7 +1265,7 @@ export function ContentEditor({
       </Grid>
 
       <BottomBar>
-        {unpublishButton}
+        {unpublishBelow && unpublishButton}
         {saveButton}
         {publishButton}
       </BottomBar>
@@ -1162,8 +1280,19 @@ export function ContentEditor({
           text={listWords}
         />
       )}
+      {asking === 'changes' && question && (
+        <ConfirmChanges
+          cancel={listWords.cancel}
+          onClose={() => setAsking(null)}
+          onConfirm={() => void save({ ...pending, sure: true })}
+          question={question}
+        />
+      )}
       {asking === 'unpublish' && (
         <UnpublishDialog
+          name={
+            changes && entry ? entry.title || listWords.untitled : undefined
+          }
           onClose={() => setAsking(null)}
           onConfirm={() => void unpublish()}
           words={words}

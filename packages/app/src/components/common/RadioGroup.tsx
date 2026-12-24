@@ -5,6 +5,7 @@ import { RadioButton } from './RadioButton'
 export interface RadioGroupProps<T extends string> {
   /** Id of a text about the choice. */
   describedBy?: string
+  disabled?: boolean
   /** Between the choices, where the design has another one than usual. */
   gap?: string
   label: string
@@ -19,6 +20,7 @@ export interface RadioGroupProps<T extends string> {
 /** Native radios in the design's shape. Figma: Radio (10:4033). */
 export function RadioGroup<T extends string>({
   describedBy,
+  disabled = false,
   gap,
   label,
   name,
@@ -41,17 +43,18 @@ export function RadioGroup<T extends string>({
           key={option.value}
           alignItems="center"
           as="label"
-          cursor="pointer"
+          cursor={disabled ? 'not-allowed' : 'pointer'}
           gap="8px"
           minH="24px"
         >
           <RadioButton
             checked={option.value === value}
+            disabled={disabled}
             name={name}
             onChange={() => onChange(option.value)}
             value={option.value}
           />
-          <Text color="$text" typography="body">
+          <Text color={disabled ? '$gray400' : '$text'} typography="body">
             {option.label}
           </Text>
         </Flex>

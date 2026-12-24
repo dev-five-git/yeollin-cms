@@ -1,9 +1,16 @@
+import type { ContentEntry } from '@/lib/content'
+
 import type { Board } from './api'
 import type { Post, PostStatus } from './posts-api'
 import type { PostsText } from './posts-text'
+import type { ReviewText } from './review-text'
 import { localTime } from './site-time'
 
-type Known = Pick<Post, 'publishedAt'> & { status: PostStatus }
+type Known = Pick<Post, 'publishedAt'> & {
+  /** Whether it has changes that visitors do not see yet. */
+  changed?: boolean
+  status: PostStatus
+}
 
 const count = (posts: Known[], wanted: PostStatus) =>
   posts.filter(({ status }) => status === wanted).length
@@ -28,6 +35,19 @@ export function deletionEffect(
     seen ? shared.deleteLive(seen) : '',
     planned ? ` ${effects.deletePlanned(planned)}` : '',
   ].join('')
+}
+
+/** What people lose besides, if only the changes of a post stay. */
+export function keepNote(
+  { changed, review, state }: NonNullable<ContentEntry['own']>,
+  { effects }: ReviewText,
+) {
+  if (!changed) return ''
+  const requested = review?.state === 'requested'
+  if (state === 'scheduled') {
+    return requested ? effects.keepRequestedApproved : effects.keepApproved
+  }
+  return requested ? effects.keepRequested : effects.keep
 }
 
 /** What visitors notice when posts are taken down, and what stays of them. */

@@ -5,13 +5,20 @@ import type { ComponentProps } from 'react'
 export function RadioButton(
   props: Pick<
     ComponentProps<'input'>,
-    'aria-label' | 'checked' | 'name' | 'onChange' | 'value'
+    'aria-label' | 'checked' | 'disabled' | 'name' | 'onChange' | 'value'
   >,
 ) {
   return (
     <Input
       {...props}
-      _checked={{ border: 'solid 6px $primary' }}
+      _checked={{
+        border: props.disabled ? 'solid 6px $gray300' : 'solid 6px $primary',
+      }}
+      _disabled={{
+        bg: '$gray100',
+        borderColor: '$gray300',
+        cursor: 'not-allowed',
+      }}
       _focusVisible={{
         boxShadow: '0 0 0 2px $containerBackground, 0 0 0 4px $primary',
         outline: 'none',

@@ -179,7 +179,7 @@ export const demo: PluginDemo = (server) => {
   return {
     answer: (request) => {
       const { body, method, path } = request
-      if (/^\/api\/boards\/(attachments|posts)(\/|$)/.test(path)) {
+      if (/^\/api\/boards\/(attachments|posts|reviews)(\/|$)/.test(path)) {
         return posts.answer(request)
       }
       const [, id, position] =
@@ -215,6 +215,7 @@ export const demo: PluginDemo = (server) => {
       if (problem) return json({ ...problem, error: problem.code }, 409)
       const after = changed(found, body)
       posts.forget((body as BoardChanges).removeCategories ?? [])
+      if (!after.approvalEnabled) posts.clearReviews(id)
       boards = boards.map((other) => (other === found ? after : other))
       return json(counted(after))
     },

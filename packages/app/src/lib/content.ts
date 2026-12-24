@@ -9,6 +9,19 @@ import { OVERVIEW_KEY } from './overview'
 
 export type LanguageState = 'complete' | 'draft' | 'missing' | 'outdated'
 
+/** A request to someone else to approve an entry, or changes to it. */
+export interface ContentReview {
+  decidedAt: string | null
+  /** Username. */
+  decidedBy: string | null
+  /** Why it was rejected. */
+  reason: string | null
+  requestedAt: string
+  /** Username. */
+  requestedBy: string
+  state: 'rejected' | 'requested'
+}
+
 /** What only the plugin of the content knows about an entry, by name. */
 export type OwnValues = Record<string, unknown>
 
@@ -34,7 +47,10 @@ export interface ContentEntry {
   languages: { locale: string; state: LanguageState }[]
   /** For content that a plugin has its own API for. */
   own?: {
+    /** The last change that visitors do not see yet. The entry has it already. */
+    changed?: { editedAt: string; editedBy: string }
     edit: ContentEdit
+    review?: ContentReview
     /** How the plugin calls its status, if it has more of them. */
     state?: string
     values: OwnValues

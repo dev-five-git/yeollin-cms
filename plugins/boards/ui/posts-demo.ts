@@ -1,3 +1,4 @@
+import type { ContentReview } from '@/lib/content'
 import {
   DAY,
   DEMO_NOW,
@@ -43,7 +44,29 @@ interface Own {
   publishAt: string | null
 }
 
-type DemoPost = DemoEntry & Own
+type DemoPost = DemoEntry &
+  Own & {
+    /** With the changes that visitors do not see yet. */
+    apart?: DemoPost
+    /** Who approved it last, until someone asks again. */
+    approval?: { at: string; by: string }
+    review?: ContentReview
+  }
+
+/** What stays with a post when it becomes what its changes say. */
+const KEPT = [
+  'approval',
+  'author',
+  'boardId',
+  'createdAt',
+  'firstPublishedAt',
+  'firstPublishedBy',
+  'id',
+  'number',
+  'publishedAt',
+  'review',
+  'status',
+] as const
 
 /** What the newest posts are: titles, category, status, English, and pinned. */
 const NEWEST: [string, string, number, PostStatus, string, boolean?][] = [
@@ -198,8 +221,11 @@ function write(board: Board, first: number): DemoPost[] {
 }
 
 function statusOf(post: DemoPost, today: string): PostStatus {
-  const { endsOn, firstPublishedAt, publishedAt, status } = post
-  if (status === 'draft') return firstPublishedAt ? 'unpublished' : 'draft'
+  const { endsOn, firstPublishedAt, publishedAt, review, status } = post
+  if (status === 'draft') {
+    if (review) return review.state === 'requested' ? 'inReview' : 'rejected'
+    return firstPublishedAt ? 'unpublished' : 'draft'
+  }
   if (publishedAt && publishedAt > new Date().toISOString()) return 'scheduled'
   return endsOn && endsOn < today ? 'ended' : 'published'
 }
@@ -211,9 +237,110 @@ const timeOf = ({
 }: Pick<DemoEntry, 'createdAt' | 'firstPublishedAt' | 'publishedAt'>) =>
   publishedAt ?? firstPublishedAt ?? createdAt
 
+const requestedBy = (
+  requestedBy: string,
+  hours: number,
+  rejected?: string,
+): ContentReview => ({
+  decidedAt: rejected ? at(hours / 24 - 0.1) : null,
+  decidedBy: rejected ? 'editor' : null,
+  reason: rejected ?? null,
+  requestedAt: at(hours / 24),
+  requestedBy,
+  state: rejected ? 'rejected' : 'requested',
+})
+
+/** Some posts wait for the people who try the demo to approve them. */
+function request(posts: DemoPost[]) {
+  const find = (title: string) => posts.find((post) => post.title === title)
+  const change = (post: DemoPost, body: string, more: Partial<DemoPost>) => {
+    const by = more.updatedBy ?? 'seojun'
+    post.apart = {
+      ...structuredClone(post),
+      fields: written(body),
+      status: 'draft',
+      updatedAt: at(0.2),
+      updatedBy: by,
+      ...more,
+    }
+  }
+  const course = find('11월 교육 프로그램 모집')
+  if (course) {
+    Object.assign(course, {
+      attachments: [
+        {
+          id: 'attachment-course',
+          mimeType: 'application/pdf',
+          name: '교육 일정표.pdf',
+          sizeBytes: 245_760,
+        },
+      ],
+      author: 'seojun',
+      fields: written(
+        '<p>11월 한 달 동안 시민 문화 교육 프로그램 수강생을 모집합니다.</p><ul><li><p>대상: 성인 누구나 (회차별 20명)</p></li><li><p>신청: 11월 3일까지 홈페이지에서</p></li></ul>',
+      ),
+      review: requestedBy('seojun', 5),
+      updatedBy: 'seojun',
+    })
+  }
+  const jobs = find('2026 하반기 채용 공고')
+  if (jobs) {
+    const text = (day: string) =>
+      `<p>2026년 하반기 직원 채용의 원서 접수를 받습니다.</p><ul><li><p>접수 마감: ${day} 18시까지</p></li><li><p>접수 방법: 채용 누리집에서 온라인 접수</p></li></ul>`
+    const file = (id: string, name: string, sizeBytes: number) => ({
+      id: `attachment-${id}`,
+      mimeType: 'application/pdf',
+      name,
+      sizeBytes,
+    })
+    jobs.fields = written(text('10월 31일'))
+    jobs.attachments = [file('jobs', '채용 공고문.pdf', 312_320)]
+    change(jobs, text('11월 14일'), {
+      attachments: [file('jobs-new', '채용 공고문(변경).pdf', 317_440)],
+    })
+    jobs.review = requestedBy('seojun', 3)
+  }
+  const gallery = find('전시실 정기 점검 안내 2')
+  if (gallery) {
+    change(gallery, '<p>전시실을 12월 31일까지 점검합니다.</p>', {})
+    gallery.review = requestedBy(
+      'seojun',
+      30,
+      '점검이 끝나는 날을 1월 2일로 고쳐 주세요.',
+    )
+  }
+  const [press, own, wrong] = posts.filter(
+    ({ boardId }) => boardId === 'board-press',
+  )
+  const draft = { firstPublishedAt: null, publishedAt: null, status: 'draft' }
+  Object.assign(press, draft, {
+    author: 'seojun',
+    review: requestedBy('seojun', 20),
+    title: '보도자료: 시민 문화 축제 개최',
+    updatedBy: 'seojun',
+  })
+  Object.assign(own, draft, {
+    author: ME,
+    review: requestedBy(ME, 26),
+    title: '보도자료: 새 누리집 공개',
+    updatedBy: ME,
+  })
+  Object.assign(wrong, draft, {
+    author: 'seojun',
+    review: requestedBy(
+      'seojun',
+      50,
+      '게시판 양식에 맞게 제목과 첨부 파일을 고쳐 주세요.',
+    ),
+    title: '보도자료: 겨울 특별전',
+    updatedBy: 'seojun',
+  })
+}
+
 export function demoPosts(server: DemoServer, boards: () => Board[]) {
   const posts: DemoPost[] = []
   for (const board of boards()) posts.push(...write(board, posts.length))
+  request(posts)
   let numbers = posts.length
 
   const languages = () => {
@@ -228,10 +355,48 @@ export function demoPosts(server: DemoServer, boards: () => Board[]) {
     'Asia/Seoul'
   const today = () =>
     localTime(new Date().toISOString(), timeZone()).split(' ')[0]
-  const shown = (post: DemoPost) => ({
-    ...answerOf(post, languages()),
-    status: statusOf(post, today()),
-  })
+  const editOf = ({ apart }: DemoPost) =>
+    apart ? { editedAt: apart.updatedAt, editedBy: apart.updatedBy } : null
+  /** As visitors see it. */
+  const shown = (post: DemoPost) => {
+    const { apart: _, ...answer } = answerOf(post, languages())
+    return {
+      ...answer,
+      approval: post.approval ?? null,
+      edit: editOf(post),
+      review: post.review ?? null,
+      status: statusOf(post, today()),
+    }
+  }
+  /** With the changes that they do not see yet. */
+  const whole = (post: DemoPost) => {
+    const now = shown(post)
+    if (!post.apart) return now
+    const kept = Object.fromEntries(KEPT.map((name) => [name, now[name]]))
+    return { ...shown(post.apart), ...kept, edit: now.edit }
+  }
+  const boardOf = (post: DemoPost) =>
+    boards().find(({ id }) => id === post.boardId)
+
+  /** Lets a post say what its changes do. */
+  const takeOver = (post: DemoPost) => {
+    const { apart } = post
+    if (!apart) return
+    const kept = Object.fromEntries(KEPT.map((name) => [name, post[name]]))
+    Object.assign(post, apart, kept)
+    delete post.apart
+  }
+  /** Puts the changes on the site, at the time that they have. */
+  const finish = (post: DemoPost) => {
+    const waits = statusOf(post, today()) === 'scheduled'
+    const planned = post.publishAt
+    takeOver(post)
+    if (!waits) post.publishAt = planned
+    else if (post.publishAt !== planned) {
+      post.publishedAt = post.publishAt ?? new Date().toISOString()
+      post.firstPublishedAt = post.publishedAt
+    }
+  }
 
   /** A board with how many posts it has now. */
   const counted = (board: Board): Board => {
@@ -248,6 +413,7 @@ export function demoPosts(server: DemoServer, boards: () => Board[]) {
       })),
       posts: own.length,
       publishedPosts: board.public ? live : 0,
+      reviewPosts: own.filter(({ review }) => review).length,
     }
   }
 
@@ -263,7 +429,13 @@ export function demoPosts(server: DemoServer, boards: () => Board[]) {
           post.title.toLowerCase().includes(search) &&
           (!get('category') ||
             (post.categoryId ?? NO_CATEGORY) === get('category')) &&
-          (!get('status') || statusOf(post, today()) === get('status')),
+          (!get('status') ||
+            statusOf(post, today()) === get('status') ||
+            (post.review &&
+              get('status') ===
+                { rejected: 'rejected', requested: 'inReview' }[
+                  post.review.state
+                ])),
       )
       .map(shown)
       .filter(
@@ -403,7 +575,7 @@ export function demoPosts(server: DemoServer, boards: () => Board[]) {
   const refuse = (code: string) => json({ code, error: code }, 400)
 
   const choose = (post: DemoPost, options: Options) => {
-    const waits = statusOf(post, today()) === 'scheduled'
+    const waits = !post.apart && statusOf(post, today()) === 'scheduled'
     const moved = options.publishAt !== post.publishAt
     const names = Object.keys(options) as (keyof Options)[]
     if (names.every((name) => options[name] === post[name])) return
@@ -419,8 +591,197 @@ export function demoPosts(server: DemoServer, boards: () => Board[]) {
     }
   }
 
+  const versionOf = (post: DemoPost) => ({
+    attachments: post.attachments,
+    categoryId: post.categoryId,
+    endsOn: post.endsOn,
+    pinned: post.pinned,
+    publishAt: post.publishAt,
+    texts: languages().map((locale, index) => {
+      const text = index ? post.translations[locale] : post
+      return {
+        complete: index ? post.translations[locale]?.complete === true : true,
+        fields: text?.fields ?? written(''),
+        locale,
+        title: text?.title ?? '',
+      }
+    }),
+  })
+  const conflict = (code: string) => json({ code, error: code }, 409)
+
+  /** Asking for an approval, taking it back, and what waits for it. */
+  const answerReview = (post: DemoPost, method: string, step: string) => {
+    if (step === 'changes') {
+      if (!post.apart) return conflict('NO_CHANGES')
+      if (method === 'GET') {
+        return json({ after: versionOf(post.apart), before: versionOf(post) })
+      }
+      if (post.review?.state === 'requested') return conflict('IN_REVIEW')
+      delete post.apart
+      delete post.review
+      return json(shown(post))
+    }
+    if (method === 'DELETE') {
+      if (post.review?.state !== 'requested') return conflict('REVIEW_GONE')
+      delete post.review
+      return json(whole(post))
+    }
+    if (!boardOf(post)?.approvalEnabled) return conflict('APPROVAL_DISABLED')
+    if (post.status === 'published' && !post.apart) {
+      return conflict('NO_CHANGES')
+    }
+    const { fields, title } = post.apart ?? post
+    const missing = [
+      ...(title ? [] : ['title']),
+      ...((fields.body as { html: string }).html ? [] : ['body']),
+    ]
+    if (missing.length > 0) {
+      return json({ code: 'INCOMPLETE', error: 'INCOMPLETE', missing }, 400)
+    }
+    const over = ['published', 'ended'].includes(statusOf(post, today()))
+    const code = !over && refusalOf(post.apart ?? post)
+    if (code) return refuse(code)
+    if (post.review?.state !== 'requested') {
+      delete post.approval
+      post.review = {
+        decidedAt: null,
+        decidedBy: null,
+        reason: null,
+        requestedAt: new Date().toISOString(),
+        requestedBy: ME,
+        state: 'requested',
+      }
+    }
+    return json(whole(post))
+  }
+
+  /** The list of what waits for an approval, and deciding about it. */
+  const answerReviews = ({ body, method, path, url }: DemoRequest) => {
+    if (method === 'GET') {
+      const state = url.searchParams.get('state') ?? 'requested'
+      const time = ({ review }: DemoPost) =>
+        (state === 'requested' ? review?.requestedAt : review?.decidedAt) ?? ''
+      const all = posts
+        .filter(({ review }) => review?.state === state)
+        .toSorted((a, b) => time(b).localeCompare(time(a)))
+      const counts: Record<string, number> = {}
+      for (const { boardId } of all)
+        counts[boardId] = (counts[boardId] ?? 0) + 1
+      const board = url.searchParams.get('board')
+      const found = all.filter(({ boardId }) => !board || boardId === board)
+      const { items, page, pageSize } = pageOf(found, url, 20)
+      return json({
+        counts,
+        page,
+        pageSize,
+        reviews: items.map((post) => {
+          const { endsOn, publishAt, title } = post.apart ?? post
+          return {
+            boardId: post.boardId,
+            endsOn,
+            id: post.id,
+            kind: post.apart ? 'edit' : 'new',
+            number: post.number,
+            publishAt,
+            review: post.review,
+            title,
+          }
+        }),
+        total: found.length,
+      })
+    }
+    const answer = {
+      decided: [] as string[],
+      gone: [] as string[],
+      own: [] as string[],
+      unfinished: [] as string[],
+    }
+    const now = new Date().toISOString()
+    const asked = (body.reviews ?? []) as { id: string; requestedAt: string }[]
+    for (const { id, requestedAt } of asked) {
+      const post = posts.find((other) => other.id === id)
+      const review = post?.review
+      if (!post || review?.requestedAt !== requestedAt) answer.gone.push(id)
+      else if (review.state !== 'requested') answer.gone.push(id)
+      else if (review.requestedBy === ME) answer.own.push(id)
+      else {
+        answer.decided.push(id)
+        if (path.endsWith('/reject')) {
+          post.review = {
+            ...review,
+            decidedAt: now,
+            decidedBy: ME,
+            reason: String(body.reason),
+            state: 'rejected',
+          }
+          continue
+        }
+        delete post.review
+        post.approval = { at: now, by: ME }
+        if (post.status === 'published') finish(post)
+        else {
+          const planned = post.publishAt && post.publishAt > now
+          Object.assign(post, {
+            firstPublishedAt: post.firstPublishedAt ?? now,
+            firstPublishedBy: post.firstPublishedBy ?? ME,
+            publishAt: planned ? post.publishAt : null,
+            publishedAt: planned ? post.publishAt : now,
+            status: 'published',
+          })
+        }
+      }
+    }
+    return json(answer)
+  }
+
+  /**
+   * Saves a change where visitors do not see it yet, as the server does while someone
+   * has to approve it. The content is a post of its own until then.
+   */
+  const answerApart = (
+    post: DemoPost,
+    { body, method, path, url }: DemoRequest,
+  ) => {
+    const fresh = !post.apart
+    const apart = (post.apart ??= {
+      ...structuredClone(post),
+      status: 'draft',
+    })
+    const known = JSON.stringify(versionOf(post))
+    const options = optionsOf(apart, body)
+    const answer = answerContent(
+      [apart],
+      POSTS_API,
+      path,
+      method,
+      body,
+      url,
+      () => '',
+      languages(),
+    )
+    if (!answer) return null
+    if (method === 'PUT' && !path.includes('/translations/')) {
+      if (
+        post.status === 'published' &&
+        statusOf(post, today()) !== 'scheduled'
+      ) {
+        options.publishAt = post.publishAt
+      }
+      choose(apart, options)
+      apart.updatedAt = new Date().toISOString()
+      apart.updatedBy = ME
+    }
+    if (fresh && JSON.stringify(versionOf(apart)) === known) delete post.apart
+    if (!boardOf(post)?.approvalEnabled && method === 'PUT') finish(post)
+    return path.includes('/translations/')
+      ? json(answer.body, answer.status)
+      : json(whole(post))
+  }
+
   return {
-    answer: ({ body, file, method, path, url }: DemoRequest) => {
+    answer: (request: DemoRequest) => {
+      const { body, file, method, path, url } = request
+      if (path.startsWith('/api/boards/reviews')) return answerReviews(request)
       if (path === ATTACHMENTS_API && file) return upload(file)
       if (path.startsWith(`${ATTACHMENTS_API}/`)) {
         const id = path.slice(ATTACHMENTS_API.length + 1)
@@ -443,16 +804,35 @@ export function demoPosts(server: DemoServer, boards: () => Board[]) {
             )
           : json({ code: 'NOT_FOUND', error: 'No post' }, 404)
       }
-      const options = known && optionsOf(known, body)
+      const step = path.split('/').at(-1) ?? ''
+      if (known && ['changes', 'review'].includes(step)) {
+        return answerReview(known, method, step)
+      }
+      const approval = known && boardOf(known)?.approvalEnabled
+      if (known && method === 'PUT' && known.review?.state === 'requested') {
+        return conflict('IN_REVIEW')
+      }
+      if (approval && step === 'publish') return conflict('APPROVAL_REQUIRED')
+      const options = known && optionsOf(known.apart ?? known, body)
       if (known && options) {
         const status = statusOf(known, today())
+        const last = known.apart ?? known
         const changed =
-          options.publishAt !== known.publishAt ||
-          options.endsOn !== known.endsOn
+          options.publishAt !== last.publishAt || options.endsOn !== last.endsOn
         const publishes = path.endsWith('/publish')
         const code = (publishes || changed) && refusalOf(options)
         const over = status === 'published' || status === 'ended'
         if (code && !(over && code === 'PAST_TIME')) return refuse(code)
+      }
+      if (known && (method === 'GET' || method === 'PUT')) {
+        const waits = approval && known.status === 'published'
+        if (known.apart || (waits && method === 'PUT')) {
+          return answerApart(known, request)
+        }
+      }
+      if (known && (method === 'DELETE' || step === 'unpublish')) {
+        takeOver(known)
+        delete known.review
       }
       const before = posts.length
       const answer = answerContent(
@@ -508,7 +888,14 @@ export function demoPosts(server: DemoServer, boards: () => Board[]) {
       return json(shown(post), answer.status)
     },
     changeDefaultLanguage: (from: string, to: string) =>
-      posts.forEach((post) => changeDefault(post, from, to)),
+      posts.forEach((post) => {
+        changeDefault(post, from, to)
+        if (post.apart) changeDefault(post.apart, from, to)
+      }),
+    /** Nobody has to approve anything in this board any more. */
+    clearReviews: (board: string) => {
+      for (const post of posts) if (post.boardId === board) delete post.review
+    },
     counted,
     documents: (): DemoDocument[] =>
       posts.map((post) => ({
@@ -574,8 +961,10 @@ export function demoPosts(server: DemoServer, boards: () => Board[]) {
     /** Posts that had one of the categories have none from now on. */
     forget: (categories: string[]) => {
       for (const post of posts) {
-        if (post.categoryId && categories.includes(post.categoryId)) {
-          post.categoryId = null
+        for (const version of [post, post.apart]) {
+          if (version?.categoryId && categories.includes(version.categoryId)) {
+            version.categoryId = null
+          }
         }
       }
     },

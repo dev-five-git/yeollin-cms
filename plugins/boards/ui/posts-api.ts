@@ -4,6 +4,7 @@ import {
   type ContentEntry,
   contentKey,
   ContentRequestError,
+  type ContentReview,
   isRecord,
   type LanguageState,
   type ListQuery,
@@ -12,6 +13,7 @@ import {
   parseEntry,
   requestError,
 } from '@/lib/content'
+import type { RichText } from '@/lib/rich-text'
 import { saveFile } from '@/lib/save-file'
 
 export const POSTS_API = '/api/boards/posts'
@@ -39,7 +41,14 @@ export async function downloadAttachment({ id, name }: Attachment) {
 }
 
 export type PostStatus =
-  'draft' | 'ended' | 'published' | 'scheduled' | 'unpublished'
+  | 'draft'
+  | 'ended'
+  /** Someone else has to approve it before visitors see it. */
+  | 'inReview'
+  | 'published'
+  | 'rejected'
+  | 'scheduled'
+  | 'unpublished'
 
 /** Those that need a finished text, as visitors get to see it at some time. */
 export const isPublished = (status: unknown) =>
@@ -49,12 +58,35 @@ export const isPublished = (status: unknown) =>
 export const isOnSite = (status: unknown) =>
   status === 'published' || status === 'scheduled'
 
+/** What a post would become, or what visitors see. */
+export interface PostVersion {
+  attachments: Attachment[]
+  categoryId: string | null
+  endsOn: string | null
+  pinned: boolean
+  publishAt: string | null
+  /** The default language first. */
+  texts: {
+    complete: boolean
+    fields: { body: RichText; heroAlt?: string; heroImage: string | null }
+    locale: string
+    title: string
+  }[]
+}
+
+export interface PostChanges {
+  after: PostVersion
+  before: PostVersion
+}
+
 export interface Post {
   author: string
   boardId: string
   /** Null if it has none. */
   categoryId: string | null
   createdAt: string
+  /** The last change that visitors do not see yet. Lists have the post without it. */
+  edit?: { editedAt: string; editedBy: string } | null
   /** Last day on the site, such as 2026-11-09. */
   endsOn: string | null
   /** Stays when the post is taken down. */
@@ -65,6 +97,7 @@ export interface Post {
   number: number
   pinned: boolean
   publishedAt: string | null
+  review?: ContentReview | null
   status: PostStatus
   title: string
 }
@@ -89,6 +122,15 @@ export function parsePost(value: unknown): ContentEntry | null {
     entry && {
       ...entry,
       own: {
+        ...(isRecord(value.edit) && {
+          changed: value.edit as unknown as {
+            editedAt: string
+            editedBy: string
+          },
+        }),
+        ...(isRecord(value.review) && {
+          review: value.review as unknown as ContentReview,
+        }),
         edit: parseEdit(value.optionsEdit),
         state: String(value.status),
         values: {
@@ -116,6 +158,15 @@ export const boardOfPostQuery = (id: string) =>
     queryKey: ['boards', 'post', id],
     retry: false,
   })
+
+/** Both versions of a post that has changes nobody has approved. */
+export async function loadChanges(id: string): Promise<PostChanges> {
+  const response = await fetch(`${POSTS_API}/${id}/changes`)
+  if (!response.ok) {
+    throw await requestError(response, 'Could not load the changes.')
+  }
+  return response.json()
+}
 
 /** What the filter calls posts without a category. */
 export const NO_CATEGORY = 'none'

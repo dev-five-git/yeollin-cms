@@ -17,6 +17,7 @@ import { Button } from '@/components/common/Button'
 import { Skeleton } from '@/components/common/Skeleton'
 import { ConfirmEntries } from '@/components/content/ConfirmEntries'
 import { LanguageMarks } from '@/components/content/LanguageMarks'
+import { useKeepsDeleted } from '@/components/layout/build-context'
 import { PageBody } from '@/components/layout/PageBody'
 import {
   CellText,
@@ -56,12 +57,15 @@ import {
   postsQuery,
 } from './posts-api'
 import { postsText, STATUS_TONES } from './posts-text'
+import { CHANGE_TONES, reviewText } from './review-text'
 
 /** The most the server gives at once. */
 const EXPORT_SIZE = 100
 
 const STATUSES = [
   'draft',
+  'inReview',
+  'rejected',
   'scheduled',
   'published',
   'ended',
@@ -79,6 +83,7 @@ export function PostList({
   const locale = useLocale()
   const text = postsText(locale)
   const { shared } = text
+  const review = reviewText(locale)
   const client = useQueryClient()
   const router = useRouter()
   const pathname = usePathname()
@@ -159,6 +164,21 @@ export function PostList({
   const clear = () =>
     apply({ category: '', incomplete: '', search: '', status: '' })
 
+  /** What someone else can approve: posts that are not on the site, or changes. */
+  const canAsk = ({ edit, review, status }: Post) =>
+    review?.state !== 'requested' && (!isPublished(status) || Boolean(edit))
+  const ask = async () => {
+    const targets = chosen.filter(canAsk)
+    const failures = await each(targets, (id) =>
+      mutate(`${POSTS_API}/${id}/review`, 'POST'),
+    )
+    report(targets.length - failures.length, failures, {
+      done: review.list.asked,
+      failed: review.list.failed,
+      refused: review.list.refused,
+    })
+  }
+
   const publish = async () => {
     const targets = chosen.filter(({ status }) => !isPublished(status))
     let planned = 0
@@ -167,6 +187,29 @@ export function PostList({
       if (post.status === 'scheduled') planned += 1
     })
     const published = targets.length - failures.length - planned
+    report(published + planned, failures, {
+      done: () =>
+        published && planned
+          ? text.publishing.both(published, planned)
+          : planned
+            ? text.publishing.planned(planned)
+            : shared.published(published),
+      failed: shared.failed.publish,
+      refused: shared.refused,
+    })
+  }
+
+  /** How many went well, and what to do about the others. */
+  const report = (
+    done: number,
+    failures: { cause: unknown }[],
+    words: {
+      done: (count: number) => string
+      failed: (count: number) => string
+      /** Those that lack a text, if nothing went well. */
+      refused: (count: number, language: string) => string
+    },
+  ) => {
     const codes = failures.map(({ cause }) =>
       cause instanceof ContentRequestError ? cause.body.code : undefined,
     )
@@ -178,18 +221,14 @@ export function PostList({
     const others = failures.length - incomplete - late - over
     const language = languageName(languages[0] ?? owner, locale)
     const sentences = [
-      published && planned
-        ? text.publishing.both(published, planned)
-        : planned
-          ? text.publishing.planned(planned)
-          : published && shared.published(published),
+      done && words.done(done),
       incomplete &&
-        (published + planned
+        (done
           ? shared.check(incomplete, language)
-          : shared.refused(incomplete, language)),
+          : words.refused(incomplete, language)),
       late && text.publishing.late(late),
       over && text.publishing.over(over),
-      others && shared.failed.publish(others),
+      others && words.failed(others),
     ]
     showToast(
       sentences.filter(Boolean).join(' '),
@@ -265,6 +304,12 @@ export function PostList({
     }
   }
 
+  const keepsDeleted = useKeepsDeleted()
+  /** A line about posts of which only the changes stay. */
+  const onlyChanges = (words: (count: number) => string) => {
+    const count = asking?.posts.filter(({ edit }) => edit).length ?? 0
+    return count > 0 ? `\n${words(count)}` : ''
+  }
   const several = languages.length > 1
   const openSettings = () => router.push(`${BOARDS_PATH}?edit=${board.id}`)
   const addButton = (
@@ -283,9 +328,17 @@ export function PostList({
       <EntryLink href={addressOf(post.id)}>{titleOf(post)}</EntryLink>
     </Flex>
   )
-  const badge = ({ status }: Post) => (
-    <Badge tone={STATUS_TONES[status]}>{text.statuses[status]}</Badge>
-  )
+  const badges = ({ edit, review: request, status }: Post) => {
+    const state = edit && (request?.state ?? 'edited')
+    return (
+      <>
+        <Badge tone={STATUS_TONES[status]}>{text.statuses[status]}</Badge>
+        {state && (
+          <Badge tone={CHANGE_TONES[state]}>{review.apart[state]}</Badge>
+        )}
+      </>
+    )
+  }
   const cellOf = (value?: string | null) => (
     <CellText muted={!value}>{value || '-'}</CellText>
   )
@@ -307,7 +360,11 @@ export function PostList({
         ]
       : []),
     {
-      cell: (post) => <Flex>{badge(post)}</Flex>,
+      cell: (post) => (
+        <Flex alignItems="flex-start" flexDirection="column" gap="4px">
+          {badges(post)}
+        </Flex>
+      ),
       key: 'status',
       title: shared.columns.status,
       width: '144px',
@@ -485,7 +542,9 @@ export function PostList({
                 flexWrap="wrap"
                 rowGap="6px"
               >
-                {badge(post)}
+                <Flex flexWrap="wrap" gap="6px">
+                  {badges(post)}
+                </Flex>
                 {several && (
                   <LanguageMarks languages={post.languages} text={shared} />
                 )}
@@ -536,7 +595,15 @@ export function PostList({
         )}
         {chosen.length > 0 && (
           <SelectionBar count={chosen.length} onClear={unselect}>
-            {!board.approvalEnabled && (
+            {board.approvalEnabled ? (
+              <Button
+                disabled={busy || !chosen.some(canAsk)}
+                onClick={() => void ask()}
+                variant="secondary"
+              >
+                {review.approval.ask}
+              </Button>
+            ) : (
               <Button
                 disabled={
                   busy || chosen.every(({ status }) => isPublished(status))
@@ -576,7 +643,8 @@ export function PostList({
           action={asking.action}
           effect={
             asking.action === 'delete'
-              ? deletionEffect(asking.posts, board, text, timeZone)
+              ? deletionEffect(asking.posts, board, text, timeZone) +
+                (keepsDeleted ? onlyChanges(review.effects.deleteMany) : '')
               : unpublishEffect(
                   asking.posts.filter(({ status }) => isPublished(status)),
                   board,
@@ -587,6 +655,11 @@ export function PostList({
             status: isPublished(status) ? 'published' : 'draft',
             title: called,
           }))}
+          note={
+            asking.action === 'unpublish'
+              ? onlyChanges(review.effects.unpublishMany)
+              : undefined
+          }
           onClose={() => setAsking(null)}
           onConfirm={() => void confirm()}
           text={{

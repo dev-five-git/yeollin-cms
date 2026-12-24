@@ -3,12 +3,13 @@ import type { PluginMenu } from '@/lib/plugin-parts'
 
 import { type Board, boardsQuery, nameOf } from './api'
 import { postsAddress } from './posts-api'
+import { APPROVALS_PATH } from './reviews-api'
 
 export const menu: PluginMenu = {
   live: liveLinks({
     ...boardsQuery,
-    select: (boards: Board[]) =>
-      boards
+    select: (boards: Board[]) => [
+      ...boards
         .filter(({ inMenu }) => inMenu)
         .map(({ names, slug }) => ({
           label: {
@@ -17,6 +18,17 @@ export const menu: PluginMenu = {
           },
           path: postsAddress(slug),
         })),
+      // Nobody has to approve anything elsewhere.
+      ...(boards.some(({ approvalEnabled }) => approvalEnabled)
+        ? [
+            {
+              label: { en: 'Approvals', ko: '승인 관리' },
+              path: APPROVALS_PATH,
+              separated: true,
+            },
+          ]
+        : []),
+    ],
   }),
   stays: {
     en: 'Boards and the public API stay as they are.',

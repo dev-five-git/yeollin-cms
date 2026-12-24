@@ -9,6 +9,7 @@ import { periodText } from './period-text'
 
 /** One day. Figma: 02_Components / Date. */
 export function DayField({
+  disabled,
   invalid,
   label,
   locale,
@@ -18,6 +19,7 @@ export function DayField({
   value,
   width = '100%',
 }: {
+  disabled?: boolean
   invalid?: boolean
   label: string
   locale: Locale
@@ -40,6 +42,7 @@ export function DayField({
         primaryBackground: 'var(--primaryBg)',
         primaryFocus: 'var(--primary)',
       }}
+      disabled={disabled}
       error={invalid}
       labels={{ ...labels, calendar: label, outOfRange: () => tooEarly }}
       locale={locale}

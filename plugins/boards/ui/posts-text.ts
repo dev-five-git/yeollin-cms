@@ -71,6 +71,12 @@ const TEXT = {
       atOnce: 'Choose today or a later day.',
       planned: 'Choose the first day or a later one.',
     },
+    fields: {
+      alt: 'Alternative text',
+      body: 'Body',
+      image: 'Main image',
+      title: 'Title',
+    },
     lastDay: 'Last day',
     method: 'When to publish',
     makeBoard: 'New board',
@@ -114,7 +120,9 @@ const TEXT = {
     statuses: {
       draft: 'Draft',
       ended: 'Ended',
+      inReview: 'In review',
       published: 'Published',
+      rejected: 'Rejected',
       scheduled: 'Scheduled',
       unpublished: 'Unpublished',
     },
@@ -195,6 +203,12 @@ const TEXT = {
       atOnce: '오늘이나 그 뒤의 날을 고르세요.',
       planned: '시작하는 날이나 그 뒤의 날을 고르세요.',
     },
+    fields: {
+      alt: '대체 텍스트',
+      body: '본문',
+      image: '대표 이미지',
+      title: '제목',
+    },
     lastDay: '끝나는 날',
     method: '게시 방법',
     makeBoard: '게시판 만들기',
@@ -238,7 +252,9 @@ const TEXT = {
     statuses: {
       draft: '초안',
       ended: '기간 끝남',
+      inReview: '검토 요청',
       published: '게시',
+      rejected: '반려',
       scheduled: '예약',
       unpublished: '내림',
     },
@@ -257,7 +273,9 @@ const TEXT = {
 export const STATUS_TONES = {
   draft: 'neutral',
   ended: 'neutral',
+  inReview: 'warning',
   published: 'success',
+  rejected: 'error',
   scheduled: 'primary',
   unpublished: 'neutral',
 } as const

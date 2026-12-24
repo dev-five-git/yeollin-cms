@@ -1,9 +1,10 @@
 'use client'
 
-import { Text } from '@devup-ui/react'
+import { Text, VStack } from '@devup-ui/react'
 
 import { Button } from '@/components/common/Button'
 import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import { NameList } from '@/components/common/NameList'
 
 import type { EditorWords } from './editor-words'
 
@@ -24,12 +25,15 @@ function Actions({
   )
 }
 
-/** Figma: 222:37968. */
+/** Figma: 222:37968, 260:83823. */
 export function UnpublishDialog({
+  name,
   onClose,
   onConfirm,
   words,
 }: {
+  /** What it is about, if more of it goes than what visitors see. */
+  name?: string
   onClose: () => void
   onConfirm: () => void
   words: EditorWords
@@ -41,16 +45,14 @@ export function UnpublishDialog({
       role="alertdialog"
       title={words.unpublishTitle}
     >
-      <Text
-        color="$text"
-        id="unpublish-description"
-        typography="body"
-        wordBreak="keep-all"
-      >
-        {words.unpublishNote}
-        <br />
-        {words.unpublishNote2}
-      </Text>
+      <VStack gap="16px" id="unpublish-description">
+        {name && <NameList more={String} names={[name]} />}
+        <Text color="$text" typography="body" wordBreak="keep-all">
+          {words.unpublishNote}
+          <br />
+          {words.unpublishNote2}
+        </Text>
+      </VStack>
       <Actions onConfirm={onConfirm} words={words} />
     </Modal>
   )
