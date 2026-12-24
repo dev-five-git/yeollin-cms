@@ -21,6 +21,7 @@ use yeollin_plugin::{
 use crate::{
     models::{boards, posts},
     post::{address, repository, Post, PostFields},
+    review::ReviewState,
 };
 
 /// Between two looks at the posts. Planned ones are told at most this much later.
@@ -41,6 +42,10 @@ pub enum PostStatus {
     Ended,
     /// It was published before.
     Unpublished,
+    /// Somebody has to approve it before visitors see it.
+    InReview,
+    /// Somebody has sent it back.
+    Rejected,
 }
 
 /// Now, as the site sees it.
@@ -85,10 +90,13 @@ impl Clock {
     }
 
     pub fn status_of(&self, own: &posts::Model, record: &ContentRecord<PostFields>) -> PostStatus {
-        match (record.status, &record.first_published_at) {
-            (ContentStatus::Draft, Some(_)) => return PostStatus::Unpublished,
-            (ContentStatus::Draft, None) => return PostStatus::Draft,
-            (ContentStatus::Published, _) => {}
+        if record.status == ContentStatus::Draft {
+            return match ReviewState::of(own) {
+                Some(ReviewState::Requested) => PostStatus::InReview,
+                Some(ReviewState::Rejected) => PostStatus::Rejected,
+                None if record.first_published_at.is_some() => PostStatus::Unpublished,
+                None => PostStatus::Draft,
+            };
         }
         let starts = record.published_at.as_deref().map(DateTime::parse_from_rfc3339);
         if starts.and_then(Result::ok).is_some_and(|starts| starts > self.now) {

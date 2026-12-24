@@ -10,110 +10,39 @@ use axum::{
     Extension, Json,
 };
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, Condition, DatabaseConnection, EntityTrait, NotSet,
-    QueryFilter, Set,
+    ActiveModelTrait, ColumnTrait, Condition, DatabaseConnection, DatabaseTransaction,
+    EntityTrait, QueryFilter, Set, TransactionTrait,
 };
 use serde::{Deserialize, Serialize};
 use vespera::Schema;
 use yeollin_plugin::{
     yeollin_core::{
-        entry_in, entry_published_by, entry_title_contains, entry_was_published, ContentCreated, ContentDeleted,
-        ContentEdit, ContentPublished, ContentQuery, ContentSort, ContentTranslation,
-        ContentUnpublished, ContentUpdated, Images, LanguageState, LanguageStatus, SortOrder,
-        TranslationInput,
+        entry_in, entry_published_by, entry_title_contains, entry_was_published, find_copies,
+        ContentCreated, ContentDeleted, ContentPublished, ContentQuery, ContentSnapshot,
+        ContentSort, ContentTranslation, ContentUnpublished, ContentUpdated, Images,
+        LanguageState, LanguageStatus, SortOrder, TranslationInput,
     },
-    Authorize, ContentBase, ContentError, ContentPatch, ContentRecord, ContentStatus, CurrentUser,
-    EditConflict, EventBus, FieldsToSave, NewContent, PluginError, RuntimeStorage, Trash,
-    DEFAULT_CONTENT_PAGE_SIZE,
+    Authorize, ContentBase, ContentError, ContentPatch, ContentRecord, ContentRepository,
+    ContentStatus, CurrentUser, EditConflict, EventBus, FieldsToSave, NewContent, PluginError,
+    PluginResult, RuntimeStorage, Trash, DEFAULT_CONTENT_PAGE_SIZE,
 };
 
 use crate::{
-    attachments::{assign, discard, of_post, of_posts, remove_files, Attachment},
+    attachments::{assign, discard, of_posts, remove_files, Attachment},
+    audit::{PostEdited, PostEditsDropped, PostStep, ReviewCancelled, ReviewRequested},
     board::{random_id, Board},
+    edits::{finish, forget, publish, take_over, Edit},
     models::{attachments, posts},
     names::unreadable,
     options::{OptionChanges, Options},
-    post::{entry_ids, find, options_edit, repository, Post, PostFields},
+    post::{copies, entry_ids, options_edit, repository, Post, PostFields, COLLECTION},
+    post_response::{PostEdit, PostResponse},
+    review::{self, check_unlocked, ReviewState},
     visibility::{Clock, PostStatus},
 };
 
 /// What a list calls posts without a category.
 const NO_CATEGORY: &str = "none";
-
-#[derive(Clone, Debug, Serialize, Schema)]
-#[serde(rename_all = "camelCase")]
-pub struct PostResponse {
-    pub id: String,
-    /// How the public API finds it. No other post gets it, not even after this one is
-    /// deleted.
-    pub number: i32,
-    pub board_id: String,
-    /// Nothing if it has none. Stays while the board does not use categories.
-    pub category_id: Option<String>,
-    /// Stays while the board does not pin posts.
-    pub pinned: bool,
-    /// When to publish it. Nothing to do so at once.
-    pub publish_at: Option<String>,
-    /// Last day on which visitors can see it, such as `2026-11-09`. Nothing if it stays.
-    pub ends_on: Option<String>,
-    /// Files that every language shares. They stay while the board does not take any.
-    pub attachments: Vec<Attachment>,
-    pub title: String,
-    pub status: PostStatus,
-    pub author: String,
-    pub fields: PostFields,
-    pub created_at: String,
-    pub updated_at: String,
-    pub updated_by: String,
-    /// Still to come while it is scheduled.
-    pub published_at: Option<String>,
-    /// Stays when the post is taken down.
-    pub first_published_at: Option<String>,
-    /// The default language first, then the others of the site.
-    pub languages: Vec<LanguageStatus>,
-    /// Last edit of the title and the fields in the default language.
-    pub content_edit: ContentEdit,
-    /// Last edit of the image.
-    pub media_edit: ContentEdit,
-    /// Last edit of the category, the pin, the files, or when it is on the site.
-    pub options_edit: ContentEdit,
-    /// State of the texts and the image that translations are made from.
-    pub source_revision: i32,
-}
-
-impl PostResponse {
-    fn new(
-        own: posts::Model,
-        files: Vec<attachments::Model>,
-        record: ContentRecord<PostFields>,
-        clock: &Clock,
-    ) -> Self {
-        Self {
-            status: clock.status_of(&own, &record),
-            number: own.number,
-            options_edit: options_edit(&own),
-            board_id: own.board_id,
-            category_id: own.category_id,
-            pinned: own.pinned,
-            publish_at: own.publish_at.map(|time| time.to_rfc3339()),
-            ends_on: own.ends_on.map(|day| day.to_string()),
-            attachments: files.into_iter().map(Attachment::from).collect(),
-            id: record.id,
-            title: record.title,
-            author: record.author,
-            fields: record.fields,
-            created_at: record.created_at,
-            updated_at: record.updated_at,
-            updated_by: record.updated_by,
-            published_at: record.published_at,
-            first_published_at: record.first_published_at,
-            languages: record.languages,
-            content_edit: record.content_edit,
-            media_edit: record.media_edit,
-            source_revision: record.source_revision,
-        }
-    }
-}
 
 #[derive(Debug, Deserialize, Schema)]
 #[serde(rename_all = "camelCase")]
@@ -192,6 +121,47 @@ pub struct UpdatePostRequest {
     pub attachments: Option<Vec<String>>,
     /// Saving fails with `EDIT_CONFLICT` if a part that it changes has a newer revision.
     pub base: Option<PostBase>,
+}
+
+#[derive(Debug, Serialize, Schema)]
+pub struct PostChanges {
+    /// What visitors see, or will at the time of the post.
+    pub before: PostVersion,
+    pub after: PostVersion,
+}
+
+#[derive(Debug, Serialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub struct PostVersion {
+    pub category_id: Option<String>,
+    pub pinned: bool,
+    pub publish_at: Option<String>,
+    pub ends_on: Option<String>,
+    pub attachments: Vec<Attachment>,
+    /// In every language of the site, the default one first.
+    pub texts: Vec<PostText>,
+}
+
+impl PostVersion {
+    fn new(options: Options, files: Vec<attachments::Model>) -> Self {
+        Self {
+            category_id: options.category_id,
+            pinned: options.pinned,
+            publish_at: options.publish_at.map(|time| time.to_rfc3339()),
+            ends_on: options.ends_on.map(|day| day.to_string()),
+            attachments: files.into_iter().map(Attachment::from).collect(),
+            texts: vec![],
+        }
+    }
+}
+
+#[derive(Debug, Serialize, Schema)]
+pub struct PostText {
+    pub locale: String,
+    pub title: String,
+    pub fields: PostFields,
+    /// Whether visitors get it.
+    pub complete: bool,
 }
 
 #[derive(Debug, Serialize, Schema)]
@@ -285,8 +255,21 @@ pub async fn list_posts(
     let mut only = vec![];
     only.extend(search.map(entry_title_contains));
     match query.status {
-        Some(PostStatus::Draft) => only.push(entry_was_published(false)),
-        Some(PostStatus::Unpublished) => only.push(entry_was_published(true)),
+        Some(PostStatus::Draft) => {
+            only.push(entry_was_published(false));
+            own.push(posts::Column::Review.is_null());
+        }
+        Some(PostStatus::Unpublished) => {
+            only.push(entry_was_published(true));
+            own.push(posts::Column::Review.is_null());
+        }
+        // Also changes to posts that are on the site.
+        Some(PostStatus::InReview) => {
+            own.push(posts::Column::Review.eq(ReviewState::Requested.stored()));
+        }
+        Some(PostStatus::Rejected) => {
+            own.push(posts::Column::Review.eq(ReviewState::Rejected.stored()));
+        }
         Some(PostStatus::Scheduled) => only.push(entry_published_by(clock.now, false)),
         Some(PostStatus::Published) => {
             only.push(entry_published_by(clock.now, true));
@@ -308,11 +291,12 @@ pub async fn list_posts(
         .list(ContentQuery {
             page: query.page.unwrap_or(1),
             page_size: query.page_size.unwrap_or(DEFAULT_CONTENT_PAGE_SIZE),
-            status: query.status.map(|status| match status {
-                PostStatus::Draft | PostStatus::Unpublished => ContentStatus::Draft,
+            status: query.status.and_then(|status| match status {
+                PostStatus::Draft | PostStatus::Unpublished => Some(ContentStatus::Draft),
                 PostStatus::Scheduled | PostStatus::Published | PostStatus::Ended => {
-                    ContentStatus::Published
+                    Some(ContentStatus::Published)
                 }
+                PostStatus::InReview | PostStatus::Rejected => None,
             }),
             incomplete: query.incomplete,
             sort,
@@ -326,6 +310,17 @@ pub async fn list_posts(
 
     let ids: Vec<_> = found.entries.iter().map(|entry| entry.id.clone()).collect();
     let mut files = of_posts(&db, ids.clone()).await?;
+    let mut edits: HashMap<_, _> = find_copies(&db, COLLECTION, &ids)
+        .await?
+        .into_iter()
+        .map(|copy| {
+            let edit = PostEdit {
+                edited_at: copy.updated_at,
+                edited_by: copy.updated_by.unwrap_or_default(),
+            };
+            (copy.of, edit)
+        })
+        .collect();
     let mut own: HashMap<_, _> = posts::Entity::find()
         .filter(posts::Column::EntryId.is_in(ids))
         .all(&db)
@@ -340,7 +335,10 @@ pub async fn list_posts(
             // Nothing if someone has just deleted it.
             .filter_map(|record| {
                 let files = files.remove(&record.id).unwrap_or_default();
-                Some(PostResponse::new(own.remove(&record.id)?, files, record, &clock))
+                Some(PostResponse {
+                    edit: edits.remove(&record.id),
+                    ..PostResponse::new(own.remove(&record.id)?, files, record, &clock)
+                })
             })
             .collect(),
         total: found.total,
@@ -382,7 +380,6 @@ pub async fn create_post(
     };
     let record = repository.create_in(db, &current.sub, input).await?;
     let own = posts::ActiveModel {
-        number: NotSet,
         entry_id: Set(record.id.clone()),
         board_id: Set(board.board.id.clone()),
         category_id: Set(options.category_id),
@@ -391,13 +388,12 @@ pub async fn create_post(
         ends_on: Set(options.ends_on),
         seen: Set(false),
         options_edit: Set(0),
-        options_edited_at: Set(None),
-        options_edited_by: Set(None),
+        ..Default::default()
     }
     .insert(db)
     .await?;
     let (files, _) = assign(db, &board.board, &record.id, vec![], &request.attachments).await?;
-    let mut post = Post { own, board, files };
+    let mut post = Post { own, board, files, edit: None };
     transaction
         .emit(&ContentCreated {
             actor: current.sub,
@@ -408,7 +404,7 @@ pub async fn create_post(
     Ok(Json(PostResponse::new(post.own, post.files, record, &clock)))
 }
 
-/// Read a post.
+/// Read a post, with changes that visitors do not see yet.
 #[vespera::route(get, path = "/{id}", tags = ["posts"])]
 pub async fn get_post(
     Extension(db): Extension<DatabaseConnection>,
@@ -417,13 +413,73 @@ pub async fn get_post(
     Path(id): Path<String>,
 ) -> Result<Json<PostResponse>, PluginError> {
     current.require_staff()?;
-    let record = repository(db.clone(), images).get(&id).await?;
-    let own = find(&db, &id).await?;
-    let files = of_post(&db, &id).await?;
-    Ok(Json(PostResponse::new(own, files, record, &Clock::read(&db).await?)))
+    let (repository, copies) = (repository(db.clone(), images), copies(db.clone(), images));
+    let transaction = db.begin().await?;
+    let clock = Clock::read(&transaction).await?;
+    let (post, record) = Post::open(&transaction, &repository, &id).await?;
+    let changed = post.changed(&transaction, &copies).await?;
+    Ok(Json(PostResponse::of(post, record, changed, &clock)?))
+}
+
+/// Read what changes to a post do, beside what visitors see, or will at its time.
+#[vespera::route(get, path = "/{id}/changes", tags = ["posts"])]
+pub async fn get_post_changes(
+    Extension(db): Extension<DatabaseConnection>,
+    Extension(images): Extension<Images>,
+    Extension(current): Extension<CurrentUser>,
+    Path(id): Path<String>,
+) -> Result<Json<PostChanges>, PluginError> {
+    current.require_staff()?;
+    let (repository, copies) = (repository(db.clone(), images), copies(db.clone(), images));
+    let transaction = db.begin().await?;
+    let (post, _) = Post::open(&transaction, &repository, &id).await?;
+    transaction.commit().await?;
+    let Some(edit) = post.edit else { return Err(no_changes()) };
+    let after = PostVersion::new(edit.options(), edit.files(&post.files)?);
+    Ok(Json(PostChanges {
+        before: PostVersion {
+            texts: texts(&repository, &id).await?,
+            ..PostVersion::new(Options::of(&post.own), post.files)
+        },
+        after: PostVersion {
+            texts: texts(&copies, &edit.copy.id).await?,
+            ..after
+        },
+    }))
+}
+
+fn no_changes() -> PluginError {
+    PluginError::conflict("Visitors see everything of the post already").with_code("NO_CHANGES")
+}
+
+/// The default language first.
+async fn texts(
+    repository: &ContentRepository<PostFields>,
+    id: &str,
+) -> PluginResult<Vec<PostText>> {
+    let record = repository.get(id).await?;
+    let mut texts = vec![];
+    for (position, LanguageStatus { locale, state }) in record.languages.into_iter().enumerate() {
+        texts.push(if position == 0 {
+            PostText {
+                locale,
+                title: record.title.clone(),
+                fields: record.fields.clone(),
+                complete: state == LanguageState::Complete,
+            }
+        } else {
+            let ContentTranslation { title, fields, complete, .. } =
+                repository.translation(id, &locale).await?;
+            PostText { locale, title, fields, complete }
+        });
+    }
+    Ok(texts)
 }
 
 /// Change a post in the default language, and what every language shares.
+///
+/// Where somebody has to approve posts, visitors go on to see one that is on the site as it
+/// was until then.
 #[vespera::route(put, path = "/{id}", tags = ["posts"])]
 pub async fn update_post(
     Extension(db): Extension<DatabaseConnection>,
@@ -435,16 +491,85 @@ pub async fn update_post(
     Json(request): Json<UpdatePostRequest>,
 ) -> Result<Json<PostResponse>, PluginError> {
     current.require_staff()?;
-    let repository = repository(db, images);
+    let actor = current.sub;
+    let (repository, copies) = (repository(db.clone(), images), copies(db, images));
     let mut transaction = events.begin().await?;
     let db = transaction.connection();
     let clock = Clock::read(db).await?;
     let (mut post, before) = Post::open(db, &repository, &id).await?;
+    check_unlocked(&post.own)?;
     let status = clock.status_of(&post.own, &before);
-    let base = request.base.unwrap_or_default();
+    let had_changes = post.edit.is_some();
+    if post.is_edited_apart(before.status) {
+        post.edit(db).await?;
+    }
+    let texts = if post.edit.is_some() { &copies } else { &repository };
+    let change = change(db, texts, &clock, &actor, &mut post, status, request).await?;
+    let mut removed = change.removed;
+    let response = if post.edit.is_some() && post.board.board.approval_enabled {
+        if !had_changes && !change.anything {
+            // Nobody has to approve what is the same.
+            return Ok(Json(PostResponse::new(post.own, post.files, before, &clock)));
+        }
+        transaction.emit(&PostEdited(post.step(&actor, before.title.clone()))).await?;
+        PostResponse::of(post, before, Some(change.record), &clock)?
+    } else {
+        let (record, content) = if post.edit.is_some() {
+            post.check_complete(db, &repository, &copies).await?;
+            let finished = finish(db, &repository, &clock, &actor, &mut post, status).await?;
+            removed.extend(finished.removed);
+            (finished.record, finished.content)
+        } else {
+            let mut record = change.record;
+            if change.moved && status == PostStatus::Scheduled {
+                // Without a time it does not wait any longer.
+                record = publish(db, &repository, &clock, &actor, &mut post).await?;
+            }
+            let seen = post.is_seen(clock.status_of(&post.own, &record));
+            let content = post.tell(repository.snapshot(&record)?, seen);
+            post.save(db).await?;
+            (record, content)
+        };
+        transaction.emit(&ContentUpdated { actor, content }).await?;
+        PostResponse::new(post.own, post.files, record, &clock)
+    };
+    transaction.commit().await?;
+    remove_files(&storage, removed).await;
+    Ok(Json(response))
+}
 
-    let mut unseen = vec![];
-    let options = Options::of(&post.own);
+/// What a request has done to a post, or to its changes if they wait apart.
+struct Change {
+    record: ContentRecord<PostFields>,
+    /// Whether anything is not as it was.
+    anything: bool,
+    /// Whether it has another time to be published.
+    moved: bool,
+    /// IDs of files to remove after the transaction.
+    removed: Vec<String>,
+}
+
+/// Change what people work on, which `texts` has.
+async fn change(
+    db: &DatabaseTransaction,
+    texts: &ContentRepository<PostFields>,
+    clock: &Clock,
+    actor: &str,
+    post: &mut Post,
+    status: PostStatus,
+    request: UpdatePostRequest,
+) -> PluginResult<Change> {
+    let id = post.edit.as_ref().map_or(&post.own.entry_id, |edit| &edit.copy.id).clone();
+    let before = texts.get_in(db, &id).await?;
+    let base = request.base.unwrap_or_default();
+    let (options, last, files) = match &post.edit {
+        Some(edit) => (edit.options(), edit.options_edit(), edit.file_ids()?),
+        None => (
+            Options::of(&post.own),
+            options_edit(&post.own),
+            post.files.iter().map(|file| file.id.clone()).collect(),
+        ),
+    };
     let mut wanted = options.clone().change(
         OptionChanges {
             category_id: request.category_id,
@@ -453,22 +578,20 @@ pub async fn update_post(
             ends_on: request.ends_on,
         },
         &post.board,
-        &clock,
+        clock,
     )?;
     if matches!(status, PostStatus::Published | PostStatus::Ended) {
         wanted.publish_at = options.publish_at;
     }
     let moved = wanted.publish_at != options.publish_at;
-    let has_now = post.files.iter().map(|file| &file.id);
-    let files = request.attachments.filter(|wanted| !has_now.eq(wanted));
-    if wanted != options || files.is_some() {
-        if base.options.is_some_and(|seen| seen != post.own.options_edit) {
-            unseen.push(EditConflict {
-                part: "options".to_string(),
-                edit: options_edit(&post.own),
-            });
-        }
-        wanted.put(&mut post.own, &current.sub);
+    let files = request.attachments.filter(|wanted| *wanted != files);
+    let chosen = wanted != options || files.is_some();
+    let mut unseen = vec![];
+    if chosen && base.options.is_some_and(|seen| seen != last.revision) {
+        unseen.push(EditConflict {
+            part: "options".to_string(),
+            edit: last,
+        });
     }
 
     let patch = ContentPatch {
@@ -485,7 +608,7 @@ pub async fn update_post(
             media: base.media,
         },
     };
-    let record = match repository.update_in(db, &current.sub, &id, patch).await {
+    let record = match texts.update_in(db, actor, &id, patch).await {
         Ok(update) => Some(update.record),
         Err(ContentError::Conflict(others)) => {
             unseen.extend(others.into_iter().map(EditConflict::from));
@@ -493,26 +616,38 @@ pub async fn update_post(
         }
         Err(error) => return Err(error.into()),
     };
-    let Some(mut record) = record.filter(|_| unseen.is_empty()) else {
+    let Some(record) = record.filter(|_| unseen.is_empty()) else {
         return Err(PluginError::edit_conflict(unseen));
     };
+
     let mut removed = vec![];
-    if let Some(files) = files {
-        let before = std::mem::take(&mut post.files);
-        (post.files, removed) = assign(db, &post.board.board, &id, before, &files).await?;
+    if let Some(edit) = &mut post.edit {
+        if chosen {
+            edit.choose(wanted, actor);
+        }
+        if let Some(files) = files {
+            removed = edit.choose_files(db, &post.board.board, &post.files, &files).await?;
+        }
+        edit.save(db).await?;
+    } else {
+        if chosen {
+            wanted.put(&mut post.own, actor);
+        }
+        if let Some(files) = files {
+            let before = std::mem::take(&mut post.files);
+            let entry = post.own.entry_id.clone();
+            (post.files, removed) =
+                assign(db, &post.board.board, &entry, before, &files).await?;
+        }
     }
-    if moved && status == PostStatus::Scheduled {
-        // Without a time it does not wait any longer.
-        let time = post.own.publish_at.map_or(clock.now, |time| time.to_utc());
-        (record, _) = repository.publish_from(db, &current.sub, &id, time).await?;
-    }
-    let seen = post.is_seen(clock.status_of(&post.own, &record));
-    let content = post.tell(repository.snapshot(&record)?, seen);
-    post.save(db).await?;
-    transaction.emit(&ContentUpdated { actor: current.sub, content }).await?;
-    transaction.commit().await?;
-    remove_files(&storage, removed).await;
-    Ok(Json(PostResponse::new(post.own, post.files, record, &clock)))
+    let same_texts = record.content_edit.revision == before.content_edit.revision
+        && record.media_edit.revision == before.media_edit.revision;
+    Ok(Change {
+        record,
+        anything: chosen || !same_texts,
+        moved,
+        removed,
+    })
 }
 
 /// Read a post in one of the other languages, empty until someone writes it.
@@ -524,7 +659,11 @@ pub async fn get_post_translation(
     Path((id, locale)): Path<(String, String)>,
 ) -> Result<Json<PostTranslationResponse>, PluginError> {
     current.require_staff()?;
-    let translation = repository(db, images).translation(&id, &locale).await?;
+    let copy = find_copies(&db, COLLECTION, std::slice::from_ref(&id)).await?.pop();
+    let translation = match copy {
+        Some(copy) => copies(db, images).translation(&copy.id, &locale).await?,
+        None => repository(db, images).translation(&id, &locale).await?,
+    };
     Ok(Json(translation.into()))
 }
 
@@ -534,16 +673,20 @@ pub async fn save_post_translation(
     Extension(db): Extension<DatabaseConnection>,
     Extension(events): Extension<EventBus>,
     Extension(images): Extension<Images>,
+    Extension(storage): Extension<RuntimeStorage>,
     Extension(current): Extension<CurrentUser>,
     Path((id, locale)): Path<(String, String)>,
     Json(request): Json<SavePostTranslationRequest>,
 ) -> Result<Json<PostTranslationResponse>, PluginError> {
     current.require_staff()?;
-    let repository = repository(db, images);
+    let actor = current.sub;
+    let (repository, copies) = (repository(db.clone(), images), copies(db, images));
     let mut transaction = events.begin().await?;
     let db = transaction.connection();
     let clock = Clock::read(db).await?;
     let (mut post, record) = Post::open(db, &repository, &id).await?;
+    check_unlocked(&post.own)?;
+    let status = clock.status_of(&post.own, &record);
     let input = TranslationInput {
         title: request.title,
         fields: request.fields,
@@ -551,16 +694,38 @@ pub async fn save_post_translation(
         source_revision: request.source_revision,
         revision: request.revision,
     };
-    let (translation, mut saved) = repository
-        .save_translation_in(db, &current.sub, &id, &locale, input)
-        .await?;
-    saved.published = saved
-        .published
-        .filter(|_| post.is_seen(clock.status_of(&post.own, &record)))
-        .map(|content| post.tell(content, true));
-    post.save(db).await?;
-    transaction.emit(&saved).await?;
+    let mut removed = vec![];
+    let translation = if post.is_edited_apart(record.status) {
+        let copy = post.edit(db).await?.copy.id.clone();
+        let (translation, saved) =
+            copies.save_translation_in(db, &actor, &copy, &locale, input).await?;
+        if post.board.board.approval_enabled {
+            let step = PostStep {
+                locale: Some(saved.locale),
+                ..post.step(&actor, record.title)
+            };
+            transaction.emit(&PostEdited(step)).await?;
+        } else {
+            post.check_complete(db, &repository, &copies).await?;
+            let finished = finish(db, &repository, &clock, &actor, &mut post, status).await?;
+            removed = finished.removed;
+            let content = finished.content;
+            transaction.emit(&ContentUpdated { actor, content }).await?;
+        }
+        translation
+    } else {
+        let (translation, mut saved) =
+            repository.save_translation_in(db, &actor, &id, &locale, input).await?;
+        saved.published = saved
+            .published
+            .filter(|_| post.is_seen(status))
+            .map(|content| post.tell(content, true));
+        post.save(db).await?;
+        transaction.emit(&saved).await?;
+        translation
+    };
     transaction.commit().await?;
+    remove_files(&storage, removed).await;
     Ok(Json(translation.into()))
 }
 
@@ -589,8 +754,7 @@ pub async fn publish_post(
     let options = Options::of(&post.own);
     options.check_start(&clock)?;
     options.check_end(&clock)?;
-    let time = options.publish_at.map_or(clock.now, |time| time.to_utc());
-    let (record, _) = repository.publish_from(db, &current.sub, &id, time).await?;
+    let record = publish(db, &repository, &clock, &current.sub, &mut post).await?;
     let seen = post.is_seen(clock.status_of(&post.own, &record));
     let content = post.tell(repository.snapshot(&record)?, seen);
     post.save(db).await?;
@@ -600,11 +764,15 @@ pub async fn publish_post(
 }
 
 /// Take a post down. One that is scheduled does not wait any longer.
+///
+/// If it has changes that visitors have not seen, only those stay. A request to approve
+/// them ends. Nobody has to approve this.
 #[vespera::route(post, path = "/{id}/unpublish", tags = ["posts"])]
 pub async fn unpublish_post(
     Extension(db): Extension<DatabaseConnection>,
     Extension(events): Extension<EventBus>,
     Extension(images): Extension<Images>,
+    Extension(storage): Extension<RuntimeStorage>,
     Extension(current): Extension<CurrentUser>,
     Path(id): Path<String>,
 ) -> Result<Json<PostResponse>, PluginError> {
@@ -613,21 +781,132 @@ pub async fn unpublish_post(
     let mut transaction = events.begin().await?;
     let db = transaction.connection();
     let clock = Clock::read(db).await?;
-    let (mut post, _) = Post::open(db, &repository, &id).await?;
-    let (record, changed) = repository
-        .transition_in(db, &current.sub, &id, ContentStatus::Draft)
-        .await?;
-    if changed {
-        post.own.publish_at = None;
-        let content = post.tell(repository.snapshot(&record)?, false);
-        post.save(db).await?;
-        transaction.emit(&ContentUnpublished { actor: current.sub, content }).await?;
-        transaction.commit().await?;
+    let (mut post, before) = Post::open(db, &repository, &id).await?;
+    if before.status == ContentStatus::Draft {
+        return Ok(Json(PostResponse::new(post.own, post.files, before, &clock)));
     }
+    let removed = take_over(db, &mut post).await?;
+    review::clear(&mut post.own);
+    post.own.publish_at = None;
+    let (record, _) =
+        repository.transition_in(db, &current.sub, &id, ContentStatus::Draft).await?;
+    let content = ContentSnapshot {
+        // Nobody has approved the other one.
+        title: before.title,
+        ..repository.snapshot(&record)?
+    };
+    let content = post.tell(content, false);
+    post.save(db).await?;
+    transaction.emit(&ContentUnpublished { actor: current.sub, content }).await?;
+    transaction.commit().await?;
+    remove_files(&storage, removed).await;
+    Ok(Json(PostResponse::new(post.own, post.files, record, &clock)))
+}
+
+/// Ask somebody else to approve a post, or the changes to one that is on the site.
+///
+/// Nobody can change it until somebody decides, or cancels the request.
+#[vespera::route(post, path = "/{id}/review", tags = ["posts"])]
+pub async fn request_review(
+    Extension(db): Extension<DatabaseConnection>,
+    Extension(events): Extension<EventBus>,
+    Extension(images): Extension<Images>,
+    Extension(current): Extension<CurrentUser>,
+    Path(id): Path<String>,
+) -> Result<Json<PostResponse>, PluginError> {
+    current.require_staff()?;
+    let (repository, copies) = (repository(db.clone(), images), copies(db, images));
+    let mut transaction = events.begin().await?;
+    let db = transaction.connection();
+    let clock = Clock::read(db).await?;
+    let (mut post, record) = Post::open(db, &repository, &id).await?;
+    let changed = post.changed(db, &copies).await?;
+    if !post.board.board.approval_enabled {
+        return Err(PluginError::conflict("Nobody has to approve posts of this board")
+            .with_code("APPROVAL_DISABLED"));
+    }
+    if ReviewState::of(&post.own) == Some(ReviewState::Requested) {
+        return Ok(Json(PostResponse::of(post, record, changed, &clock)?));
+    }
+    if record.status == ContentStatus::Published && changed.is_none() {
+        return Err(no_changes());
+    }
+    post.check_complete(db, &repository, &copies).await?;
+    let options = post.edit.as_ref().map_or_else(|| Options::of(&post.own), Edit::options);
+    // Visitors have seen the others already.
+    if !matches!(clock.status_of(&post.own, &record), PostStatus::Published | PostStatus::Ended) {
+        options.check_start(&clock)?;
+        options.check_end(&clock)?;
+    }
+    review::request(&mut post.own, &current.sub);
+    post.save(db).await?;
+    let step = post.step(&current.sub, record.title.clone());
+    transaction.emit(&ReviewRequested(step)).await?;
+    transaction.commit().await?;
+    Ok(Json(PostResponse::of(post, record, changed, &clock)?))
+}
+
+/// Take a request back, so that people can go on to change the post.
+#[vespera::route(delete, path = "/{id}/review", tags = ["posts"])]
+pub async fn cancel_review(
+    Extension(db): Extension<DatabaseConnection>,
+    Extension(events): Extension<EventBus>,
+    Extension(images): Extension<Images>,
+    Extension(current): Extension<CurrentUser>,
+    Path(id): Path<String>,
+) -> Result<Json<PostResponse>, PluginError> {
+    current.require_staff()?;
+    let (repository, copies) = (repository(db.clone(), images), copies(db, images));
+    let mut transaction = events.begin().await?;
+    let db = transaction.connection();
+    let clock = Clock::read(db).await?;
+    let (mut post, record) = Post::open(db, &repository, &id).await?;
+    if ReviewState::of(&post.own) != Some(ReviewState::Requested) {
+        return Err(PluginError::conflict("Nobody is asked to approve the post any more")
+            .with_code("REVIEW_GONE"));
+    }
+    review::clear(&mut post.own);
+    post.save(db).await?;
+    let changed = post.changed(db, &copies).await?;
+    let step = post.step(&current.sub, record.title.clone());
+    transaction.emit(&ReviewCancelled(step)).await?;
+    transaction.commit().await?;
+    Ok(Json(PostResponse::of(post, record, changed, &clock)?))
+}
+
+/// Forget the changes that visitors have not seen, with the files that came with them.
+#[vespera::route(delete, path = "/{id}/changes", tags = ["posts"])]
+pub async fn drop_post_changes(
+    Extension(db): Extension<DatabaseConnection>,
+    Extension(events): Extension<EventBus>,
+    Extension(images): Extension<Images>,
+    Extension(storage): Extension<RuntimeStorage>,
+    Extension(current): Extension<CurrentUser>,
+    Path(id): Path<String>,
+) -> Result<Json<PostResponse>, PluginError> {
+    current.require_staff()?;
+    let repository = repository(db, images);
+    let mut transaction = events.begin().await?;
+    let db = transaction.connection();
+    let clock = Clock::read(db).await?;
+    let (mut post, record) = Post::open(db, &repository, &id).await?;
+    check_unlocked(&post.own)?;
+    if post.edit.is_none() {
+        return Ok(Json(PostResponse::new(post.own, post.files, record, &clock)));
+    }
+    let removed = forget(db, &mut post).await?;
+    review::clear(&mut post.own);
+    post.save(db).await?;
+    let step = post.step(&current.sub, record.title.clone());
+    transaction.emit(&PostEditsDropped(step)).await?;
+    transaction.commit().await?;
+    remove_files(&storage, removed).await;
     Ok(Json(PostResponse::new(post.own, post.files, record, &clock)))
 }
 
 /// Delete a post. It can come back from the trash, with the same number.
+///
+/// If it has changes that visitors have not seen, only those come back.
 #[vespera::route(delete, path = "/{id}", tags = ["posts"])]
 pub async fn delete_post(
     Extension(db): Extension<DatabaseConnection>,
@@ -642,17 +921,20 @@ pub async fn delete_post(
     let repository = repository(db, images);
     let mut transaction = events.begin().await?;
     let db = transaction.connection();
-    let (mut post, _) = Post::open(db, &repository, &id).await?;
+    let (mut post, before) = Post::open(db, &repository, &id).await?;
+    let mut removed = take_over(db, &mut post).await?;
+    review::clear(&mut post.own);
     let own = serde_json::to_value(&post.own).map_err(unreadable)?;
     let record = repository.delete_in(db, trash, &current.sub, &id, own).await?;
     posts::Entity::delete_by_id(post.own.number).exec(db).await?;
-    let removed = discard(db, trash, &current.sub, std::mem::take(&mut post.files)).await?;
-    transaction
-        .emit(&ContentDeleted {
-            actor: current.sub,
-            content: post.tell(repository.snapshot(&record)?, false),
-        })
-        .await?;
+    removed.extend(discard(db, trash, &current.sub, std::mem::take(&mut post.files)).await?);
+    let content = ContentSnapshot {
+        // Nobody has approved the other one.
+        title: before.title,
+        ..repository.snapshot(&record)?
+    };
+    let content = post.tell(content, false);
+    transaction.emit(&ContentDeleted { actor: current.sub, content }).await?;
     transaction.commit().await?;
     remove_files(&storage, removed).await;
     Ok(Json(DeletePostResponse { deleted_id: id }))

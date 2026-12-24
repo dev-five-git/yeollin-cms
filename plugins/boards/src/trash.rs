@@ -20,7 +20,8 @@ use crate::{
     attachments,
     audit::BoardRestored,
     board::{is_slug_free, last_position, suggest_slug, Board},
-    models::{boards, categories, posts},
+    edits::Edit,
+    models::{boards, categories, post_edits, posts},
     names::{self, unreadable},
     post::{content, Post, PostFields},
 };
@@ -63,6 +64,7 @@ pub(crate) fn discarded(board: &Board, name: &str) -> PluginResult<Discarded> {
 pub(crate) async fn discard_posts(
     transaction: &mut EventTransaction,
     repository: &ContentRepository<PostFields>,
+    copies: &ContentRepository<PostFields>,
     trash: Trash,
     actor: &str,
     board: &Board,
@@ -79,13 +81,16 @@ pub(crate) async fn discard_posts(
         let id = own.entry_id.clone();
         let files = attachments::of_post(db, &id).await?;
         removed.extend(attachments::discard(db, trash, actor, files).await?);
+        if let Some(edit) = Edit::load(db, &id).await? {
+            removed.extend(edit.discard(db, copies, trash, actor).await?);
+        }
         let kept = serde_json::to_value(&own).map_err(unreadable)?;
         let parent = &board.board.id;
         let record = repository.delete_part_in(db, trash, actor, &id, kept, parent).await?;
         posts::Entity::delete_by_id(own.number).exec(db).await?;
         // The activity log only has the board. Webhooks tell of what visitors saw.
         if own.seen {
-            let mut post = Post { own, board: board.clone(), files: vec![] };
+            let mut post = Post { own, board: board.clone(), files: vec![], edit: None };
             let content = post.tell(repository.snapshot(&record)?, false);
             transaction.emit(&ContentSeenChanged { content }).await?;
         }
@@ -104,9 +109,32 @@ async fn restore_posts(db: &DatabaseTransaction, board: &str) -> PluginResult<us
         own.seen = false;
         restore_content_part(db, &collections, &part).await?;
         own.into_active_model().reset_all().insert(db).await?;
-        attachments::restore(db, &part.id).await?;
+        restore_parts(db, &collections, &part.id).await?;
     }
     Ok(count)
+}
+
+/// Write back what came into the trash with a post: its files, and changes that visitors
+/// had not seen yet.
+async fn restore_parts(
+    db: &DatabaseTransaction,
+    collections: &ContentCollections,
+    entry: &str,
+) -> PluginResult<()> {
+    for part in take_parts(db, entry).await? {
+        if part.kind == attachments::KIND {
+            attachments::restore(db, part).await?;
+            continue;
+        }
+        restore_content_part(db, collections, &part).await?;
+        let edit: post_edits::Model =
+            serde_json::from_value(own_part_in_trash(&part)).map_err(unreadable)?;
+        edit.into_active_model().reset_all().insert(db).await?;
+        for file in take_parts(db, &part.id).await? {
+            attachments::restore(db, file).await?;
+        }
+    }
+    Ok(())
 }
 
 fn collections() -> ContentCollections {
@@ -186,7 +214,7 @@ fn restore_post<'a>(
         restore_content(transaction, &collections(), &actor, &item, None).await?;
         let db = transaction.connection();
         own.into_active_model().reset_all().insert(db).await?;
-        attachments::restore(db, &item.id).await?;
+        restore_parts(db, &collections(), &item.id).await?;
         Ok(Restored::Done)
     })
 }

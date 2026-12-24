@@ -71,6 +71,40 @@
       "name": "options_edited_by",
       "type": "text",
       "nullable": true
+    },
+    {
+      "name": "review",
+      "type": "text",
+      "nullable": true,
+      "comment": "requested or rejected. Null while it waits for nobody",
+      "index": true
+    },
+    {
+      "name": "review_requested_by",
+      "type": "text",
+      "nullable": true
+    },
+    {
+      "name": "review_requested_at",
+      "type": "timestamptz",
+      "nullable": true
+    },
+    {
+      "name": "review_decided_by",
+      "type": "text",
+      "nullable": true,
+      "comment": "Who rejected it"
+    },
+    {
+      "name": "review_decided_at",
+      "type": "timestamptz",
+      "nullable": true
+    },
+    {
+      "name": "review_reason",
+      "type": "text",
+      "nullable": true,
+      "comment": "Why it was rejected"
     }
   ],
   "constraints": [

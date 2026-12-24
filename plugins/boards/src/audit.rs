@@ -85,3 +85,53 @@ board_event!(BoardCreated = "boards.created" { slug: String });
 board_event!(BoardChanged = "boards.changed" { changes: Vec<SettingChange> });
 board_event!(BoardDeleted = "boards.deleted" { slug: String, posts: usize });
 board_event!(BoardRestored = "boards.restored" { slug: String, posts: usize });
+
+/// Something about a post that only the activity log tells. What visitors notice of an
+/// approval goes to webhooks as a change of content.
+#[derive(Clone, Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PostStep {
+    pub actor: String,
+    pub id: String,
+    pub number: i32,
+    /// Slug of its board.
+    pub board: String,
+    pub title: String,
+    /// Of a translation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub locale: Option<String>,
+    /// Why it was rejected.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// When visitors see it, or will.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub published_at: Option<String>,
+}
+
+macro_rules! post_event {
+    ($type_name:ident = $event:literal) => {
+        #[derive(Serialize)]
+        #[serde(transparent)]
+        pub(crate) struct $type_name(pub PostStep);
+
+        impl Event for $type_name {
+            const NAME: &'static str = $event;
+            const AUDIT: bool = true;
+
+            fn actor(&self) -> Option<String> {
+                Some(self.0.actor.clone())
+            }
+
+            fn subject(&self) -> Option<String> {
+                Some(self.0.title.clone())
+            }
+        }
+    };
+}
+
+post_event!(PostEdited = "boards.post_edited");
+post_event!(PostEditsDropped = "boards.post_edits_dropped");
+post_event!(ReviewRequested = "boards.review_requested");
+post_event!(ReviewCancelled = "boards.review_cancelled");
+post_event!(ReviewApproved = "boards.review_approved");
+post_event!(ReviewRejected = "boards.review_rejected");

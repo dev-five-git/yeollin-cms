@@ -1,0 +1,139 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/migration.schema.json",
+  "actions": [
+    {
+      "columns": [
+        {
+          "comment": "The content entry of the post",
+          "name": "entry_id",
+          "nullable": false,
+          "primary_key": true,
+          "type": "text"
+        },
+        {
+          "name": "category_id",
+          "nullable": true,
+          "type": "text"
+        },
+        {
+          "default": false,
+          "name": "pinned",
+          "nullable": false,
+          "type": "boolean"
+        },
+        {
+          "name": "publish_at",
+          "nullable": true,
+          "type": "timestamptz"
+        },
+        {
+          "name": "ends_on",
+          "nullable": true,
+          "type": "date"
+        },
+        {
+          "comment": "IDs of all files, in the order in which people see them",
+          "name": "attachments",
+          "nullable": false,
+          "type": "json"
+        },
+        {
+          "default": 0,
+          "name": "options_edit",
+          "nullable": false,
+          "type": "integer"
+        },
+        {
+          "name": "options_edited_at",
+          "nullable": true,
+          "type": "timestamptz"
+        },
+        {
+          "name": "options_edited_by",
+          "nullable": true,
+          "type": "text"
+        }
+      ],
+      "constraints": [],
+      "table": "post_edits",
+      "type": "create_table"
+    },
+    {
+      "column": {
+        "comment": "requested or rejected. Null while it waits for nobody",
+        "name": "review",
+        "nullable": true,
+        "type": "text"
+      },
+      "fill_with": null,
+      "table": "posts",
+      "type": "add_column"
+    },
+    {
+      "column": {
+        "name": "review_decided_at",
+        "nullable": true,
+        "type": "timestamptz"
+      },
+      "fill_with": null,
+      "table": "posts",
+      "type": "add_column"
+    },
+    {
+      "column": {
+        "comment": "Who rejected it",
+        "name": "review_decided_by",
+        "nullable": true,
+        "type": "text"
+      },
+      "fill_with": null,
+      "table": "posts",
+      "type": "add_column"
+    },
+    {
+      "column": {
+        "comment": "Why it was rejected",
+        "name": "review_reason",
+        "nullable": true,
+        "type": "text"
+      },
+      "fill_with": null,
+      "table": "posts",
+      "type": "add_column"
+    },
+    {
+      "column": {
+        "name": "review_requested_at",
+        "nullable": true,
+        "type": "timestamptz"
+      },
+      "fill_with": null,
+      "table": "posts",
+      "type": "add_column"
+    },
+    {
+      "column": {
+        "name": "review_requested_by",
+        "nullable": true,
+        "type": "text"
+      },
+      "fill_with": null,
+      "table": "posts",
+      "type": "add_column"
+    },
+    {
+      "constraint": {
+        "columns": [
+          "review"
+        ],
+        "type": "index"
+      },
+      "table": "posts",
+      "type": "add_constraint"
+    }
+  ],
+  "comment": "review posts",
+  "created_at": "2026-12-24T18:14:09Z",
+  "id": "f27418a5-df0a-42ab-a499-bfa8b2e65aab",
+  "version": 5
+}

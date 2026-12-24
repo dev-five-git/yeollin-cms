@@ -29,10 +29,21 @@ pub struct Model {
     pub options_edit: i32,
     pub options_edited_at: Option<DateTimeWithTimeZone>,
     pub options_edited_by: Option<String>,
+    /// requested or rejected. Null while it waits for nobody
+    #[sea_orm(indexed)]
+    pub review: Option<String>,
+    pub review_requested_by: Option<String>,
+    pub review_requested_at: Option<DateTimeWithTimeZone>,
+    /// Who rejected it
+    pub review_decided_by: Option<String>,
+    pub review_decided_at: Option<DateTimeWithTimeZone>,
+    /// Why it was rejected
+    pub review_reason: Option<String>,
 }
 
 // Index definitions (SeaORM uses Statement builders externally)
 // (unnamed) on [board_id]
 // (unnamed) on [category_id]
+// (unnamed) on [review]
 vespera::schema_type!(Schema from Model, name = "PostsSchema");
 impl ActiveModelBehavior for ActiveModel {}
