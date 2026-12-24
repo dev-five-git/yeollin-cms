@@ -1,6 +1,5 @@
 'use client'
 
-import { Checkbox } from '@devup-ui/components'
 import { Box, Flex, Text, VStack } from '@devup-ui/react'
 import { CheckCircleIcon } from '@phosphor-icons/react/dist/ssr/CheckCircle'
 import { type ReactNode, useState } from 'react'
@@ -8,6 +7,7 @@ import { type ReactNode, useState } from 'react'
 import { Badge } from '@/components/common/Badge'
 import { DayField } from '@/components/common/DayField'
 import { FieldError } from '@/components/common/Field'
+import { LabeledCheckbox } from '@/components/common/LabeledCheckbox'
 import { RadioGroup } from '@/components/common/RadioGroup'
 import { Switch } from '@/components/common/Switch'
 import { TimeField } from '@/components/common/TimeField'
@@ -240,15 +240,13 @@ export function PublicationCard({
       {board.pinningEnabled && (
         <Part id="content-pinned" title={text.pinning}>
           <Flex>
-            <Checkbox
+            <LabeledCheckbox
               checked={values.pinned === true}
               disabled={locked}
               onChange={(pinned) => change({ pinned })}
             >
-              <Text color={locked ? '$gray400' : '$text'} typography="body">
-                {text.pinToTop}
-              </Text>
-            </Checkbox>
+              {text.pinToTop}
+            </LabeledCheckbox>
           </Flex>
         </Part>
       )}

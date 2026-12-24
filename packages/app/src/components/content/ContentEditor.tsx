@@ -1,6 +1,5 @@
 'use client'
 
-import { Checkbox } from '@devup-ui/components'
 import { Box, Flex, Grid, Text, VStack } from '@devup-ui/react'
 import { ArrowCounterClockwiseIcon } from '@phosphor-icons/react/dist/ssr/ArrowCounterClockwise'
 import { ArrowLineDownIcon } from '@phosphor-icons/react/dist/ssr/ArrowLineDown'
@@ -18,6 +17,7 @@ import { BottomBar } from '@/components/common/BottomBar'
 import { Button } from '@/components/common/Button'
 import { FieldError } from '@/components/common/Field'
 import { IconButton } from '@/components/common/IconButton'
+import { LabeledCheckbox } from '@/components/common/LabeledCheckbox'
 import { LeaveGuard } from '@/components/common/LeaveGuard'
 import { Skeleton } from '@/components/common/Skeleton'
 import { TextArea } from '@/components/common/TextArea'
@@ -858,7 +858,7 @@ export function ContentEditor({
     <SideCard title={words.translation(nativeName(tab))}>
       <VStack gap="8px">
         <Flex>
-          <Checkbox
+          <LabeledCheckbox
             checked={translation.complete}
             disabled={locked || (!translation.complete && !canComplete)}
             onChange={(complete) =>
@@ -869,7 +869,7 @@ export function ContentEditor({
             }
           >
             {words.complete}
-          </Checkbox>
+          </LabeledCheckbox>
         </Flex>
         <Text color="$caption" typography="caption" wordBreak="keep-all">
           {translation.complete || canComplete

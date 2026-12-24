@@ -1,10 +1,10 @@
 'use client'
 
-import { Checkbox } from '@devup-ui/components'
 import { Flex, Text, VStack } from '@devup-ui/react'
 import { useState } from 'react'
 
 import { Button } from '@/components/common/Button'
+import { LabeledCheckbox } from '@/components/common/LabeledCheckbox'
 import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
 
 import type { EditorWords } from './editor-words'
@@ -74,9 +74,9 @@ export function SlugDialog({
         </VStack>
         <VStack gap="8px">
           <Flex>
-            <Checkbox checked={remember} onChange={setRemember}>
+            <LabeledCheckbox checked={remember} onChange={setRemember}>
               {words.slugRemember}
-            </Checkbox>
+            </LabeledCheckbox>
           </Flex>
           <Text color="$caption" typography="caption" wordBreak="keep-all">
             {words.slugRememberHelp}

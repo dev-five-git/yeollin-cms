@@ -1,6 +1,5 @@
 'use client'
 
-import { Checkbox } from '@devup-ui/components'
 import { Box, Flex, Text, VStack } from '@devup-ui/react'
 import { ArrowCounterClockwiseIcon } from '@phosphor-icons/react/dist/ssr/ArrowCounterClockwise'
 import { FolderIcon } from '@phosphor-icons/react/dist/ssr/Folder'
@@ -12,6 +11,7 @@ import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 
 import { Button } from '@/components/common/Button'
+import { LabeledCheckbox } from '@/components/common/LabeledCheckbox'
 import { PageBody } from '@/components/layout/PageBody'
 import { listText } from '@/components/list/list-text'
 import { ListMessage } from '@/components/list/ListMessage'
@@ -248,14 +248,14 @@ export function TrashList() {
 
   const all = rows.length > 0 && chosen.length === rows.length
   const selectAll = (visible: boolean) => (
-    <Checkbox
+    <LabeledCheckbox
       aria-label={visible ? undefined : words.selectAll}
       checked={all}
       indeterminate={chosen.length > 0 && !all}
       onChange={(on) => setSelected(on ? rows.map(({ id }) => id) : [])}
     >
       {visible ? words.selectAll : undefined}
-    </Checkbox>
+    </LabeledCheckbox>
   )
 
   const message =

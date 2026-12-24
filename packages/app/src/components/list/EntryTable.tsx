@@ -13,6 +13,7 @@ import type { MouseEvent, ReactNode } from 'react'
 
 import { TintedGround } from '@/components/common/Badge'
 import { Button } from '@/components/common/Button'
+import { LabeledCheckbox } from '@/components/common/LabeledCheckbox'
 import { Skeleton } from '@/components/common/Skeleton'
 import type { ListQuery } from '@/lib/content'
 import { useLocale } from '@/lib/locale'
@@ -216,7 +217,7 @@ export function EntryTable<T extends { id: string }>({
 
   const all = rows.length > 0 && chosen.length === rows.length
   const selectAll = (visible: boolean) => (
-    <Checkbox
+    <LabeledCheckbox
       aria-label={visible ? undefined : words.selectAll}
       checked={all}
       indeterminate={chosen.length > 0 && !all}
@@ -228,7 +229,7 @@ export function EntryTable<T extends { id: string }>({
       }
     >
       {visible ? words.selectAll : undefined}
-    </Checkbox>
+    </LabeledCheckbox>
   )
   const select = (entry: T) => (
     <Checkbox

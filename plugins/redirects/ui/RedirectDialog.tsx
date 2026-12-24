@@ -1,10 +1,10 @@
 'use client'
 
-import { Checkbox } from '@devup-ui/components'
 import { Flex, Text, VStack } from '@devup-ui/react'
 import { type FormEvent, useState } from 'react'
 
 import { Button } from '@/components/common/Button'
+import { LabeledCheckbox } from '@/components/common/LabeledCheckbox'
 import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
 import { TextField } from '@/components/common/TextField'
 import { showToast } from '@/lib/toast'
@@ -125,12 +125,12 @@ function RedirectForm({ onGone, onSaved, redirect, text }: Props) {
           value={draft.destinationPath}
         />
         <Flex>
-          <Checkbox
+          <LabeledCheckbox
             checked={draft.enabled}
             onChange={(enabled) => setDraft({ ...draft, enabled })}
           >
             {words.use}
-          </Checkbox>
+          </LabeledCheckbox>
         </Flex>
       </VStack>
       <ModalActions>

@@ -1,10 +1,10 @@
 'use client'
 
-import { Checkbox } from '@devup-ui/components'
 import { Box, Flex, VStack } from '@devup-ui/react'
 import { useState } from 'react'
 
 import { Button } from '@/components/common/Button'
+import { LabeledCheckbox } from '@/components/common/LabeledCheckbox'
 import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
 import { TextField } from '@/components/common/TextField'
 import { isLinkAddress } from '@/lib/rich-text-paste'
@@ -103,12 +103,12 @@ export function LinkDialog({
               value={value.address}
             />
             <Flex>
-              <Checkbox
+              <LabeledCheckbox
                 checked={value.newWindow}
                 onChange={(newWindow) => setValue({ ...value, newWindow })}
               >
                 {text.newWindow}
-              </Checkbox>
+              </LabeledCheckbox>
             </Flex>
           </VStack>
           <Actions editing={editing} onRemove={onRemove} text={text} />
