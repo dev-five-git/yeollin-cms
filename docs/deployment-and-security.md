@@ -326,6 +326,36 @@ from the proxy.
 Let request bodies of 51 MB through, as documents in the media library may have
 up to 50 MB. nginx stops at 1 MB unless `client_max_body_size` says otherwise.
 
+### Tell the server about the proxy
+
+Behind a proxy every connection comes from the proxy. **Without this step the
+server takes everyone for one address**, and five wrong passwords for an account
+lock it for people everywhere. Name the proxy as the server sees it, and let the
+proxy pass on who it is called by:
+
+```bash
+export YEOLLIN_TRUSTED_PROXIES="127.0.0.1"
+```
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:3001;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+}
+```
+
+The value takes several addresses and ranges, such as `127.0.0.1, 10.0.0.0/8`.
+With a load balancer in front of nginx, name both. In a container, the proxy
+usually has an address of the container network, not `127.0.0.1`.
+
+Name only your own proxies. The server believes `X-Forwarded-For` from these
+addresses and nobody else, because anyone can send that header. It reads the
+header from the end and stops at the first address that is not a proxy, so what
+a visitor adds in front changes nothing. The server does not start if the value
+is not an address, and logs a warning once if requests seem to come through a
+proxy that is not named.
+
 ## Back up the SQLite file
 
 `apps/example-app` stores everything in one SQLite file:
@@ -399,7 +429,8 @@ in this document.
 6. Start the server and finish `/setup` with the key from the log, or seed the
    first administrator with `YEOLLIN_ADMIN_USERNAME` and `YEOLLIN_ADMIN_PASSWORD`.
 7. If you used the bootstrap variables, unset both and restart.
-8. Put a TLS-terminating reverse proxy in front. Add rate limiting on
+8. Put a TLS-terminating reverse proxy in front and name it in
+   `YEOLLIN_TRUSTED_PROXIES`. Add rate limiting on
    `/api/auth/login` there too if you run more than one instance, since the
    built-in throttle is per-process.
 9. Schedule and verify coordinated backups of SQLite and runtime storage.

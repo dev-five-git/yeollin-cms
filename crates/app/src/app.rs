@@ -1,7 +1,7 @@
 //! Yeollin application builder
 
 use crate::dev_proxy::dev_proxy_router;
-use crate::server::Server;
+use crate::server::{Server, TRUSTED_PROXIES_VAR};
 use crate::state::AppState;
 use crate::static_files::static_router;
 use anyhow::Context as _;
@@ -24,7 +24,8 @@ use yeollin_core::{
     SubscriberRegistration, EXPORT_ENV_VAR, EXPORT_SCHEMA_VERSION,
 };
 use yeollin_plugin::{
-    AdminPages, CommandContext, PluginCommand, PluginMetadata, RedirectResolver, WidgetRegistry,
+    AdminPages, CommandContext, PluginCommand, PluginMetadata, RedirectResolver, TrustedProxies,
+    WidgetRegistry,
 };
 
 /// Shared menus for Extension layer
@@ -132,6 +133,10 @@ impl YeollinApp {
         if let Some(auth_config) = &self.auth_config {
             auth_config.validate()?;
         }
+        let proxies = std::env::var(TRUSTED_PROXIES_VAR)
+            .unwrap_or_default()
+            .parse::<TrustedProxies>()
+            .with_context(|| format!("{TRUSTED_PROXIES_VAR} cannot be read"))?;
 
         if self.runtime_storage.is_none() && !self.storage_required_by.is_empty() {
             anyhow::bail!(
@@ -214,7 +219,7 @@ impl YeollinApp {
         }
 
         let drainer = event_bus.as_ref().map(EventBus::start_drainer);
-        let server = Server::new(self.router, self.state);
+        let server = Server::new(self.router, self.state, proxies);
         let result = server.run().await;
         if let Some(drainer) = drainer {
             drainer.abort();

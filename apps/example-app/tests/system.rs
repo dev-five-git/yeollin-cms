@@ -166,6 +166,7 @@ async fn try_start(environment: &[(&str, &str)]) -> Option<Server> {
         .env_remove("YEOLLIN_ADMIN_PASSWORD")
         .env_remove("YEOLLIN_SETUP_KEY")
         .env_remove("YEOLLIN_DEV_PROXY")
+        .env_remove("YEOLLIN_TRUSTED_PROXIES")
         .envs(environment.iter().copied())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -2159,6 +2160,54 @@ async fn assembled_system_throttles_repeated_failures() {
     // trivially bypassed by guessing until the right one is tried.
     let correct = login(&client, &server, PASSWORD).await;
     assert_eq!(correct.status(), 429);
+}
+
+/// Fail to sign in from this address, as a proxy on this computer reports it.
+async fn fail_from(client: &reqwest::Client, server: &Server, forwarded: &str) -> u16 {
+    client
+        .post(server.url("/api/auth/login"))
+        .header("x-forwarded-for", forwarded)
+        .json(&serde_json::json!({ "username": ADMIN, "password": "wrong" }))
+        .send()
+        .await
+        .unwrap()
+        .status()
+        .as_u16()
+}
+
+#[tokio::test]
+async fn assembled_system_counts_people_behind_a_trusted_proxy_apart() {
+    let server = start_with(&[
+        ("YEOLLIN_ADMIN_USERNAME", ADMIN),
+        ("YEOLLIN_ADMIN_PASSWORD", PASSWORD),
+        ("YEOLLIN_TRUSTED_PROXIES", "127.0.0.1, ::1"),
+    ])
+    .await;
+    let client = reqwest::Client::new();
+    for attempt in 1..=5 {
+        // The proxy adds the address at the end of what the client made up.
+        let made_up = format!("198.51.100.{attempt}, 203.0.113.7");
+        assert_eq!(fail_from(&client, &server, &made_up).await, 401);
+    }
+    assert_eq!(fail_from(&client, &server, "203.0.113.7").await, 429);
+    assert_eq!(fail_from(&client, &server, "203.0.113.8").await, 401);
+}
+
+#[tokio::test]
+async fn assembled_system_does_not_believe_addresses_from_anyone() {
+    let server = start().await;
+    let client = reqwest::Client::new();
+    for attempt in 1..=5 {
+        let made_up = format!("203.0.113.{attempt}");
+        assert_eq!(fail_from(&client, &server, &made_up).await, 401);
+    }
+    assert_eq!(fail_from(&client, &server, "203.0.113.6").await, 429);
+}
+
+#[tokio::test]
+async fn assembled_system_refuses_a_proxy_that_is_not_an_address() {
+    let environment = [("YEOLLIN_TRUSTED_PROXIES", "nginx")];
+    assert!(try_start(&environment).await.is_none());
 }
 
 #[tokio::test]
