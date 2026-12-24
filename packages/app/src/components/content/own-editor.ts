@@ -1,0 +1,37 @@
+import type { ReactNode } from 'react'
+
+import type { BadgeProps } from '@/components/common/Badge'
+import type { ContentEntry, OwnValues } from '@/lib/content'
+
+import type { EditorWords } from './editor-words'
+
+/** What a plugin adds to the editor for content that only it has an API for. */
+export interface OwnEditor {
+  /** In place of the card about the publication. */
+  cards: (tools: {
+    change: (values: OwnValues) => void
+    /** Name of the person who saved it last. */
+    editor?: string
+    /** Nothing for a new one. */
+    entry: ContentEntry | null
+    values: OwnValues
+  }) => ReactNode
+  /** Its values in words, to compare two versions. Always in the same order. */
+  describe: (values: OwnValues) => { label: string; value: string }[]
+  /** Values of a new entry. */
+  initial: OwnValues
+  /** Reads an answer of the server. The same function in every render. */
+  parse: (value: unknown) => ContentEntry | null
+  /** What a new entry needs besides its values, such as where it belongs. */
+  place: Record<string, unknown>
+  /** Whether people can publish it without asking anyone. */
+  publishable: boolean
+  statusOf: (entry: ContentEntry) => {
+    label: string
+    tone: BadgeProps['tone']
+  }
+  /** What one entry is called in a sentence. */
+  thing: string
+  /** Where it says something else than for pages. */
+  words: (entry: ContentEntry | null) => Partial<EditorWords>
+}

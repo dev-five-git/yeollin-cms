@@ -17,14 +17,16 @@ import { ListMessage } from '@/components/list/ListMessage'
 import { useLocale } from '@/lib/locale'
 import { useMenuPlace } from '@/lib/menu-place'
 import { useCurrentUser } from '@/lib/session'
+import { dismissError } from '@/lib/toast'
 
 import { boardsQuery } from './api'
 import { BOARDS_PATH } from './Boards'
+import { PostEditor } from './PostEditor'
 import { PostList } from './PostList'
-import { postsAddress } from './posts-api'
+import { boardOfPostQuery, postsAddress } from './posts-api'
 import { postsText } from './posts-text'
 
-/** The posts of the board that the address names, or of the first one. */
+/** The posts of the board that the address names, or the one that `edit` does. */
 export function Posts() {
   return (
     // The address is only known in the browser.
@@ -43,23 +45,57 @@ function Screen() {
   const { data: boards, error, refetch } = useQuery(boardsQuery)
 
   const slug = params.get('board')
-  const board =
-    slug === null
+  const edit = params.get('edit')
+  const editing = edit !== null
+  // The list and the editor are two screens at one path.
+  useEffect(() => dismissError, [editing])
+
+  // The search only knows the post.
+  const lost = slug === null && edit !== null && edit !== 'new'
+  const home = useQuery({ ...boardOfPostQuery(edit ?? ''), enabled: lost })
+  const board = lost
+    ? boards?.find(({ id }) => id === home.data)
+    : slug === null
       ? (boards?.find(({ inMenu }) => inMenu) ?? boards?.[0])
       : boards?.find(
           (other) =>
             other.slug === slug ||
             other.oldSlugs.some((old) => old.slug === slug),
         )
-  const place = board && postsAddress(board.slug)
-  useMenuPlace(place)
-  // Someone came without the name of a board, or with one that it had before.
-  const elsewhere = board && board.slug !== slug
-  useEffect(() => {
-    if (elsewhere && place) router.replace(place)
-  }, [elsewhere, place, router])
+  useMenuPlace(board && postsAddress(board.slug))
 
+  const address = (changes: Record<string, string | null>) => {
+    const next = new URLSearchParams(params)
+    for (const [name, value] of Object.entries(changes)) {
+      if (value === null) next.delete(name)
+      else next.set(name, value)
+    }
+    return `/boards?${next}`
+  }
+  // Someone came without the name of a board, or with one that it had before.
+  const elsewhere =
+    board && board.slug !== slug ? address({ board: board.slug }) : undefined
+  useEffect(() => {
+    if (elsewhere) router.replace(elsewhere)
+  }, [elsewhere, router])
+
+  if (board && edit !== null) {
+    const list = address({ edit: null, lang: null })
+    return (
+      <PostEditor
+        key={edit}
+        board={board}
+        id={edit === 'new' ? null : edit}
+        language={params.get('lang')}
+        listAddress={list}
+        onClose={() => router.push(list)}
+        onCreated={(id) => router.replace(address({ edit: id }))}
+      />
+    )
+  }
   if (board) return <PostList key={board.id} board={board} isAdmin={isAdmin} />
+  if (lost && home.isPending) return null
+  if (lost) return <ErrorPage kind="missing" />
   if (boards && slug !== null) return <ErrorPage kind="missing" />
   if (boards) {
     return (

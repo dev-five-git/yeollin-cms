@@ -74,11 +74,8 @@ export const demo: PluginDemo = (server) => {
     }),
   ]
 
-  const {
-    answer: answerPosts,
-    counted,
-    forget,
-  } = demoPosts(server, () => boards)
+  const posts = demoPosts(server, () => boards)
+  const { counted } = posts
 
   const isTaken = (slug: string, id?: string) =>
     boards.some((other) => other.id !== id && other.slug === slug)
@@ -180,7 +177,7 @@ export const demo: PluginDemo = (server) => {
   return {
     answer: (request) => {
       const { body, method, path } = request
-      if (/^\/api\/boards\/posts(\/|$)/.test(path)) return answerPosts(request)
+      if (/^\/api\/boards\/posts(\/|$)/.test(path)) return posts.answer(request)
       const [, id, position] =
         path.match(/^\/api\/boards(?:\/([^/]+))?(\/position)?$/) ?? []
       if (!/^\/api\/boards(\/|$)/.test(path) || id === 'settings') return null
@@ -213,10 +210,12 @@ export const demo: PluginDemo = (server) => {
       const problem = problemOf(body, id)
       if (problem) return json({ ...problem, error: problem.code }, 409)
       const after = changed(found, body)
-      forget((body as BoardChanges).removeCategories ?? [])
+      posts.forget((body as BoardChanges).removeCategories ?? [])
       boards = boards.map((other) => (other === found ? after : other))
       return json(counted(after))
     },
+    changeDefaultLanguage: posts.changeDefaultLanguage,
+    documents: posts.documents,
     records: [
       {
         action: 'edited',

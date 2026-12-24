@@ -53,17 +53,12 @@ import {
   POSTS_API,
   postsQuery,
 } from './posts-api'
-import { postsText } from './posts-text'
+import { postsText, STATUS_TONES } from './posts-text'
 
 /** The most the server gives at once. */
 const EXPORT_SIZE = 100
 
 const STATUSES = ['draft', 'published', 'unpublished'] as const
-const TONES = {
-  draft: 'neutral',
-  published: 'success',
-  unpublished: 'neutral',
-} as const
 
 /** Everything in a board. Figma: CT-03 (10:28342). */
 export function PostList({
@@ -257,7 +252,7 @@ export function PostList({
     </Flex>
   )
   const badge = ({ status }: Post) => (
-    <Badge tone={TONES[status]}>{text.statuses[status]}</Badge>
+    <Badge tone={STATUS_TONES[status]}>{text.statuses[status]}</Badge>
   )
   const cellOf = (value?: string | null) => (
     <CellText muted={!value}>{value || '-'}</CellText>

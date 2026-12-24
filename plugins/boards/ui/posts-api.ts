@@ -1,10 +1,14 @@
 import { keepPreviousData, queryOptions } from '@tanstack/react-query'
 
 import {
+  type ContentEntry,
   contentKey,
   ContentRequestError,
+  isRecord,
   type LanguageState,
   type ListQuery,
+  parseEdit,
+  parseEntry,
   requestError,
 } from '@/lib/content'
 
@@ -36,6 +40,43 @@ interface PostPage {
   entries: Post[]
   total: number
 }
+
+/** A post as the editor of content knows entries. */
+export function parsePost(value: unknown): ContentEntry | null {
+  if (!isRecord(value)) return null
+  const entry = parseEntry({
+    ...value,
+    collection: 'posts',
+    slug: '',
+    status: value.status === 'published' ? 'published' : 'draft',
+  })
+  return (
+    entry && {
+      ...entry,
+      own: {
+        edit: parseEdit(value.optionsEdit),
+        values: {
+          categoryId: String(value.categoryId ?? ''),
+          pinned: value.pinned === true,
+        },
+      },
+    }
+  )
+}
+
+/** Which board a post is in, for links that only name the post. */
+export const boardOfPostQuery = (id: string) =>
+  queryOptions({
+    queryFn: async () => {
+      const response = await fetch(`${POSTS_API}/${id}`)
+      if (!response.ok) {
+        throw await requestError(response, 'Could not load the post.')
+      }
+      return ((await response.json()) as Post).boardId
+    },
+    queryKey: ['boards', 'post', id],
+    retry: false,
+  })
 
 /** What the filter calls posts without a category. */
 export const NO_CATEGORY = 'none'

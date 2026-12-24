@@ -11,8 +11,8 @@ export interface ContentEdit {
 
 export interface ContentConflict {
   edit: ContentEdit
-  /** `slug` and `media` are shared by every language. */
-  part: 'content' | 'media' | 'slug'
+  /** Every language shares all but `content`. `options` are those of a plugin. */
+  part: 'content' | 'media' | 'options' | 'slug'
 }
 
 export interface ContentDeletion {
