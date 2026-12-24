@@ -11,8 +11,11 @@ const ko = {
   },
   display: {
     atOnce: '한 번에',
+    /** Where nothing stands next to it. */
+    atOnceLabel: '한 번에 보이는 개수',
     autoAdvance: '자동 넘김',
     count: (count: number) => `${count}개`,
+    countUnit: '개',
     failed: '표시 방식을 저장하지 못했습니다. 다시 시도하세요.',
     help: "모바일에서는 항상 1개씩 보입니다. '오늘 하루 안 보기'와 닫기는 팝업마다가 아니라 팝업 묶음에 한 번만 붙습니다.",
     helpOthers:
@@ -22,6 +25,7 @@ const ko = {
       `한 번에 ${count}개씩 보이고, ${seconds ? `${seconds}초마다 자동으로 넘어갑니다.` : '방문자가 직접 넘깁니다.'}`,
     saved: '표시 방식을 저장했습니다.',
     seconds: (seconds: number) => `${seconds}초`,
+    secondsUnit: '초',
     title: '표시 방식',
   },
   empty: '아직 등록한 팝업이 없습니다',
@@ -70,16 +74,19 @@ const en: typeof ko = {
   },
   display: {
     atOnce: 'At once',
+    atOnceLabel: 'Popups at once',
     autoAdvance: 'Next by itself',
     count: String,
+    countUnit: '',
     failed: 'Could not save how popups show. Try again.',
     help: 'Phones always show one. "Do not show again today" and the button to close are there once for all popups, not on every one.',
     helpOthers: 'Phones always show one. Administrators can change this.',
-    interval: 'Seconds until the next one',
+    interval: 'Time until the next one',
     now: (count, seconds) =>
       `The site shows ${count} at once, and ${seconds ? `the next every ${seconds} seconds.` : 'visitors go to the next themselves.'}`,
     saved: 'Saved how popups show.',
     seconds: (seconds) => `${seconds} seconds`,
+    secondsUnit: ' s',
     title: 'How popups show',
   },
   empty: 'No popups yet',

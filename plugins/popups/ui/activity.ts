@@ -17,16 +17,10 @@ export const activity: PluginActivity = {
   settings: (locale) => {
     const { display, order } = popupsText(locale)
     return {
-      atOnce: {
-        label: display.atOnce,
-        words: (value) => display.count(Number(value)),
-      },
+      atOnce: { label: display.atOnceLabel, unit: display.countUnit },
       autoAdvance: { label: display.autoAdvance },
       place: { label: order.label },
-      seconds: {
-        label: display.interval,
-        words: (value) => display.seconds(Number(value)),
-      },
+      seconds: { label: display.interval, unit: display.secondsUnit },
     }
   },
 }
