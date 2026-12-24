@@ -835,6 +835,26 @@ async fn assembled_system_keeps_documents_and_tells_where_files_are_used() {
         assert_eq!(list["totalBytes"], bytes, "{query}");
     }
 
+    let limits = async |image: u32, document: u32| {
+        let body = serde_json::json!({
+            "maxUploadMegabytes": image, "maxDocumentMegabytes": document,
+        });
+        answer(client.put(server.url("/api/media/settings")).json(&body)).await.0
+    };
+    assert_ne!(limits(5, 51).await, 200);
+    assert_eq!(limits(1, 2).await, 200);
+    let of_size = |start: &[u8], megabytes: usize| {
+        let mut bytes = start.to_vec();
+        bytes.resize(megabytes * 1024 * 1024 + 1, 0);
+        bytes
+    };
+    assert_eq!(upload("큰 그림.png", "image/png", &of_size(png, 1)).await.0, 413);
+    assert_eq!(upload("큰 문서.pdf", "application/pdf", &of_size(pdf, 2)).await.0, 413);
+    let (code, large) = upload("문서.pdf", "application/pdf", &of_size(pdf, 1)).await;
+    assert_eq!(code, 200, "documents may be larger than images: {large}");
+    let (_, list) = answer(client.get(server.url("/api/media"))).await;
+    assert_eq!((&list["maxUploadMegabytes"], &list["maxDocumentMegabytes"]), (&1.into(), &2.into()));
+
     let served = client
         .get(server.url(document["url"].as_str().unwrap()))
         .send()

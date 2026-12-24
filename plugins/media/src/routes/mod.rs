@@ -28,7 +28,7 @@ use yeollin_plugin::yeollin_core::{contains, media_uses, MediaUse};
 use crate::{
     format::{Format, MediaKind, PDF},
     models::asset,
-    MediaSettings, HARD_UPLOAD_BYTES, PLUGIN_NAME,
+    MediaSettings, PLUGIN_NAME,
 };
 
 const DEFAULT_PAGE_SIZE: u64 = 24;
@@ -93,16 +93,18 @@ pub struct ListMediaResponse {
     pub total_bytes: i64,
     pub page: u64,
     pub page_size: u64,
-    /// Largest file an upload may have, which people see before choosing one.
+    /// Largest image, which people see before choosing a file.
     pub max_upload_megabytes: u32,
+    /// Largest document.
+    pub max_document_megabytes: u32,
 }
 
-/// Multipart upload contract. A hard cap protects the temporary file before
-/// the administrator-configured (possibly lower) cap is checked.
+/// Multipart upload contract. A hard cap protects the temporary file before the
+/// cap for its kind is checked, which administrators can lower.
 #[derive(vespera::Multipart, Schema)]
 #[try_from_multipart(strict)]
 pub struct UploadMediaRequest {
-    #[form_data(limit = "10MiB")]
+    #[form_data(limit = "50MiB")]
     pub file: FieldData<vespera::tempfile::NamedTempFile>,
 }
 
@@ -221,6 +223,7 @@ pub async fn list_media(
         page,
         page_size,
         max_upload_megabytes: settings.max_upload_megabytes,
+        max_document_megabytes: settings.max_document_megabytes,
     }))
 }
 
@@ -241,23 +244,17 @@ pub async fn upload_media(
         PluginError::internal()
     })?;
     let size_bytes = metadata.len();
-    let configured_limit = u64::from(settings.max_upload_megabytes) * 1024 * 1024;
     if size_bytes == 0 {
         return Err(PluginError::bad_request("The uploaded file is empty"));
     }
-    if size_bytes > configured_limit {
-        return Err(PluginError::payload_too_large(format!(
-            "The file exceeds the configured {} MiB limit",
-            settings.max_upload_megabytes
-        )));
-    }
-    if size_bytes > HARD_UPLOAD_BYTES as u64 {
-        return Err(PluginError::payload_too_large(
-            "The file exceeds the media hard limit",
-        ));
-    }
 
     let format = detect_format(file_path).await?;
+    let limit_megabytes = settings.limit_megabytes(format.kind);
+    if size_bytes > u64::from(limit_megabytes) * 1024 * 1024 {
+        return Err(PluginError::payload_too_large(format!(
+            "The file exceeds the configured {limit_megabytes} MiB limit"
+        )));
+    }
     let mime_type = format.mime;
     if let Some(declared) = upload.file.metadata.content_type.as_deref() {
         let declared = declared.trim().to_ascii_lowercase();
@@ -543,7 +540,7 @@ async fn detect_format(path: &std::path::Path) -> PluginResult<&'static Format> 
     })?;
     Format::detect(&bytes).ok_or_else(|| {
         PluginError::unsupported_media_type(
-            "Only JPEG, PNG, GIF, WebP, PDF, HWP, DOCX, XLSX, and PPTX files are supported",
+            "Only JPEG, PNG, GIF, WebP, PDF, HWP, HWPX, DOCX, XLSX, and PPTX files are supported",
         )
     })
 }

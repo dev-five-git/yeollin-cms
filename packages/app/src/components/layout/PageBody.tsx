@@ -68,6 +68,7 @@ export function PageBody({
   children,
   item,
   narrow = false,
+  note,
   title,
 }: {
   /** Button at the end of the title row. */
@@ -81,6 +82,8 @@ export function PageBody({
   item?: { onBack: () => void }
   /** Forms and settings stop at 1040px; lists may use 1440px. */
   narrow?: boolean
+  /** What people should know before they use the page. */
+  note?: string
   title: string
 }) {
   const locale = useLocale()
@@ -95,54 +98,57 @@ export function PageBody({
       w="100%"
     >
       {item && <BackToList onBack={item.onBack} title={title} />}
-      <Flex
-        alignItems="center"
-        display={[item ? 'none' : 'flex', 'flex']}
-        gap={['8px', '16px']}
-      >
-        {back && (
-          <Link
-            aria-label={back.label}
-            className={css({
-              _focusVisible: {
-                boxShadow: '0 0 0 2px $primary',
-                outline: 'none',
-              },
-              _hover: { bg: '$gray200' },
-              alignItems: 'center',
-              borderRadius: '8px',
-              boxSize: ['44px', '36px'],
-              color: '$text',
-              display: 'flex',
-              flexShrink: 0,
-              justifyContent: 'center',
-            })}
-            href={back.href}
+      <VStack display={[item ? 'none' : 'flex', 'flex']} gap="4px">
+        <Flex alignItems="center" gap={['8px', '16px']}>
+          {back && (
+            <Link
+              aria-label={back.label}
+              className={css({
+                _focusVisible: {
+                  boxShadow: '0 0 0 2px $primary',
+                  outline: 'none',
+                },
+                _hover: { bg: '$gray200' },
+                alignItems: 'center',
+                borderRadius: '8px',
+                boxSize: ['44px', '36px'],
+                color: '$text',
+                display: 'flex',
+                flexShrink: 0,
+                justifyContent: 'center',
+              })}
+              href={back.href}
+            >
+              <ArrowLeftIcon aria-hidden="true" size={20} />
+            </Link>
+          )}
+          <Flex
+            alignItems={['flex-start', 'center']}
+            flex="1"
+            flexDirection={['column', 'row']}
+            gap={['6px', '12px']}
+            minW="0"
           >
-            <ArrowLeftIcon aria-hidden="true" size={20} />
-          </Link>
-        )}
-        <Flex
-          alignItems={['flex-start', 'center']}
-          flex="1"
-          flexDirection={['column', 'row']}
-          gap={['6px', '12px']}
-          minW="0"
-        >
-          <Text
-            as="h1"
-            color="$title"
-            fontSize={[back ? '18px' : '20px', '24px']}
-            m="0"
-            overflowWrap="anywhere"
-            typography="h1"
-          >
-            {title}
-          </Text>
-          {badge}
+            <Text
+              as="h1"
+              color="$title"
+              fontSize={[back ? '18px' : '20px', '24px']}
+              m="0"
+              overflowWrap="anywhere"
+              typography="h1"
+            >
+              {title}
+            </Text>
+            {badge}
+          </Flex>
+          {action}
         </Flex>
-        {action}
-      </Flex>
+        {note && (
+          <Text color="$caption" typography="body" wordBreak="keep-all">
+            {note}
+          </Text>
+        )}
+      </VStack>
       {children}
     </VStack>
   )

@@ -134,7 +134,7 @@ export function UploadCard({
   text: MediaText
   upload: Upload
 }) {
-  const format = formatOfFile(file) ?? ''
+  const format = formatOfFile(file)
   const state = progress === null ? text.waiting : text.uploading(progress)
   return (
     <VStack

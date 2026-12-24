@@ -1,7 +1,9 @@
 'use client'
 
 import { Box, Center, Flex, Image, Text, VStack } from '@devup-ui/react'
+import { ArrowSquareOutIcon } from '@phosphor-icons/react/dist/ssr/ArrowSquareOut'
 import { CopyIcon } from '@phosphor-icons/react/dist/ssr/Copy'
+import { DownloadSimpleIcon } from '@phosphor-icons/react/dist/ssr/DownloadSimple'
 import { TrashIcon } from '@phosphor-icons/react/dist/ssr/Trash'
 import { XIcon } from '@phosphor-icons/react/dist/ssr/X'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -23,6 +25,7 @@ import {
   type MediaItem,
   mediaListKey,
   mediaUsesQuery,
+  opensInBrowser,
 } from '@/lib/media'
 import { siteQuery } from '@/lib/site'
 import { showToast } from '@/lib/toast'
@@ -81,6 +84,7 @@ export function MediaDetail({
   const uploader = useQuery(accountNameQuery(item.uploadedBy)).data
   const uses = useQuery(mediaUsesQuery(item.id))
   const format = formatOf(item)
+  const opens = opensInBrowser(item)
   const day = new Intl.DateTimeFormat('sv-SE', {
     dateStyle: 'short',
     timeZone,
@@ -122,27 +126,25 @@ export function MediaDetail({
       borderRadius="12px"
       gap="16px"
       p={['16px', '24px']}
+      pos="relative"
     >
-      <Flex alignItems="flex-start" gap="8px">
-        <Text
-          as="h2"
-          color="$title"
-          flex="1"
-          id="media-name"
-          m="0"
-          minW="0"
-          overflowWrap="anywhere"
-          typography="h3"
-        >
-          {item.originalName}
-        </Text>
-        {/* From 640 to 1023 pixels the card covers a part of the list. */}
-        <Box display={['none', 'block', 'none']} m="-6px">
-          <IconButton aria-label={text.close} onClick={onClose}>
-            <XIcon aria-hidden="true" size={20} />
-          </IconButton>
-        </Box>
-      </Flex>
+      <Text
+        as="h2"
+        color="$title"
+        id="media-name"
+        m="0"
+        overflowWrap="anywhere"
+        pr={['0', '32px']}
+        typography="h3"
+      >
+        {item.originalName}
+      </Text>
+      {/* On mobile the way back is above the card. */}
+      <Box display={['none', 'block']} pos="absolute" right="16px" top="16px">
+        <IconButton aria-label={text.close} onClick={onClose}>
+          <XIcon aria-hidden="true" size={20} />
+        </IconButton>
+      </Box>
       <Center
         bg="$gray100"
         border="solid 1px $borderLight"
@@ -262,7 +264,34 @@ export function MediaDetail({
           </IconButton>
         </Flex>
       </VStack>
-      <Flex>
+      <Flex gap="8px">
+        {opens ? (
+          <Button
+            aria-label={text.openInNewTab}
+            href={item.url}
+            icon={
+              <Flex color="$caption">
+                <ArrowSquareOutIcon aria-hidden="true" size={20} />
+              </Flex>
+            }
+            variant="secondary"
+          >
+            {text.open}
+          </Button>
+        ) : (
+          <Button
+            download={item.originalName}
+            href={item.url}
+            icon={
+              <Flex color="$caption">
+                <DownloadSimpleIcon aria-hidden="true" size={20} />
+              </Flex>
+            }
+            variant="secondary"
+          >
+            {text.download}
+          </Button>
+        )}
         <Button
           disabled={busy}
           icon={

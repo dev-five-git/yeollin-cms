@@ -1,10 +1,14 @@
-import { Box, Button as ButtonBase } from '@devup-ui/react'
+import { Box } from '@devup-ui/react'
 import type { ComponentProps, ReactNode } from 'react'
 
 export interface ButtonProps extends Omit<ComponentProps<'button'>, 'color'> {
   children: ReactNode
+  /** Name to save the file at `href` under. */
+  download?: string
   /** Fill the container instead of hugging the label. */
   fullWidth?: boolean
+  /** Makes it a link to a file, which opens in a new tab. */
+  href?: string
   /** Icon shown before the label. */
   icon?: ReactNode
   size?: 'md' | 'sm'
@@ -14,7 +18,9 @@ export interface ButtonProps extends Omit<ComponentProps<'button'>, 'color'> {
 /** Figma: 02_Components / Button (10:3672). `md` grows to 48px on mobile. */
 export function Button({
   children,
+  download,
   fullWidth = false,
+  href,
   icon,
   size = 'md',
   type = 'button',
@@ -22,8 +28,14 @@ export function Button({
   ...props
 }: ButtonProps) {
   return (
-    <ButtonBase
+    <Box
       {...props}
+      {...(href !== undefined && {
+        download,
+        href,
+        rel: 'noreferrer',
+        target: download === undefined ? '_blank' : undefined,
+      })}
       _active={{
         bg: {
           primary: '$primaryDarkest',
@@ -72,6 +84,7 @@ export function Button({
         }[variant],
       }}
       alignItems="center"
+      as={href === undefined ? 'button' : 'a'}
       bg={
         {
           primary: '$primary',
@@ -127,9 +140,10 @@ export function Button({
           }[variant],
         }[size]
       }
+      textDecoration="none"
       transition="160ms ease-out"
       transitionProperty="background-color, border-color, color, box-shadow"
-      type={type}
+      type={href === undefined ? type : undefined}
       typography={({ md: 'body600', sm: 'caption600' } as const)[size]}
       w={fullWidth ? '100%' : 'auto'}
       whiteSpace="nowrap"
@@ -138,6 +152,6 @@ export function Button({
       {children}
       {/* Balances the icon: the gap before it moves the label to the middle. */}
       {icon && <Box aria-hidden="true" as="span" />}
-    </ButtonBase>
+    </Box>
   )
 }

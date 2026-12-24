@@ -143,8 +143,11 @@ function Library({ menu }: { menu: Menu }) {
   )
   const media = data?.media ?? []
   const total = data?.total ?? 0
-  const limit = data?.maxUploadMegabytes ?? 5
-  const { add, cancel, uploads } = useUploads(limit, text)
+  const limits = {
+    document: data?.maxDocumentMegabytes ?? 20,
+    image: data?.maxUploadMegabytes ?? 5,
+  }
+  const { add, cancel, uploads } = useUploads(limits, text)
   const dragging = useFileDrop(add)
 
   // Uploads and other conditions can move the open file to another page.
@@ -213,6 +216,11 @@ function Library({ menu }: { menu: Menu }) {
   const summary =
     data && text.total(total, total ? fileSize(data.totalBytes) : '')
   const labels = collectionLabels(menu)
+  const formats = KINDS.map((value) => (
+    <Box key={value} as="span" display="block">
+      {text.formats[value](limits[value])}
+    </Box>
+  ))
 
   const message =
     error && !data ? (
@@ -251,7 +259,7 @@ function Library({ menu }: { menu: Menu }) {
             as="p"
             color="$caption"
             m="0"
-            px="24px"
+            px={['4px', '24px']}
             textAlign="center"
             typography="caption"
             wordBreak="keep-all"
@@ -259,18 +267,7 @@ function Library({ menu }: { menu: Menu }) {
             <Box as="span" display={['none', 'block']}>
               {text.dropHint}
             </Box>
-            <Box as="span" display={['block', 'inline']}>
-              {text.formats.image}
-            </Box>
-            <Box as="span" display={['none', 'inline']}>
-              {', '}
-            </Box>
-            <Box as="span" display={['block', 'inline']}>
-              {text.formats.document}
-            </Box>
-            <Box as="span" display="block">
-              {text.limit(limit)}
-            </Box>
+            {formats}
           </Text>
         </Box>
       )
@@ -280,6 +277,7 @@ function Library({ menu }: { menu: Menu }) {
     <PageBody
       action={uploadButton}
       item={selected && { onBack: close }}
+      note={text.notice}
       title={text.title}
     >
       <Input
@@ -436,8 +434,7 @@ function Library({ menu }: { menu: Menu }) {
                   {text.drop}
                 </Text>
                 <Text color="$text" typography="caption" wordBreak="keep-all">
-                  {text.formats.image}, {text.formats.document} ·{' '}
-                  {text.limit(limit)}
+                  {formats}
                 </Text>
               </Center>
             )}

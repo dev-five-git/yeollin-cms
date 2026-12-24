@@ -35,6 +35,16 @@ const DEMO_RECOVERY_CODES = [
 ]
 const DEMO_BASE_PATH = import.meta.env.VITE_YEOLLIN_BASE_PATH ?? ''
 
+const DEMO_PDF = `%PDF-1.4
+1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
+2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj
+3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj
+4 0 obj<</Length 49>>stream
+BT /F1 24 Tf 72 720 Td (Yeollin CMS demo file) Tj ET
+endstream endobj
+5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj
+trailer<</Root 1 0 R>>`
+
 let installed = false
 let sequence = 100
 let state = createDemoState()
@@ -46,7 +56,14 @@ function id(prefix: string): string {
 
 function imageData(label: string, start: string, end: string): string {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="960" height="640" viewBox="0 0 960 640"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="${start}"/><stop offset="1" stop-color="${end}"/></linearGradient></defs><rect width="960" height="640" rx="48" fill="url(#g)"/><circle cx="760" cy="150" r="110" fill="white" opacity=".16"/><circle cx="170" cy="520" r="180" fill="white" opacity=".1"/><text x="64" y="560" fill="white" font-family="system-ui,sans-serif" font-size="54" font-weight="700">${label}</text></svg>`
-  return `data:image/svg+xml,${encodeURIComponent(svg)}`
+  return demoFile(svg, 'image/svg+xml')
+}
+
+/** An address that opens in a new tab, which `data:` does not. */
+function demoFile(content: string, type: string) {
+  return import.meta.env.VITE_YEOLLIN_DEMO === 'true'
+    ? URL.createObjectURL(new Blob([content], { type }))
+    : ''
 }
 
 function demoMedia() {
@@ -56,7 +73,7 @@ function demoMedia() {
     mimeType: string,
     sizeBytes: number,
     createdAt: string,
-    picture?: string,
+    url: string,
     altText = '',
   ) => ({
     altText,
@@ -67,7 +84,7 @@ function demoMedia() {
     reference: `media:${digit.repeat(32)}`,
     sizeBytes,
     uploadedBy: digit === '2' ? 'editor' : 'admin',
-    url: picture ?? '',
+    url,
   })
   return [
     file(
@@ -93,13 +110,15 @@ function demoMedia() {
       'application/pdf',
       3_565_158,
       '2026-08-28T02:00:00.000Z',
+      demoFile(DEMO_PDF, 'application/pdf'),
     ),
     file(
       '4',
-      '방문 신청서.hwp',
-      'application/vnd.hancom.hwp',
+      '방문 신청서.hwpx',
+      'application/hwp+zip',
       98_304,
       '2026-08-27T02:00:00.000Z',
+      demoFile('Yeollin CMS demo file', 'application/hwp+zip'),
     ),
     file(
       '5',
@@ -638,7 +657,7 @@ function handleMedia(
   url: URL,
 ) {
   if (path === '/api/media/settings' && method === 'GET') {
-    return json({ maxUploadMegabytes: 5 })
+    return json({ maxDocumentMegabytes: 20, maxUploadMegabytes: 5 })
   }
   if (path === '/api/media' && method === 'GET') {
     const search = (url.searchParams.get('search') ?? '').toLowerCase()
@@ -650,6 +669,7 @@ function handleMedia(
     )
     const page = pageOf(found, url, 24)
     return json({
+      maxDocumentMegabytes: 20,
       maxUploadMegabytes: 5,
       media: page.items,
       page: page.page,

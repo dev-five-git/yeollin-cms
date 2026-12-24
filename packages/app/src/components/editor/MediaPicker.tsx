@@ -40,10 +40,13 @@ function CancelButton({ children }: { children: string }) {
 export function MediaPicker({
   onClose,
   onPick,
+  suggestAlt,
   text,
 }: {
   onClose: () => void
   onPick: (image: { alt: string; src: string }) => void
+  /** Start with the description of the library, for the default language. */
+  suggestAlt: boolean
   text: EditorText
 }) {
   const [tab, setTab] = useState<'library' | 'upload'>('library')
@@ -65,8 +68,9 @@ export function MediaPicker({
   )
 
   const choose = (item: MediaItem) => {
-    // The description belongs to the image that was chosen before.
-    if (item.reference !== chosen?.reference) setAlt('')
+    // What was typed belongs to the image that was chosen before.
+    if (item.reference !== chosen?.reference)
+      setAlt(suggestAlt ? item.altText : '')
     setChosen(item)
   }
 
@@ -144,6 +148,14 @@ export function MediaPicker({
             </Button>
             <Text color="$caption" typography="body">
               {text.uploadHint(data?.maxUploadMegabytes ?? 5)}
+            </Text>
+            <Text
+              color="$caption"
+              textAlign="center"
+              typography="body"
+              wordBreak="keep-all"
+            >
+              {text.uploadNotice}
             </Text>
             {failed && (
               <Text color="$error" role="alert" typography="body">

@@ -20,6 +20,9 @@ export interface MediaItem {
 }
 
 export interface MediaPage {
+  /** Largest document. */
+  maxDocumentMegabytes: number
+  /** Largest image. */
   maxUploadMegabytes: number
   media: MediaItem[]
   pageSize: number
@@ -150,17 +153,33 @@ export function fileSize(bytes: number) {
 /** Files that the server takes, by the extension people know them by. */
 const FORMATS = {
   image: ['JPG', 'PNG', 'GIF', 'WEBP'],
-  document: ['PDF', 'HWP', 'DOCX', 'XLSX', 'PPTX'],
+  document: ['PDF', 'HWP', 'HWPX', 'DOCX', 'XLSX', 'PPTX'],
 }
 
 export const formatNames = (kind: MediaKind) => FORMATS[kind].join('·')
 
-/** For the file dialog. */
-export const ACCEPTED = [...FORMATS.image, ...FORMATS.document, 'JPEG']
+/** Refused formats of Office, and what to save them as instead. */
+export const OLD_FORMATS: Record<string, string> = {
+  DOC: 'DOCX',
+  PPT: 'PPTX',
+  XLS: 'XLSX',
+}
+
+/**
+ * For the file dialog. The old formats can be chosen, to hear what to do: a
+ * dialog that grays them out gives no reason.
+ */
+export const ACCEPTED = [
+  ...FORMATS.image,
+  'JPEG',
+  ...FORMATS.document,
+  ...Object.keys(OLD_FORMATS),
+]
   .map((name) => `.${name.toLowerCase()}`)
   .join(',')
 
 const MIME_NAMES: Record<string, string> = {
+  'application/hwp+zip': 'HWPX',
   'application/pdf': 'PDF',
   'application/vnd.hancom.hwp': 'HWP',
   'application/vnd.openxmlformats-officedocument.presentationml.presentation':
@@ -181,11 +200,18 @@ export const isImage = ({ mimeType }: Pick<MediaItem, 'mimeType'>) =>
 export const formatOf = ({ mimeType }: Pick<MediaItem, 'mimeType'>) =>
   MIME_NAMES[mimeType] ?? ''
 
-/** The format that the name of a file promises, or nothing if it is refused. */
+/** Browsers show these themselves and save the others. */
+export const opensInBrowser = (item: Pick<MediaItem, 'mimeType'>) =>
+  isImage(item) || item.mimeType === 'application/pdf'
+
+/** The format that the name of a file promises. */
 export function formatOfFile({ name }: Pick<File, 'name'>) {
   const extension = name.split('.').at(-1)?.toUpperCase() ?? ''
-  if (extension === 'JPEG') return 'JPG'
-  return [...FORMATS.image, ...FORMATS.document].find(
-    (format) => format === extension,
-  )
+  return extension === 'JPEG' ? 'JPG' : extension
 }
+
+/** Images or documents, or nothing if the format is refused. */
+export const kindOfFormat = (format: string) =>
+  (['image', 'document'] as const).find((kind) =>
+    FORMATS[kind].includes(format),
+  )

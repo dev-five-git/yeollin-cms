@@ -164,14 +164,16 @@ names, not prefixes. The generated **audit-log settings** page controls retentio
 role.
 
 Open **Media library** to upload a JPEG, PNG, GIF, or WebP image. The API also
-takes PDF, HWP, DOCX, XLSX, and PPTX documents. The file is written below
+takes PDF, HWP, HWPX, DOCX, XLSX, and PPTX documents. The file is written below
 `./storage/media/objects/`, not into the embedded frontend bundle, and the UI
 returns an opaque `media:<32-lowercase-hex>` reference. Content stores that
 reference rather than a filesystem path or deployment URL. The generated
-**media settings** page controls the upload limit from 1 through 10 MiB (5 MiB
-by default). Listing, upload, settings, and delete require `admin`; the fixed
+**media settings** page controls the upload limits: images from 1 through 10 MiB
+(5 MiB by default) and documents from 1 through 50 MiB (20 MiB by default).
+Listing, upload, settings, and delete require `admin`; the fixed
 `/api/media/file?reference=...` serving path is public so published pages can
-render referenced images.
+render referenced images. Anyone who knows the reference of a file can open it,
+also while no content uses it.
 
 ## Explore the API docs
 

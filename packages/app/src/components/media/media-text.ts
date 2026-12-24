@@ -19,14 +19,17 @@ const TEXT = {
     deleteNote: 'This cannot be undone.',
     deleteTitle: 'Delete this file?',
     drop: 'Drop files here to upload',
+    download: 'Download',
     dropHint: 'You can also drop files on this page.',
     empty: 'No files yet',
     failures: (count: number) =>
       `Could not upload ${count} ${count === 1 ? 'file' : 'files'}.`,
     format: 'Format',
     formats: {
-      document: `Documents: ${formatNames('document')}`,
-      image: `Images: ${formatNames('image')}`,
+      document: (megabytes: number) =>
+        `Documents: ${formatNames('document')}, up to ${megabytes}MB per file`,
+      image: (megabytes: number) =>
+        `Images: ${formatNames('image')}, up to ${megabytes}MB per file`,
     },
     kind: 'Format',
     kinds: { document: 'Documents', image: 'Images' },
@@ -36,16 +39,20 @@ const TEXT = {
       stay: 'Keep uploading',
       title: 'Files are still uploading',
     },
-    limit: (megabytes: number) => `Up to ${megabytes}MB per file`,
     more: (count: number) => `and ${count} more`,
     noUses: 'Not used',
+    notice:
+      'Anyone who knows the address of a file can see it. Do not upload files with personal data.',
+    open: 'Open',
+    openInNewTab: 'Open in a new tab',
     partly: (done: number, left: number) =>
       `Uploaded ${done}. Could not upload ${left}.`,
     reasons: {
-      empty: () => 'empty file',
-      failed: () => 'upload failed',
+      empty: 'empty file',
+      failed: 'upload failed',
       large: (megabytes: number) => `over ${megabytes}MB`,
-      type: () => 'format not supported',
+      old: (format: string) => `save it as ${format} and upload it again`,
+      type: 'format not supported',
     },
     reference: 'Reference',
     referenceHelp:
@@ -91,13 +98,16 @@ const TEXT = {
     deleteNote: '삭제하면 되돌릴 수 없습니다.',
     deleteTitle: '파일을 삭제할까요?',
     drop: '여기에 놓으면 올라갑니다',
+    download: '내려받기',
     dropHint: '파일을 이 화면에 끌어다 놓아도 됩니다.',
     empty: '아직 올린 파일이 없습니다',
     failures: (count: number) => `파일 ${count}개를 올리지 못했습니다.`,
     format: '형식',
     formats: {
-      document: `문서 ${formatNames('document')}`,
-      image: `이미지 ${formatNames('image')}`,
+      document: (megabytes: number) =>
+        `문서 ${formatNames('document')}, 파일당 ${megabytes}MB까지`,
+      image: (megabytes: number) =>
+        `이미지 ${formatNames('image')}, 파일당 ${megabytes}MB까지`,
     },
     kind: '형식',
     kinds: { document: '문서', image: '이미지' },
@@ -107,16 +117,20 @@ const TEXT = {
       stay: '계속 올리기',
       title: '파일을 올리는 중입니다',
     },
-    limit: (megabytes: number) => `파일당 ${megabytes}MB까지`,
     more: (count: number) => `외 ${count}곳`,
     noUses: '없음',
+    notice:
+      '올린 파일은 주소를 아는 사람이면 누구나 볼 수 있습니다. 개인정보가 든 파일은 올리지 마세요.',
+    open: '열기',
+    openInNewTab: '새 탭에서 열기',
     partly: (done: number, left: number) =>
       `파일 ${done}개를 올렸고, ${left}개는 올리지 못했습니다.`,
     reasons: {
-      empty: () => '빈 파일',
-      failed: () => '올리다가 실패',
+      empty: '빈 파일',
+      failed: '올리다가 실패',
       large: (megabytes: number) => `${megabytes}MB 초과`,
-      type: () => '올릴 수 없는 형식',
+      old: (format: string) => `${format}로 다시 저장해 올리세요`,
+      type: '올릴 수 없는 형식',
     },
     reference: '참조 주소',
     referenceHelp:

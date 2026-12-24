@@ -144,6 +144,8 @@ export function ImageCard({
             onImage(picked.src, picked.alt)
             setPicking(false)
           }}
+          // Only the default language can change the image.
+          suggestAlt
           text={text}
         />
       )}

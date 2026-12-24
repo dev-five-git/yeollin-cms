@@ -80,6 +80,7 @@ export function RichTextEditor({
   labelledBy,
   onChange,
   placeholder,
+  suggestAlt = false,
   value,
 }: {
   disabled?: boolean
@@ -89,6 +90,8 @@ export function RichTextEditor({
   onChange: (value: RichText) => void
   /** Shown while there is no text. */
   placeholder?: string
+  /** Images bring the description of the library, for the default language. */
+  suggestAlt?: boolean
   /** Read once. A new `key` starts with another text. */
   value: RichText
 }) {
@@ -142,8 +145,16 @@ export function RichTextEditor({
     },
     parseOptions: { preserveWhitespace: true },
   })
-  if (!editor) return <Box h="320px" />
-  return <EditorFrame disabled={disabled} editor={editor} invalid={invalid} />
+  // As high as the empty editor, so nothing moves.
+  if (!editor) return <Box h="367px" />
+  return (
+    <EditorFrame
+      disabled={disabled}
+      editor={editor}
+      invalid={invalid}
+      suggestAlt={suggestAlt}
+    />
+  )
 }
 
 /** The toolbar and dialogs, once there is an editor to follow. */
@@ -151,10 +162,12 @@ function EditorFrame({
   disabled,
   editor,
   invalid,
+  suggestAlt,
 }: {
   disabled: boolean
   editor: Editor
   invalid: boolean
+  suggestAlt: boolean
 }) {
   const locale = useLocale()
   const text = editorText(locale)
@@ -500,6 +513,7 @@ function EditorFrame({
                   besideImage().run()
                   setDialog(null)
                 }}
+                suggestAlt={suggestAlt}
                 text={text}
               />
             )}

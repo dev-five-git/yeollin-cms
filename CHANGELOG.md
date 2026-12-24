@@ -25,8 +25,9 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Added
 
+- Putting an image into content of the default language starts with the alternative text that the media library has for it. Other languages start without one, as it is in the default language.
 - A new media library: files show in a grid, several can be uploaded at once or dropped on the page, with the progress of each and a way to cancel, and one that is refused says why. The details of a file show its size, where it is used, its reference, and its alternative text. Deleting names the content that loses the file.
-- The media library takes documents: PDF, HWP, DOCX, XLSX, and PPTX. They are told by their content like images, and Office documents with macros are refused. `GET /api/media` takes `kind=image` or `kind=document` and answers `totalBytes`. Files are served with their name, and documents other than PDF are saved instead of shown.
+- The media library takes documents: PDF, HWP, HWPX, DOCX, XLSX, and PPTX. They are told by their content like images, and Office documents with macros are refused. Documents have a limit of their own, `maxDocumentMegabytes`: 20 MB, or up to 50 MB in the settings. **A reverse proxy has to let requests of that size through.** `GET /api/media` takes `kind=image` or `kind=document` and answers `totalBytes`. Files are served with their name, and documents other than PDF are saved instead of shown.
 - Images of the media library have an alternative text, `altText`, that `PATCH /api/media/{id}` changes. Content keeps a text of its own.
 - `GET /api/media/{id}/uses` lists the content that refers to a file in any language. Replacing the main image of an entry now also removes the old one from its translations.
 - A new editor for content: every language in a tab of its own, with a mark for a changed original or image and a check that makes a translation public, the main image with a description per language, old addresses, and publishing with the reasons below the fields if something is missing. A published entry that gets another address asks whether to remember the old one.
