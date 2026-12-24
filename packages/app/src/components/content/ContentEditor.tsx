@@ -106,6 +106,30 @@ const draftOf = ({ fields, title }: Draft): Draft => ({ fields, title })
 const changed = ({ complete, draft, saved }: Translation) =>
   complete !== saved.complete || !same(draft, draftOf(saved))
 
+/** Whether someone has saved the entry since the screen has read it. */
+const changedSince = (entry: ContentEntry, now: ContentEntry) =>
+  now.own?.edit.revision !== entry.own?.edit.revision ||
+  (['contentEdit', 'mediaEdit', 'slugEdit'] as const).some(
+    (part) => now[part].revision !== entry[part].revision,
+  )
+
+/** The state of `now` with the content of `entry`, and the edits which that was from. */
+const withContentOf = (
+  entry: ContentEntry,
+  now: ContentEntry,
+): ContentEntry => ({
+  ...now,
+  contentEdit: entry.contentEdit,
+  fields: entry.fields,
+  mediaEdit: entry.mediaEdit,
+  oldSlugs: entry.oldSlugs,
+  own: now.own && { ...now.own, edit: entry.own?.edit ?? now.own.edit },
+  slug: entry.slug,
+  slugEdit: entry.slugEdit,
+  sourceRevision: entry.sourceRevision,
+  title: entry.title,
+})
+
 /** Writes one entry in every language. Figma: CT-06 (10:11693). */
 export function ContentEditor({
   apiPath,
@@ -689,14 +713,23 @@ export function ContentEditor({
     sending.current = true
     setBusy(true)
     try {
-      const saved = parse(
-        await mutate<unknown>(`${apiPath}/${entry.id}/unpublish`, 'POST'),
+      const others = changedSince(
+        entry,
+        await loadEntry(apiPath, entry.id, parse),
       )
-      // What is being written stays on the screen.
-      if (saved) setEntry(saved)
+      const answer = await mutate<unknown>(
+        `${apiPath}/${entry.id}/unpublish`,
+        'POST',
+      )
+      const saved = parse(answer)
+      const renewed = others && !dirty
+      if (renewed) replace(answer)
+      // What is being written stays on the screen. If someone else has changed the entry
+      // as well, saving has to tell, so what the screen began with stays too.
+      else if (saved) setEntry(others ? withContentOf(entry, saved) : saved)
       // The rest is as the server has it now, such as no planned time any more.
       const [before, after] = [entry.own?.values, saved?.own?.values]
-      if (before && after) {
+      if (!renewed && before && after) {
         setValues((current) =>
           Object.fromEntries(
             Object.entries(current).map(([name, value]) => [
