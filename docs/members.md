@@ -16,6 +16,8 @@ their password, `policies` for what they agree to, and `audit_log` for who looke
 | `passwordSignUp` | Whether people can join with a password. |
 | `resetUrl` | Page of the site where people choose another password, with `https://`. Mails lead there with `token` in the query. |
 | `usernames` | `chosen`, or `email` to sign in with that. Nobody can change it once there are members. |
+| `services` | Other services that people can join with: `kakao`, `naver`, `google`, `apple`. Whoever has joined with one can go on after it is off. |
+| `returnUrls` | Pages of the site that people come back to from a service. One has to stay as long as a member signs in with a service. |
 | `maskList` | Whether the list of members hides parts of names, emails, and phone numbers. It does unless you turn it off. |
 
 ## What people agree to
@@ -111,7 +113,44 @@ What someone enters can be wrong in several fields. `INVALID_FIELDS` has all of 
   address of the caller, so your server can ask for all of its visitors.
 - `POST /forgot` always answers the same. At most three mails an hour go to one member.
 
+### With another service
+
+Register the site at the service first, with the address that the settings of the members show,
+such as `https://admin.example.com/api/members/oauth/kakao`. Then enter the keys there. They are
+encrypted, and nobody can read the secret again.
+
+1. `GET /public` has `services`. With `join: false` a service is only for those who have joined
+   with it.
+2. Ask `POST /public/social/start` with the `service` and one of the `returnUrls` as `returnTo`.
+   Keep `secret` in `sessionStorage`, and send the browser to `url`.
+3. The browser comes back to the page with `?ticket=…`, or with `?error=cancelled` or
+   `?error=failed`.
+4. Send the ticket and the secret to `POST /public/social/finish`. For a member the answer is the
+   same as for `POST /sign-in`.
+5. For someone new it has `joining`. Ask for the `documents` and the age, and send the same ticket
+   again with `consents` and `isFourteenOrOlder` within 30 minutes. Otherwise the server forgets
+   the person, and ends the connection at the service.
+
+- `ALREADY_MEMBER` means that someone is a member with the same email. Accounts are never joined by
+  themselves. Ask the person to sign in the way they did before, and to connect the service then.
+- `barredUntil` is the last day on which someone cannot join again who left while being restricted.
+- The name and the email may be missing. A service that says that nobody has confirmed the email is
+  taken at its word, so the email is left out.
+- With `purpose: "connect"` and the token of a session, a member adds a service. `start` needs the
+  `password` once more for that, so that nobody can connect an account of their own at a computer
+  that was left open. A service that is off cannot be added.
+  `POST /public/social/disconnect` removes one, but not the last way to sign in.
+- Members without a password show who they are with `purpose: "confirm"` and a service that they
+  have connected. `finish` answers a `confirmation`, which `connect`, `POST /email`, and
+  `POST /leave` take once instead of the password.
+
 ## What stays of someone who has left
+
+**Tell people at once if `POST /leave` answers with `stillConnected`.** These services did not end
+the connection within 5 seconds, and only the person can do it now. Nobody knows an address of the
+person afterwards. For example: "You have left. Kakao is still connected. You can end that in the
+settings of your Kakao account."
+
 
 Everything known about the person is deleted, with every mail to the person in the history. The
 username cannot be used again, for which a value stays that does not tell what it was. Someone who

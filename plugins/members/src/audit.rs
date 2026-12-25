@@ -7,7 +7,10 @@ use chrono::NaiveDate;
 use serde::Serialize;
 use yeollin_plugin::{AuditKind, Event, ExportReason, SettingChange};
 
-use crate::finding::{LoginKind, MemberStatus};
+use crate::{
+    finding::{LoginKind, MemberStatus},
+    social::Service,
+};
 
 macro_rules! about_a_member {
     ($event:ident, $name:literal, $kind:ident) => {
@@ -77,9 +80,52 @@ pub(crate) struct MembershipEnded {
     pub(crate) reason: String,
     /// Day on which the rest is deleted. Nothing if that was at once.
     pub(crate) erase_on: Option<NaiveDate>,
+    /// Services that did not end the connection.
+    pub(crate) still_connected: Vec<Service>,
 }
 
 about_a_member!(MembershipEnded, "members.ended", Personal);
+
+/// Someone left who is still connected at a service, which did not answer or refused. Nobody
+/// else is told when people leave by themselves.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct StillConnected {
+    pub(crate) member_id: String,
+    pub(crate) still_connected: Vec<Service>,
+}
+
+impl Event for StillConnected {
+    const NAME: &'static str = "members.still_connected";
+    const AUDIT: bool = true;
+    const AUDIT_KIND: AuditKind = AuditKind::Personal;
+
+    fn subject(&self) -> Option<String> {
+        Some(self.member_id.clone())
+    }
+}
+
+/// Someone entered other keys for a service.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ServiceSaved {
+    pub(crate) actor: String,
+    pub(crate) service: Service,
+    pub(crate) changes: Vec<SettingChange>,
+}
+
+impl Event for ServiceSaved {
+    const NAME: &'static str = "members.service_saved";
+    const AUDIT: bool = true;
+
+    fn actor(&self) -> Option<String> {
+        Some(self.actor.clone())
+    }
+
+    fn subject(&self) -> Option<String> {
+        Some(self.service.name().to_string())
+    }
+}
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]

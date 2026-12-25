@@ -34,6 +34,12 @@
       "type": "timestamptz",
       "nullable": false,
       "default": "NOW()"
+    },
+    {
+      "name": "refresh_token",
+      "type": "text",
+      "nullable": true,
+      "comment": "Encrypted. Only to end the connection at the service"
     }
   ]
 }

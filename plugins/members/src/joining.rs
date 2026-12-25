@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use chrono::{Duration, Utc};
+use chrono::{DateTime, Duration, FixedOffset, Utc};
 use sea_orm::{ColumnTrait, ConnectionTrait, EntityTrait, PaginatorTrait, QueryFilter, Set};
 use yeollin_plugin::{yeollin_core::random_id, PluginError, PluginResult};
 
@@ -12,6 +12,7 @@ use crate::{
     models::{accounts, kinds, retired_usernames},
     password::hashed,
     rules::{self, email_key, Problem},
+    social::Person,
 };
 
 /// On the whole site, as one address may ask for many people.
@@ -92,6 +93,56 @@ impl Entered {
     }
 }
 
+async fn ensure_room(db: &impl ConnectionTrait, now: DateTime<FixedOffset>) -> PluginResult<()> {
+    let recent = accounts::Entity::find()
+        .filter(accounts::Column::JoinedAt.gte(now - Duration::hours(1)))
+        // Hundreds that an administrator registers at once keep nobody out.
+        .filter(accounts::Column::RegisteredBy.is_null())
+        .count(db)
+        .await?;
+    if recent >= MOST_PER_HOUR {
+        return Err(PluginError::too_many_requests(
+            "Too many people are joining at the moment. Please try again later.",
+        ));
+    }
+    Ok(())
+}
+
+/// The kind that new members are of.
+pub(crate) async fn default_kind(db: &impl ConnectionTrait) -> PluginResult<kinds::Model> {
+    kinds::Entity::find()
+        .filter(kinds::Column::IsDefault.eq(true))
+        .one(db)
+        .await?
+        .ok_or_else(PluginError::internal)
+}
+
+/// Make someone a member whom another service knows, and who has said to be 14 or older.
+/// Whether the email is free is up to the caller.
+pub(crate) async fn join_from(
+    db: &impl ConnectionTrait,
+    person: &Person,
+    language: Option<String>,
+) -> PluginResult<String> {
+    let now = Utc::now().fixed_offset();
+    ensure_room(db, now).await?;
+    let id = random_id();
+    accounts::Entity::insert(accounts::ActiveModel {
+        id: Set(id.clone()),
+        name: Set(person.name.clone()),
+        email: Set(person.email.clone()),
+        email_key: Set(person.email.as_deref().map(email_key)),
+        kind_id: Set(default_kind(db).await?.id),
+        language: Set(language),
+        age_checked_at: Set(Some(now)),
+        joined_at: Set(now),
+        ..Default::default()
+    })
+    .exec_without_returning(db)
+    .await?;
+    Ok(id)
+}
+
 /// Values and the password hash, which take a moment. Compute them before the transaction.
 pub(crate) struct Prepared {
     newcomer: Newcomer,
@@ -120,17 +171,7 @@ impl Prepared {
         db: &impl ConnectionTrait,
     ) -> PluginResult<Result<String, Problems>> {
         let now = Utc::now().fixed_offset();
-        let recent = accounts::Entity::find()
-            .filter(accounts::Column::JoinedAt.gte(now - Duration::hours(1)))
-            // Hundreds that an administrator registers at once keep nobody out.
-            .filter(accounts::Column::RegisteredBy.is_null())
-            .count(db)
-            .await?;
-        if recent >= MOST_PER_HOUR {
-            return Err(PluginError::too_many_requests(
-                "Too many people are joining at the moment. Please try again later.",
-            ));
-        }
+        ensure_room(db, now).await?;
 
         let mut problems = Problems::new();
         if let (Some(username), Some(digest)) = (&self.newcomer.username, &self.username_digest) {
@@ -151,11 +192,7 @@ impl Prepared {
             return Ok(Err(problems));
         }
 
-        let kind = kinds::Entity::find()
-            .filter(kinds::Column::IsDefault.eq(true))
-            .one(db)
-            .await?
-            .ok_or_else(PluginError::internal)?;
+        let kind = default_kind(db).await?;
         let id = random_id();
         let Newcomer { username, name, email, phone, language, .. } = self.newcomer;
         accounts::Entity::insert(accounts::ActiveModel {

@@ -2,6 +2,8 @@
 //!
 //! The site sends the token of a session as `Authorization: Bearer …`.
 
+pub mod social;
+
 use std::collections::BTreeMap;
 
 use axum::{
@@ -14,10 +16,12 @@ use serde::{Deserialize, Serialize};
 use site::Clock;
 use vespera::Schema;
 use yeollin_plugin::{
-    yeollin_core::Images, EventBus, Mailer, PluginError, PluginResult,
+    yeollin_core::Images, EventBus, Mailer, PluginError, PluginResult, Seal,
 };
 
 use crate::{
+    audit::StillConnected,
+    connections::Connections,
     consent::{all_documents, decide, store, Answer, Asks, Document, Said},
     digest::{Digester, Of},
     joining::{problem, refused, Entered, Prepared, Problems},
@@ -25,8 +29,11 @@ use crate::{
     models::{accounts, kinds, logins, sessions},
     password,
     rules::{self, email_key, Problem, MIN_PASSWORD_CHARS},
+    services::{find_app, members_of},
     session::{self, Refused},
     settings::{MemberSettings, Usernames},
+    social::Service,
+    visits,
 };
 
 /// What a site needs to know for its pages.
@@ -40,6 +47,16 @@ pub struct PublicMembersResponse {
     pub min_password_length: u32,
     /// Policies to ask about when someone joins. The policies plugin has their text.
     pub documents: Vec<AskedDocument>,
+    /// Other services that people can sign in with.
+    pub services: Vec<OfferedService>,
+}
+
+#[derive(Debug, Serialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub struct OfferedService {
+    pub service: Service,
+    /// Whether new people can join with it. If not, it is only for those who have.
+    pub join: bool,
 }
 
 /// A policy that people agree to.
@@ -170,6 +187,8 @@ pub struct ChangeEmailRequest {
     pub email: Option<String>,
     /// The one of now.
     pub password: Option<String>,
+    /// Instead of the password: from another service, for those who have none.
+    pub confirmation: Option<String>,
 }
 
 #[derive(Debug, Deserialize, Schema)]
@@ -185,6 +204,16 @@ pub struct ChangePasswordRequest {
 pub struct LeaveRequest {
     /// The one of now.
     pub password: Option<String>,
+    /// Instead of the password: from another service, for those who have none.
+    pub confirmation: Option<String>,
+}
+
+#[derive(Debug, Serialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub struct LeaveResponse {
+    /// Services that did not end the connection. Tell the person at once, who can end it in the
+    /// settings of the account there: nobody knows an address afterwards.
+    pub still_connected: Vec<Service>,
 }
 
 #[derive(Debug, Deserialize, Schema)]
@@ -264,7 +293,12 @@ async fn confirm(
     db: &impl ConnectionTrait,
     member: &accounts::Model,
     password: Option<String>,
+    confirmation: Option<String>,
 ) -> PluginResult<()> {
+    if let Some(own) = confirmation {
+        let over = || PluginError::unauthorized("Please confirm again").with_code("CONFIRMATION_OVER");
+        return visits::is_confirmed(&own, &member.id).then_some(()).ok_or_else(over);
+    }
     let password = password.unwrap_or_default();
     session::check_password(db, Some(member), &password).await?.map_err(wrong)
 }
@@ -274,9 +308,20 @@ async fn confirm(
 pub async fn public_members(
     Extension(events): Extension<EventBus>,
     Extension(images): Extension<Images>,
+    Extension(seal): Extension<Seal>,
 ) -> Result<Json<PublicMembersResponse>, PluginError> {
-    let settings = MemberSettings::read(events.database()).await?;
+    let db = events.database();
+    let settings = MemberSettings::read(db).await?;
+    let members = members_of(db).await?;
+    let mut services = vec![];
+    for service in Service::ALL {
+        let join = settings.services.contains(&service);
+        if (join || members.contains_key(&service)) && find_app(db, &seal, service).await?.is_some() {
+            services.push(OfferedService { service, join });
+        }
+    }
     Ok(Json(PublicMembersResponse {
+        services,
         password_sign_up: settings.password_sign_up,
         usernames: settings.usernames,
         min_password_length: u32::try_from(MIN_PASSWORD_CHARS).unwrap_or_default(),
@@ -535,7 +580,7 @@ pub async fn change_member_email(
     let (mut member, _) = current(db, &headers).await?;
     let email = rules::email(&request.email.unwrap_or_default())
         .map_err(|reason| problem("email", reason))?;
-    confirm(db, &member, request.password).await?;
+    confirm(db, &member, request.password, request.confirmation).await?;
     let key = email_key(&email);
     let digest = Digester::of_site(db).await?.digest(Of::Email, &key).await?;
 
@@ -576,7 +621,7 @@ pub async fn change_member_password(
     let entered = request.password.unwrap_or_default();
     rules::password(&entered, member.username.as_deref(), member.email.as_deref())
         .map_err(|reason| problem("password", reason))?;
-    confirm(db, &member, request.current).await?;
+    confirm(db, &member, request.current, None).await?;
     let hash = password::hashed(entered).await?;
 
     let transaction = events.begin().await?;
@@ -592,23 +637,31 @@ pub async fn change_member_password(
 }
 
 /// Leave, with the password once more. Nobody can take it back.
+///
+/// Services that the person signs in with have 5 seconds to end the connection.
 #[vespera::route(post, path = "/leave", tags = ["members"])]
 pub async fn leave_site(
     Extension(events): Extension<EventBus>,
     Extension(mailer): Extension<Mailer>,
+    Extension(seal): Extension<Seal>,
     headers: HeaderMap,
     Json(request): Json<LeaveRequest>,
-) -> Result<Json<DoneResponse>, PluginError> {
+) -> Result<Json<LeaveResponse>, PluginError> {
     let db = events.database();
     let (member, _) = current(db, &headers).await?;
-    confirm(db, &member, request.password).await?;
+    confirm(db, &member, request.password, request.confirmation).await?;
     let leaving = Leaving::now(db, &member, None).await?;
     let traces = Traces::of(db, &Digester::of_site(db).await?, &member, &leaving).await?;
+    let still_connected = Connections::of(db, &seal, &member.id, None).await?.end().await;
 
-    let transaction = events.begin().await?;
+    let mut transaction = events.begin().await?;
     leave(transaction.connection(), mailer, &member, leaving, traces, None).await?;
+    if !still_connected.is_empty() {
+        let still_connected = still_connected.clone();
+        transaction.emit(&StillConnected { member_id: member.id, still_connected }).await?;
+    }
     transaction.commit().await?;
-    Ok(done())
+    Ok(Json(LeaveResponse { still_connected }))
 }
 
 /// Ask for a link to choose another password. The answer is always the same.
