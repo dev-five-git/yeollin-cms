@@ -1,3 +1,5 @@
+import { isEmail } from '@/lib/email'
+
 /** What the site says about itself in each language, in the order of the page. */
 const TEXTS = [
   'name',
@@ -109,7 +111,7 @@ export function mistakesOf(name: string, contact: SiteContact): Mistake[] {
   const email = contact.email.trim()
   const digits = contact.registrationNumber.replace(/[\s-]/g, '')
   const wrong: Record<Mistake, boolean> = {
-    email: email !== '' && !/^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(email),
+    email: email !== '' && !isEmail(email),
     name: !name.trim(),
     registrationNumber:
       digits !== '' &&
