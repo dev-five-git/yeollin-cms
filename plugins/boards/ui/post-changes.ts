@@ -1,9 +1,10 @@
 import { nativeName } from '@/lib/content-edit'
 import { fileSize } from '@/lib/file-size'
 import type { Locale } from '@/lib/locale'
+import { nameOf } from '@/lib/names'
 import { plainText, type RichText } from '@/lib/rich-text'
 
-import { type Board, nameOf } from './api'
+import { type Board } from './api'
 import type { Attachment, PostChanges, PostVersion } from './posts-api'
 import type { PostsText } from './posts-text'
 import type { ReviewText } from './review-text'

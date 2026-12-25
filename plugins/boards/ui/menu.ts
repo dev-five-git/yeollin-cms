@@ -1,7 +1,8 @@
 import { liveLinks } from '@/lib/menu'
+import { nameOf } from '@/lib/names'
 import type { PluginMenu } from '@/lib/plugin-parts'
 
-import { type Board, boardsQuery, nameOf } from './api'
+import { type Board, boardsQuery } from './api'
 import { postsAddress } from './posts-api'
 import { APPROVALS_PATH } from './reviews-api'
 

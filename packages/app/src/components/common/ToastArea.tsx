@@ -5,6 +5,7 @@ import { CheckCircleIcon } from '@phosphor-icons/react/dist/ssr/CheckCircle'
 import { InfoIcon } from '@phosphor-icons/react/dist/ssr/Info'
 import { XIcon } from '@phosphor-icons/react/dist/ssr/X'
 import { XCircleIcon } from '@phosphor-icons/react/dist/ssr/XCircle'
+import { useEffect, useRef } from 'react'
 
 import { useLocale } from '@/lib/locale'
 import { dismissToast, type ToastMessage, useToast } from '@/lib/toast'
@@ -24,14 +25,28 @@ const rise = keyframes({
   from: { opacity: 0, transform: 'translateY(8px)' },
 })
 
+/** Pages with a bar at the bottom read it, so that they can scroll out from behind both. */
+const TOAST_ROOM = '--toast-room'
+
 /** Shows the latest toast. Figma: 02_Components / Toast (10:4331). */
 export function ToastArea({ inDialog = false }: { inDialog?: boolean }) {
   const toast = useToast(inDialog)
   const locale = useLocale()
+  const area = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (inDialog || !toast || !area.current) return
+    const { style } = document.documentElement
+    style.setProperty(TOAST_ROOM, `${area.current.offsetHeight + 16}px`)
+    return () => {
+      style.removeProperty(TOAST_ROOM)
+    }
+  }, [inDialog, toast])
 
   return (
     // Always present, so screen readers announce what appears inside it.
     <Box
+      ref={area}
       aria-live="polite"
       // A selection bar sets how high it reaches.
       bottom={[

@@ -1,10 +1,9 @@
 import { particle } from '@/components/content/list-words'
+import { entryText } from '@/components/entry/entry-text'
 import type { Locale } from '@/lib/locale'
-import { asObject } from '@/lib/particles'
 
 const koOf = (noun: string) => ({
-  actions: '할 일',
-  add: `${noun} 등록`,
+  ...entryText('ko', { en: noun, ko: noun }),
   alt: {
     error: '대체 텍스트를 입력하세요.',
     help: '이미지를 볼 수 없는 사람에게 화면 낭독기가 읽어 주는 글입니다. 미디어에 적어 둔 대체 텍스트가 있으면 미리 채워집니다.',
@@ -17,16 +16,6 @@ const koOf = (noun: string) => ({
     warning:
       '대체 텍스트가 비어 있어 화면 낭독기가 이 이미지를 건너뜁니다. 이대로 저장할 수 있습니다.',
   },
-  back: `${noun} 목록으로`,
-  cancel: '취소',
-  clear: '조건 지우기',
-  close: '닫기',
-  delete: '삭제',
-  deleted: '삭제했습니다.',
-  deleteFailed: '삭제하지 못했습니다. 다시 시도하세요.',
-  deleteShown: '사이트에서도 바로 사라집니다.',
-  deleteTitle: `${asObject(noun)} 삭제할까요?`,
-  failed: `${asObject(noun)} 불러오지 못했습니다`,
   image: {
     change: '바꾸기',
     helpIn: (owner: string, language: string) =>
@@ -35,16 +24,11 @@ const koOf = (noun: string) => ({
     pick: '이미지 고르기',
     remove: '빼기',
   },
-  languages: '언어별 작성',
   link: {
     error: '/로 시작하는 주소나 https://로 시작하는 주소를 입력하세요.',
     label: '연결 주소',
     newWindow: '새 창으로 열기',
   },
-  menuOf: (name: string) => `${name} 할 일`,
-  more: '더 보기',
-  new: `새 ${noun}`,
-  none: `조건에 맞는 ${particle(noun, '이', '가')} 없습니다`,
   notices: {
     over: (day: string) =>
       `노출 기간이 끝나 사이트에 보이지 않습니다 · ${day}까지`,
@@ -60,8 +44,6 @@ const koOf = (noun: string) => ({
     stoppedOverNote:
       '끝나는 날을 늘리거나 비우고 저장한 뒤 [다시 노출]을 눌러야 사이트에 보입니다.',
   },
-  noun,
-  order: { down: '아래로 옮기기', label: '순서', up: '위로 옮기기' },
   period: {
     end: '끝나는 날',
     error: '끝나는 날이 시작하는 날보다 빠릅니다.',
@@ -71,8 +53,6 @@ const koOf = (noun: string) => ({
     start: '시작하는 날',
     stays: '계속',
   },
-  retry: '다시 시도',
-  save: '저장',
   saveAndShow: {
     confirm: '저장하고 다시 노출',
     done: {
@@ -83,7 +63,6 @@ const koOf = (noun: string) => ({
     title: '저장하고 다시 노출할까요?',
     unsaved: '고친 내용을 아직 저장하지 않았습니다.',
   },
-  saveFailed: '저장하지 못했습니다. 다시 시도하세요.',
   /** In sentences about what someone else has changed. */
   saved: { options: '노출 설정' },
   showAgain: '다시 노출',
@@ -104,26 +83,16 @@ const koOf = (noun: string) => ({
     now: '다시 노출했습니다.',
     planned: '시작하는 날부터 사이트에 보입니다.',
   },
-  sourceNote: (time: string) =>
-    `${time}에 바뀐 내용에 맞춰 고치고 저장하세요. 고칠 것이 없으면 그대로 저장하면 됩니다.`,
   status: '상태',
   stop: '노출 끝내기',
   stopFailed: '노출을 끝내지 못했습니다. 다시 시도하세요.',
   stopped: '노출을 끝냈습니다.',
   stopText: `이 ${particle(noun, '이', '가')} 사이트에서 바로 사라집니다. 정해 둔 기간은 그대로 남아 [다시 노출]로 되돌릴 수 있습니다.`,
   stopTitle: '노출을 끝낼까요?',
-  title: noun,
-  total: (count: number) => `총 ${count}개`,
-  translation: {
-    complete: '번역 완료',
-    help: '체크한 번역만 사이트에 나갑니다. 저장하면 적용됩니다.',
-    title: (language: string) => `${language} 번역`,
-  },
 })
 
 const enOf = (noun: string): ReturnType<typeof koOf> => ({
-  actions: 'Actions',
-  add: `Add ${noun}`,
+  ...entryText('en', { en: noun, ko: noun }),
   alt: {
     error: 'Enter the alternative text.',
     help: 'Screen readers read this to people who cannot see the image. It starts with the text in the media library, if there is one.',
@@ -136,16 +105,6 @@ const enOf = (noun: string): ReturnType<typeof koOf> => ({
     warning:
       'Without an alternative text, screen readers skip this image. You can save it like this.',
   },
-  back: `To the ${noun}s`,
-  cancel: 'Cancel',
-  clear: 'Clear filter',
-  close: 'Close',
-  delete: 'Delete',
-  deleted: 'Deleted.',
-  deleteFailed: 'Could not delete. Try again.',
-  deleteShown: 'The site stops showing it at once.',
-  deleteTitle: `Delete this ${noun}?`,
-  failed: `Could not load the ${noun}s`,
   image: {
     change: 'Change',
     helpIn: (owner, language) =>
@@ -154,16 +113,11 @@ const enOf = (noun: string): ReturnType<typeof koOf> => ({
     pick: 'Choose image',
     remove: 'Remove',
   },
-  languages: 'Languages',
   link: {
     error: 'Enter an address that starts with / or https://.',
     label: 'Address',
     newWindow: 'Open in a new window',
   },
-  menuOf: (name) => `Actions for ${name}`,
-  more: 'More actions',
-  new: `New ${noun}`,
-  none: `No ${noun}s match`,
   notices: {
     over: (day) => `Not on the site since its last day is over · until ${day}`,
     overNote: 'Choose a later last day, or none, and save to show it again.',
@@ -177,8 +131,6 @@ const enOf = (noun: string): ReturnType<typeof koOf> => ({
     stoppedOverNote:
       'Choose a later last day, or none, save, and then press "Show again".',
   },
-  noun: noun[0].toUpperCase() + noun.slice(1),
-  order: { down: 'Move down', label: 'Order', up: 'Move up' },
   period: {
     end: 'Last day',
     error: 'The last day is before the first one.',
@@ -188,8 +140,6 @@ const enOf = (noun: string): ReturnType<typeof koOf> => ({
     start: 'First day',
     stays: 'No end',
   },
-  retry: 'Try again',
-  save: 'Save',
   saveAndShow: {
     confirm: 'Save and show again',
     done: {
@@ -200,7 +150,6 @@ const enOf = (noun: string): ReturnType<typeof koOf> => ({
     title: 'Save and show it again?',
     unsaved: 'Your changes are not saved yet.',
   },
-  saveFailed: 'Could not save. Try again.',
   saved: { options: 'the days' },
   showAgain: 'Show again',
   showAgainFailed: 'Could not show it again. Try again.',
@@ -220,21 +169,12 @@ const enOf = (noun: string): ReturnType<typeof koOf> => ({
     now: 'Showing it again.',
     planned: 'The site shows it from its first day.',
   },
-  sourceNote: (time) =>
-    `Match it to the change made at ${time} and save. If there is nothing to change, just save.`,
   status: 'State',
   stop: 'Stop showing',
   stopFailed: 'Could not stop it. Try again.',
   stopped: 'Stopped showing it.',
   stopText: `The site stops showing this ${noun} at once. It keeps its days, so "Show again" can bring it back.`,
   stopTitle: 'Stop showing it?',
-  title: `${noun[0].toUpperCase()}${noun.slice(1)}s`,
-  total: (count) => `${count} in all`,
-  translation: {
-    complete: 'Translation complete',
-    help: 'Only checked translations are on the site. It applies once you save.',
-    title: (language) => `${language} translation`,
-  },
 })
 
 export type ShownText = ReturnType<typeof koOf>

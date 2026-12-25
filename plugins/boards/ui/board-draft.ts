@@ -1,4 +1,6 @@
-import type { Board, BoardChanges, BoardSwitches, Names } from './api'
+import type { Names } from '@/lib/names'
+
+import type { Board, BoardChanges, BoardSwitches } from './api'
 
 /** From the server, which takes the same files as the media library. */
 export const MOST_MEGABYTES = 50

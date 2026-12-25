@@ -1,6 +1,11 @@
 //! Positions, mounted at `/api/banners/positions`. Only administrators change them.
 
-use axum::{extract::Path, Extension, Json};
+use std::collections::HashSet;
+
+use axum::{
+    extract::{Path, Query},
+    Extension, Json,
+};
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, DatabaseConnection, EntityTrait, IntoActiveModel, ModelTrait,
     PaginatorTrait, QueryFilter, Set,
@@ -9,17 +14,27 @@ use serde::{Deserialize, Serialize};
 use vespera::Schema;
 use yeollin_plugin::{
     moved, neighbor,
-    yeollin_core::{normalize_slug, random_id},
-    Authorize, ContentError, CurrentUser, EventBus, PluginError, PluginResult, SettingChange,
+    yeollin_core::{normalize_slug, random_id, ContentQuery, Images},
+    Authorize, ContentError, ContentRepository, CurrentUser, EventBus, PluginError, PluginResult,
+    SettingChange,
 };
 
+use super::MAX_PAGE_SIZE;
 use crate::{
     audit::{PositionChanged, PositionCreated, PositionDeleted},
-    models::positions,
+    banner::{repository, BannerFields},
+    models::{banners, positions},
     position::{all_positions, find_position, Counts},
 };
 
 const MAX_NAME_LETTERS: usize = 100;
+
+#[derive(Debug, Deserialize, Schema)]
+pub struct ListPositionsQuery {
+    /// Language. Only positions with a banner that is not finished in it, or no longer up
+    /// to date.
+    pub incomplete: Option<String>,
+}
 
 #[derive(Debug, Serialize, Schema)]
 pub struct ListPositionsResponse {
@@ -104,11 +119,46 @@ fn read_name(name: &str) -> PluginResult<String> {
 #[vespera::route(get, tags = ["banners"])]
 pub async fn list_positions(
     Extension(db): Extension<DatabaseConnection>,
+    Extension(images): Extension<Images>,
     Extension(current): Extension<CurrentUser>,
+    Query(query): Query<ListPositionsQuery>,
 ) -> Result<Json<ListPositionsResponse>, PluginError> {
     current.require_staff()?;
     let counts = Counts::load(&db).await?;
-    Ok(Json(ListPositionsResponse::new(all_positions(&db).await?, &counts)))
+    let mut positions = all_positions(&db).await?;
+    if let Some(language) = query.incomplete {
+        let unfinished = unfinished(&db, &repository(db.clone(), images), &language).await?;
+        positions.retain(|position| unfinished.contains(&position.id));
+    }
+    Ok(Json(ListPositionsResponse::new(positions, &counts)))
+}
+
+/// IDs of the positions with a banner that is not finished in the language.
+async fn unfinished(
+    db: &DatabaseConnection,
+    repository: &ContentRepository<BannerFields>,
+    language: &str,
+) -> PluginResult<HashSet<String>> {
+    let mut entries = HashSet::new();
+    for page in 1.. {
+        let found = repository
+            .list(ContentQuery {
+                page,
+                page_size: MAX_PAGE_SIZE,
+                incomplete: Some(language.to_string()),
+                ..ContentQuery::default()
+            })
+            .await?;
+        entries.extend(found.entries.into_iter().map(|entry| entry.id));
+        if page * MAX_PAGE_SIZE >= found.total {
+            break;
+        }
+    }
+    let banners = banners::Entity::find().all(db).await?.into_iter();
+    Ok(banners
+        .filter(|own| entries.contains(&own.entry_id))
+        .map(|own| own.position_id)
+        .collect())
 }
 
 /// Make a position, behind the others.

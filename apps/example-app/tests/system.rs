@@ -5887,6 +5887,12 @@ async fn assembled_system_shows_banners() {
     let linked = json!({ "image": image, "alt": "축제", "link": "/festival" });
     done(Method::PUT, &at_festival, json!({ "fields": linked })).await;
     assert_eq!(state().await, "outdated");
+    for (language, unfinished) in [("en", &["main-top"] as &[_]), ("ko", &[])] {
+        let path = format!("{positions}?incomplete={language}");
+        let found = done(Method::GET, &path, Value::Null).await;
+        let slugs = found["positions"].as_array().unwrap().iter().map(|one| one["slug"].clone());
+        assert_eq!(slugs.collect::<Vec<_>>(), unfinished, "{language}");
+    }
     let empty = json!({ "missingTranslation": "empty" });
     assert_eq!(send(Method::PATCH, "/api/site/settings", &admin, empty).await.0, 200);
     assert_eq!(on_site("position=main-top&locale=en").await, ["Festival"]);

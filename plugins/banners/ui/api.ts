@@ -1,6 +1,7 @@
 import { keepPreviousData, queryOptions } from '@tanstack/react-query'
 
-import { requestTo, type ShownItem } from '@/components/shown/shown'
+import { requestTo } from '@/components/entry/request'
+import type { ShownItem } from '@/components/shown/shown'
 import { contentKey } from '@/lib/content'
 
 export const BANNERS_PATH = '/banners'
@@ -52,6 +53,23 @@ export const positionsQuery = queryOptions({
   queryKey: [...bannersKey, 'positions'],
   staleTime: 0,
 })
+
+/**
+ * Positions with a banner that is not finished in the language. Only asked for when
+ * someone arrives: finishing or deleting the last one must not change the tab.
+ */
+export const unfinishedQuery = (language: string) =>
+  queryOptions({
+    queryFn: async () =>
+      (
+        await request<{ positions: Position[] }>(
+          `/positions?${new URLSearchParams({ incomplete: language })}`,
+        )
+      ).positions,
+    gcTime: 0,
+    queryKey: ['unfinished-banners', language],
+    staleTime: Number.POSITIVE_INFINITY,
+  })
 
 /** A page of a position. The last one stays on screen until the next arrives. */
 export const bannersQuery = (

@@ -9,9 +9,10 @@ import type { OwnEditor } from '@/components/content/own-editor'
 import { SideCard } from '@/components/content/SideCard'
 import { useKeepsDeleted } from '@/components/layout/build-context'
 import { useLocale } from '@/lib/locale'
+import { nameOf } from '@/lib/names'
 import { siteQuery } from '@/lib/site'
 
-import { type Board, nameOf } from './api'
+import { type Board } from './api'
 import { Attachments } from './Attachments'
 import { deletionEffect, keepNote } from './post-effects'
 import {

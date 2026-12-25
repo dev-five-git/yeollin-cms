@@ -15,6 +15,7 @@ import { SearchBox } from './SearchBox'
 /** Search and filters above a list. Figma: MD-08. */
 export function ListTools({
   after,
+  before,
   children,
   dense = false,
   filters,
@@ -26,6 +27,8 @@ export function ListTools({
 }: {
   /** More of the last filter: next to it, or below where there is no room. */
   after?: ReactNode
+  /** At the beginning of the row, or above it where there is no room. */
+  before?: ReactNode
   /** Buttons at the end of the row. */
   children?: ReactNode
   /** Narrower boxes, where there are three filters. */
@@ -89,15 +92,16 @@ export function ListTools({
       <Flex
         flexDirection={['column', 'row']}
         flexWrap={['nowrap', 'wrap']}
-        gap="12px"
+        gap={[before ? '16px' : '12px', '12px']}
         // Closer to the title of the page than to the list.
         mb={['0', '4px']}
         mt={['0', '-4px']}
       >
+        {before}
         <Flex
           alignItems="center"
           // With `after`, as wide as its boxes, so there may be room left.
-          flex={['0 0 auto', after ? '0 1 744px' : '1']}
+          flex={['0 0 auto', after ? '0 1 744px' : before ? '1 1 420px' : '1']}
           gap={['8px', '12px']}
           minW="0"
         >
@@ -108,7 +112,7 @@ export function ListTools({
               '1',
               forSearch
                 ? '0 1 480px'
-                : leads || dense
+                : leads || dense || before
                   ? '0 1 280px'
                   : '0 1 320px',
             ]}

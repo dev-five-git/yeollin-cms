@@ -1,7 +1,8 @@
 import { daysAgo, DEMO_USER, json } from '@/lib/demo'
+import type { Names } from '@/lib/names'
 import type { PluginDemo } from '@/lib/plugin-parts'
 
-import type { Board, BoardChanges, Category, Names } from './api'
+import type { Board, BoardChanges, Category } from './api'
 import { draftOf } from './board-draft'
 import { demoPosts, plannedAt } from './posts-demo'
 

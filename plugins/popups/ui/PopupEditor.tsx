@@ -8,16 +8,13 @@ import { SegmentedControl } from '@/components/common/SegmentedControl'
 import { TextField } from '@/components/common/TextField'
 import { editorWords } from '@/components/content/editor-words'
 import { RichTextEditor } from '@/components/editor/RichTextEditor'
+import type { FieldsProps } from '@/components/entry/EntryEditor'
 import { AltField } from '@/components/shown/AltField'
 import { ImageSlot } from '@/components/shown/ImageSlot'
 import { LinkFields } from '@/components/shown/LinkFields'
 import { pickImage } from '@/components/shown/pick-image'
 import { type Days, isAddress } from '@/components/shown/shown'
-import {
-  type FieldsProps,
-  ShownEditor,
-  type ShownKind,
-} from '@/components/shown/ShownEditor'
+import { ShownEditor, type ShownKind } from '@/components/shown/ShownEditor'
 import { isEmpty } from '@/lib/content-draft'
 import { ImagePicker, useAltRequired } from '@/lib/images'
 import { useLocale } from '@/lib/locale'
