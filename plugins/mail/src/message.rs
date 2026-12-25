@@ -125,6 +125,14 @@ pub(crate) async fn due(
         .await
 }
 
+/// Whether it is still there and waits. Someone may have deleted what it tells, or ended it,
+/// while those before it went out.
+pub(crate) async fn still_waits(db: &impl ConnectionTrait, id: &str) -> Result<bool, DbErr> {
+    let own = messages::Entity::find_by_id(id)
+        .filter(messages::Column::Status.eq(MailStatus::Sending.name()));
+    Ok(own.one(db).await?.is_some())
+}
+
 /// Whether it is of no use anymore.
 pub(crate) fn is_over(message: &messages::Model, now: DateTime<Utc>) -> bool {
     message.useful_until.is_some_and(|until| until <= now)
@@ -307,6 +315,9 @@ mod tests {
         transaction.commit().await.unwrap();
         let left = messages::Entity::find().all(&db).await.unwrap();
         assert_eq!(left.iter().map(|own| own.id.as_str()).collect::<Vec<_>>(), ["other"]);
+        // Nor does it go out if it was about to.
+        assert!(!still_waits(&db, "waits").await.unwrap());
+        assert!(still_waits(&db, "other").await.unwrap());
     }
 
     /// Writes what it hears into another mail, and then fails if that is what it is about.

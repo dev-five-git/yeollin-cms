@@ -9,7 +9,7 @@ use yeollin_plugin::{
 };
 
 use crate::{
-    message::{clean, due, is_over, note},
+    message::{clean, due, is_over, note, still_waits},
     models::{messages, servers},
     server::{needs_password, saved},
     smtp::{send, Failure, Outgoing, Reason},
@@ -42,6 +42,9 @@ async fn work(context: JobContext) -> PluginResult<()> {
         Some(_) => None,
     };
     for message in waiting {
+        if !still_waits(&db, &message.id).await? {
+            continue;
+        }
         let now = Utc::now();
         if let Some(failure) = &common {
             note(&db, &mail_templates, &message, Err(failure), now).await?;
