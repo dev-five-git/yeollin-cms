@@ -52,6 +52,8 @@ membership.
 | `POST /accounts/export` | Everyone who fits the conditions, with a reason for the activity log. |
 | `POST /accounts/{id}/leave` | End a membership, with a reason for the activity log. |
 | `POST /restrictions`, `POST /restrictions/lift` | Keep up to 100 members from signing in until a day or without an end, and let one in again. |
+| `GET` and `PUT /kinds` | Kinds of members, only for administrators. Sites know one by its `slug`, which stays as it is. |
+| `POST /kinds/members` | Make up to 100 members of another kind. |
 | `POST /notes`, `PATCH` and `DELETE /notes/{id}` | Notes for each other. Only the author changes one. |
 
 The activity log knows members by their ID, which says nothing once someone is erased. Keep names

@@ -2,6 +2,7 @@
 
 pub mod accounts;
 pub mod documents;
+pub mod kinds;
 pub mod notes;
 pub mod public;
 pub mod restrictions;
