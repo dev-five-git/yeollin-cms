@@ -6,7 +6,11 @@ pub mod models;
 mod outgoing;
 mod routes;
 
-use yeollin_plugin::SubscriberRegistration;
+use std::time::Duration;
+
+use yeollin_plugin::{PluginJob, SubscriberRegistration};
+
+const A_DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
 yeollin_plugin::yeollin_plugin! {
     name: "webhooks",
@@ -22,6 +26,11 @@ yeollin_plugin::yeollin_plugin! {
             outgoing::SOURCES,
             delivery::note_receivers,
         ),
-        SubscriberRegistration::deferred("deliver", outgoing::SOURCES, delivery::deliver_event),
+        SubscriberRegistration::deferred_with_seal(
+            "deliver",
+            outgoing::SOURCES,
+            delivery::deliver_event,
+        ),
     ],
+    jobs: [PluginJob::new("seal secrets", A_DAY, delivery::seal_secrets)],
 }

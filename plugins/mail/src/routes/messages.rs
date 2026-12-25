@@ -18,7 +18,7 @@ use crate::{
     audit::SentAgain,
     message::{masked, MailStatus},
     models::messages,
-    server::saved,
+    server::is_set_up,
     smtp::Reason,
 };
 
@@ -36,9 +36,20 @@ pub struct SearchMailsRequest {
     pub recipient: Option<String>,
     pub status: Option<MailStatus>,
     /// How many days up to today, in the time zone of the site. 30 when left out, at most 90.
+    /// With a `recipient` it is always the whole history.
     pub days: Option<u64>,
     pub page: Option<u64>,
     pub page_size: Option<u64>,
+}
+
+impl SearchMailsRequest {
+    /// Whoever looks for the mails of someone wants to know whether there are any at all.
+    fn days(&self) -> u64 {
+        match self.recipient.as_deref().map(str::trim) {
+            Some(address) if !address.is_empty() => MAX_DAYS,
+            _ => self.days.unwrap_or(DEFAULT_DAYS).clamp(1, MAX_DAYS),
+        }
+    }
 }
 
 /// Why nobody can send a mail again that has failed.
@@ -140,7 +151,7 @@ pub async fn search_mails(
     current.require_role("admin")?;
     let page = request.page.unwrap_or(1).max(1);
     let page_size = request.page_size.unwrap_or(DEFAULT_PAGE_SIZE).clamp(1, MAX_PAGE_SIZE);
-    let days = request.days.unwrap_or(DEFAULT_DAYS).clamp(1, MAX_DAYS);
+    let days = request.days();
     let clock = Clock::read(&db).await?;
     let found = Found { status: request.status, recipient: request.recipient };
     let pages = messages::Entity::find()
@@ -153,7 +164,7 @@ pub async fn search_mails(
     let mails = pages.fetch_page(page - 1).await?;
     Ok(Json(SearchMailsResponse {
         any: total > 0 || messages::Entity::find().one(&db).await?.is_some(),
-        is_set_up: saved(&db).await?.is_some(),
+        is_set_up: is_set_up(&db).await?,
         mails: mails.into_iter().map(|message| shown(message, &all)).collect(),
         total,
         page,
@@ -183,7 +194,7 @@ pub async fn send_mail_again(
     if message.values.is_none() {
         return refuse("GONE", "What the mail said is not kept anymore");
     }
-    if saved(db).await?.is_none() {
+    if !is_set_up(db).await? {
         return refuse("NO_SETTINGS", "Nobody has set up a server for mails yet");
     }
     let mut again = message.into_active_model();
@@ -202,4 +213,28 @@ pub async fn send_mail_again(
     transaction.emit(&event).await?;
     transaction.commit().await?;
     Ok(Json(shown(message, &all)))
+}
+
+#[cfg(test)]
+mod tests {
+    use rstest::rstest;
+
+    use super::*;
+
+    #[rstest]
+    #[case::left_out(None, None, 30)]
+    #[case::chosen(None, Some(7), 7)]
+    #[case::too_many(None, Some(365), 90)]
+    #[case::of_someone(Some("someone@example.com"), None, 90)]
+    #[case::of_someone_lately(Some("someone@example.com"), Some(7), 90)]
+    #[case::of_nobody(Some(" "), None, 30)]
+    fn mails_of_someone_are_looked_for_in_the_whole_history(
+        #[case] recipient: Option<&str>,
+        #[case] days: Option<u64>,
+        #[case] expected: u64,
+    ) {
+        let recipient = recipient.map(str::to_string);
+        let request = SearchMailsRequest { recipient, days, ..Default::default() };
+        assert_eq!(request.days(), expected);
+    }
 }

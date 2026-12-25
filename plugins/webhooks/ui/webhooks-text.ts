@@ -88,6 +88,10 @@ const TEXT = {
         long: 'Not sent to a private network',
         short: 'private network',
       },
+      secret_unreadable: {
+        long: 'Stopped, enter the signing secret again',
+        short: 'stopped',
+      },
       status: { attempted: true, long: 'Receiver error {status}', short: '' },
       timeout: { attempted: true, long: 'Timed out', short: 'timed out' },
       turned_off: {
@@ -203,6 +207,10 @@ const TEXT = {
       private_address: {
         long: '내부망 주소라 보내지 않음',
         short: '내부망 주소',
+      },
+      secret_unreadable: {
+        long: '서명 비밀값을 다시 넣어야 해서 멈춤',
+        short: '멈춤',
       },
       status: { attempted: true, long: '받는 쪽 오류 {status}', short: '' },
       timeout: { attempted: true, long: '시간 초과', short: '시간 초과' },

@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::{sync::Notify, task::JoinHandle};
 
-use crate::{content::contains, models::events};
+use crate::{content::contains, models::events, Seal};
 
 tokio::task_local! {
     static INLINE_DISPATCH: ();
@@ -201,6 +201,7 @@ type DeferredHandler = Arc<
     dyn Fn(
             EventEnvelope,
             DatabaseConnection,
+            Seal,
         ) -> Pin<Box<dyn Future<Output = anyhow::Result<()>> + Send>>
         + Send
         + Sync,
@@ -249,12 +250,22 @@ impl SubscriberRegistration {
         F: Fn(EventEnvelope, DatabaseConnection) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = anyhow::Result<()>> + Send + 'static,
     {
+        Self::deferred_with_seal(name, event_names, move |event, db, _| handler(event, db))
+    }
+
+    /// The same for a subscriber that needs secrets of its plugin.
+    pub fn deferred_with_seal<I, F, Fut>(name: &'static str, event_names: I, handler: F) -> Self
+    where
+        I: IntoIterator<Item = &'static str>,
+        F: Fn(EventEnvelope, DatabaseConnection, Seal) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = anyhow::Result<()>> + Send + 'static,
+    {
         Self {
             plugin_name: None,
             name,
             event_names: event_names.into_iter().collect(),
-            callback: SubscriberCallback::Deferred(Arc::new(move |event, db| {
-                Box::pin(handler(event, db))
+            callback: SubscriberCallback::Deferred(Arc::new(move |event, db, seal| {
+                Box::pin(handler(event, db, seal))
             })),
         }
     }
@@ -324,6 +335,7 @@ struct EventBusInner {
 #[derive(Clone)]
 pub struct EventBus {
     inner: Arc<EventBusInner>,
+    seal: Seal,
 }
 
 impl EventBus {
@@ -362,7 +374,14 @@ impl EventBus {
                 notify: Notify::new(),
                 poll_interval,
             }),
+            seal: Seal::default(),
         })
+    }
+
+    /// Let subscribers read secrets of their plugins.
+    #[must_use]
+    pub fn with_seal(self, seal: Seal) -> Self {
+        Self { seal, ..self }
     }
 
     /// Begin the only transaction type that can emit an event.
@@ -458,7 +477,7 @@ impl EventBus {
                 let SubscriberCallback::Deferred(handler) = &subscriber.callback else {
                     unreachable!("subscriber mode and callback must agree");
                 };
-                if let Err(error) = handler(envelope.clone(), self.inner.db.clone()).await {
+                if let Err(error) = handler(envelope.clone(), self.inner.db.clone(), self.seal.clone()).await {
                     let subscriber_name = subscriber.qualified_name()?;
                     tracing::warn!(
                         event_id = envelope.id,

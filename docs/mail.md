@@ -19,8 +19,10 @@ your own, also in a private network, or that of a service.
 | `adminUrl` | Address of the admin. The server does not know it by itself, and links in mails lead there. |
 
 Nobody can read the password again. Another host or username needs it anew, or else someone
-could have it sent to a server of their own. The database holds it as it is, so
-[store backups encrypted](deployment-and-security.md).
+could have it sent to a server of their own. The database has it encrypted, and it has to be
+entered again once the server gets another `JWT_SECRET`: see
+[Secrets in the database](deployment-and-security.md#secrets-in-the-database). Until then mails
+fail with the reason `noPassword`.
 
 `POST /api/mail/test` sends one mail at once, with settings or words that are not saved yet.
 
@@ -44,8 +46,8 @@ are tried again after 1 minute, 10 minutes, and 1 hour. Then they have failed, a
 once if trying again is of no use, such as with an address that does not exist.
 
 `POST /api/mail/messages/search` has the history of the last 90 days. Addresses are only shown in
-part. The whole address finds the mails of someone; it is in the body of the request, so that it
-does not end up in logs.
+part. The whole address finds the mails of someone, always in all of the 90 days; it is in the body
+of the request, so that it does not end up in logs.
 
 What a mail said is forgotten as soon as it is sent. That of a failed mail is kept for 7 days, in
 which `POST /api/mail/messages/{id}/send` sends it again. Mails that were of use for some time

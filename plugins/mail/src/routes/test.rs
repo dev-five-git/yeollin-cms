@@ -7,7 +7,7 @@ use site::SiteSettings;
 use vespera::Schema;
 use yeollin_plugin::{
     yeollin_core::{is_email, RichText},
-    Authorize, CurrentUser, EventBus, MailTemplates, PluginError, SettingsStore,
+    Authorize, CurrentUser, EventBus, MailTemplates, PluginError, Seal, SettingsStore,
 };
 
 use super::checked;
@@ -57,6 +57,7 @@ pub async fn send_test_mail(
     Extension(db): Extension<DatabaseConnection>,
     Extension(events): Extension<EventBus>,
     Extension(all): Extension<MailTemplates>,
+    Extension(seal): Extension<Seal>,
     Extension(current): Extension<CurrentUser>,
     Json(request): Json<TestMailRequest>,
 ) -> Result<Json<TestMailResponse>, PluginError> {
@@ -66,7 +67,7 @@ pub async fn send_test_mail(
         return Err(PluginError::bad_request("`to` must be an email address")
             .with_code("INVALID_ADDRESS"));
     }
-    let before = saved(&db).await?;
+    let before = saved(&db, &seal).await?;
     if before.is_none() && request.settings.is_none() {
         return Err(PluginError::conflict("Nobody has set up a server for mails yet")
             .with_code("NO_SETTINGS"));

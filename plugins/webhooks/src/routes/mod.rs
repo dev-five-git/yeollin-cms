@@ -10,12 +10,12 @@ use sea_orm::{
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
 use vespera::Schema;
-use yeollin_plugin::{Authorize, CurrentUser, EventBus, PluginError};
+use yeollin_plugin::{Authorize, CurrentUser, EventBus, PluginError, Seal};
 
 use crate::{
     audit::{short_address, Configured, WebhookCreated, WebhookDeleted, WebhookUpdated},
     delivery::{
-        is_private, validate_url, MAX_ATTEMPTS, STATUS_DEAD_LETTER, STATUS_DELIVERED,
+        is_private, secret_of, validate_url, MAX_ATTEMPTS, STATUS_DEAD_LETTER, STATUS_DELIVERED,
         STATUS_PENDING,
     },
     models::{deliveries, endpoints},
@@ -244,6 +244,7 @@ pub async fn get_webhook(
 #[vespera::route(post, tags = ["webhooks"])]
 pub async fn create_webhook(
     Extension(events): Extension<EventBus>,
+    Extension(seal): Extension<Seal>,
     Extension(current): Extension<CurrentUser>,
     Json(request): Json<CreateWebhookRequest>,
 ) -> Result<Json<WebhookSummary>, PluginError> {
@@ -254,7 +255,7 @@ pub async fn create_webhook(
     let model = endpoints::ActiveModel {
         name: Set(free_name(transaction.connection(), &request.name, &id).await?),
         url: Set(checked_url(&request.url, request.allow_private_networks)?),
-        secret: Set(checked_secret(request.secret)?),
+        secret: Set(seal.seal(&secret_of(&id), &checked_secret(request.secret)?)?),
         event_names: Set(serde_json::json!(chosen_events(&request.event_names)?)),
         allow_private_networks: Set(request.allow_private_networks),
         timeout_seconds: Set(checked_timeout(request.timeout_seconds)?),
@@ -280,6 +281,7 @@ pub async fn create_webhook(
 #[vespera::route(patch, path = "/{id}", tags = ["webhooks"])]
 pub async fn change_webhook(
     Extension(events): Extension<EventBus>,
+    Extension(seal): Extension<Seal>,
     Extension(current): Extension<CurrentUser>,
     axum::extract::Path(id): axum::extract::Path<String>,
     Json(request): Json<ChangeWebhookRequest>,
@@ -300,7 +302,11 @@ pub async fn change_webhook(
         wanted.url = checked_url(&url, wanted.allow_private_networks)?;
     }
     if let Some(secret) = request.secret {
-        wanted.secret = checked_secret(secret)?;
+        let secret = checked_secret(secret)?;
+        let place = secret_of(&id);
+        if seal.open(&place, &before.secret).as_ref() != Ok(&secret) {
+            wanted.secret = seal.seal(&place, &secret)?;
+        }
     }
     if let Some(seconds) = request.timeout_seconds {
         wanted.timeout_seconds = checked_timeout(seconds)?;

@@ -21,7 +21,7 @@ use yeollin_plugin::{
 
 use crate::{
     audit::TemplateChanged,
-    server::saved,
+    server::is_set_up,
     template::{current, entry_for, find, parts, repository, translation, Current, MailFields},
     words::{check_needed, with_keys, Mistake},
 };
@@ -235,7 +235,7 @@ pub async fn list_mail_templates(
         let own = current(&db, &repository, template).await?;
         templates.push(MailTemplateResponse::new(template, own));
     }
-    let is_set_up = saved(&db).await?.is_some();
+    let is_set_up = is_set_up(&db).await?;
     Ok(Json(ListMailTemplatesResponse { templates, is_set_up }))
 }
 

@@ -14,7 +14,7 @@ use sea_orm::{
     DatabaseTransaction, DbErr, EntityTrait, QueryFilter, QueryOrder, Set, UpdateMany,
 };
 use sha2::Sha256;
-use yeollin_plugin::{EventEnvelope, InlineSubscriberFuture};
+use yeollin_plugin::{EventEnvelope, InlineSubscriberFuture, JobContext, Seal};
 
 use crate::{
     models::{deliveries, endpoints},
@@ -47,6 +47,8 @@ pub(crate) enum Reason {
     TurnedOff,
     /// The endpoint no longer asks for the event.
     EventRemoved,
+    /// Someone has to enter the secret again, as the server has got another signing key.
+    SecretUnreadable,
     /// Nothing was going to send it any more.
     Interrupted,
     Failed,
@@ -63,6 +65,7 @@ impl Reason {
             Self::NotSent => "not_sent",
             Self::TurnedOff => "turned_off",
             Self::EventRemoved => "event_removed",
+            Self::SecretUnreadable => "secret_unreadable",
             Self::Interrupted => "interrupted",
             Self::Failed => "failed",
         }
@@ -106,6 +109,7 @@ fn message_of(event: &EventEnvelope) -> Option<Message> {
 pub(crate) async fn deliver_event(
     event: EventEnvelope,
     db: DatabaseConnection,
+    seal: Seal,
 ) -> anyhow::Result<()> {
     let Some(message) = message_of(&event) else {
         return give_up(&db, event.id, Reason::NotSent, None).await;
@@ -125,10 +129,14 @@ pub(crate) async fn deliver_event(
         else {
             continue;
         };
+        let secret = seal.open(&secret_of(&endpoint.id), &endpoint.secret);
         let stopped = if !endpoint.enabled {
             Some(Reason::TurnedOff)
         } else if !asks_for(&endpoint, &message.name) {
             Some(Reason::EventRemoved)
+        } else if secret.is_err() {
+            tracing::warn!(webhook_id = %endpoint.id, "Someone has to enter the secret of a webhook again");
+            Some(Reason::SecretUnreadable)
         } else {
             None
         };
@@ -139,7 +147,7 @@ pub(crate) async fn deliver_event(
 
         let attempt = delivery.attempts.saturating_add(1);
         let now = chrono::Utc::now();
-        let result = send(&endpoint, &delivery.id, &message).await;
+        let result = send(&endpoint, &secret.unwrap_or_default(), &delivery.id, &message).await;
         let mut active: deliveries::ActiveModel = delivery.into();
         active.attempts = Set(attempt);
         active.updated_at = Set(now.into());
@@ -208,6 +216,31 @@ fn end(reason: Reason) -> UpdateMany<deliveries::Entity> {
         .filter(deliveries::Column::Status.eq(STATUS_PENDING))
 }
 
+/// What the seal of a secret is for.
+pub(crate) fn secret_of(webhook_id: &str) -> String {
+    format!("webhooks/{webhook_id}/secret")
+}
+
+/// Earlier versions stored the secrets as they are.
+pub(crate) async fn seal_secrets(context: JobContext) -> anyhow::Result<()> {
+    let JobContext { db, seal, .. } = context;
+    for endpoint in endpoints::Entity::find().all(&db).await? {
+        if Seal::is_sealed(&endpoint.secret) {
+            continue;
+        }
+        let sealed = seal.seal(&secret_of(&endpoint.id), &endpoint.secret)?;
+        // Someone may have changed it in the meantime.
+        endpoints::Entity::update_many()
+            .col_expr(endpoints::Column::Secret, Expr::value(sealed))
+            .filter(endpoints::Column::Id.eq(&endpoint.id))
+            .filter(endpoints::Column::Secret.eq(&endpoint.secret))
+            .exec(&db)
+            .await?;
+        tracing::info!(webhook_id = %endpoint.id, "The secret of a webhook is stored encrypted now");
+    }
+    Ok(())
+}
+
 pub(crate) async fn initialize(db: DatabaseConnection) -> anyhow::Result<()> {
     vespertide::vespertide_migration!(&db).await?;
     end_interrupted(&db).await
@@ -254,6 +287,7 @@ async fn note_delivery(
 
 async fn send(
     endpoint: &endpoints::Model,
+    secret: &str,
     delivery_id: &str,
     message: &Message,
 ) -> Result<reqwest::StatusCode, DeliveryFailure> {
@@ -273,7 +307,7 @@ async fn send(
     }
     let client = client.build()?;
     let body = serde_json::to_vec(message).map_err(DeliveryFailure::unexpected)?;
-    let signature = signature(&endpoint.secret, &body).map_err(DeliveryFailure::unexpected)?;
+    let signature = signature(secret, &body).map_err(DeliveryFailure::unexpected)?;
     let response = client
         .post(url)
         .header("content-type", "application/json")
@@ -650,7 +684,7 @@ mod tests {
         endpoint(&db, "nothing chosen", url, &[], true, 2).await;
         let envelope = happened(&db, 41, "media.deleted").await;
 
-        deliver_event(envelope.clone(), db.clone()).await.unwrap();
+        deliver_event(envelope.clone(), db.clone(), Seal::default()).await.unwrap();
         let captured = tokio::time::timeout(Duration::from_secs(1), received.recv())
             .await
             .unwrap()
@@ -673,7 +707,7 @@ mod tests {
         assert!(received.try_recv().is_err());
         assert_eq!(deliveries::Entity::find().count(&db).await.unwrap(), 1);
 
-        deliver_event(envelope, db).await.unwrap();
+        deliver_event(envelope, db, Seal::default()).await.unwrap();
         assert!(
             received.try_recv().is_err(),
             "successful delivery was resent"
@@ -690,7 +724,7 @@ mod tests {
         let envelope = happened(&db, 42, "media.deleted").await;
 
         for attempt in 1..=MAX_ATTEMPTS {
-            let result = deliver_event(envelope.clone(), db.clone()).await;
+            let result = deliver_event(envelope.clone(), db.clone(), Seal::default()).await;
             assert_eq!(result.is_err(), attempt < MAX_ATTEMPTS);
             received.recv().await.unwrap();
         }
@@ -699,7 +733,7 @@ mod tests {
         assert_eq!(delivery.attempts, MAX_ATTEMPTS);
         assert_eq!(delivery.response_status, Some(503));
 
-        deliver_event(envelope, db).await.unwrap();
+        deliver_event(envelope, db, Seal::default()).await.unwrap();
         assert!(received.try_recv().is_err(), "dead letter was sent again");
         server.abort();
     }
@@ -712,7 +746,7 @@ mod tests {
         endpoint(&db, "blocked", url, &["media.deleted"], false, 2).await;
 
         let first = happened(&db, 43, "media.deleted").await;
-        let error = deliver_event(first, db.clone())
+        let error = deliver_event(first, db.clone(), Seal::default())
             .await
             .unwrap_err();
         assert!(error.to_string().ends_with(": private_address"), "{error}");
@@ -732,14 +766,14 @@ mod tests {
         let db = database().await;
         endpoint(&db, "failing", url.to_string(), &["media.deleted"], true, 1).await;
         let first = happened(&db, 46, "media.deleted").await;
-        let error = deliver_event(first, db.clone()).await.unwrap_err();
+        let error = deliver_event(first, db.clone(), Seal::default()).await.unwrap_err();
         assert_eq!(error.to_string(), format!("webhook delivery failed: Endpoint failing: {reason}"));
         let delivery = deliveries::Entity::find().one(&db).await.unwrap().unwrap();
         assert_eq!(delivery.last_error.as_deref(), Some(reason));
 
         let endpoint = endpoints::Entity::find().one(&db).await.unwrap().unwrap();
         let message = Message::from_event(&event(46, "media.deleted")).unwrap().unwrap();
-        let failure = send(&endpoint, "delivery", &message).await.unwrap_err();
+        let failure = send(&endpoint, "secret", "delivery", &message).await.unwrap_err();
         assert!(!failure.detail.contains("secret-token"), "{}", failure.detail);
     }
 
@@ -759,11 +793,11 @@ mod tests {
             receiver(StatusCode::SERVICE_UNAVAILABLE, Duration::ZERO).await;
         endpoint(&db, "changed", url, &["media.deleted"], true, 2).await;
         let first = happened(&db, 47, "media.deleted").await;
-        assert!(deliver_event(first, db.clone()).await.is_err());
+        assert!(deliver_event(first, db.clone(), Seal::default()).await.is_err());
         received.recv().await.unwrap();
 
         db.execute_unprepared(change).await.unwrap();
-        deliver_event(event(47, "media.deleted"), db.clone()).await.unwrap();
+        deliver_event(event(47, "media.deleted"), db.clone(), Seal::default()).await.unwrap();
         assert!(received.try_recv().is_err());
         let delivery = deliveries::Entity::find().one(&db).await.unwrap().unwrap();
         assert_eq!(delivery.status, STATUS_DEAD_LETTER);
@@ -902,7 +936,7 @@ mod tests {
             .await
             .unwrap();
         happened(&db, 48, "media.deleted").await;
-        assert!(deliver_event(event(48, "media.deleted"), db.clone()).await.is_err());
+        assert!(deliver_event(event(48, "media.deleted"), db.clone(), Seal::default()).await.is_err());
 
         // Between two attempts, and then before someone sends it again.
         endpoint(&db, "added later", url, &["media.deleted"], true, 2).await;
@@ -912,12 +946,12 @@ mod tests {
         .await
         .unwrap();
         for _ in 2..=MAX_ATTEMPTS {
-            let _ = deliver_event(event(48, "media.deleted"), db.clone()).await;
+            let _ = deliver_event(event(48, "media.deleted"), db.clone(), Seal::default()).await;
         }
         db.execute_unprepared("UPDATE webhook_deliveries SET status = 'pending', attempts = 0")
             .await
             .unwrap();
-        let _ = deliver_event(event(48, "media.deleted"), db.clone()).await;
+        let _ = deliver_event(event(48, "media.deleted"), db.clone(), Seal::default()).await;
         assert!(received.try_recv().is_err(), "a webhook from later heard of it");
         assert_eq!(deliveries::Entity::find().count(&db).await.unwrap(), 1);
         server.abort();
@@ -932,7 +966,7 @@ mod tests {
         let started = tokio::time::Instant::now();
 
         let first = happened(&db, 44, "media.deleted").await;
-        let error = deliver_event(first, db).await.unwrap_err();
+        let error = deliver_event(first, db, Seal::default()).await.unwrap_err();
         assert!(error.to_string().ends_with(": timeout"), "{error}");
         assert!(started.elapsed() < Duration::from_secs(2));
         server.abort();
@@ -953,13 +987,13 @@ mod tests {
         )
         .await;
         let first = happened(&db, 45, "media.deleted").await;
-        assert!(deliver_event(first, db.clone())
+        assert!(deliver_event(first, db.clone(), Seal::default())
             .await
             .is_err());
         received.recv().await.unwrap();
 
         status.store(204, Ordering::SeqCst);
-        deliver_event(event(45, "auth.user.created"), db.clone())
+        deliver_event(event(45, "auth.user.created"), db.clone(), Seal::default())
             .await
             .unwrap();
         assert!(received.try_recv().is_err());
