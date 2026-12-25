@@ -32,7 +32,7 @@ const TEXT = {
     empty: 'No mails were sent yet',
     everyResult: 'All results',
     needsPassword: {
-      text: 'Enter the password again in [Mail settings], and send the mails that failed again.',
+      text: 'Enter the password again in [Mail settings], then resend the failed mails.',
       title: 'No mails can be sent now',
     },
     nobody: {

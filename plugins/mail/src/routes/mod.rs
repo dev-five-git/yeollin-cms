@@ -52,6 +52,8 @@ pub struct MailTemplateResponse {
     pub name: WidgetText,
     /// Who gets it and when.
     pub note: WidgetText,
+    /// Whether it is sent in the default language to everyone.
+    pub in_default_language: bool,
     pub values: Vec<MailValueResponse>,
     /// What it said before anyone changed it, by language.
     pub first_words: BTreeMap<String, FirstWordsResponse>,
@@ -83,6 +85,7 @@ impl MailTemplateResponse {
             id: template.name().to_string(),
             name: template.title().clone(),
             note: template.note().clone(),
+            in_default_language: template.is_in_default_language(),
             values: template
                 .values()
                 .iter()

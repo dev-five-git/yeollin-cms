@@ -88,6 +88,7 @@ pub struct MailTemplate {
     en: FirstWords,
     ko: FirstWords,
     values: Vec<MailValue>,
+    in_default_language: bool,
 }
 
 impl MailTemplate {
@@ -107,7 +108,16 @@ impl MailTemplate {
             en,
             ko,
             values: vec![],
+            in_default_language: false,
         }
+    }
+
+    /// Always send it in the default language of the site, such as to administrators, whose
+    /// language nobody knows. Translations are only of use once another one is the default.
+    #[must_use]
+    pub fn in_default_language(mut self) -> Self {
+        self.in_default_language = true;
+        self
     }
 
     /// Offer another value, after those before.
@@ -140,6 +150,11 @@ impl MailTemplate {
 
     pub fn values(&self) -> &[MailValue] {
         &self.values
+    }
+
+    /// See [`Self::in_default_language()`].
+    pub fn is_in_default_language(&self) -> bool {
+        self.in_default_language
     }
 }
 

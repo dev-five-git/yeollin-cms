@@ -54,6 +54,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Added
 
+- `adminOnly` in `route.meta.json` hides one entry of the menu from standard administrators and refuses them on its pages, in a section that they otherwise use. The *Mails* pages have it.
 - Every page of the admin has a title of its own in the tab of the browser, with the name of the site and in the language of the admin. Search engines are asked to leave the admin out. The icon of the tab is the first character of the site, also if it has a logo.
 - **The *Webhooks* page follows the design**, in Korean and English: what each webhook asks for, its latest delivery, a switch that applies at once, and the deliveries of the one that is chosen. The page can make up a signing secret. Events of plugins that an application leaves out do not show, and stay chosen in case they come back.
 - **The *Redirects* page follows the design**, in Korean and English: search in both addresses, pages, a switch that applies at once, and a reason at the field when an address is refused. New addresses can have a query string.
@@ -187,6 +188,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Fixed
 
+- The reason why something cannot be sent again no longer covers the buttons above. It only comes up for the mouse and the keyboard, in the history of webhooks too.
 - The activity log calls what people did with the order, categories, and positions of banners, popups, FAQs, and policies by its name, such as *Changed*, instead of *Other*, and finds it by that.
 - A menu in which nobody can choose anything closes with Esc.
 - One touch is enough for the buttons of the editor on phones and tablets. The first one only showed what the button is called.

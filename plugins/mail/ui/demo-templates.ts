@@ -92,6 +92,7 @@ export function demoTemplates(
       fields: { body: { html: text?.body ?? '' } },
       firstWords: { en: first(en), ko: first(ko) },
       id: mail.id,
+      inDefaultLanguage: mail.inDefaultLanguage ?? false,
       languages: [
         { locale: owner, state: text ? 'complete' : 'missing' },
         ...others.map((locale) => ({

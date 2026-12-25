@@ -764,6 +764,7 @@ impl YeollinAppBuilder {
                             .min()
                             .unwrap_or(50),
                         access: RouteAccess::Authenticated,
+                        admin_only: false,
                         // An index of the collections below, which the menu
                         // already lists.
                         menu: false,
@@ -788,6 +789,7 @@ impl YeollinAppBuilder {
                         icon: None,
                         order: collection.order(),
                         access: RouteAccess::Authenticated,
+                        admin_only: false,
                         menu: true,
                     });
                 }

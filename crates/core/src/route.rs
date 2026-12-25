@@ -55,6 +55,8 @@ pub struct RouteMeta {
     pub order: Option<i32>,
     #[serde(default)]
     pub access: RouteAccess,
+    #[serde(default)]
+    pub admin_only: bool,
     pub menu: Option<bool>,
 }
 
@@ -75,6 +77,9 @@ pub struct RouteEntry {
     pub icon: Option<String>,
     pub order: i32,
     pub access: RouteAccess,
+    /// See [`MenuItem::admin_only`].
+    #[serde(default)]
+    pub admin_only: bool,
     pub menu: bool,
 }
 
@@ -123,6 +128,7 @@ pub fn build_menu(routes: &[RouteEntry], plugin: &str) -> Option<MenuConfig> {
             label: plugin.to_string(),
             label_ko: None,
             group: None,
+            admin_only: false,
             icon: None,
             path: root_path.clone(),
             order: DEFAULT_ORDER,
@@ -164,6 +170,7 @@ fn menu_item(route: &RouteEntry) -> MenuItem {
         label: route.label.clone(),
         label_ko: route.label_ko.clone(),
         group: route.group,
+        admin_only: route.admin_only,
         icon: route.icon.clone(),
         path: route.path.clone(),
         order: route.order,
@@ -373,6 +380,18 @@ fn emit_route(
         return;
     }
 
+    let menu = meta.menu.unwrap_or(!is_dynamic);
+    // The menu is what carries it, so anywhere else the page would stay open.
+    if meta.admin_only && (!menu || meta.access != RouteAccess::Authenticated) {
+        diagnostics.push(RouteDiagnostic {
+            source: meta_path,
+            message: format!(
+                "route `{path}` can only be `adminOnly` as a menu entry for people who are signed in"
+            ),
+        });
+        return;
+    }
+
     let default_label = path
         .rsplit('/')
         .find(|segment| !segment.is_empty())
@@ -389,7 +408,8 @@ fn emit_route(
         icon: meta.icon,
         order: meta.order.unwrap_or(DEFAULT_ORDER),
         access: meta.access,
-        menu: meta.menu.unwrap_or(!is_dynamic),
+        admin_only: meta.admin_only,
+        menu,
     };
 
     if let Some(existing) = routes.get(&path) {

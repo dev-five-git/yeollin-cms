@@ -17,21 +17,23 @@ const TEXT = {
       help: (owner: string) =>
         `Until it is checked, people who use this language get mails in ${owner} as well.`,
       label: 'Translation complete',
+      unused:
+        'This mail is always sent in the default language. This text is used once you change the default language.',
       locked: 'Can be checked once the subject and the body are written.',
       title: (language: string) => `${language} translation`,
     },
     empty: 'Nothing sends mails yet',
     failed: 'Could not load the mails',
     first: {
-      confirm: 'Bring back',
-      label: 'Bring back the first text',
-      text: 'The subject and the body change to the first text. Mails only have it once you press [Save].',
-      title: 'Bring back the first text?',
+      confirm: 'Restore',
+      label: 'Restore the original text',
+      text: 'The subject and the body change to the original text. Mails only have it once you press [Save].',
+      title: 'Restore the original text?',
     },
     history: 'History',
     loadFailed: 'Could not load it. Try again.',
     more: 'More actions',
-    needed: 'needed',
+    needed: 'required',
     needsPassword: {
       text: 'Enter the password again in [Mail settings].',
       title: 'No mails can be sent now',
@@ -67,9 +69,9 @@ const TEXT = {
     unwritten: {
       text: 'It is the pale text below. Once you write and save another one, mails have that.',
       title:
-        'Nobody has written it yet, so mails have the first text in English',
+        'Nobody has written it yet, so mails have the original text in English',
     },
-    valueMissing: (name: string) => `${inBraces(name)} is needed.`,
+    valueMissing: (name: string) => `${inBraces(name)} is required.`,
     values: 'Values to insert · They go where you were writing last',
   },
   ko: {
@@ -81,6 +83,8 @@ const TEXT = {
       help: (owner: string) =>
         `체크하지 않으면 이 언어를 쓰는 사람에게도 ${particle(owner, '으로', '로')} 보냅니다.`,
       label: '번역 완료',
+      unused:
+        '이 메일은 늘 기본 언어로 나갑니다. 이 문구는 기본 언어를 바꿨을 때 쓰입니다.',
       locked: '제목과 본문을 모두 쓰면 체크할 수 있습니다.',
       title: (language: string) => `${language} 번역`,
     },

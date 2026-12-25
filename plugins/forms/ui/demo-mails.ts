@@ -14,6 +14,7 @@ export const demoMails: DemoMail[] = [
       },
     },
     id: 'forms-received',
+    inDefaultLanguage: true,
     name: { en: 'New form response', ko: '폼 접수 알림' },
     note: {
       en: 'Goes to the addresses of a form when it gets a response. As they belong to administrators, it is always in the default language.',

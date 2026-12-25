@@ -143,6 +143,8 @@ export type PluginDemo = (server: DemoServer) => DemoAnswers
 export interface DemoMail {
   first: Record<Locale, { body: string; title: string }>
   id: string
+  /** Everyone gets it in the default language. */
+  inDefaultLanguage?: boolean
   name: Record<Locale, string>
   /** Who gets it and when. */
   note: Record<Locale, string>

@@ -7574,6 +7574,9 @@ async fn assembled_system_sends_mails_of_plugins() {
     let (mail, settings, search) = ("/api/mail", "/api/mail/settings", "/api/mail/messages/search");
 
     // Only administrators have to do with mails.
+    let menus = done(Method::GET, "/api/menus", Value::Null).await;
+    let entries: Vec<_> = menus.as_array().expect("menus").iter().filter(|menu| menu["plugin"] == "mail").collect();
+    assert_eq!(entries[0]["items"][0]["adminOnly"], true, "{menus}");
     for (method, path) in [
         (Method::GET, mail),
         (Method::GET, "/api/mail/forms-received"),
@@ -7608,6 +7611,7 @@ async fn assembled_system_sends_mails_of_plugins() {
     let list = done(Method::GET, mail, Value::Null).await;
     let template = &list["templates"][0];
     assert_eq!((&list["isSetUp"], &template["id"]), (&false.into(), &"forms-received".into()));
+    assert_eq!(template["inDefaultLanguage"], true, "it goes to administrators");
     let states: Vec<_> =
         template["languages"].as_array().unwrap().iter().map(|own| &own["state"]).collect();
     assert_eq!(states, ["complete", "complete", "missing"]);

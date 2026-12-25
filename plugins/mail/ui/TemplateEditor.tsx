@@ -524,7 +524,9 @@ export function TemplateEditor({
             <Text color="$caption" typography="caption" wordBreak="keep-all">
               {!draft.complete && isBlank(draft)
                 ? text.complete.locked
-                : text.complete.help(languageName(owner, locale))}
+                : template.inDefaultLanguage
+                  ? text.complete.unused
+                  : text.complete.help(languageName(owner, locale))}
             </Text>
           </VStack>
         </SideCard>

@@ -78,9 +78,9 @@ const TEXT = {
     },
     open: {
       text: 'Only use this for a mail server inside of your organization.',
-      title: 'What mails say is sent without encryption',
+      title: 'Mail contents are sent without encryption',
       withPassword:
-        'The password and what mails say are sent without encryption',
+        'The password and mail contents are sent without encryption',
     },
     saveFailed: 'Could not save. Try again shortly.',
     security: {
@@ -88,7 +88,7 @@ const TEXT = {
       startTls: 'STARTTLS',
       tls: 'SSL/TLS',
     } satisfies Record<Security, string>,
-    sender: 'About every mail',
+    sender: 'Used in every mail',
     server: 'Mail server',
     serverHelp: 'Enter what your mail server or service tells you about SMTP.',
     test: {

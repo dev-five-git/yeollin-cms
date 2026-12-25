@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::Path;
 
+use rstest::rstest;
 use tempfile::TempDir;
 use yeollin_core::{
     build_menu, compile_route_manifest, MenuGroup, RouteAccess, RouteSource,
@@ -301,6 +302,36 @@ fn unknown_menu_sections_fail_the_build() {
     let diagnostics = compile_route_manifest(&[RouteSource::plugin("forms", tmp.path())])
         .expect_err("a misspelled section must not fall back silently");
     assert!(diagnostics[0].message.contains("engagment"));
+}
+
+#[test]
+fn pages_for_administrators_are_marked_in_the_menu() {
+    let tmp = TempDir::new().unwrap();
+    page(tmp.path(), "(mail)");
+    meta(tmp.path(), "(mail)", r#"{"group":"engagement","adminOnly":true}"#);
+    page(tmp.path(), "open");
+
+    let manifest = compile_route_manifest(&[RouteSource::plugin("mail", tmp.path())]).unwrap();
+    let menu = build_menu(&manifest.routes, "mail").expect("administrators see it");
+    let [mail] = &menu.items[..] else { panic!("one entry") };
+    assert!(mail.admin_only);
+    assert!(!mail.children[0].admin_only, "each entry tells what its file says");
+}
+
+/// Nobody would be refused there, although the file says so.
+#[rstest]
+#[case::not_in_the_menu(r#"{"adminOnly":true,"menu":false}"#)]
+#[case::for_everyone(r#"{"adminOnly":true,"access":"public"}"#)]
+#[case::before_signing_in(r#"{"adminOnly":true,"access":"guest"}"#)]
+fn pages_for_administrators_need_a_menu_entry(#[case] json: &str) {
+    let tmp = TempDir::new().unwrap();
+    page(tmp.path(), "(mail)");
+    meta(tmp.path(), "(mail)", json);
+
+    let diagnostics = compile_route_manifest(&[RouteSource::plugin("mail", tmp.path())])
+        .expect_err("must reject");
+    assert_eq!(diagnostics.len(), 1);
+    assert!(diagnostics[0].message.contains("adminOnly"), "{}", diagnostics[0]);
 }
 
 #[test]

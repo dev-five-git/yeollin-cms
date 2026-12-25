@@ -967,6 +967,8 @@ pub async fn answer(Extension(mailer): Extension<Mailer>, /* … */) -> /* … *
   whether someone still has to connect a server.
 - Set `until` for a mail with a link that ends. It is not tried after that, nobody can send it
   again by hand, and the link is forgotten as soon as the mail is sent or has failed.
+- `MailTemplate::in_default_language` is for mails to administrators, whose language nobody
+  knows. They are in the default language of the site whatever `locale` says.
 - `MailText::AdminPage` is a page of the admin, such as `/tickets?edit=1`.
 - Leave personal data out of mails to administrators, and link to it instead. Nobody can tell
   who has read a mail.
@@ -1403,6 +1405,7 @@ to `page.tsx`. There are no `route.ts` config files.
 | `icon` | string | none | Icon name carried into the menu entry. |
 | `order` | integer | `50` | Sort key. Lower sorts first. |
 | `access` | `"authenticated"` \| `"public"` \| `"guest"` | `"authenticated"` | Who may reach the page. |
+| `adminOnly` | boolean | `false` | For a page that only administrators use in a section that everyone sees. Standard users do not see the entry, and are refused on its page and the ones below it. Guard the API as well. |
 | `menu` | boolean | `true`, or `false` for a dynamic route | Whether the page appears in navigation. |
 
 The file is optional; omitting it takes every default.
@@ -1412,6 +1415,8 @@ Rules worth internalising:
 - `access` is the only way to make a page reachable without a session. Putting a
   page inside `(public)` or `(guest)` grants nothing at all.
 - `menu` affects navigation only, never authorization.
+- `adminOnly` needs a menu entry for people who are signed in. Anywhere else it fails the
+  build, as nobody would be refused.
 - Unknown fields are rejected. A misspelled `acess` fails the build instead of
   silently leaving the route on its default.
 - Duplicate route paths fail the build, and the diagnostic names the plugin that

@@ -2,5 +2,6 @@
   "label": "Mails",
   "labelKo": "발송",
   "group": "engagement",
+  "adminOnly": true,
   "order": 50
 }

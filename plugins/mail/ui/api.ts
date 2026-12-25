@@ -77,6 +77,8 @@ export interface MailTemplate {
   /** What it said before anyone changed it, by language. */
   firstWords: Partial<Record<string, { body: RichText; title: string }>>
   id: string
+  /** Whether it is sent in the default language to everyone. */
+  inDefaultLanguage: boolean
   /** The default language first. */
   languages: ContentEntry['languages']
   name: Record<Locale, string>
