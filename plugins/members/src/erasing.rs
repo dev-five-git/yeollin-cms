@@ -2,58 +2,90 @@
 
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
-use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, TransactionTrait};
+use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter, TransactionTrait};
 use site::Clock;
-use yeollin_plugin::{JobContext, PluginResult};
+use yeollin_plugin::{yeollin_core::DisposalReason, JobContext, Mailer, PluginResult};
 
 use crate::{
-    leaving::{erase, Leaving},
+    disposing::erase_one,
+    leaving::disposal,
     models::{accounts, barred, resets},
 };
 
 pub(crate) const PAUSE: Duration = Duration::from_secs(10 * 60);
 
-/// Every night at three, by the clocks of the site. A server that was off then does it
-/// once it is on again.
 pub(crate) async fn run(context: JobContext) -> anyhow::Result<()> {
-    let work = async {
-        let clock = Clock::read(&context.db).await?;
-        let night = last_night(&clock)?;
-        let due = accounts::Entity::find()
-            .filter(accounts::Column::EraseAt.lte(night))
-            .all(&context.db)
-            .await?;
-        for member in due {
-            let left_at = member.left_at.unwrap_or_else(|| clock.now.into());
-            let transaction = context.db.begin().await?;
-            let leaving = Leaving { left_at, erase_at: None, barred_until: None };
-            erase(&transaction, context.mailer, &member.id, leaving).await?;
-            transaction.commit().await?;
-        }
-        // These are of no use anymore, and say that someone was here.
-        barred::Entity::delete_many()
-            .filter(barred::Column::Until.lte(clock.now))
-            .exec(&context.db)
-            .await?;
-        resets::Entity::delete_many()
-            .filter(resets::Column::ExpiresAt.lte(clock.now - chrono::Duration::days(1)))
-            .exec(&context.db)
-            .await?;
-        PluginResult::Ok(())
-    };
-    work.await.map_err(|error| anyhow::anyhow!("{error:?}"))
+    erase_due(&context.db, context.mailer)
+        .await
+        .map_err(|error| anyhow::anyhow!("{error:?}"))
 }
 
-/// The last time that it was three at night.
-fn last_night(clock: &Clock) -> PluginResult<DateTime<Utc>> {
-    let three = |day: chrono::NaiveDate| {
-        let text = day.format("%Y-%m-%dT03:00").to_string();
-        clock.moment(&text).map_err(|_| yeollin_plugin::PluginError::internal())
-    };
-    let today = three(clock.today())?;
-    if today <= clock.now {
-        return Ok(today);
+/// Everyone's time is over at three at night, by the clocks of the site. A server that was
+/// off then does it once it is on again.
+async fn erase_due(db: &DatabaseConnection, mailer: Mailer) -> PluginResult<()> {
+    let clock = Clock::read(db).await?;
+    let due = accounts::Entity::find()
+        .filter(accounts::Column::EraseAt.lte(clock.now))
+        .all(db)
+        .await?;
+    for member in due {
+        let transaction = db.begin().await?;
+        // An administrator may have been faster.
+        if erase_one(&transaction, mailer, &member.id).await? {
+            // One entry for the night.
+            disposal(DisposalReason::Expired, None)
+                .record_since(&transaction, clock.now)
+                .await?;
+        }
+        transaction.commit().await?;
     }
-    three(clock.today() - chrono::Duration::days(1))
+    // These are of no use anymore, and say that someone was here.
+    barred::Entity::delete_many()
+        .filter(barred::Column::Until.lte(clock.now))
+        .exec(db)
+        .await?;
+    resets::Entity::delete_many()
+        .filter(resets::Column::ExpiresAt.lte(clock.now - chrono::Duration::days(1)))
+        .exec(db)
+        .await?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use yeollin_plugin::yeollin_core::disposals;
+
+    use super::*;
+    use crate::disposing::tests::{add, site};
+
+    #[tokio::test]
+    async fn everyone_whose_day_has_come_is_one_entry() {
+        let db = site().await;
+        let all = [
+            ("first", Some(-1)),
+            ("long-ago", Some(-9)),
+            ("later", Some(1)),
+            ("member", None),
+        ];
+        for (id, days) in all {
+            add(&db, id, days).await;
+        }
+        // The second time nobody is left.
+        for _ in 0..2 {
+            erase_due(&db, Mailer::default()).await.unwrap();
+        }
+        let left = accounts::Entity::find().all(&db).await.unwrap();
+        let mut ids: Vec<_> = left.iter().map(|member| member.id.as_str()).collect();
+        ids.sort_unstable();
+        assert_eq!(ids, ["later", "member"]);
+        let (entries, _) = disposals(&db, 1, 20).await.unwrap();
+        let told: Vec<_> = entries.into_iter().map(|own| own.what).collect();
+        let [own] = &told[..] else {
+            panic!("one entry: {told:?}")
+        };
+        assert_eq!(
+            (own.items, &own.reason, &own.actor),
+            (2, &DisposalReason::Expired, &None)
+        );
+    }
 }

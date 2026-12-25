@@ -1,0 +1,81 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/migration.schema.json",
+  "actions": [
+    {
+      "columns": [
+        {
+          "name": "id",
+          "nullable": false,
+          "primary_key": {
+            "auto_increment": true
+          },
+          "type": "big_int"
+        },
+        {
+          "comment": "As the plugin calls it that had the data",
+          "name": "kind",
+          "nullable": false,
+          "type": "text"
+        },
+        {
+          "comment": "How many there were",
+          "name": "items",
+          "nullable": false,
+          "type": "integer"
+        },
+        {
+          "comment": "expired, left, request, unneeded, or other",
+          "name": "reason",
+          "nullable": false,
+          "type": "text"
+        },
+        {
+          "comment": "In the words of the administrator, for other",
+          "name": "detail",
+          "nullable": true,
+          "type": "text"
+        },
+        {
+          "comment": "Username of the administrator. Nobody if it happened by itself",
+          "name": "actor",
+          "nullable": true,
+          "type": "text"
+        },
+        {
+          "default": "NOW()",
+          "index": true,
+          "name": "created_at",
+          "nullable": false,
+          "type": "timestamptz"
+        }
+      ],
+      "constraints": [],
+      "table": "disposals",
+      "type": "create_table"
+    },
+    {
+      "columns": [
+        {
+          "comment": "As the plugin calls it that has the data",
+          "name": "kind",
+          "nullable": false,
+          "primary_key": true,
+          "type": "text"
+        },
+        {
+          "comment": "0 erases at once. Without a number nothing is erased by itself",
+          "name": "months",
+          "nullable": true,
+          "type": "integer"
+        }
+      ],
+      "constraints": [],
+      "table": "retention_periods",
+      "type": "create_table"
+    }
+  ],
+  "comment": "keep_periods_and_what_was_erased",
+  "created_at": "2026-12-25T18:02:48Z",
+  "id": "f5587eb5-338a-47d1-a1f2-f8c31ae9ae79",
+  "version": 14
+}

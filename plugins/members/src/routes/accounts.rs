@@ -436,7 +436,7 @@ pub async fn get_member(
     }
     let people = names_of(db, &usernames).await?;
     let leaving = if is_member && current.has_role("admin") {
-        let plan = Leaving::now(db, &member, None).await?;
+        let plan = Leaving::now(db, &member).await?;
         Some(LeavingPlan {
             erase_on: plan.erase_at.map(|time| clock.day_of(time.to_utc())),
             barred_until: plan.barred_until.map(|end| last_day(&clock, end)),
@@ -496,7 +496,7 @@ pub async fn end_membership(
     let clock = Clock::read(db).await?;
     // First, so that the record of the end has the outcome. What follows is as of after it.
     let still_connected = Connections::of(db, &seal, &id, None).await?.end().await;
-    let leaving = Leaving::now(db, &member, None).await?;
+    let leaving = Leaving::now(db, &member).await?;
     let traces = Traces::of(db, &Digester::of_site(db).await?, &member, &leaving).await?;
     let erase_on = leaving.erase_at.map(|time| clock.day_of(time.to_utc()));
 

@@ -157,6 +157,9 @@ the connection within 5 seconds, and only the person can do it now. Nobody knows
 person afterwards. For example: "You have left. Kakao is still connected. You can end that in the
 settings of your Kakao account."
 
-Everything known about the person is deleted, with every mail to the person in the history. The
+Everything known about the person is deleted, with every mail to the person in the history. That
+happens at once, unless an administrator has chosen to keep people who left for some months. Then
+nobody can sign in as them, administrators still see them as someone who has left, and they are
+erased at three at night on their day. See [Erasing personal data](disposal.md). The
 username cannot be used again, for which a value stays that does not tell what it was. Someone who
 was restricted cannot join again before the restriction ends, or for a year at most.

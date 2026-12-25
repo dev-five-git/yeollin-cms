@@ -1,0 +1,20 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/model.schema.json",
+  "name": "retention_periods",
+  "description": "How long to keep personal data of each kind, once an administrator has said so",
+  "columns": [
+    {
+      "name": "kind",
+      "type": "text",
+      "nullable": false,
+      "primary_key": true,
+      "comment": "As the plugin calls it that has the data"
+    },
+    {
+      "name": "months",
+      "type": "integer",
+      "nullable": true,
+      "comment": "0 erases at once. Without a number nothing is erased by itself"
+    }
+  ]
+}

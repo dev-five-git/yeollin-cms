@@ -49,10 +49,10 @@ const TEXT = {
       done: 'Ended the membership.',
       doneErased: 'Ended the membership and deleted the data of the member.',
       eraseNow: 'The data of the member is deleted at once.',
-      eraseOn: (day: string) =>
-        `The data of the member is kept until ${day} and then deleted.`,
       failed: 'Could not end the membership. Try again.',
       final: 'This cannot be undone',
+      keptUntil: (day: string) =>
+        `The data of the member is kept through ${day} and then deleted.`,
       label: 'End membership',
       reason: 'Reason',
       reasonExample: 'Write why you end the membership',
@@ -176,9 +176,10 @@ const TEXT = {
       done: '탈퇴 처리했습니다.',
       doneErased: '탈퇴 처리하고 회원 정보를 파기했습니다.',
       eraseNow: '회원 정보를 바로 파기합니다.',
-      eraseOn: (day: string) => `회원 정보는 ${day}까지 보관한 뒤 파기합니다.`,
       failed: '탈퇴 처리하지 못했습니다. 다시 시도해 주세요.',
       final: '되돌릴 수 없습니다',
+      keptUntil: (day: string) =>
+        `회원 정보는 ${day}까지 보관한 뒤 파기합니다.`,
       label: '탈퇴 처리',
       reason: '사유',
       reasonExample: '탈퇴 처리하는 이유를 적어 주세요',

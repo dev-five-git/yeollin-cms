@@ -696,6 +696,7 @@ struct PluginDef {
     widgets: Vec<Expr>,
     shortcuts: Vec<Expr>,
     trash: Vec<Expr>,
+    disposals: Vec<Expr>,
     /// Tables whose names follow the default language of the site.
     names: Vec<Expr>,
     /// Kinds of mail that the plugin sends.
@@ -739,6 +740,7 @@ impl Parse for PluginDef {
         let mut widgets = vec![];
         let mut shortcuts = vec![];
         let mut trash = vec![];
+        let mut disposals = vec![];
         let mut names = vec![];
         let mut mails = vec![];
         let mut takes_mail = None;
@@ -874,6 +876,13 @@ impl Parse for PluginDef {
                         .into_iter()
                         .collect();
                 }
+                "disposals" => {
+                    let content;
+                    bracketed!(content in input);
+                    disposals = Punctuated::<Expr, Token![,]>::parse_terminated(&content)?
+                        .into_iter()
+                        .collect();
+                }
                 "names" => {
                     let content;
                     bracketed!(content in input);
@@ -973,6 +982,7 @@ impl Parse for PluginDef {
             widgets,
             shortcuts,
             trash,
+            disposals,
             names,
             mails,
             takes_mail,
@@ -1385,6 +1395,9 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
     let trash_setters = def.trash.iter().map(|kind| {
         quote! { .trash_kind(#kind) }
     });
+    let disposal_setters = def.disposals.iter().map(|kind| {
+        quote! { .disposal_kind(#kind) }
+    });
     let command_setters = def.commands.iter().map(|command| {
         quote! { .command(#command) }
     });
@@ -1467,6 +1480,7 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
                 #(#widget_setters)*
                 #(#shortcut_setters)*
                 #(#trash_setters)*
+                #(#disposal_setters)*
                 #(#name_setters)*
                 #(#mail_setters)*
                 #takes_mail_setter

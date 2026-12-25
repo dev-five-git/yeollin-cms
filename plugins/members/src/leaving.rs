@@ -13,7 +13,7 @@ use sea_orm::{
 use serde::{Deserialize, Serialize};
 use site::Clock;
 use yeollin_plugin::{
-    yeollin_core::{random_id, Erasure},
+    yeollin_core::{period_of, random_id, Disposal, DisposalReason, Erasure, Period},
     Mailer, PluginError, PluginResult,
 };
 
@@ -26,6 +26,13 @@ use crate::{
     rules::email_key,
     PLUGIN_NAME,
 };
+
+/// How the periods and the history of erasures call people who have left.
+pub(crate) const DISPOSALS: &str = PLUGIN_NAME;
+/// Sites keep nothing unless they say so in their privacy policy, and choose it here.
+pub(crate) const BEGIN: Period = Period::AT_ONCE;
+/// At night, when hardly anyone uses the site.
+const HOUR: &str = "T03:00";
 
 /// The longest that someone cannot join again, also after a restriction without an end.
 const LONGEST_BAR: Duration = Duration::days(365);
@@ -43,17 +50,25 @@ pub(crate) struct Leaving {
 }
 
 impl Leaving {
-    /// `kept` is how long the site keeps what it knows, as it is set now.
+    /// With the period that the site has now. One that changes later changes nothing.
     pub(crate) async fn now(
         db: &impl ConnectionTrait,
         member: &accounts::Model,
-        kept: Option<Duration>,
     ) -> PluginResult<Self> {
         let now = Utc::now().fixed_offset();
         let restriction = restriction_of(db, &member.id, now).await?;
+        let erase_at = match period_of(db, DISPOSALS, BEGIN).await? {
+            Period::AT_ONCE => None,
+            period => {
+                let clock = Clock::read(db).await?;
+                let day = period.after(clock.today()).unwrap_or(NaiveDate::MAX);
+                let night = clock.moment(&format!("{day}{HOUR}"));
+                Some(night.map_err(|_| PluginError::internal())?.into())
+            }
+        };
         Ok(Self {
             left_at: now,
-            erase_at: kept.map(|kept| now + kept),
+            erase_at,
             barred_until: restriction.map(|own| {
                 let longest = now + LONGEST_BAR;
                 own.ends_at.map_or(longest, |end| end.min(longest))
@@ -168,7 +183,15 @@ pub(crate) async fn leave(
     }
 
     let Some(erase_at) = leaving.erase_at else {
-        return erase(db, mailer, &member.id, leaving).await;
+        erase(db, mailer, &member.id, leaving).await?;
+        let disposal = disposal(DisposalReason::Left, by.map(|(who, _)| who.to_string()));
+        return if by.is_some() {
+            Ok(disposal.record(db).await?)
+        } else {
+            // One entry a day, as nobody would find anything else on a busy site.
+            let clock = Clock::read(db).await?;
+            Ok(disposal.record_since(db, clock.start_of(clock.today())).await?)
+        };
     };
     accounts::Entity::update_many()
         .set(accounts::ActiveModel {
@@ -194,6 +217,12 @@ pub(crate) async fn leave(
     sign_out(db, &member.id).await?;
     resets::Entity::delete_many().filter(resets::Column::MemberId.eq(&member.id)).exec(db).await?;
     remember(db, &member.id, leaving).await
+}
+
+/// Tell that one member is gone. Belongs into the transaction of [`erase`], as it is often
+/// the only record that someone has left.
+pub(crate) fn disposal(reason: DisposalReason, actor: Option<String>) -> Disposal {
+    Disposal { kind: DISPOSALS.to_string(), items: 1, reason, actor }
 }
 
 /// Until when the person with this value cannot join again, if that is so.
@@ -262,7 +291,7 @@ mod tests {
     use sea_orm::{
         Database, DatabaseConnection, DbBackend, PaginatorTrait, Statement, TransactionTrait,
     };
-    use yeollin_plugin::yeollin_core::migrate_core;
+    use yeollin_plugin::yeollin_core::{disposals, migrate_core, set_period};
 
     use super::*;
 
@@ -340,22 +369,41 @@ mod tests {
         .unwrap();
     }
 
-    async fn go(db: &DatabaseConnection, member: &accounts::Model, kept: Option<Duration>) -> Leaving {
+    const ADMIN: Option<(&str, &str)> = Some(("admin", "asked for it"));
+
+    async fn go_by(
+        db: &DatabaseConnection,
+        member: &accounts::Model,
+        by: Option<(&str, &str)>,
+    ) -> Leaving {
         let digester = Digester::of_site(db).await.unwrap();
-        let leaving = Leaving::now(db, member, kept).await.unwrap();
+        let leaving = Leaving::now(db, member).await.unwrap();
         let traces = Traces::of(db, &digester, member, &leaving).await.unwrap();
         let transaction = db.begin().await.unwrap();
-        let by = Some(("admin", "asked for it"));
         leave(&transaction, Mailer::default(), member, leaving, traces, by).await.unwrap();
         transaction.commit().await.unwrap();
         leaving
+    }
+
+    async fn go(db: &DatabaseConnection, member: &accounts::Model) -> Leaving {
+        go_by(db, member, ADMIN).await
+    }
+
+    async fn keep_for(db: &DatabaseConnection, months: u32) {
+        set_period(db, DISPOSALS, Period::Months(months)).await.unwrap();
+    }
+
+    async fn told(db: &DatabaseConnection) -> Vec<(DisposalReason, Option<String>, u32)> {
+        let (entries, _) = disposals(db, 1, 20).await.unwrap();
+        let all = entries.into_iter().map(|own| own.what);
+        all.map(|own| (own.reason, own.actor, own.items)).collect()
     }
 
     #[tokio::test]
     async fn nothing_is_left_of_someone_who_is_erased() {
         let db = site().await;
         let (one, other) = (join(&db, "one").await, join(&db, "other").await);
-        go(&db, &one, None).await;
+        go(&db, &one).await;
 
         assert!(accounts::Entity::find_by_id("one").one(&db).await.unwrap().is_none());
         assert_eq!(rows_of(&db, "one").await, 0);
@@ -370,7 +418,10 @@ mod tests {
     async fn someone_who_left_is_known_until_the_day() {
         let db = site().await;
         let one = join(&db, "one").await;
-        let leaving = go(&db, &one, Some(Duration::days(30))).await;
+        keep_for(&db, 6).await;
+        let leaving = go(&db, &one).await;
+        // Those who have left already keep the day that they were told.
+        keep_for(&db, 1).await;
 
         let left = accounts::Entity::find_by_id("one").one(&db).await.unwrap().unwrap();
         assert_eq!(left.email, one.email);
@@ -379,6 +430,24 @@ mod tests {
         assert_eq!(left.left_by.as_deref(), Some("admin"));
         // Agreements, notes, restrictions, and which services it was stay for administrators.
         assert_eq!(rows_of(&db, "one").await, 4);
+        let clock = Clock::read(&db).await.unwrap();
+        let end = leaving.erase_at.unwrap().to_utc();
+        assert_eq!(Some(clock.day_of(end)), Period::Months(6).after(clock.today()));
+        assert!(clock.shown(end).ends_with("03:00"));
+        assert!(told(&db).await.is_empty(), "nothing is erased yet");
+    }
+
+    #[tokio::test]
+    async fn the_history_tells_how_many_were_erased_at_once() {
+        let db = site().await;
+        for (id, by) in [("a", None), ("b", ADMIN), ("c", None), ("d", ADMIN), ("e", None)] {
+            let member = join(&db, id).await;
+            go_by(&db, &member, by).await;
+        }
+        let mut told = told(&db).await;
+        told.sort_by_key(|(_, _, items)| *items);
+        let admin = (DisposalReason::Left, Some("admin".to_string()), 1);
+        assert_eq!(told, [admin.clone(), admin, (DisposalReason::Left, None, 3)]);
     }
 
     #[rstest]
@@ -396,7 +465,7 @@ mod tests {
         if let Some(length) = restriction {
             restrict(&db, "one", length).await;
         }
-        let leaving = go(&db, &one, None).await;
+        let leaving = go(&db, &one).await;
 
         let until = leaving.barred_until.map(|until| (until - leaving.left_at).num_hours());
         assert_eq!(until.map(|hours| (hours + 12) / 24), days);
@@ -420,7 +489,7 @@ mod tests {
         for id in ["one", "other"] {
             let member = join(&db, id).await;
             restrict(&db, id, None).await;
-            go(&db, &member, None).await;
+            go(&db, &member).await;
         }
         let digester = Digester::of_site(&db).await.unwrap();
         let address = digester.digest(Of::Email, "one@example.com").await.unwrap();
@@ -435,13 +504,14 @@ mod tests {
     }
 
     #[rstest]
-    #[case::erased_at_once(None)]
-    #[case::kept_for_a_month(Some(Duration::days(30)))]
+    #[case::erased_at_once(0)]
+    #[case::kept_for_a_month(1)]
     #[tokio::test]
-    async fn nobody_leaves_twice(#[case] kept: Option<Duration>) {
+    async fn nobody_leaves_twice(#[case] months: u32) {
         let db = site().await;
         let one = join(&db, "one").await;
-        let leaving = go(&db, &one, kept).await;
+        keep_for(&db, months).await;
+        let leaving = go(&db, &one).await;
         let digester = Digester::of_site(&db).await.unwrap();
         let traces = Traces::of(&db, &digester, &one, &leaving).await.unwrap();
         let transaction = db.begin().await.unwrap();

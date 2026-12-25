@@ -25,6 +25,7 @@ pub mod days;
 /// Answers with stored files.
 pub mod download;
 mod error;
+mod disposal;
 mod export_reason;
 /// Formats of uploaded files.
 pub mod format;
@@ -47,6 +48,7 @@ pub use admin_pages::*;
 pub use authorize::*;
 pub use client_ip::*;
 pub use error::*;
+pub use disposal::*;
 pub use export_reason::*;
 pub use frontend::*;
 pub use job::*;
