@@ -5,13 +5,16 @@ is over goes at three at night, by the clocks of the site. A server that was off
 it is on again.
 
 Plugins with personal data do this by themselves, with or without the `disposal` plugin. That one
-lets administrators choose the periods, see what comes, and erase something before its day. Without
-it every kind has the period that it begins with:
+lets administrators choose the periods, see what comes, and erase something before its day. Until
+someone chooses another one, every kind has the period that it begins with:
 
 | Kind | Counts from | Begins with |
 |------|-------------|-------------|
 | `members` | The day on which someone leaves | At once |
 | `forms` | The day on which a response comes in | Never by itself |
+
+**Periods that administrators have chosen stay when you take the plugin out**, and data still goes by
+them. Choose the ones that you want before that. A form shows the period of the site then as well.
 
 ## Choosing a period
 

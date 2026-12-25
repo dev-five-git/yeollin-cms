@@ -645,6 +645,7 @@ mod tests {
         let answer = foresee_form(db, user("user"), id, axum::extract::Query(query)).await;
         let answer = answer.unwrap().0;
         assert_eq!((answer.planned, answer.overdue), (0, 1));
+        assert_eq!(answer.site_months, None);
 
         site.change("admin", &form, own(Some(1))).await.unwrap();
         let nights = site.nights(&form).await;

@@ -43,6 +43,8 @@ export interface Outlook {
   overdue: number
   /** Keep the day that they have. */
   planned: number
+  /** As in a form, and what counts now. */
+  siteMonths: number | null
 }
 
 export interface Form {
@@ -180,7 +182,8 @@ export const outlookQuery = (id: string, { months, ofSite }: FormPeriod) =>
         `/${id}/outlook?ofSite=${ofSite}${months === null ? '' : `&months=${months}`}`,
       ),
     queryKey: [...formsKey, 'outlook', id, ofSite, months],
-    staleTime: 10_000,
+    // Someone may choose another period for the site at any time.
+    staleTime: 0,
   })
 
 export const loadForm = (id: string) => request<Form>(`/${id}`)

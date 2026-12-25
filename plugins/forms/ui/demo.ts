@@ -38,12 +38,13 @@ export const demo: PluginDemo = (server) => {
       const asked = path.match(/^\/api\/forms\/([^/]+)\/outlook$/)?.[1]
       if (asked) {
         const months = url.searchParams.get('months')
-        return json(
-          disposal.foresee(asked, {
+        return json({
+          ...disposal.foresee(asked, {
             months: months === null ? null : Number(months),
             ofSite: url.searchParams.get('ofSite') === 'true',
           }),
-        )
+          siteMonths: disposal.kind.months,
+        })
       }
       const id = path.match(/^\/api\/forms\/([^/]+)$/)?.[1]
       const form = state.forms.find((entry) => entry.id === id)

@@ -37,19 +37,21 @@ export function PeriodField({
   notice?: PeriodNotice
   /** The first response came in while someone was changing it. */
   outrun?: 'alone' | 'withOthers'
-  siteMonths: number | null
+  siteMonths?: number | null
   text: FormText
   value: FormPeriod
 }) {
   const locale = useLocale()
-  const hasSitePeriod = useChoosesPeriods()
+  // One that is chosen still counts in an application without the place to choose it.
+  const hasSitePeriod = useChoosesPeriods() || typeof siteMonths === 'number'
   const words = text.period
   const never = retentionName(null, locale)
   const site = {
-    // Without a place to choose the one of the site, there is nothing to follow.
-    label: hasSitePeriod
-      ? words.ofSite(retentionName(siteMonths, locale))
-      : never,
+    label: !hasSitePeriod
+      ? never
+      : siteMonths === undefined
+        ? words.ofSiteShort
+        : words.ofSite(retentionName(siteMonths, locale)),
     value: OF_SITE,
   }
   const chosen = value.ofSite ? OF_SITE : String(value.months ?? ENDLESS)

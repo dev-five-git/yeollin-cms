@@ -325,11 +325,14 @@ pub struct FormOutlookQuery {
 
 /// What another period would change, to tell before someone saves it.
 #[derive(Debug, PartialEq, Eq, Serialize, Schema)]
+#[serde(rename_all = "camelCase")]
 pub struct FormOutlookResponse {
     /// How many responses have their night already. They keep it.
     pub planned: u64,
     /// How many would go the next night, as their time would be over by then.
     pub overdue: u64,
+    /// As in a form. Someone may have chosen another one since it was loaded.
+    pub site_months: Option<i32>,
 }
 
 /// Look what another period would do to the responses of a form.
@@ -345,7 +348,11 @@ pub async fn foresee_form(
     let period = FormPeriod { of_site: query.of_site, months: query.months }.checked()?;
     let site = period_of_site(&db).await?;
     let outlook = foresee(&db, of_form(&form.id), period.within(site)).await?;
-    Ok(Json(FormOutlookResponse { planned: outlook.planned, overdue: outlook.overdue }))
+    Ok(Json(FormOutlookResponse {
+        planned: outlook.planned,
+        overdue: outlook.overdue,
+        site_months: site.into(),
+    }))
 }
 
 /// Change a form. Responses keep the fields that they were sent with.

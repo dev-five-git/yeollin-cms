@@ -1,5 +1,5 @@
 import { Box } from '@devup-ui/react'
-import type { ComponentProps, ReactNode } from 'react'
+import type { ComponentProps, MouseEvent, ReactNode } from 'react'
 
 export interface ButtonProps extends Omit<ComponentProps<'button'>, 'color'> {
   children: ReactNode
@@ -17,19 +17,34 @@ export interface ButtonProps extends Omit<ComponentProps<'button'>, 'color'> {
 
 /** Figma: 02_Components / Button (10:3672). Both sizes grow on mobile. */
 export function Button({
+  'aria-busy': busy,
   children,
+  disabled,
   download,
   fullWidth = false,
   href,
   icon,
+  onClick,
   size = 'md',
   type = 'button',
   variant = 'primary',
   ...props
 }: ButtonProps) {
+  // Turned off for real while it waits, it would lose the focus, and the keyboard would start
+  // over at the top of the page if that fails.
+  const state =
+    busy && disabled
+      ? {
+          'aria-disabled': true,
+          // Nor does it send its form.
+          onClick: (event: MouseEvent) => event.preventDefault(),
+        }
+      : { disabled, onClick }
   return (
     <Box
       {...props}
+      {...state}
+      aria-busy={busy}
       {...(href !== undefined && {
         download,
         href,
@@ -51,24 +66,6 @@ export function Button({
           text: '$primaryDark',
           dangerSecondary: '$errorDark',
         }[variant],
-      }}
-      _disabled={{
-        bg: {
-          primary: '$gray200',
-          secondary: '$gray100',
-          danger: '$gray200',
-          text: 'transparent',
-          dangerSecondary: '$errorBg',
-        }[variant],
-        borderColor: {
-          primary: 'transparent',
-          secondary: '$borderLight',
-          danger: 'transparent',
-          text: 'transparent',
-          dangerSecondary: '$borderLight',
-        }[variant],
-        color: '$gray400',
-        cursor: 'not-allowed',
       }}
       _focusVisible={{
         boxShadow: '0 0 0 2px $containerBackground, 0 0 0 4px $primary',
@@ -140,6 +137,26 @@ export function Button({
           }[variant],
         }[size]
       }
+      selectors={{
+        '&:is(:disabled, [aria-disabled=true])': {
+          bg: {
+            primary: '$gray200',
+            secondary: '$gray100',
+            danger: '$gray200',
+            text: 'transparent',
+            dangerSecondary: '$errorBg',
+          }[variant],
+          borderColor: {
+            primary: 'transparent',
+            secondary: '$borderLight',
+            danger: 'transparent',
+            text: 'transparent',
+            dangerSecondary: '$borderLight',
+          }[variant],
+          color: '$gray400',
+          cursor: 'not-allowed',
+        },
+      }}
       textDecoration="none"
       transition="160ms ease-out"
       transitionProperty="background-color, border-color, color, box-shadow"

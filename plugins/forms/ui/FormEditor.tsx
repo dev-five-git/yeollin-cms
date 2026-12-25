@@ -50,7 +50,6 @@ import {
   FormRequestError,
   formsQuery,
   loadForm,
-  sitePeriodQuery,
   updateForm,
 } from './api'
 import { ConsentWarning } from './ConsentWarning'
@@ -202,8 +201,7 @@ function Editor({
   const changed = parts.length > 0
   const mistakes = mistakesIn(draft, owner, taken)
   const isAdmin = useCurrentUser()?.role === 'admin'
-  const sitePeriod = useQuery({ ...sitePeriodQuery, enabled: !form })
-  const { isSeen, notice } = usePeriodNotice(
+  const { isSeen, notice, siteMonths } = usePeriodNotice(
     form,
     start.period,
     draft.period,
@@ -511,7 +509,7 @@ function Editor({
             periodLocked={
               Boolean(outrun) || (!isAdmin && Boolean(form?.submissionCount))
             }
-            siteMonths={form ? form.siteMonths : (sitePeriod.data ?? null)}
+            siteMonths={siteMonths}
             text={text}
           />
         </Box>
@@ -584,7 +582,7 @@ function Settings({
   notice?: PeriodNotice
   outrun?: 'alone' | 'withOthers'
   periodLocked: boolean
-  siteMonths: number | null
+  siteMonths?: number | null
   text: FormText
 }) {
   const limit = {

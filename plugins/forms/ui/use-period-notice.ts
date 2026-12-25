@@ -1,6 +1,13 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
 
-import { type Form, type FormPeriod, type Outlook, outlookQuery } from './api'
+import {
+  type Form,
+  type FormPeriod,
+  type Outlook,
+  outlookQuery,
+  sitePeriodQuery,
+} from './api'
 import type { FormText } from './form-text'
 
 /** The months that count, with those of the site. */
@@ -41,24 +48,43 @@ export function usePeriodNotice(
   words: FormText['period'],
 ) {
   const client = useQueryClient()
-  const siteMonths = form?.siteMonths ?? null
-  const begins = monthsOf(after, siteMonths) !== null
-  const isTurned =
-    Boolean(form?.submissionCount) &&
-    (monthsOf(before, siteMonths) !== null) !== begins
+  const isChanged =
+    form !== undefined &&
+    (before.ofSite !== after.ofSite || before.months !== after.months)
   const query = outlookQuery(form?.id ?? '', after)
-  const { data } = useQuery({ ...query, enabled: isTurned })
-  const notice = isTurned && data ? noticeOf(data, begins, words) : undefined
+  const { data } = useQuery({ ...query, enabled: isChanged })
+  const ofNew = useQuery({ ...sitePeriodQuery, enabled: !form })
+  // Others can choose another one for the site while the form is open.
+  const [siteMonths, setSiteMonths] = useState(form?.siteMonths ?? null)
+  if (isChanged && data && data.siteMonths !== siteMonths) {
+    setSiteMonths(data.siteMonths)
+  }
+
+  const noticeWith = (outlook: Outlook | undefined) => {
+    if (!form?.submissionCount || !isChanged || !outlook) return
+    const begins = monthsOf(after, outlook.siteMonths) !== null
+    const wentBefore = monthsOf(before, outlook.siteMonths) !== null
+    return begins === wentBefore ? undefined : noticeOf(outlook, begins, words)
+  }
+  const notice = noticeWith(data)
+
   return {
     /**
-     * Whether people have seen it, with the numbers of now. Nobody can take back what goes
-     * then, so they have to before they save.
+     * Whether people have seen it, by what the server says now. Nobody can take back what
+     * goes then, so they have to before they save.
      */
     isSeen: async () => {
-      if (!isTurned) return true
-      const latest = noticeOf(await client.fetchQuery(query), begins, words)
-      return JSON.stringify(latest) === JSON.stringify(notice)
+      if (!isChanged) return true
+      const latest = await client.fetchQuery(query)
+      const next = noticeWith(latest)
+      return (
+        !next ||
+        (JSON.stringify(next) === JSON.stringify(notice) &&
+          monthsOf(after, latest.siteMonths) === monthsOf(after, siteMonths))
+      )
     },
     notice,
+    /** Nothing at all while it is not known yet. */
+    siteMonths: form ? siteMonths : ofNew.data,
   }
 }

@@ -88,7 +88,8 @@ chosen another one.
 A response gets its night when it comes in, and goes then at three with its files. Another period
 does not move it. Responses without a night get one from the new period, and those whose time is over
 go the next night. Ask `/outlook` with `ofSite` or `months` first and tell people: `overdue` is how
-many go the next night, and `planned` how many keep the night that they have. **Nobody can take that
+many go the next night, and `planned` how many keep the night that they have. `siteMonths` is what the
+site has now, which may be another one than when someone opened the form. **Nobody can take that
 back.** So once a form has responses, only administrators with the role `admin` change its period, and
 others get `403 HAS_RESPONSES`.
 
