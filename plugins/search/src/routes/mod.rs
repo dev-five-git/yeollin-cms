@@ -57,6 +57,7 @@ pub struct SearchResponse {
 /// Find entries with every word in their title or text, in any language of the site.
 ///
 /// Those with the words in the title come first, and the ones changed last among them.
+/// What only administrators can open is left out for everyone else.
 #[vespera::route(get, tags = ["search"])]
 pub async fn search(
     Extension(db): Extension<DatabaseConnection>,
@@ -65,7 +66,8 @@ pub async fn search(
     Query(query): Query<SearchQuery>,
 ) -> Result<Json<SearchResponse>, PluginError> {
     current.require_staff()?;
-    Ok(Json(find(&db, &collections, query).await?))
+    let is_admin = current.require_role("admin").is_ok();
+    Ok(Json(find(&db, &collections, is_admin, query).await?))
 }
 
 /// An entry with the words, before its text is read.
@@ -81,6 +83,7 @@ struct Found {
 async fn find(
     db: &DatabaseConnection,
     collections: &ContentCollections,
+    is_admin: bool,
     query: SearchQuery,
 ) -> PluginResult<SearchResponse> {
     let words = words_of(&query.q)?;
@@ -96,7 +99,12 @@ async fn find(
     }
 
     update(db, collections, &site.default).await?;
-    let found = matches(db, collections, &site.default, &languages, &words, query.status).await?;
+    let names: Vec<_> = collections
+        .iter()
+        .filter(|shape| is_admin || !shape.admin_only)
+        .map(|shape| shape.name)
+        .collect();
+    let found = matches(db, &names, &site.default, &languages, &words, query.status).await?;
     let total = found.len() as u64;
     let skipped = usize::try_from((page - 1).saturating_mul(page_size)).unwrap_or(usize::MAX);
     let shown: Vec<_> = found.into_iter().skip(skipped).take(page_size as usize).collect();
@@ -128,14 +136,13 @@ async fn find(
 
 async fn matches(
     db: &DatabaseConnection,
-    collections: &ContentCollections,
+    collections: &[&str],
     default: &str,
     languages: &[String],
     words: &[String],
     status: Option<ContentStatus>,
 ) -> PluginResult<Vec<Found>> {
     let all_in = |column: &str| vec![format!("instr({column}, ?) > 0"); words.len()].join(" AND ");
-    let names: Vec<_> = collections.iter().map(|shape| shape.name.to_string()).collect();
     // The words narrow it down first. Left to itself, SQLite compares every version with
     // every other one.
     let mut sql = format!(
@@ -154,7 +161,7 @@ async fn matches(
         all_in("title"),
         all_in("words"),
         places(languages.len()),
-        places(names.len()),
+        places(collections.len()),
     );
     let mut values: Vec<Value> = words
         .iter()
@@ -162,7 +169,7 @@ async fn matches(
         .chain(languages)
         .map(String::as_str)
         .chain([default])
-        .chain(names.iter().map(String::as_str))
+        .chain(collections.iter().copied())
         .map(Value::from)
         .collect();
     if let Some(status) = status {
@@ -288,7 +295,7 @@ mod tests {
         }
 
         async fn find(&self, query: SearchQuery) -> PluginResult<SearchResponse> {
-            find(&self.db, &self.collections, query).await
+            find(&self.db, &self.collections, true, query).await
         }
 
         /// Titles with the languages that they were found in, such as `안내 ko,en`.
@@ -433,9 +440,28 @@ mod tests {
         let site = Site::new().await;
         site.page("a", "남은 글", "<p>글</p>").await;
         let query = SearchQuery { q: "남은".to_string(), ..Default::default() };
-        let found = find(&site.db, &ContentCollections::default(), query).await.unwrap();
+        let found = find(&site.db, &ContentCollections::default(), true, query).await.unwrap();
         assert_eq!(found.total, 0);
         assert_eq!(site.titles("남은", None).await, ["남은 글 ko"]);
+    }
+
+    #[rstest]
+    #[case::administrators(true, 1)]
+    #[case::everyone_else(false, 0)]
+    #[tokio::test]
+    async fn only_administrators_find_what_only_they_can_open(
+        #[case] is_admin: bool,
+        #[case] total: u64,
+    ) {
+        let site = Site::new().await;
+        site.page("a", "이용약관 v1", "<p>글</p>").await;
+        let mut shape =
+            ContentCollectionRegistration::new::<Page>("pages", "Pages", 0, json!({})).shape();
+        shape.admin_only = true;
+        let collections = ContentCollections::new([shape], Images::Served);
+        let query = SearchQuery { q: "약관".to_string(), ..Default::default() };
+        let found = find(&site.db, &collections, is_admin, query).await.unwrap();
+        assert_eq!((found.total, found.results.len() as u64), (total, total));
     }
 
     #[tokio::test]

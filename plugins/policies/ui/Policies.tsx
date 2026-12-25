@@ -19,7 +19,7 @@ import { ListPages } from '@/components/list/ListPages'
 import { ContentRequestError, forgetLists } from '@/lib/content'
 import { beside, focusFirst } from '@/lib/focus'
 import { useLocale } from '@/lib/locale'
-import { nameOf, type Names } from '@/lib/names'
+import { changedNames, nameOf, type Names } from '@/lib/names'
 import { siteLanguagesQuery } from '@/lib/site'
 import { dismissError, showToast } from '@/lib/toast'
 
@@ -90,7 +90,7 @@ function PolicyList() {
     try {
       const saved = await (kind
         ? request<PolicyKind>(`/${kind.id}`, 'PATCH', {
-            names,
+            names: changedNames(kind.names, names),
             ...(slug !== kind.slug && { slug }),
           })
         : request<PolicyKind>('', 'POST', { names, slug }))

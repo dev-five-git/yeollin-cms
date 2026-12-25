@@ -9,7 +9,7 @@ use sea_orm::{
 use site::Clock;
 use yeollin_plugin::{
     names::unreadable,
-    yeollin_core::{retire_entry, ContentSeenChanged, Images},
+    yeollin_core::{retire_entry, ContentLanguages, ContentSeenChanged, Images},
     EventBus, JobContext, PluginError, PluginResult,
 };
 
@@ -41,9 +41,10 @@ pub(crate) async fn start(
     let first_day = own.effective_on.ok_or_else(PluginError::internal)?;
     if let Some(mut last) = Versions::load(db, &own.kind_id).await?.in_force {
         last.ended_on = first_day.pred_opt();
-        let languages = texts.live.get_in(db, &last.entry_id).await?.languages;
-        let shown = serde_json::to_value(finished_in(&languages)).map_err(unreadable)?;
-        last.shown_in = Some(shown);
+        let site = ContentLanguages::load(db).await?;
+        let mut shown = finished_in(&texts.live.get_in(db, &last.entry_id).await?.languages);
+        shown.retain(|code| site.shows(code));
+        last.shown_in = Some(serde_json::to_value(shown).map_err(unreadable)?);
         retire_entry(db, &last.entry_id).await?;
         last.into_active_model().reset_all().update(db).await?;
     }

@@ -1,6 +1,6 @@
 import type { LanguageState } from '@/lib/content'
 import { daysBefore, todayAt } from '@/lib/days'
-import { DEMO_USER, json, pageOf } from '@/lib/demo'
+import { DEMO_USER, hasForeign, json, languagesOf, pageOf } from '@/lib/demo'
 import { demoEntries, type DemoEntry } from '@/lib/demo-entries'
 import type { Names } from '@/lib/names'
 import { asObject } from '@/lib/particles'
@@ -62,9 +62,16 @@ export const demo: PluginDemo = (server) => {
   const site = () =>
     (server.settings.site ?? {}) as {
       defaultLocale?: string
+      languages?: { code: string; public: boolean }[]
       timeZone?: string
     }
   const owner = () => site().defaultLocale ?? 'ko'
+  const publicIn = () =>
+    languagesOf(server).filter(
+      (code) =>
+        code === owner() ||
+        site().languages?.some((one) => one.code === code && one.public),
+    )
   const today = () => todayAt(site().timeZone ?? 'Asia/Seoul')
   const called = ({ names }: Kind) =>
     names[owner()] ?? Object.values(names)[0] ?? ''
@@ -114,13 +121,14 @@ export const demo: PluginDemo = (server) => {
   function nextNumber(kindId: string): number {
     return (started(kindId)[0]?.number ?? 0) + 1
   }
-  const languagesOf = (item: Item) =>
+  const statesOf = (item: Item) =>
     (
       versions.answerOf(item) as unknown as {
         languages: { locale: string; state: LanguageState }[]
       }
     ).languages.map((one) =>
       item.endedOn &&
+      one.locale === owner() &&
       one.state === 'complete' &&
       !item.shownIn.includes(one.locale)
         ? { ...one, state: 'outdated' as const }
@@ -128,7 +136,8 @@ export const demo: PluginDemo = (server) => {
     )
   const answerOf = (item: Item) => ({
     ...versions.answerOf(item),
-    languages: languagesOf(item),
+    languages: statesOf(item),
+    publicIn: publicIn(),
   })
   const summaryOf = (item?: Item) =>
     item && { ...answerOf(item), fields: undefined }
@@ -143,8 +152,11 @@ export const demo: PluginDemo = (server) => {
   const start = (item: Item) => {
     const last = started(item.kindId).find((one) => !one.endedOn)
     if (last) {
-      last.shownIn = languagesOf(last)
-        .filter(({ state }) => state === 'complete')
+      last.shownIn = statesOf(last)
+        .filter(
+          ({ locale, state }) =>
+            state === 'complete' && publicIn().includes(locale),
+        )
         .map(({ locale }) => locale)
       last.endedOn = daysBefore(item.effectiveOn ?? today(), 1)
     }
@@ -285,6 +297,9 @@ export const demo: PluginDemo = (server) => {
     body: DemoRequest['body'],
   ) => {
     if (!id && method === 'GET') return json({ policies: kinds.map(kindOf) })
+    if (hasForeign(server, body.names as Names)) {
+      return refused('BAD_REQUEST', 400)
+    }
     const named = (names: Names = {}) =>
       Object.fromEntries(
         Object.entries({ ...names, ...(body.names as Names) })
@@ -403,10 +418,12 @@ export const demo: PluginDemo = (server) => {
     // What is in the trash, or was never there.
     if (!item) return versions.answer(inner(request, [id]))
     if (action === 'translations') {
-      const state = languagesOf(item).find(
-        (one) => one.locale === locale,
-      )?.state
-      const locked = item.endedOn || (item.started && state === 'complete')
+      const state = statesOf(item).find((one) => one.locale === locale)?.state
+      const locked =
+        item.endedOn ||
+        (item.started &&
+          state === 'complete' &&
+          publicIn().includes(locale ?? ''))
       if (method === 'PUT' && locked) return refused('IN_FORCE')
       return versions.answer(inner(request, [id, action, locale]))
     }

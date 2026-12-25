@@ -1,4 +1,4 @@
-import type { Names } from '@/lib/names'
+import { changedNames, type Names } from '@/lib/names'
 
 import type { Board, BoardChanges, BoardSwitches } from './api'
 
@@ -64,14 +64,6 @@ export const draftOf = (board?: Board): BoardDraft =>
         slug: board.slug,
       }
     : BLANK
-
-/** The names that are different. An empty one takes the name away. */
-function changedNames(before: Names, after: Names) {
-  const changed = Object.entries(after)
-    .map(([code, name]) => [code, name.trim()])
-    .filter(([code, name]) => name !== (before[code] ?? ''))
-  return changed.length > 0 ? Object.fromEntries(changed) : undefined
-}
 
 /** What someone changed, in the form that the server takes. */
 export function changesOf(draft: BoardDraft, board?: Board): BoardChanges {

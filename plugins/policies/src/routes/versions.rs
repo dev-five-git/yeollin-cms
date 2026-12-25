@@ -124,9 +124,13 @@ pub struct PolicyTranslationResponse {
 }
 
 impl PolicyTranslationResponse {
-    fn new(own: &versions::Model, translation: ContentTranslation<PolicyFields>) -> Self {
+    fn new(
+        own: &versions::Model,
+        translation: ContentTranslation<PolicyFields>,
+        site: &ContentLanguages,
+    ) -> Self {
         Self {
-            locked: is_locked(own, translation.state),
+            locked: is_locked(own, site, &translation.locale, translation.state),
             locale: translation.locale,
             state: translation.state,
             fields: translation.fields,
@@ -153,11 +157,17 @@ pub struct SavePolicyTranslationRequest {
 }
 
 /// Visitors have read a finished translation of a version in force. One that nobody has
-/// finished, or that is older than the default language, was never on the site.
-fn is_locked(own: &versions::Model, state: LanguageState) -> bool {
+/// finished, that is older than the default language, or whose language is not public yet
+/// was never on the site.
+fn is_locked(
+    own: &versions::Model,
+    site: &ContentLanguages,
+    locale: &str,
+    state: LanguageState,
+) -> bool {
     match status_of(own) {
         PolicyStatus::Draft | PolicyStatus::Planned => false,
-        PolicyStatus::InForce => state == LanguageState::Complete,
+        PolicyStatus::InForce => state == LanguageState::Complete && site.shows(locale),
         PolicyStatus::Past => true,
     }
 }
@@ -220,7 +230,8 @@ pub async fn create_policy_version(
             .with_used_by(next.entry_id.clone()));
     }
     let number = all.next_number();
-    let name = title(&called(&kind, &ContentLanguages::load(db).await?)?, number);
+    let site = ContentLanguages::load(db).await?;
+    let name = title(&called(&kind, &site)?, number);
     let from = match &request.from {
         Some(id) => {
             let known = all.started().find(|own| own.entry_id == *id);
@@ -278,7 +289,7 @@ pub async fn create_policy_version(
         transaction.emit(&ContentSeenChanged { content }).await?;
     }
     transaction.commit().await?;
-    Ok(Json(PolicyVersionResponse::new(own, record)?))
+    Ok(Json(PolicyVersionResponse::new(own, record, &site)?))
 }
 
 /// Write the text in the default language.
@@ -360,7 +371,8 @@ pub async fn get_policy_version(
     let texts = Texts::new(db.clone(), images);
     let transaction = db.begin().await?;
     let (own, record) = texts.open(&transaction, &id).await?;
-    Ok(Json(PolicyVersionResponse::new(own, record)?))
+    let site = ContentLanguages::load(&transaction).await?;
+    Ok(Json(PolicyVersionResponse::new(own, record, &site)?))
 }
 
 /// Change the text or the day of a version that is not in force yet.
@@ -380,6 +392,7 @@ pub async fn update_policy_version(
     let mut transaction = events.begin().await?;
     let db = transaction.connection();
     let clock = Clock::read(db).await?;
+    let site = ContentLanguages::load(db).await?;
     let (mut own, mut record) = texts.open(db, &id).await?;
     refuse_started(&own)?;
     let kind = find_kind(db, &own.kind_id).await?;
@@ -437,7 +450,7 @@ pub async fn update_policy_version(
         }
     }
     transaction.commit().await?;
-    Ok(Json(PolicyVersionResponse::new(own, record)?))
+    Ok(Json(PolicyVersionResponse::new(own, record, &site)?))
 }
 
 /// Delete a version that is not in force yet. It can come back from the trash without its
@@ -499,7 +512,8 @@ pub async fn get_policy_translation(
     let (own, _) = texts.open(&transaction, &id).await?;
     transaction.commit().await?;
     let translation = texts.of(&own).translation(&id, &locale).await?;
-    Ok(Json(PolicyTranslationResponse::new(&own, translation)))
+    let site = ContentLanguages::load(&db).await?;
+    Ok(Json(PolicyTranslationResponse::new(&own, translation, &site)))
 }
 
 /// Write a version in one of the other languages. Once the version is in force, only
@@ -521,7 +535,8 @@ pub async fn save_policy_translation(
     let (own, record) = texts.open(db, &id).await?;
     let before = record.languages.iter().find(|language| language.locale == locale);
     let before = before.map_or(LanguageState::Missing, |language| language.state);
-    if is_locked(&own, before) {
+    let site = ContentLanguages::load(db).await?;
+    if is_locked(&own, &site, &locale, before) {
         return Err(in_force("Visitors have read this translation while it was in force"));
     }
     let kind = find_kind(db, &own.kind_id).await?;
@@ -541,5 +556,5 @@ pub async fn save_policy_translation(
         .map(|content| tell(content, &kind, &own, [true, true]));
     transaction.emit(&saved).await?;
     transaction.commit().await?;
-    Ok(Json(PolicyTranslationResponse::new(&own, translation)))
+    Ok(Json(PolicyTranslationResponse::new(&own, translation, &site)))
 }

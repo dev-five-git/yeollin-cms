@@ -45,6 +45,8 @@ export interface Version extends EntryItem {
   fields: PolicyFields
   kindId: string
   number: number
+  /** Languages that the site shows now. */
+  publicIn: string[]
   /** Languages that sites had it in when it ended. */
   shownIn: string[]
   status: PolicyStatus

@@ -7,7 +7,7 @@ use serde::Serialize;
 use vespera::Schema;
 use yeollin_plugin::{
     names::read,
-    yeollin_core::{ContentEdit, LanguageStatus},
+    yeollin_core::{ContentEdit, ContentLanguages, LanguageStatus},
     PluginResult,
 };
 
@@ -108,6 +108,9 @@ pub struct PolicyVersionResponse {
     /// Languages that sites had it in when it ended, the default one of then first. The
     /// text may not be in the default language of now.
     pub shown_in: Vec<String>,
+    /// Languages that the site shows now, the default one first. Nobody can change a
+    /// finished translation into one of them while the version is in force.
+    pub public_in: Vec<String>,
     /// In the default language.
     pub fields: PolicyFields,
     /// The default language first, then the others of the site. Sites only get those that
@@ -126,8 +129,15 @@ pub struct PolicyVersionResponse {
 }
 
 impl PolicyVersionResponse {
-    pub(crate) fn new(own: versions::Model, record: Record) -> PluginResult<Self> {
+    pub(crate) fn new(
+        own: versions::Model,
+        record: Record,
+        site: &ContentLanguages,
+    ) -> PluginResult<Self> {
+        let mut public_in = site.codes();
+        public_in.retain(|code| site.shows(code));
         Ok(Self {
+            public_in,
             languages: languages_of(&own, record.languages)?,
             shown_in: kept_in(&own)?,
             status: status_of(&own),

@@ -45,10 +45,19 @@ const TEXT = {
       tooEarly: 'Choose a later day.',
     },
     empty: 'There are no policies yet',
+    ended: (first: string, last: string) =>
+      `Earlier versions cannot change. This one was in force from ${first} to ${last}.`,
     exists: 'There is a version already that is not in force yet.',
     failed: 'Could not load the policies',
     frozen: 'A version cannot change once it has taken effect',
     from: (day: string) => `since ${day}`,
+    hidden: {
+      help: 'It is on the site once the language is public, and nobody can change it from then on.',
+      note: (language: string) =>
+        `${language} is not public yet, so you can still change it. Nobody can once the language is public.`,
+      source: (language: string) =>
+        `Match the translation to the ${language} text and save. It is on the site once the language is public, and nobody can change it from then on.`,
+    },
     inForce: 'It has taken effect, so nobody can change it.',
     kind: {
       added: 'Added the policy.',
@@ -164,10 +173,19 @@ const TEXT = {
       tooEarly: '더 뒤의 날짜를 고르세요.',
     },
     empty: '아직 만든 종류가 없습니다',
+    ended: (first: string, last: string) =>
+      `지난 버전은 고칠 수 없습니다. ${first}부터 ${last}까지 시행되었습니다.`,
     exists: '시행 전인 버전이 이미 있습니다.',
     failed: '약관·방침을 불러오지 못했습니다',
     frozen: '시행일이 지난 버전은 고칠 수 없습니다',
     from: (day: string) => `${day}부터`,
+    hidden: {
+      help: '언어를 공개하면 사이트에 나가고, 그 뒤에는 고칠 수 없습니다.',
+      note: (language: string) =>
+        `${asTopic(language)} 아직 공개하지 않은 언어라 고칠 수 있습니다. 언어를 공개하면 그때부터 고칠 수 없습니다.`,
+      source: (language: string) =>
+        `${language}에 맞춰 번역을 확인하고 저장하세요. 언어를 공개하면 사이트에 나가고, 그 뒤에는 고칠 수 없습니다.`,
+    },
     inForce: '이미 시행되어 고칠 수 없습니다.',
     kind: {
       added: '종류를 추가했습니다.',

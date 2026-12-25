@@ -68,7 +68,7 @@ GET /api/policies/public/policy?slug=terms&locale=en
   text. A version from before the site got another default language can come in the one of then.
 
 Nobody can change a version once it has taken effect. Only translations that your site has not
-got yet can still follow.
+got yet can still follow, which goes for all of them in a language that is not public.
 
 If your site keeps answers, ask again at least every few minutes, or let a webhook tell you.
 

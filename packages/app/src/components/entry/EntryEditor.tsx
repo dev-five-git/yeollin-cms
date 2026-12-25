@@ -210,6 +210,8 @@ export interface EntryKind<
   /** That the default language has changed since the translation. */
   sourceTitle: (owner: string) => string
   text: EntryText
+  /** Around the translation into one language, instead of `text`. */
+  textIn?: (language: string) => EntryText
   writtenOf: (item: ContentTranslation | Item) => Written
   /** In the default language, with what all of them share. */
   wrong: (written: Written, shared: Shared) => Errors
@@ -811,6 +813,7 @@ export function EntryEditor<
   })
   const only = translation ? nativeName(tab) : undefined
   const locked = kind.locked(shown)
+  const around = kind.textIn?.(tab) ?? text
   const change =
     translation || readOnly
       ? undefined
@@ -925,7 +928,7 @@ export function EntryEditor<
       {item && known && above?.(item, known)}
       {!readOnly && translation?.saved.textChangedAt && (
         <Alert
-          description={text.sourceNote(
+          description={around.sourceNote(
             timeAt(translation.saved.textChangedAt, timeZone),
           )}
           title={kind.sourceTitle(nativeName(owner))}
@@ -986,7 +989,7 @@ export function EntryEditor<
                   typography="caption"
                   wordBreak="keep-all"
                 >
-                  {(!translation.complete && locked) || text.translation.help}
+                  {(!translation.complete && locked) || around.translation.help}
                 </Text>
               </VStack>
             </SideCard>

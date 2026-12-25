@@ -147,10 +147,12 @@ function Editor({
   const name = `${nameOf(kind.names, locale, owner)} v${number}`
   const start = saved?.effectiveOn ?? ''
 
+  const isPublic = (code: string) => saved?.publicIn.includes(code) ?? true
   /** Visitors have read it, or nobody can write it anymore. */
   const isFrozen = (code: string, state: LanguageState) =>
     status === 'past' ||
-    (status === 'inForce' && (code === owner || state === 'complete'))
+    (status === 'inForce' &&
+      (code === owner || (state === 'complete' && isPublic(code))))
   const lateError =
     inForce?.effectiveOn &&
     text.effective.late(inForce.number, inForce.effectiveOn)
@@ -195,10 +197,12 @@ function Editor({
     order: ['body', 'effectiveOn'],
     reasons: { body: ['body', text.body.needed] },
     request: versionRequest,
-    savedNote: (outdated) =>
-      status === 'planned'
-        ? text.outdated(outdated.map(nativeName))
-        : undefined,
+    savedNote: (outdated) => {
+      const gone = outdated.filter(isPublic).map(nativeName)
+      return status === 'planned' && gone.length > 0
+        ? text.outdated(gone)
+        : undefined
+    },
     // A draft can do without a text.
     settles: () => ['body'],
     sharedOf: ({ effectiveOn }) => ({ effectiveOn: effectiveOn ?? '' }),
@@ -207,13 +211,18 @@ function Editor({
       locale === 'en'
         ? `The ${language} text has changed`
         : `${language} 원문이 바뀌었습니다`,
-    text: started
-      ? {
-          ...text,
-          sourceNote: () => text.sourceLate(nativeName(owner)),
-          translation: { ...text.translation, help: text.translation.late },
-        }
-      : text,
+    text,
+    textIn: (code) => {
+      if (!started) return text
+      const [help, sourceNote] = isPublic(code)
+        ? [text.translation.late, text.sourceLate]
+        : [text.hidden.help, text.hidden.source]
+      return {
+        ...text,
+        sourceNote: () => sourceNote(nativeName(owner)),
+        translation: { ...text.translation, help },
+      }
+    },
     writtenOf: ({ fields }) => ({
       body: (fields as Partial<PolicyFields>).body ?? BLANK.body,
     }),
@@ -238,12 +247,18 @@ function Editor({
   }
   const top = (code: string, state: LanguageState) => {
     if (!started) return
-    const title = !isFrozen(code, state)
-      ? text.translation.open(nativeName(owner))
-      : status === 'past' && !saved?.shownIn.includes(code)
-        ? text.neverShown
-        : text.frozen
-    return <Alert title={title} tone="info" />
+    const title = () => {
+      if (!isFrozen(code, state)) {
+        return isPublic(code)
+          ? text.translation.open(nativeName(owner))
+          : text.hidden.note(nativeName(code))
+      }
+      if (status !== 'past') return text.frozen
+      return saved?.shownIn.includes(code)
+        ? text.ended(start, saved.endedOn ?? '')
+        : text.neverShown
+    }
+    return <Alert title={title()} tone="info" />
   }
 
   return (
@@ -262,7 +277,7 @@ function Editor({
               )
             }
             onClick={go}
-            variant={readOnly ? 'primary' : 'secondary'}
+            variant={readOnly && !next ? 'primary' : 'secondary'}
           >
             {next ? text.continue(next.number) : text.copy}
           </Button>
@@ -274,7 +289,7 @@ function Editor({
             asked={asked}
             busy={busy}
             effectiveOn={values.effectiveOn}
-            finishing={finishing}
+            finishing={finishing.filter(isPublic)}
             inForce={inForce}
             name={name}
             onClose={() => setAsked(undefined)}
@@ -296,7 +311,7 @@ function Editor({
       newTitle={name}
       onAsk={({ finishing, values: { effectiveOn } }) => {
         const question: Asked | undefined = started
-          ? finishing.length > 0
+          ? finishing.some(isPublic)
             ? 'publish'
             : undefined
           : effectiveOn && effectiveOn <= today
