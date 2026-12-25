@@ -194,9 +194,6 @@ export function FaqSettings() {
           names={edited?.names}
           onClose={close}
           onSave={(names) => save(names, edited)}
-          taken={(categories ?? [])
-            .filter((one) => one !== edited)
-            .map(({ names }) => names[languages[0]] ?? '')}
           text={{
             ...words,
             cancel: text.cancel,

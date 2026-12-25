@@ -49,8 +49,8 @@ export function NamesDialog({
   onClose: () => void
   /** Answers what is wrong with the name in the default language, if something is. */
   onSave: (names: Names) => Promise<string | undefined> | undefined
-  /** Names of the others in the default language. */
-  taken: string[]
+  /** Names of the others in the default language, unless the server compares them. */
+  taken?: string[]
   text: NamesText
 }) {
   const [draft, setDraft] = useState<Names>(names ?? {})
@@ -63,7 +63,7 @@ export function NamesDialog({
     const name = draft[owner]?.trim() ?? ''
     let wrong: string | undefined
     if (!name) wrong = text.missing
-    else if (taken.some((one) => one.toLowerCase() === name.toLowerCase())) {
+    else if (taken?.some((one) => one.toLowerCase() === name.toLowerCase())) {
       wrong = text.taken
     } else {
       setBusy(true)
