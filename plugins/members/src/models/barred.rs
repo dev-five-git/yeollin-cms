@@ -7,10 +7,14 @@ use sea_orm::entity::prelude::*;
 pub struct Model {
     #[sea_orm(primary_key, auto_increment = false)]
     pub digest: String,
+    /// The same random one for every value of a person, to let them all go at once
+    #[sea_orm(indexed)]
+    pub person: String,
     #[sea_orm(indexed)]
     pub until: DateTimeWithTimeZone,
 }
 
 // Index definitions (SeaORM uses Statement builders externally)
+// (unnamed) on [person]
 // (unnamed) on [until]
 impl ActiveModelBehavior for ActiveModel {}

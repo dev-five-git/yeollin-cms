@@ -10,7 +10,10 @@ use sea_orm::{
     ColumnTrait, Condition, ConnectionTrait, EntityTrait, QueryFilter, QueryOrder, Set,
 };
 use serde::{Deserialize, Serialize};
-use yeollin_plugin::{yeollin_core::Erasure, PluginError, PluginResult};
+use yeollin_plugin::{
+    yeollin_core::{random_id, Erasure},
+    PluginError, PluginResult,
+};
 
 use crate::{
     digest::{Digester, Of},
@@ -135,13 +138,18 @@ pub(crate) async fn leave(
         .await?;
     }
     if let Some(until) = leaving.barred_until {
+        let person = random_id();
         for digest in traces.barred {
             let mut again = OnConflict::column(barred::Column::Digest);
-            again.update_column(barred::Column::Until);
-            barred::Entity::insert(barred::ActiveModel { digest: Set(digest), until: Set(until) })
-                .on_conflict(again)
-                .exec_without_returning(db)
-                .await?;
+            again.update_columns([barred::Column::Until, barred::Column::Person]);
+            barred::Entity::insert(barred::ActiveModel {
+                digest: Set(digest),
+                person: Set(person.clone()),
+                until: Set(until),
+            })
+            .on_conflict(again)
+            .exec_without_returning(db)
+            .await?;
         }
     }
 
@@ -175,6 +183,27 @@ pub(crate) async fn leave(
     sign_out(db, &member.id).await?;
     resets::Entity::delete_many().filter(resets::Column::MemberId.eq(&member.id)).exec(db).await?;
     remember(db, &member.id, leaving).await
+}
+
+/// Until when the person with this value cannot join again, if that is so.
+pub(crate) async fn barred_until(
+    db: &impl ConnectionTrait,
+    digest: &str,
+) -> PluginResult<Option<DateTime<FixedOffset>>> {
+    let own = barred::Entity::find_by_id(digest).one(db).await?;
+    Ok(own.map(|own| own.until).filter(|until| *until > Utc::now()))
+}
+
+/// Let someone join again before that, with the address and every other service. Only
+/// administrators do, by registering the person themselves.
+pub(crate) async fn let_back(db: &impl ConnectionTrait, digest: &str) -> PluginResult<()> {
+    if let Some(own) = barred::Entity::find_by_id(digest).one(db).await? {
+        barred::Entity::delete_many()
+            .filter(barred::Column::Person.eq(own.person))
+            .exec(db)
+            .await?;
+    }
+    Ok(())
 }
 
 /// Everywhere at once.
@@ -357,6 +386,26 @@ mod tests {
         let values = barred::Entity::find().all(&db).await.unwrap();
         assert_eq!(values.len(), if days.is_some() { 2 } else { 0 });
         assert!(values.iter().all(|value| !value.digest.contains("one")));
+    }
+
+    #[tokio::test]
+    async fn an_administrator_can_let_someone_back() {
+        let db = site().await;
+        for id in ["one", "other"] {
+            let member = join(&db, id).await;
+            restrict(&db, id, None).await;
+            go(&db, &member, None).await;
+        }
+        let digester = Digester::of_site(&db).await.unwrap();
+        let address = digester.digest(Of::Email, "one@example.com").await.unwrap();
+        let service = digester.digest(Of::Login, "kakao:one").await.unwrap();
+        assert!(barred_until(&db, &address).await.unwrap().is_some());
+        assert!(barred_until(&db, &service).await.unwrap().is_some());
+
+        let_back(&db, &address).await.unwrap();
+        assert!(barred_until(&db, &address).await.unwrap().is_none());
+        assert!(barred_until(&db, &service).await.unwrap().is_none(), "the same person");
+        assert_eq!(barred::Entity::find().count(&db).await.unwrap(), 2, "not the other one");
     }
 
     #[tokio::test]

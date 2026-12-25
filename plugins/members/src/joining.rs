@@ -9,7 +9,8 @@ use yeollin_plugin::{yeollin_core::random_id, PluginError, PluginResult};
 
 use crate::{
     digest::{Digester, Of},
-    models::{accounts, barred, kinds, retired_usernames},
+    leaving::barred_until,
+    models::{accounts, kinds, retired_usernames},
     rules::{self, email_key, Problem},
 };
 
@@ -136,11 +137,8 @@ impl Prepared {
             }
         }
         let own = accounts::Column::EmailKey.eq(email_key(&self.newcomer.email));
-        let still_barred = barred::Entity::find_by_id(&self.email_digest)
-            .filter(barred::Column::Until.gt(now))
-            .one(db)
-            .await?;
-        if still_barred.is_some() || accounts::Entity::find().filter(own).one(db).await?.is_some() {
+        let barred = barred_until(db, &self.email_digest).await?;
+        if barred.is_some() || accounts::Entity::find().filter(own).one(db).await?.is_some() {
             problems.insert("email", Problem::Taken);
         }
         if !problems.is_empty() {
