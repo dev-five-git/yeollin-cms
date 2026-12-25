@@ -46,8 +46,8 @@ are tried again after 1 minute, 10 minutes, and 1 hour. Then they have failed, a
 once if trying again is of no use, such as with an address that does not exist.
 
 `POST /api/mail/messages/search` has the history of the last 90 days. Addresses are only shown in
-part. The whole address finds the mails of someone, always in all of the 90 days; it is in the body
-of the request, so that it does not end up in logs.
+part. The whole address finds the mails of someone, in all of the 90 days unless `days` says less; it is in
+the body of the request, so that it does not end up in logs.
 
 What a mail said is forgotten as soon as it is sent. That of a failed mail is kept for 7 days, in
 which `POST /api/mail/messages/{id}/send` sends it again. Mails that were of use for some time

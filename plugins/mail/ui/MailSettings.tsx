@@ -34,7 +34,9 @@ import {
 import {
   draftOf,
   FIELDS,
+  isLost,
   type MailDraft,
+  MISSING,
   passwordState,
   PORTS,
   type Problem,
@@ -53,7 +55,6 @@ const REFUSALS: Record<string, Problem> = {
   INVALID_HOST: 'HOST_MISSING',
   INVALID_PORT: 'PORT',
   INVALID_REPLY_TO: 'REPLY_FORMAT',
-  PASSWORD_REQUIRED: 'PASSWORD_AGAIN',
 }
 
 /** A row with one line of text. */
@@ -155,7 +156,12 @@ export function MailSettings() {
       showToast(savedNotice(locale, others || menuMoved))
     } catch (cause) {
       const code = cause instanceof SettingsError && cause.code
-      const problem = code ? REFUSALS[code] : undefined
+      const now = passwordState(opened, draft)
+      const problem =
+        code === 'PASSWORD_REQUIRED'
+          ? // Someone else may have changed the server in the meantime.
+            MISSING[now === 'kept' ? 'again' : now]
+          : code && REFUSALS[code]
       if (problem) refuse([problem])
       else showToast(text.saveFailed, 'error')
     }
@@ -183,6 +189,12 @@ export function MailSettings() {
   })
   const state = opened && draft && passwordState(opened, draft)
   const { password } = text.fields
+  // It shows at once, not only after someone has tried to save.
+  const passwordError =
+    errorAt(FIELDS.PASSWORD_AGAIN) ??
+    (state === 'lost' && !draft?.password
+      ? text.errors.PASSWORD_LOST
+      : undefined)
 
   return (
     <SettingsBody
@@ -219,6 +231,13 @@ export function MailSettings() {
               description={text.notSetUp.text}
               title={text.notSetUp.title}
               tone="warning"
+            />
+          )}
+          {isLost(opened) && (
+            <Alert
+              description={text.lost.text}
+              title={text.lost.title}
+              tone="error"
             />
           )}
           <MenuCard inMenu={inMenu} />
@@ -315,7 +334,7 @@ export function MailSettings() {
                 <Box maxW="480px" w="100%">
                   <PasswordField
                     autoComplete="new-password"
-                    error={errorAt(FIELDS.PASSWORD_AGAIN)}
+                    error={passwordError}
                     hideLabel
                     id={FIELDS.PASSWORD_AGAIN}
                     label={password.label}
@@ -330,22 +349,20 @@ export function MailSettings() {
                         ? password.kept
                         : state === 'again'
                           ? password.ofNewServer
-                          : undefined
+                          : state === 'lost'
+                            ? text.lost.placeholder
+                            : undefined
                     }
                     value={draft.password}
                   />
                 </Box>
-                {(state === 'again' || state === 'lost') &&
-                  !draft.password &&
-                  !errorAt(FIELDS.PASSWORD_AGAIN) && (
-                    <Alert
-                      description={
-                        state === 'again' ? text.again.text : text.lost
-                      }
-                      title={text.again.title}
-                      tone="warning"
-                    />
-                  )}
+                {state === 'again' && !draft.password && !passwordError && (
+                  <Alert
+                    description={text.again.text}
+                    title={text.again.title}
+                    tone="warning"
+                  />
+                )}
               </FormRow>
             </InfoTable>
           </Card>

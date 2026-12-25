@@ -63,10 +63,6 @@ pub struct SaveMailSettingsRequest {
     pub password: Option<String>,
 }
 
-pub(crate) async fn is_set_up(db: &impl ConnectionTrait) -> PluginResult<bool> {
-    Ok(servers::Entity::find_by_id(ONLY).one(db).await?.is_some())
-}
-
 /// The settings with the password itself. It is empty if nobody can read it anymore, see
 /// [`needs_password`].
 pub(crate) async fn saved(
@@ -120,6 +116,8 @@ pub(crate) fn changed(
     let is_page = Url::parse(&admin_url).is_ok_and(|url| {
         matches!(url.scheme(), "http" | "https")
             && url.has_host()
+            && url.username().is_empty()
+            && url.password().is_none()
             && url.query().is_none()
             && url.fragment().is_none()
     });
@@ -217,6 +215,7 @@ mod tests {
     #[case::host_with_a_path(json!({ "host": "smtp.example.com/x" }), Err("INVALID_HOST"))]
     #[case::port(json!({ "port": 70000 }), Err("INVALID_PORT"))]
     #[case::script(json!({ "adminUrl": "javascript:alert(1)" }), Err("INVALID_ADMIN_URL"))]
+    #[case::account_in_the_admin(json!({ "adminUrl": "https://a:b@example.com" }), Err("INVALID_ADMIN_URL"))]
     #[case::no_admin(json!({ "adminUrl": "" }), Err("INVALID_ADMIN_URL"))]
     fn a_change_keeps_the_password_to_its_server(
         #[case] changes: Value,

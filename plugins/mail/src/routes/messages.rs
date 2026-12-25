@@ -11,14 +11,14 @@ use serde::{Deserialize, Serialize};
 use site::Clock;
 use vespera::Schema;
 use yeollin_plugin::{
-    Authorize, CurrentUser, EventBus, MailTemplates, PluginError, WidgetText,
+    Authorize, CurrentUser, EventBus, MailTemplates, PluginError, Seal, WidgetText,
 };
 
 use crate::{
     audit::SentAgain,
     message::{masked, MailStatus},
     models::messages,
-    server::is_set_up,
+    server::{needs_password, saved},
     smtp::Reason,
 };
 
@@ -36,7 +36,7 @@ pub struct SearchMailsRequest {
     pub recipient: Option<String>,
     pub status: Option<MailStatus>,
     /// How many days up to today, in the time zone of the site. 30 when left out, at most 90.
-    /// With a `recipient` it is always the whole history.
+    /// With a `recipient` it is the whole history when left out.
     pub days: Option<u64>,
     pub page: Option<u64>,
     pub page_size: Option<u64>,
@@ -45,10 +45,9 @@ pub struct SearchMailsRequest {
 impl SearchMailsRequest {
     /// Whoever looks for the mails of someone wants to know whether there are any at all.
     fn days(&self) -> u64 {
-        match self.recipient.as_deref().map(str::trim) {
-            Some(address) if !address.is_empty() => MAX_DAYS,
-            _ => self.days.unwrap_or(DEFAULT_DAYS).clamp(1, MAX_DAYS),
-        }
+        let someone = self.recipient.as_deref().is_some_and(|address| !address.trim().is_empty());
+        let usual = if someone { MAX_DAYS } else { DEFAULT_DAYS };
+        self.days.unwrap_or(usual).clamp(1, MAX_DAYS)
     }
 }
 
@@ -88,6 +87,9 @@ pub struct SearchMailsResponse {
     pub any: bool,
     /// Whether there is a server. Mails cannot be sent again without one.
     pub is_set_up: bool,
+    /// Whether someone has to enter the password of the server again, as nobody can read it
+    /// anymore. Mails cannot be sent again until then.
+    pub needs_password: bool,
     pub total: u64,
     pub page: u64,
     pub page_size: u64,
@@ -145,6 +147,7 @@ impl Found {
 pub async fn search_mails(
     Extension(db): Extension<DatabaseConnection>,
     Extension(all): Extension<MailTemplates>,
+    Extension(seal): Extension<Seal>,
     Extension(current): Extension<CurrentUser>,
     Json(request): Json<SearchMailsRequest>,
 ) -> Result<Json<SearchMailsResponse>, PluginError> {
@@ -162,9 +165,11 @@ pub async fn search_mails(
         .paginate(&db, page_size);
     let total = pages.num_items().await?;
     let mails = pages.fetch_page(page - 1).await?;
+    let server = saved(&db, &seal).await?;
     Ok(Json(SearchMailsResponse {
         any: total > 0 || messages::Entity::find().one(&db).await?.is_some(),
-        is_set_up: is_set_up(&db).await?,
+        is_set_up: server.is_some(),
+        needs_password: server.as_ref().is_some_and(needs_password),
         mails: mails.into_iter().map(|message| shown(message, &all)).collect(),
         total,
         page,
@@ -177,6 +182,7 @@ pub async fn search_mails(
 pub async fn send_mail_again(
     Extension(events): Extension<EventBus>,
     Extension(all): Extension<MailTemplates>,
+    Extension(seal): Extension<Seal>,
     Extension(current): Extension<CurrentUser>,
     Path(id): Path<String>,
 ) -> Result<Json<MailResponse>, PluginError> {
@@ -194,8 +200,12 @@ pub async fn send_mail_again(
     if message.values.is_none() {
         return refuse("GONE", "What the mail said is not kept anymore");
     }
-    if !is_set_up(db).await? {
-        return refuse("NO_SETTINGS", "Nobody has set up a server for mails yet");
+    match saved(db, &seal).await? {
+        None => return refuse("NO_SETTINGS", "Nobody has set up a server for mails yet"),
+        Some(server) if needs_password(&server) => {
+            return refuse("NO_PASSWORD", "Someone has to enter the password for mails again");
+        }
+        Some(_) => {}
     }
     let mut again = message.into_active_model();
     again.status = Set(MailStatus::Sending.name().to_string());
@@ -226,9 +236,9 @@ mod tests {
     #[case::chosen(None, Some(7), 7)]
     #[case::too_many(None, Some(365), 90)]
     #[case::of_someone(Some("someone@example.com"), None, 90)]
-    #[case::of_someone_lately(Some("someone@example.com"), Some(7), 90)]
+    #[case::of_someone_lately(Some("someone@example.com"), Some(7), 7)]
     #[case::of_nobody(Some(" "), None, 30)]
-    fn mails_of_someone_are_looked_for_in_the_whole_history(
+    fn mails_of_someone_are_looked_for_in_the_whole_history_at_first(
         #[case] recipient: Option<&str>,
         #[case] days: Option<u64>,
         #[case] expected: u64,

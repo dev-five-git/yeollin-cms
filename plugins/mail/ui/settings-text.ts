@@ -24,6 +24,7 @@ const TEXT = {
       HOST_MISSING: 'Enter the address of the server.',
       PASSWORD_AGAIN:
         'Enter the password. It is needed again after changing the server address or username.',
+      PASSWORD_LOST: 'The stored password cannot be used. Enter it again.',
       PASSWORD_MISSING: 'Enter the password.',
       PORT: 'Enter a number from 1 to 65535.',
       REPLY_FORMAT: 'Check the format of the email address.',
@@ -66,7 +67,11 @@ const TEXT = {
         label: 'Username',
       },
     },
-    lost: 'The stored password cannot be read anymore. No mails are sent until you enter it.',
+    lost: {
+      placeholder: 'Password of the mail server',
+      text: 'The stored password cannot be used, because the settings of the server have changed or a backup was restored on another one. Mails that failed in the meantime can be sent again from the history once you have saved the password.',
+      title: 'Mails are not being sent. Enter the password again',
+    },
     notSetUp: {
       text: 'Connect a mail server to send mails, such as those about new responses.',
       title: 'Mails cannot be sent yet',
@@ -126,6 +131,7 @@ const TEXT = {
       HOST_MISSING: '서버 주소를 입력하세요.',
       PASSWORD_AGAIN:
         '비밀번호를 입력하세요. 서버 주소나 아이디를 바꾸면 다시 넣어야 합니다.',
+      PASSWORD_LOST: '저장된 비밀번호를 쓸 수 없습니다. 다시 넣어 주세요.',
       PASSWORD_MISSING: '비밀번호를 입력하세요.',
       PORT: '1부터 65535까지의 숫자를 입력하세요.',
       REPLY_FORMAT: '이메일 주소 형식이 맞는지 확인하세요.',
@@ -168,7 +174,11 @@ const TEXT = {
         label: '아이디',
       },
     },
-    lost: '저장된 비밀번호를 읽을 수 없습니다. 다시 넣을 때까지 메일이 나가지 않습니다.',
+    lost: {
+      placeholder: '메일 서버의 비밀번호',
+      text: '서버 설정이 바뀌었거나 다른 서버에 백업을 복원해서 저장된 비밀번호를 쓸 수 없습니다. 그동안 실패한 메일은 비밀번호를 저장한 뒤 발송 이력에서 다시 보낼 수 있습니다.',
+      title: '메일이 나가지 않고 있습니다. 비밀번호를 다시 넣어 주세요',
+    },
     notSetUp: {
       text: '메일 서버를 연결하면 폼 접수 알림 같은 메일이 나갑니다.',
       title: '아직 메일을 보낼 수 없습니다',

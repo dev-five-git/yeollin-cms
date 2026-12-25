@@ -43,6 +43,9 @@ pub struct WebhookSummary {
     pub address: String,
     pub event_names: Vec<String>,
     pub enabled: bool,
+    /// Whether someone has to enter the secret again, as the server has got another
+    /// `JWT_SECRET`. Nothing is sent until then.
+    pub needs_secret: bool,
     /// How many deliveries are in the history.
     pub deliveries: u64,
     pub latest_delivery: Option<DeliveryResponse>,
@@ -50,6 +53,7 @@ pub struct WebhookSummary {
 
 impl WebhookSummary {
     async fn of(
+        seal: &Seal,
         connection: &impl ConnectionTrait,
         model: endpoints::Model,
     ) -> Result<Self, PluginError> {
@@ -62,6 +66,7 @@ impl WebhookSummary {
             latest_delivery: history.one(connection).await?.map(DeliveryResponse::from),
             event_names: event_names(&model)?,
             address: short_address(&model.url),
+            needs_secret: seal.open(&secret_of(&model.id), &model.secret).is_err(),
             id: model.id,
             name: model.name,
             enabled: model.enabled,
@@ -206,6 +211,7 @@ pub struct ListDeliveriesResponse {
 #[vespera::route(get, tags = ["webhooks"])]
 pub async fn list_webhooks(
     Extension(db): Extension<DatabaseConnection>,
+    Extension(seal): Extension<Seal>,
     Extension(current): Extension<CurrentUser>,
 ) -> Result<Json<ListWebhooksResponse>, PluginError> {
     current.require_role("admin")?;
@@ -215,7 +221,7 @@ pub async fn list_webhooks(
         .await?;
     let mut webhooks = Vec::with_capacity(found.len());
     for model in found {
-        webhooks.push(WebhookSummary::of(&db, model).await?);
+        webhooks.push(WebhookSummary::of(&seal, &db, model).await?);
     }
     Ok(Json(ListWebhooksResponse { webhooks }))
 }
@@ -272,7 +278,7 @@ pub async fn create_webhook(
             webhook: Configured::from(&model),
         })
         .await?;
-    let summary = WebhookSummary::of(transaction.connection(), model).await?;
+    let summary = WebhookSummary::of(&seal, transaction.connection(), model).await?;
     transaction.commit().await?;
     Ok(Json(summary))
 }
@@ -340,7 +346,7 @@ pub async fn change_webhook(
     } else {
         wanted = before;
     }
-    let summary = WebhookSummary::of(transaction.connection(), wanted).await?;
+    let summary = WebhookSummary::of(&seal, transaction.connection(), wanted).await?;
     transaction.commit().await?;
     Ok(Json(summary))
 }

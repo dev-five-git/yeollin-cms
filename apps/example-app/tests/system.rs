@@ -7881,14 +7881,26 @@ async fn assembled_system_stores_secrets_encrypted() {
     assert_eq!((&shown["username"], &shown["hasPassword"]), (&"sender".into(), &false.into()));
     let (code, answer) = send(&server, Method::PATCH, settings, json!({ "port": 2 })).await;
     assert_eq!((code, &answer["code"]), (400, &"PASSWORD_REQUIRED".into()));
+    let (_, templates) = send(&server, Method::GET, "/api/mail", Value::Null).await;
+    assert_eq!((&templates["isSetUp"], &templates["needsPassword"]), (&true.into(), &true.into()));
+    let again = format!("/api/mail/messages/{}/send", later["id"].as_str().unwrap());
+    let (code, answer) = send(&server, Method::POST, &again, Value::Null).await;
+    assert_eq!((code, &answer["code"]), (409, &"NO_PASSWORD".into()));
     assert!(publish(&server, "third").await.is_none(), "sent without a signature");
     let (_, list) = send(&server, Method::GET, "/api/webhooks", Value::Null).await;
     assert_eq!(list["webhooks"][0]["latestDelivery"]["failure"], "secret_unreadable", "{list}");
+    assert_eq!(list["webhooks"][0]["needsSecret"], true);
+    // It can be turned off without the secret, but does not forget that it needs one.
+    let (code, webhook) = send(&server, Method::PATCH, &path, json!({ "timeoutSeconds": 3 })).await;
+    assert_eq!((code, &webhook["needsSecret"]), (200, &true.into()));
 
     let again = json!({ "password": PASSWORD_FOR_MAILS });
     let (code, shown) = send(&server, Method::PATCH, settings, again).await;
     assert_eq!((code, &shown["hasPassword"]), (200, &true.into()));
     let again = json!({ "secret": SIGNING_SECRET });
-    assert_eq!(send(&server, Method::PATCH, &path, again).await.0, 200);
+    let (code, webhook) = send(&server, Method::PATCH, &path, again).await;
+    assert_eq!((code, &webhook["needsSecret"]), (200, &false.into()));
+    let (_, found) = send(&server, Method::POST, "/api/mail/messages/search", json!({})).await;
+    assert_eq!(found["needsPassword"], false);
     is_signed(publish(&server, "fourth").await);
 }

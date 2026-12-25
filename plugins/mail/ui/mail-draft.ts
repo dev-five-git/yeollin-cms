@@ -16,6 +16,7 @@ export type Problem =
   | 'ADMIN_MISSING'
   | 'HOST_MISSING'
   | 'PASSWORD_AGAIN'
+  | 'PASSWORD_LOST'
   | 'PASSWORD_MISSING'
   | 'PORT'
   | 'REPLY_FORMAT'
@@ -29,6 +30,7 @@ export const FIELDS: Record<Problem, string> = {
   ADMIN_MISSING: 'mail-admin-url',
   HOST_MISSING: 'mail-host',
   PASSWORD_AGAIN: 'mail-password',
+  PASSWORD_LOST: 'mail-password',
   PASSWORD_MISSING: 'mail-password',
   PORT: 'mail-port',
   REPLY_FORMAT: 'mail-reply-to',
@@ -75,17 +77,28 @@ export function wantedOf({
   }
 }
 
+/** Whether nobody can read the password anymore, as the server has another key. */
+export const isLost = ({ hasPassword, isSetUp, username }: MailServer) =>
+  isSetUp && username !== '' && !hasPassword
+
 /** What becomes of the password that is stored. */
 export function passwordState(
   server: MailServer,
   { host, username }: MailDraft,
 ): 'again' | 'kept' | 'lost' | 'none' {
   if (!username.trim()) return 'none'
+  if (isLost(server)) return 'lost'
+  if (!server.hasPassword) return 'none'
   const same =
     host.trim() === server.host && username.trim() === server.username
-  if (server.hasPassword) return same ? 'kept' : 'again'
-  // The server has another key than when someone saved it.
-  return server.isSetUp && server.username && same ? 'lost' : 'none'
+  return same ? 'kept' : 'again'
+}
+
+/** What to say while there is no password but has to be one. */
+export const MISSING: Record<'again' | 'lost' | 'none', Problem> = {
+  again: 'PASSWORD_AGAIN',
+  lost: 'PASSWORD_LOST',
+  none: 'PASSWORD_MISSING',
 }
 
 function adminProblem(address: string): false | Problem {
@@ -118,6 +131,6 @@ export function problemsOf(server: MailServer, draft: MailDraft): Problem[] {
     draft.username.trim() !== '' &&
       !draft.password &&
       state !== 'kept' &&
-      (state === 'again' ? 'PASSWORD_AGAIN' : 'PASSWORD_MISSING'),
+      MISSING[state],
   ].filter((problem): problem is Problem => Boolean(problem))
 }
