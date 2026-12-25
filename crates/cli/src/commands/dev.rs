@@ -5,7 +5,7 @@
 //! enabling instant HMR. A file watcher detects new/deleted files and updates proxies,
 //! and restarts the Rust server to pick up new public routes.
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use clap::Args;
 use notify::{event::ModifyKind, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use std::path::{Path, PathBuf};
@@ -17,6 +17,7 @@ use tracing::{info, warn};
 use yeollin_core::ExportEnvelope;
 
 use super::bun_command;
+use super::install::install_frontend;
 use super::prebuild::{
     copied_to, detect_crate_dir, detect_current_app, export_metadata, find_binary_path, frontend_of_plugins, run_prebuild,
     AppFrontend,
@@ -112,21 +113,10 @@ pub async fn run(args: DevArgs) -> Result<()> {
         .await?;
     }
 
-    // 4. Install frontend dependencies if needed
-    if frontend.is_some() && !yeollin_app_dir.join("node_modules").exists() {
-        info!("Installing frontend dependencies...");
-        let install_status = bun_command()
-            .current_dir(&yeollin_app_dir)
-            .args(["install"])
-            .stdout(Stdio::inherit())
-            .stderr(Stdio::inherit())
-            .status()
-            .await
-            .context("Failed to run bun install")?;
-
-        if !install_status.success() {
-            anyhow::bail!("bun install failed");
-        }
+    // 4. Install frontend dependencies. Quick if nothing has changed, and a plugin or a
+    // lockfile from someone else may have brought another version.
+    if frontend.is_some() {
+        install_frontend(&current_dir, &yeollin_app_dir, false).await?;
     }
 
     info!("Starting development server (single port mode)...");

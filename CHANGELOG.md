@@ -9,6 +9,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Upgrading
 
+- **Commit the `yeollin.lock` that the next build writes next to your application**, and deploy with `yeollin build --locked`. Until then a build takes the latest packages that fit, as before.
 - `takes_mail` of a plugin that sends mails is a `MailCarrier` with `take` and `state` now, instead of a function.
 - **Changing `JWT_SECRET` now also means entering the password for mails and the signing secrets of webhooks again.** So does restoring a backup on a server with another one. Until then mails fail and webhooks stop, and their history says why. The first start after the upgrade encrypts the secrets of the webhooks that exist. Older backups still have them readable. A `JobContext` has `seal` now.
 - `restore` functions of a `TrashKind` take one `Restoring` with `item`, `actor`, and `slug` instead of three arguments, and answer `Restored::Done` instead of nothing.
@@ -54,6 +55,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Added
 
+- `yeollin.lock` keeps the versions of the packages that the screens are built with, so the same commit gives the same admin again. `yeollin build --locked` installs exactly these, and fails if the file is missing or out of date.
 - `Erasure::remember` for plugins that erase personal data. The server lists what is gone in `erasures.jsonl` in the runtime storage, beside the database, so that it can stay gone after someone restores a backup.
 - An application can live in a repository of its own and take the framework and its plugins from git. `yeollin plugin add <name>` adds a plugin of the framework from the same place as `yeollin-app`, `yeollin plugin doctor` knows such plugins, and `yeollin init` finds the types of the project it runs in. See [Your own repository](docs/your-own-repository.md).
 - `yeollin dev` passes on what you save in `ui/` and `app/` of a plugin. Only the pages of the application itself did so before.

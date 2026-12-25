@@ -518,7 +518,8 @@ in this document.
 
 ## Deployment checklist
 
-1. Build the release binary with `cargo run -p yeollin-cli -- build`.
+1. Build the release binary with `cargo run -p yeollin-cli -- build`. With an application of
+   your own, add `--locked` to get the packages of its [`yeollin.lock`](your-own-repository.md#build-the-same-admin-again).
 2. Set `JWT_SECRET` to at least 32 bytes from a secret store.
 3. Set `PORT`, and a working directory that pins the SQLite file location.
 4. Set `YEOLLIN_STORAGE_DIR` to a persistent volume and verify it is writable.

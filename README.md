@@ -69,7 +69,8 @@ The build runs in four stages:
 3. `vinext build` statically exports to `.yeollin/app/dist/client/`, and the CLI copies the client output to `.yeollin/app/out/`.
 4. `cargo build --release` produces the final binary, embedding the static files via `include_dir!`.
 
-Pass `--skip-backend` to stop after the frontend export, which is what CI does on
+Pass `--locked` to install exactly the packages of `yeollin.lock`, for a deployment that
+can be repeated. Pass `--skip-backend` to stop after the frontend export, which is what CI does on
 pull requests.
 
 ## Local checks
