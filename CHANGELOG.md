@@ -183,6 +183,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Fixed
 
+- **Updates no longer break the admin of people who have it open.** Links load the data of their pages ahead, and that of a newer build brought its styles along, whose class names mean something else. The page now keeps out what is from another build, and opens anew with the next link. Edits that are not saved are asked about before, and only once.
 - A switch that cannot change is no longer so faint that its track disappears in dark mode. The activity log calls switches On and Off in English, as the pages do.
 - In dark mode a radio that is not chosen no longer looks like one that is.
 - The menu of tablets keeps the current page in view when the width of the screen changes.

@@ -10,22 +10,18 @@ import { FontPreload } from '@/components/layout/FontPreload'
 import { TabIcons } from '@/components/layout/TabIcons'
 import { Providers } from '@/components/providers'
 import { defineFallbackFonts } from '@/lib/fallback-fonts'
-import {
-  installStaticExportRscTransport,
-  STATIC_EXPORT_DEPLOYMENT_ID,
-} from '@/lib/static-export-rsc-transport'
+import { keepOneBuild } from '@/lib/one-build'
 
 function escapeScriptClosingTag(script: string): string {
   return script.replace(/<\/script/giu, '\\u003c/script')
 }
 
-const staticExportRscTransport = escapeScriptClosingTag(
-  `(${installStaticExportRscTransport.toString()})(${JSON.stringify(STATIC_EXPORT_DEPLOYMENT_ID)}, ${JSON.stringify(process.env.VITE_YEOLLIN_BASE_PATH ?? '')})`,
-)
-
-const needsStaticExportRscTransport =
+/** Set by vinext, for builds only. */
+const build = process.env.__VINEXT_BUILD_ID
+const oneBuild =
   process.env.NODE_ENV === 'production' &&
-  process.env.VITE_YEOLLIN_DEMO === 'true'
+  build &&
+  escapeScriptClosingTag(`(${keepOneBuild})(${JSON.stringify(build)})`)
 
 export const metadata: Metadata = {
   title: 'Yeollin CMS',
@@ -63,11 +59,7 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        {needsStaticExportRscTransport && (
-          <script data-vinext-static-rsc-transport="">
-            {staticExportRscTransport}
-          </script>
-        )}
+        {oneBuild && <script data-one-build="">{oneBuild}</script>}
         <ThemeScript />
         <FontPreload />
       </head>
