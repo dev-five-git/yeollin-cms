@@ -24,8 +24,8 @@ const SHORT: Duration = Duration::hours(12);
 /// How long the last time may be out of date, so that not every request writes.
 const USED_AGAIN: Duration = Duration::minutes(10);
 
-const MAX_FAILURES: i32 = 5;
-const LOCK: Duration = Duration::minutes(5);
+pub(crate) const MAX_FAILURES: i32 = 5;
+pub(crate) const LOCK_MINUTES: u32 = 5;
 
 /// Of a password that nobody knows. Checking it takes as long as for a real member, so the
 /// time does not tell who is one.
@@ -82,7 +82,7 @@ pub(crate) async fn check_password(
         let full = failures >= MAX_FAILURES;
         change(db, &member.id, accounts::ActiveModel {
             failures: Set(if full { 0 } else { failures }),
-            locked_until: Set(full.then(|| now + LOCK)),
+            locked_until: Set(full.then(|| now + Duration::minutes(i64::from(LOCK_MINUTES)))),
             ..Default::default()
         })
         .await?;

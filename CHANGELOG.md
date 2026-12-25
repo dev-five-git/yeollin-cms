@@ -58,6 +58,8 @@ The project is pre-1.0, so breaking changes can appear in any release.
 ### Added
 
 - `yeollin.lock` keeps the versions of the packages that the screens are built with, so the same commit gives the same admin again. `yeollin build --locked` installs exactly these, and fails if the file is missing or out of date.
+- **The `members` plugin lets people join a site**, sign in, and leave, through the public API. It comes without pages in the admin for now. See [Members](docs/members.md).
+- `PluginError::invalid_fields` tells everything that is wrong with what someone entered, by field, in `problems`.
 - `Erasure::remember` for plugins that erase personal data. The server lists what is gone in `erasures.jsonl` in the runtime storage, beside the database, so that it can stay gone after someone restores a backup.
 - An application can live in a repository of its own and take the framework and its plugins from git. `yeollin plugin add <name>` adds a plugin of the framework from the same place as `yeollin-app`, `yeollin plugin doctor` knows such plugins, and `yeollin init` finds the types of the project it runs in. See [Your own repository](docs/your-own-repository.md).
 - `yeollin dev` passes on what you save in `ui/` and `app/` of a plugin. Only the pages of the application itself did so before.

@@ -194,18 +194,6 @@ pub(crate) async fn barred_until(
     Ok(own.map(|own| own.until).filter(|until| *until > Utc::now()))
 }
 
-/// Let someone join again before that, with the address and every other service. Only
-/// administrators do, by registering the person themselves.
-pub(crate) async fn let_back(db: &impl ConnectionTrait, digest: &str) -> PluginResult<()> {
-    if let Some(own) = barred::Entity::find_by_id(digest).one(db).await? {
-        barred::Entity::delete_many()
-            .filter(barred::Column::Person.eq(own.person))
-            .exec(db)
-            .await?;
-    }
-    Ok(())
-}
-
 /// Everywhere at once.
 pub(crate) async fn sign_out(db: &impl ConnectionTrait, member_id: &str) -> PluginResult<()> {
     sessions::Entity::delete_many()
@@ -386,26 +374,6 @@ mod tests {
         let values = barred::Entity::find().all(&db).await.unwrap();
         assert_eq!(values.len(), if days.is_some() { 2 } else { 0 });
         assert!(values.iter().all(|value| !value.digest.contains("one")));
-    }
-
-    #[tokio::test]
-    async fn an_administrator_can_let_someone_back() {
-        let db = site().await;
-        for id in ["one", "other"] {
-            let member = join(&db, id).await;
-            restrict(&db, id, None).await;
-            go(&db, &member, None).await;
-        }
-        let digester = Digester::of_site(&db).await.unwrap();
-        let address = digester.digest(Of::Email, "one@example.com").await.unwrap();
-        let service = digester.digest(Of::Login, "kakao:one").await.unwrap();
-        assert!(barred_until(&db, &address).await.unwrap().is_some());
-        assert!(barred_until(&db, &service).await.unwrap().is_some());
-
-        let_back(&db, &address).await.unwrap();
-        assert!(barred_until(&db, &address).await.unwrap().is_none());
-        assert!(barred_until(&db, &service).await.unwrap().is_none(), "the same person");
-        assert_eq!(barred::Entity::find().count(&db).await.unwrap(), 2, "not the other one");
     }
 
     #[tokio::test]
