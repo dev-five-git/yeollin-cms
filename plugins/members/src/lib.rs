@@ -3,6 +3,8 @@
 //! People join, sign in, and leave on the site itself, through the public API. This plugin
 //! is where administrators look after them. Administrators are no members.
 
+mod audit;
+mod consent;
 mod digest;
 mod erasing;
 mod joining;
@@ -35,6 +37,7 @@ yeollin_plugin::yeollin_plugin! {
         "/public/sign-in",
         "/public/sign-out",
         "/public/me",
+        "/public/consents",
         "/public/email",
         "/public/password",
         "/public/leave",
@@ -66,4 +69,5 @@ async fn initialize(db: DatabaseConnection) -> anyhow::Result<()> {
     Ok(())
 }
 
+pub use consent::{Answer, Asks};
 pub use settings::{MemberSettings, Usernames};

@@ -1,0 +1,14 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/model.schema.json",
+  "name": "quiet_versions",
+  "description": "Versions of policies that nobody has to agree to again",
+  "columns": [
+    {
+      "name": "version_id",
+      "type": "text",
+      "nullable": false,
+      "primary_key": true,
+      "comment": "The number can go to another version if this one is deleted"
+    }
+  ]
+}
