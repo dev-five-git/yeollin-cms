@@ -104,6 +104,7 @@ const EVENTS: &[(&str, Action)] = &[
     ("mail.settings_changed", Action::SettingsChanged),
     ("mail.template_changed", Action::Edited),
     ("mail.tested", Action::Sent),
+    ("members.document_changed", Action::Edited),
     ("webhooks.created", Action::Created),
     ("webhooks.updated", Action::Edited),
     ("webhooks.deleted", Action::Deleted),

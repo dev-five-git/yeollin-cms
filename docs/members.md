@@ -17,6 +17,28 @@ their password, `policies` for what they agree to, and `audit_log` for who looke
 | `resetUrl` | Page of the site where people choose another password, with `https://`. Mails lead there with `token` in the query. |
 | `usernames` | `chosen`, or `email` to sign in with that. Nobody can change it once there are members. |
 
+## What people agree to
+
+The texts are the versions of the `policies` plugin. What members are asked about each kind is
+here, below `/api/members/documents`, for administrators with the role `admin`:
+
+| `asks` | Meaning |
+|--------|---------|
+| `required` | Nobody is a member without agreeing. The terms begin with this. |
+| `optional` | People can refuse, and take it back later, such as for news by mail. |
+| `nothing` | They only have to know of it. The privacy policy and new kinds begin with this. |
+
+- Nobody is asked before a version is in force.
+- `asks` cannot change once someone has answered (`HAS_ANSWERS`).
+- A new version asks everyone again who has to agree. For a corrected typo, send
+  `{ "asksAgain": false }` to `PATCH /api/members/documents/versions/{id}` before the version is in
+  force. Afterwards it answers `ALREADY_STARTED`. A version that is saved with a day that has come
+  is in force at once, so save it without a day first.
+- Members who never agreed to a required policy are asked the next time they sign in: after
+  a new policy, and after an import.
+
+Every answer stays in the database with its version and time until the member is erased.
+
 ## The public API
 
 Everything is below `/api/members/public`. `GET` tells how people can join. Send the token of a
@@ -27,16 +49,22 @@ session as `Authorization: Bearer …`.
 | `POST /join` | Join, and be signed in. |
 | `POST /sign-in`, `POST /sign-out` | With `stays` a session lasts for 30 days after the last visit, otherwise for 12 hours. |
 | `GET /me`, `PATCH /me` | What is known about the person. |
+| `POST /consents` | Agree, refuse, or take back what was agreed to freely. |
 | `POST /email`, `POST /password`, `POST /leave` | With the password once more. |
 | `POST /forgot`, `POST /reset` | A link by mail that works once, for 30 minutes. |
 
-What someone enters can be wrong in several fields. `INVALID_FIELDS` has all of them in
-`problems`: `missing`, `format`, `tooShort`, `tooLong`, `obvious`, `sameAsAccount`, or `taken`.
+What someone enters can be wrong in several fields. `INVALID_FIELDS` has all of them in `problems`:
+`missing`, `format`, `tooShort`, `tooLong`, `obvious`, `sameAsAccount`, `taken`, or `outdated`.
 
 - **`taken` for an email has two reasons.** Someone else is a member with it, or the person has
   left while restricted and cannot come back yet. The API does not tell which, as anyone could
   find out that someone was restricted. Use words that are right for both, such as "You cannot
   join with this email. If you are a member already, sign in. If you cannot, contact us."
+- `GET` has `documents` to ask about. Send an answer for each in `consents` when someone joins, as
+  `{ "slug": "terms", "version": 1, "agreed": true }`. `outdated` means that another version has come
+  into force since: show that one and ask again.
+- `POST /sign-in` and `GET /me` have `pending`, what the person still has to agree to. The person is
+  signed in already. Show it before anything else, and send the answers to `POST /consents`.
 - Nobody joins without `isFourteenOrOlder`. Ask people on your page whether they are 14 or older: below
   that, Korean law wants the consent of a parent.
 - `POST /sign-in` answers with `restriction` instead of a token for someone who is restricted. Whether to

@@ -1,0 +1,19 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/model.schema.json",
+  "name": "documents",
+  "description": "What members are asked about a kind of policy",
+  "columns": [
+    {
+      "name": "kind_id",
+      "type": "text",
+      "nullable": false,
+      "primary_key": true
+    },
+    {
+      "name": "asks",
+      "type": "text",
+      "nullable": false,
+      "comment": "nothing, required, or optional"
+    }
+  ]
+}

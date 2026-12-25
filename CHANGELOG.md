@@ -56,7 +56,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 - `needs` of a plugin names others that it cannot do without. `yeollin build` refuses an application without them.
 - Mails that are only of use for a while, such as with a link for another password, go out before all others.
-- **The `members` plugin lets people join a site**, sign in, and leave, through the public API. It comes without pages in the admin for now. See [Members](docs/members.md).
+- **The `members` plugin lets people join a site**, sign in, and leave, through the public API. They agree to the policies that need it when they join, are asked again after a new version, and can take back what was optional. It comes without pages in the admin for now. See [Members](docs/members.md).
 - `PluginError::invalid_fields` tells everything that is wrong with what someone entered, by field, in `problems`.
 - `Erasure::remember` for plugins that erase personal data. The server lists what is gone in `erasures.jsonl` in the runtime storage, beside the database, so that it can stay gone after someone restores a backup.
 - An application can live in a repository of its own and take the framework and its plugins from git. `yeollin plugin add <name>` adds a plugin of the framework from the same place as `yeollin-app`, `yeollin plugin doctor` knows such plugins, and `yeollin init` finds the types of the project it runs in. See [Your own repository](docs/your-own-repository.md).

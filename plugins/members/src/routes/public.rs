@@ -11,9 +11,12 @@ use sea_orm::{ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, QueryOrder
 use serde::{Deserialize, Serialize};
 use site::Clock;
 use vespera::Schema;
-use yeollin_plugin::{EventBus, Mailer, PluginError, PluginResult};
+use yeollin_plugin::{
+    names::Names, yeollin_core::Images, EventBus, Mailer, PluginError, PluginResult,
+};
 
 use crate::{
+    consent::{all_documents, decide, store, Answer, Asks, Document, Said},
     digest::{Digester, Of},
     joining::{Entered, Prepared, Problems},
     leaving::{barred_until, last_day, leave, Leaving, Traces},
@@ -33,6 +36,52 @@ pub struct PublicMembersResponse {
     /// What they sign in with.
     pub usernames: Usernames,
     pub min_password_length: u32,
+    /// Policies to ask about when someone joins. The policies plugin has their text.
+    pub documents: Vec<AskedDocument>,
+}
+
+/// A policy that people agree to.
+#[derive(Clone, Debug, Serialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub struct AskedDocument {
+    pub slug: String,
+    /// By language.
+    pub names: Names,
+    /// Nobody can join without agreeing.
+    pub required: bool,
+    /// The one in force. Send it back with the answer.
+    pub version: i32,
+}
+
+/// What someone said about a policy last.
+#[derive(Debug, Serialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub struct GivenConsent {
+    pub slug: String,
+    pub names: Names,
+    pub required: bool,
+    pub version: i32,
+    /// `agreed`, `refused`, or `withdrawn`.
+    pub decision: String,
+    pub decided_at: String,
+}
+
+/// Answers of someone who is signed in.
+#[derive(Debug, Deserialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub struct ConsentRequest {
+    pub consents: Option<Vec<Answer>>,
+    /// The person has said to be 14 or older. Only of use if nobody knows yet.
+    pub is_adult: Option<bool>,
+}
+
+/// What a member still has to say. The site decides what the person can do before that.
+#[derive(Debug, Default, Serialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub struct PendingResponse {
+    pub documents: Vec<AskedDocument>,
+    /// Nobody has said yet whether the person is 14 or older.
+    pub age: bool,
 }
 
 #[derive(Debug, Deserialize, Schema)]
@@ -48,6 +97,8 @@ pub struct JoinRequest {
     pub is_fourteen_or_older: Option<bool>,
     /// Language of mails to the person.
     pub locale: Option<String>,
+    /// What the person says about each of `documents`.
+    pub consents: Option<Vec<Answer>>,
     /// To stay signed in for 30 days after the last visit instead of 12 hours.
     pub stays: Option<bool>,
 }
@@ -78,6 +129,8 @@ pub struct SignedInResponse {
     pub token: Option<String>,
     pub expires_at: Option<String>,
     pub restriction: Option<RestrictionNotice>,
+    /// What the person has to agree to before going on, after a policy has changed.
+    pub pending: Option<PendingResponse>,
 }
 
 #[derive(Debug, Serialize, Schema)]
@@ -95,6 +148,8 @@ pub struct MemberResponse {
     /// Services that the person signs in with, such as `kakao`.
     pub logins: Vec<String>,
     pub has_password: bool,
+    pub consents: Vec<GivenConsent>,
+    pub pending: PendingResponse,
 }
 
 /// What is left out stays as it is.
@@ -164,6 +219,23 @@ fn problem(field: &'static str, problem: Problem) -> PluginError {
     refused(Problems::from([(field, problem)]))
 }
 
+fn asked(document: &Document) -> Option<AskedDocument> {
+    let current = document.current().filter(|_| document.asks != Asks::Nothing)?;
+    Some(AskedDocument {
+        slug: document.slug.clone(),
+        names: document.names.clone(),
+        required: document.asks == Asks::Required,
+        version: current.number,
+    })
+}
+
+fn pending(documents: &[Document], said: &Said, member: &accounts::Model) -> PendingResponse {
+    PendingResponse {
+        documents: documents.iter().filter(|own| said.lacks(own)).filter_map(asked).collect(),
+        age: member.adult_at.is_none(),
+    }
+}
+
 fn token_in(headers: &HeaderMap) -> Option<&str> {
     headers.get(AUTHORIZATION)?.to_str().ok()?.strip_prefix("Bearer ").map(str::trim)
 }
@@ -207,12 +279,18 @@ async fn confirm(
 #[vespera::route(get, tags = ["members"])]
 pub async fn public_members(
     Extension(events): Extension<EventBus>,
+    Extension(images): Extension<Images>,
 ) -> Result<Json<PublicMembersResponse>, PluginError> {
     let settings = MemberSettings::read(events.database()).await?;
     Ok(Json(PublicMembersResponse {
         password_sign_up: settings.password_sign_up,
         usernames: settings.usernames,
         min_password_length: u32::try_from(MIN_PASSWORD_CHARS).unwrap_or_default(),
+        documents: all_documents(events.database(), &events, images)
+            .await?
+            .iter()
+            .filter_map(asked)
+            .collect(),
     }))
 }
 
@@ -220,6 +298,7 @@ pub async fn public_members(
 #[vespera::route(post, path = "/join", tags = ["members"])]
 pub async fn join_site(
     Extension(events): Extension<EventBus>,
+    Extension(images): Extension<Images>,
     Json(request): Json<JoinRequest>,
 ) -> Result<Json<SignedInResponse>, PluginError> {
     let db = events.database();
@@ -229,7 +308,10 @@ pub async fn join_site(
         return Err(PluginError::forbidden(closed).with_code("SIGN_UP_OFF"));
     }
     let chosen = settings.usernames == Usernames::Chosen;
-    let newcomer = Entered {
+    let documents = all_documents(db, &events, images).await?;
+    let answers = request.consents.unwrap_or_default();
+    let decided = decide(&documents, &Said::default(), &answers, true);
+    let checked = Entered {
         username: chosen.then(|| request.username.unwrap_or_default()),
         name: request.name.unwrap_or_default(),
         email: request.email.unwrap_or_default(),
@@ -238,19 +320,27 @@ pub async fn join_site(
         is_fourteen_or_older: request.is_fourteen_or_older.unwrap_or_default(),
         language: request.locale,
     }
-    .check()
-    .map_err(refused)?;
+    .check();
+    let (newcomer, decisions) = match (checked, decided) {
+        (Ok(newcomer), Ok(decisions)) => (newcomer, decisions),
+        (checked, decided) => {
+            let mut problems = checked.err().unwrap_or_default();
+            problems.extend(decided.err().map(|reason| ("consents", reason)));
+            return Err(refused(problems));
+        }
+    };
     let prepared = Prepared::of(newcomer, &Digester::of_site(db).await?).await?;
 
     let transaction = events.begin().await?;
     let id = prepared.join(transaction.connection()).await?.map_err(refused)?;
+    store(transaction.connection(), &id, decisions).await?;
     let stays = request.stays.unwrap_or_default();
     let (token, until) = session::sign_in(transaction.connection(), &id, stays).await?;
     transaction.commit().await?;
     Ok(Json(SignedInResponse {
         token: Some(token),
         expires_at: Some(until.to_rfc3339()),
-        restriction: None,
+        ..Default::default()
     }))
 }
 
@@ -258,6 +348,7 @@ pub async fn join_site(
 #[vespera::route(post, path = "/sign-in", tags = ["members"])]
 pub async fn sign_in_member(
     Extension(events): Extension<EventBus>,
+    Extension(images): Extension<Images>,
     Json(request): Json<SignInRequest>,
 ) -> Result<Json<SignedInResponse>, PluginError> {
     let db = events.database();
@@ -283,6 +374,8 @@ pub async fn sign_in_member(
         Ok(()) => {}
     }
     let member = member.ok_or_else(PluginError::internal)?;
+    let documents = all_documents(db, &events, images).await?;
+    let pending = pending(&documents, &Said::by(db, &member.id).await?, &member);
     let transaction = events.begin().await?;
     let stays = request.stays.unwrap_or_default();
     let (token, until) = session::sign_in(transaction.connection(), &member.id, stays).await?;
@@ -291,6 +384,7 @@ pub async fn sign_in_member(
         token: Some(token),
         expires_at: Some(until.to_rfc3339()),
         restriction: None,
+        pending: Some(pending),
     }))
 }
 
@@ -309,7 +403,25 @@ pub async fn sign_out_member(
     Ok(done())
 }
 
-async fn shown(db: &impl ConnectionTrait, member: accounts::Model) -> PluginResult<MemberResponse> {
+async fn shown(
+    events: &EventBus,
+    images: Images,
+    member: accounts::Model,
+) -> PluginResult<MemberResponse> {
+    let db = events.database();
+    let documents = all_documents(db, events, images).await?;
+    let said = Said::by(db, &member.id).await?;
+    let given = |document: &Document| {
+        let own = said.about(document)?;
+        Some(GivenConsent {
+            slug: document.slug.clone(),
+            names: document.names.clone(),
+            required: document.asks == Asks::Required,
+            version: own.number,
+            decision: own.decision.clone(),
+            decided_at: own.decided_at.to_rfc3339(),
+        })
+    };
     let kind = kinds::Entity::find_by_id(&member.kind_id).one(db).await?;
     let logins = logins::Entity::find()
         .filter(logins::Column::MemberId.eq(&member.id))
@@ -317,6 +429,8 @@ async fn shown(db: &impl ConnectionTrait, member: accounts::Model) -> PluginResu
         .all(db)
         .await?;
     Ok(MemberResponse {
+        consents: documents.iter().filter_map(given).collect(),
+        pending: pending(&documents, &said, &member),
         id: member.id,
         username: member.username,
         name: member.name,
@@ -334,16 +448,18 @@ async fn shown(db: &impl ConnectionTrait, member: accounts::Model) -> PluginResu
 #[vespera::route(get, path = "/me", tags = ["members"])]
 pub async fn read_own_member(
     Extension(events): Extension<EventBus>,
+    Extension(images): Extension<Images>,
     headers: HeaderMap,
 ) -> Result<Json<MemberResponse>, PluginError> {
     let (member, _) = current(events.database(), &headers).await?;
-    Ok(Json(shown(events.database(), member).await?))
+    Ok(Json(shown(&events, images, member).await?))
 }
 
 /// Change the name, the phone number, or the language of mails.
 #[vespera::route(patch, path = "/me", tags = ["members"])]
 pub async fn update_own_member(
     Extension(events): Extension<EventBus>,
+    Extension(images): Extension<Images>,
     headers: HeaderMap,
     Json(request): Json<UpdateMemberRequest>,
 ) -> Result<Json<MemberResponse>, PluginError> {
@@ -380,13 +496,44 @@ pub async fn update_own_member(
         .filter(accounts::Column::Id.eq(&member.id))
         .exec(db)
         .await?;
-    Ok(Json(shown(db, member).await?))
+    Ok(Json(shown(&events, images, member).await?))
+}
+
+/// Agree to policies, refuse them, or take back what was agreed to freely.
+#[vespera::route(post, path = "/consents", tags = ["members"])]
+pub async fn answer_member_documents(
+    Extension(events): Extension<EventBus>,
+    Extension(images): Extension<Images>,
+    headers: HeaderMap,
+    Json(request): Json<ConsentRequest>,
+) -> Result<Json<MemberResponse>, PluginError> {
+    let db = events.database();
+    let (mut member, _) = current(db, &headers).await?;
+    let documents = all_documents(db, &events, images).await?;
+    let answers = request.consents.unwrap_or_default();
+    let said = Said::by(db, &member.id).await?;
+    let decisions = decide(&documents, &said, &answers, false)
+        .map_err(|reason| problem("consents", reason))?;
+
+    let transaction = events.begin().await?;
+    store(transaction.connection(), &member.id, decisions).await?;
+    if request.is_adult == Some(true) && member.adult_at.is_none() {
+        member.adult_at = Some(chrono::Utc::now().into());
+        accounts::Entity::update_many()
+            .set(accounts::ActiveModel { adult_at: Set(member.adult_at), ..Default::default() })
+            .filter(accounts::Column::Id.eq(&member.id))
+            .exec(transaction.connection())
+            .await?;
+    }
+    transaction.commit().await?;
+    Ok(Json(shown(&events, images, member).await?))
 }
 
 /// Change the email, with the password once more.
 #[vespera::route(post, path = "/email", tags = ["members"])]
 pub async fn change_member_email(
     Extension(events): Extension<EventBus>,
+    Extension(images): Extension<Images>,
     headers: HeaderMap,
     Json(request): Json<ChangeEmailRequest>,
 ) -> Result<Json<MemberResponse>, PluginError> {
@@ -420,7 +567,7 @@ pub async fn change_member_email(
     password::end_links(transaction.connection(), &member.id).await?;
     transaction.commit().await?;
     member.email = Some(email);
-    Ok(Json(shown(db, member).await?))
+    Ok(Json(shown(&events, images, member).await?))
 }
 
 /// Choose another password. Every session ends, and the person gets a new one.
@@ -446,7 +593,7 @@ pub async fn change_member_password(
     Ok(Json(SignedInResponse {
         token: Some(token),
         expires_at: Some(until.to_rfc3339()),
-        restriction: None,
+        ..Default::default()
     }))
 }
 

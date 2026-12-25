@@ -1,9 +1,11 @@
 pub mod accounts;
 pub mod barred;
 pub mod consents;
+pub mod documents;
 pub mod kinds;
 pub mod logins;
 pub mod notes;
+pub mod quiet_versions;
 pub mod resets;
 pub mod restrictions;
 pub mod retired_usernames;

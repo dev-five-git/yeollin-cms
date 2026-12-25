@@ -8078,3 +8078,185 @@ async fn assembled_system_has_members() {
     assert_eq!(site("/join", "", someone("sky1005", "new@example.com")).await.0, 200);
     assert_eq!(me(other["token"].as_str().unwrap()).await.0, 200, "others stay");
 }
+
+/// Members agree to policies when they join, and again after one has changed.
+#[tokio::test]
+async fn assembled_system_asks_members_to_agree() {
+    use reqwest::Method;
+    use serde_json::json;
+
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let (admin, _) = sign_in(&client, &server, ADMIN).await;
+    add_user(&client, &server, &admin, "helper").await;
+    let (helper, _) = sign_in(&client, &server, "helper").await;
+    let send = async |method: Method, path: &str, token: &str, body: Value| {
+        let mut request = client.request(method, server.url(path)).json(&body);
+        if !token.is_empty() {
+            request = request.bearer_auth(token);
+        }
+        let response = request.send().await.unwrap();
+        (response.status().as_u16(), response.json::<Value>().await.unwrap_or_default())
+    };
+    let done = async |method: Method, path: &str, body: Value| {
+        let (code, answer) = send(method, path, &admin, body).await;
+        assert_eq!(code, 200, "{path}: {answer}");
+        answer
+    };
+    let refused = async |method: Method, path: &str, body: Value| {
+        let (code, answer) = send(method, path, &admin, body).await;
+        (code, answer["code"].as_str().unwrap_or_default().to_string())
+    };
+    let asked = async || {
+        let (_, answer) = send(Method::GET, "/api/members/public", "", Value::Null).await;
+        answer["documents"].clone()
+    };
+    let agrees = |slug: &str, version: i32, agreed: bool| {
+        json!({ "slug": slug, "version": version, "agreed": agreed })
+    };
+    let settings = json!({ "passwordSignUp": true, "resetUrl": "https://www.example.com/reset" });
+    done(Method::PATCH, "/api/members/settings", settings).await;
+
+    // The terms need an answer from the beginning. Anything else is up to administrators.
+    let policies = "/api/policies";
+    let add = async |slug: &str| {
+        let kind = json!({ "names": { "ko": slug }, "slug": slug });
+        done(Method::POST, policies, kind).await["id"].as_str().unwrap().to_string()
+    };
+    let news = add("news").await;
+    let documents = "/api/members/documents";
+    let at = |id: &str| format!("{documents}/{id}");
+    assert_eq!(send(Method::GET, documents, &helper, Value::Null).await.0, 403);
+    let list = done(Method::GET, documents, Value::Null).await;
+    let first: Vec<_> = list["documents"].as_array().unwrap().iter().map(|own| &own["asks"]).collect();
+    assert_eq!((&list["members"], first), (&0.into(), vec!["required", "nothing", "nothing"]));
+    let terms = list["documents"][0]["kindId"].as_str().unwrap();
+    let privacy = list["documents"][1]["kindId"].as_str().unwrap();
+    let optional = json!({ "asks": "optional" });
+    assert_eq!(send(Method::PATCH, &at(&news), &helper, optional.clone()).await.0, 403);
+    assert_eq!(done(Method::PATCH, &at(&news), optional).await["asks"], "optional");
+    assert_eq!(refused(Method::PATCH, &at("nothing"), json!({})).await, (404, "UNKNOWN_KIND".into()));
+
+    // Nobody is asked before there is something to read.
+    assert_eq!(asked().await, json!([]));
+    let versions = "/api/policies/versions";
+    let draft = async |kind: &str| {
+        let fields = json!({ "body": { "html": "<p>내용</p>" } });
+        let version = json!({ "kindId": kind, "fields": fields });
+        done(Method::POST, versions, version).await["id"].as_str().unwrap().to_string()
+    };
+    let begin = async |version: &str, day: &str| {
+        done(Method::PUT, &format!("{versions}/{version}"), json!({ "effectiveOn": day })).await
+    };
+    for kind in [terms, privacy, &news] {
+        begin(&draft(kind).await, "2020-01-01").await;
+    }
+    let questions = asked().await;
+    let questions: Vec<_> = questions
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|own| (own["slug"].as_str().unwrap(), own["required"] == true, own["version"].clone()))
+        .collect();
+    assert_eq!(questions, [("terms", true, 1.into()), ("news", false, 1.into())]);
+
+    let join = async |email: &str, consents: Value| {
+        let person = json!({
+            "username": email.split('@').next(), "name": "김하늘", "email": email,
+            "password": "blue-door 27", "isAdult": true, "consents": consents,
+        });
+        send(Method::POST, "/api/members/public/join", "", person).await
+    };
+    for (consents, reason) in [
+        (Value::Null, "missing"),
+        (json!([agrees("news", 1, true)]), "missing"),
+        (json!([agrees("terms", 1, false)]), "missing"),
+        (json!([agrees("terms", 2, true)]), "outdated"),
+        (json!([agrees("terms", 1, true), agrees("privacy", 1, true)]), "outdated"),
+    ] {
+        let (code, answer) = join("cloud@example.com", consents.clone()).await;
+        assert_eq!((code, &answer["problems"]), (400, &json!({ "consents": reason })), "{consents}");
+    }
+    let both = json!([agrees("terms", 1, true), agrees("news", 1, false)]);
+    let (code, joined) = join("cloud@example.com", both).await;
+    assert_eq!(code, 200, "{joined}");
+    let token = joined["token"].as_str().unwrap();
+    let said = |member: &Value| {
+        let consents = member["consents"].as_array().unwrap().iter();
+        consents
+            .map(|own| format!("{} {} {}", own["slug"], own["version"], own["decision"]).replace('"', ""))
+            .collect::<Vec<_>>()
+    };
+    let waits = |answer: &Value| {
+        let documents = answer["pending"]["documents"].as_array().unwrap().iter();
+        documents
+            .map(|own| format!("{} {}", own["slug"], own["version"]).replace('"', ""))
+            .collect::<Vec<_>>()
+    };
+    let nothing: Vec<String> = vec![];
+    let (_, member) = send(Method::GET, "/api/members/public/me", token, Value::Null).await;
+    assert_eq!((said(&member), waits(&member)), (vec!["terms 1 agreed".into(), "news 1 refused".into()], nothing.clone()));
+    assert_eq!(member["pending"]["age"], false);
+
+    // From now on it stays what they have said yes or no to.
+    let list = done(Method::GET, documents, Value::Null).await;
+    let counts: Vec<_> = list["documents"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|own| (own["locked"] == true, own["withoutConsent"].clone()))
+        .collect();
+    assert_eq!(list["members"], 1);
+    assert_eq!(counts, [(true, 0.into()), (false, 1.into()), (true, 1.into())]);
+    let free = json!({ "asks": "nothing" });
+    assert_eq!(refused(Method::PATCH, &at(terms), free).await, (409, "HAS_ANSWERS".into()));
+
+    // What someone agreed to freely can be taken back, unlike the terms.
+    let answer = async |consents: Value| {
+        let body = json!({ "consents": consents });
+        send(Method::POST, "/api/members/public/consents", token, body).await
+    };
+    assert_eq!(said(&answer(json!([agrees("news", 1, true)])).await.1)[1], "news 1 agreed");
+    assert_eq!(said(&answer(json!([agrees("news", 1, false)])).await.1)[1], "news 1 withdrawn");
+    let (code, problem) = answer(json!([agrees("terms", 1, false)])).await;
+    assert_eq!((code, &problem["problems"]["consents"]), (400, &"missing".into()));
+
+    // Only a typo: whoever has agreed is not asked again.
+    let enter = async || {
+        let person = json!({ "username": "cloud", "password": "blue-door 27" });
+        send(Method::POST, "/api/members/public/sign-in", "", person).await.1
+    };
+    let version = |id: &str| format!("{documents}/versions/{id}");
+    let quietly = json!({ "asksAgain": false });
+    let second = draft(terms).await;
+    assert_eq!(done(Method::GET, &version(&second), Value::Null).await["asksAgain"], true);
+    assert_eq!(done(Method::PATCH, &version(&second), quietly.clone()).await["asksAgain"], false);
+    begin(&second, "2021-01-01").await;
+    assert_eq!(waits(&enter().await), nothing);
+    let again = json!({ "asksAgain": true });
+    let late = refused(Method::PATCH, &version(&second), again).await;
+    assert_eq!(late, (409, "ALREADY_STARTED".into()));
+    assert_eq!(refused(Method::GET, &version("nothing"), Value::Null).await, (404, "UNKNOWN_VERSION".into()));
+
+    // The next version gets the number of one that was deleted, but not what was said of it.
+    let deleted = draft(terms).await;
+    done(Method::PATCH, &version(&deleted), quietly).await;
+    done(Method::DELETE, &format!("{versions}/{deleted}"), Value::Null).await;
+    let third = draft(terms).await;
+    assert_eq!(done(Method::GET, &version(&third), Value::Null).await["asksAgain"], true);
+    begin(&third, "2022-01-01").await;
+    assert_eq!(waits(&enter().await), ["terms 3"]);
+    // Taking something back does not have to wait for that.
+    let (code, member) = answer(json!([agrees("news", 1, false)])).await;
+    assert_eq!((code, waits(&member)), (200, vec!["terms 3".into()]));
+    assert_eq!(answer(json!([agrees("terms", 2, true)])).await.1["problems"]["consents"], "outdated");
+    let (_, member) = answer(json!([agrees("terms", 3, true)])).await;
+    assert_eq!((&said(&member)[0], waits(&member)), (&"terms 3 agreed".into(), nothing));
+
+    // A policy that is new asks everyone who is a member already.
+    let rules = add("rules").await;
+    let asks = done(Method::PATCH, &at(&rules), json!({ "asks": "required" })).await;
+    assert_eq!((&asks["inForce"], &asks["withoutConsent"]), (&false.into(), &1.into()));
+    begin(&draft(&rules).await, "2023-01-01").await;
+    assert_eq!(waits(&enter().await), ["rules 1"]);
+}

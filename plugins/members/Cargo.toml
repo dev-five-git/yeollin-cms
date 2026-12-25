@@ -12,6 +12,7 @@ path = "src/lib.rs"
 yeollin-plugin = { workspace = true }
 yeollin-auth = { workspace = true }
 site = { path = "../site" }
+policies = { path = "../policies" }
 vespera = { workspace = true }
 vespertide = { workspace = true }
 serde = { workspace = true }
