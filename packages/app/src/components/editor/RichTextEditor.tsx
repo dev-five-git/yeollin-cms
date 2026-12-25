@@ -31,6 +31,7 @@ import {
 import { createPortal } from 'react-dom'
 
 import { Button } from '@/components/common/Button'
+import { finishSyllable } from '@/lib/finish-syllable'
 import { ImagePicker } from '@/lib/images'
 import { useLocale } from '@/lib/locale'
 import type { RichText } from '@/lib/rich-text'
@@ -185,11 +186,14 @@ export function RichTextEditor({
     () => ({
       focus: () => void editor?.commands.focus(),
       insert: (words) =>
-        void editor
-          ?.chain()
-          .focus()
-          .insertContent({ text: words, type: 'text' })
-          .run(),
+        finishSyllable(
+          () =>
+            void editor
+              ?.chain()
+              .focus()
+              .insertContent({ text: words, type: 'text' })
+              .run(),
+        ),
     }),
     [editor],
   )

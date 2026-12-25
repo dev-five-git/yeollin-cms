@@ -10,7 +10,7 @@ export interface MailValue {
 }
 
 /** Between two pairs of braces, as the server reads it. */
-const PLACE = /\{\{([\s\S]*?)\}\}/g
+const PLACE = /\{\{([^{}]*)\}\}/g
 
 /** The editor keeps some spaces as those that do not break. */
 const clean = (name: string) =>
@@ -41,6 +41,15 @@ export const shownIn = (text: string, values: MailValue[], locale: Locale) =>
 /** What people wrote between braces that is no value. */
 export const unknownIn = (text: string, values: MailValue[]) => [
   ...new Set(namesIn(text).filter((name) => !valueNamed(name, values))),
+]
+
+/** Names that begin and do not end, as someone has deleted a brace. */
+export const openIn = (text: string) => [
+  ...new Set(
+    [...text.replace(PLACE, '').matchAll(/\{\{([^{}<]*)/g)].map(([, name]) =>
+      clean(name),
+    ),
+  ),
 ]
 
 /** Values that a body cannot do without. */

@@ -7618,12 +7618,13 @@ async fn assembled_system_sends_mails_of_plugins() {
     assert_eq!(done(Method::PUT, received, first).await["contentEdit"], template["contentEdit"]);
     for (title, body, reason) in [
         ("{{폼이름}}", "<p>{{응답 링크}}</p>", "UNKNOWN_VALUE"),
+        ("New", "<p>{{폼 이름}</p><p>{{응답 링크}}</p>", "UNKNOWN_VALUE"),
         ("New", "<p>{{폼 이름}}</p>", "VALUE_NEEDED"),
         ("", "<p>{{응답 링크}}</p>", "INCOMPLETE"),
     ] {
         assert_eq!(refused(Method::PUT, received, words(title, body)).await, is(400, reason));
     }
-    let ours = words("[{{Site name}}] {{폼 이름}}", "<p>Number {{응답 번호}} at {{Response link}}</p>");
+    let ours = words("[{{Site name}}] {{폼 이름}}", "<p>Number {{응답 <strong>번호</strong>}} at {{Response link}}</p>");
     let saved = done(Method::PUT, received, ours).await;
     assert_eq!(saved["title"], "[{{site-name}}] {{form-name}}");
     assert_eq!(saved["fields"]["body"]["html"], "<p>Number {{response-number}} at {{response-link}}</p>");
@@ -7739,7 +7740,7 @@ async fn assembled_system_sends_mails_of_plugins() {
 
     // The activity log knows who did it, but neither the password nor a whole address.
     let log = done(Method::GET, "/api/audit-log?pageSize=100", Value::Null).await;
-    for record in log["records"].as_array().expect("records") {
+    for record in log["events"].as_array().expect("events") {
         assert!(!record["action"].is_null(), "nobody can look for {record} by what was done");
     }
     let log = log.to_string();

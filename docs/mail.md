@@ -60,6 +60,10 @@ If the server stops while it hands over a mail, that one may go out twice.
 A form has up to 10 addresses in `notify`. They get a mail for every response, with its number and
 a link to it, but not with what the visitor wrote.
 
+Everyone who writes forms can choose the addresses, but only administrators have to do with the
+server. `GET /api/mail-state` therefore tells everyone who is signed in whether mails can go out:
+`ready`, `notSetUp`, `needsPassword`, or nothing if no plugin sends mails.
+
 ## Mails of your own plugin
 
 See [Mails](plugin-authoring.md#mails).

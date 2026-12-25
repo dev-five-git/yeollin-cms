@@ -41,6 +41,8 @@ const TEXT = {
       title: 'Mails cannot be sent yet',
     },
     noun: 'template',
+    open: (name: string) =>
+      `The closing braces of {{${name} are missing. Choose the value again below.`,
     outdated: {
       text: (time: string) =>
         `Adapt it to what changed at ${time} and save. If there is nothing to correct, just save it.`,
@@ -103,6 +105,8 @@ const TEXT = {
       title: '아직 메일을 보낼 수 없습니다',
     },
     noun: '템플릿',
+    open: (name: string) =>
+      `'{{${name}'에 닫는 괄호 }}가 없습니다. 아래에서 다시 골라 넣으세요.`,
     outdated: {
       text: (time: string) =>
         `${time}에 바뀐 내용에 맞춰 고치고 저장하세요. 고칠 것이 없으면 그대로 저장하면 됩니다.`,

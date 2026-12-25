@@ -8,16 +8,32 @@ enum Piece<'a> {
     Value(&'a str),
 }
 
+/// A name has no braces itself. What begins like one and does not end stays among the words.
 fn pieces(mut text: &str) -> Vec<Piece<'_>> {
     let mut found = vec![];
-    while let Some(start) = text.find("{{") {
-        let Some(length) = text[start + 2..].find("}}") else { break };
-        found.push(Piece::Words(&text[..start]));
-        found.push(Piece::Value(&text[start + 2..start + 2 + length]));
-        text = &text[start + 4 + length..];
+    let mut from = 0;
+    while let Some(start) = text[from..].find("{{").map(|start| from + start) {
+        let name = &text[start + 2..];
+        let length = name.find(['{', '}']).unwrap_or(name.len());
+        if name[length..].starts_with("}}") {
+            found.push(Piece::Words(&text[..start]));
+            found.push(Piece::Value(&name[..length]));
+            text = &name[length + 2..];
+            from = 0;
+        } else {
+            from = start + 1;
+        }
     }
     found.push(Piece::Words(text));
     found
+}
+
+/// Names that begin in these words and do not end, as someone has deleted a brace.
+fn open_names(words: &str) -> impl Iterator<Item = String> + '_ {
+    words.split("{{").skip(1).map(|rest| {
+        let end = rest.find(['{', '}', '<']).unwrap_or(rest.len());
+        rest[..end].trim().to_string()
+    })
 }
 
 /// Why a text cannot be saved. Has what people wrote, or the keys that they left out.
@@ -27,11 +43,23 @@ pub(crate) enum Mistake {
     Missing(Vec<&'static str>),
 }
 
+/// A name of which a part may be bold, and the tags that were in it.
+fn without_tags(name: &str) -> (String, String) {
+    let (mut plain, mut tags) = (String::new(), String::new());
+    let mut in_tag = false;
+    for letter in name.chars() {
+        in_tag |= letter == '<';
+        if in_tag { &mut tags } else { &mut plain }.push(letter);
+        in_tag &= letter != '>';
+    }
+    (plain, tags)
+}
+
 /// The value with this key or with this name in any language. People may paste what
 /// someone else has written.
 fn value_named<'a>(name: &str, values: &'a [MailValue]) -> Option<&'a MailValue> {
     // The editor keeps some spaces as those that do not break.
-    let name = name.replace("&nbsp;", " ").replace('\u{a0}', " ");
+    let name = without_tags(name).0.replace("&nbsp;", " ").replace('\u{a0}', " ");
     let name = name.trim();
     values
         .iter()
@@ -44,9 +72,21 @@ pub(crate) fn with_keys(text: &str, values: &[MailValue]) -> Result<String, Mist
     let mut keyed = String::with_capacity(text.len());
     for piece in pieces(text) {
         match piece {
-            Piece::Words(words) => keyed.push_str(words),
+            Piece::Words(words) => {
+                unknown.extend(open_names(words));
+                keyed.push_str(words);
+            }
             Piece::Value(name) => match value_named(name, values) {
-                Some(value) => keyed.push_str(&format!("{{{{{}}}}}", value.key())),
+                Some(value) => {
+                    keyed.push_str(&format!("{{{{{}}}}}", value.key()));
+                    // One may end outside of the name, or begin there.
+                    let tags = without_tags(name).1;
+                    let ends = tags.matches("</").count();
+                    let whole = tags.matches('<').count() == 2 * ends && !tags.starts_with("</");
+                    if !whole {
+                        keyed.push_str(&tags);
+                    }
+                }
                 None => unknown.push(name.to_string()),
             },
         }
@@ -196,8 +236,10 @@ mod tests {
     #[case::space_of_the_editor("{{폼&nbsp;이름}} {{응답\u{a0}링크}}", Ok("{{form-name}} {{link}}"))]
     #[case::other_spacing("{{폼이름}}", Err("폼이름"))]
     #[case::two_unknown("{{이름}} {{폼 이름}} {{주소}}", Err("이름, 주소"))]
-    #[case::formatted_in_part("{{<strong>폼</strong> 이름}}", Err("<strong>폼</strong> 이름"))]
-    #[case::open("{{폼 이름", Ok("{{폼 이름"))]
+    #[case::formatted_in_part("{{<strong>폼</strong> 이름}}", Ok("{{form-name}}"))]
+    #[case::formatted_up_to_its_middle("<strong>{{폼 </strong>이름}} 안내", Ok("<strong>{{form-name}}</strong> 안내"))]
+    #[case::open("{{폼 이름", Err("폼 이름"))]
+    #[case::brace_missing("{{폼 이름}</p><p>{{응답 링크}}", Err("폼 이름"))]
     #[case::none("새 응답 {1}", Ok("새 응답 {1}"))]
     fn names_become_keys(#[case] text: &str, #[case] expected: Result<&str, &str>) {
         let expected = expected

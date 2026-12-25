@@ -3,7 +3,7 @@ import type { Locale } from '@/lib/locale'
 import type { RichText } from '@/lib/rich-text'
 
 import type { MailsText } from './mails-text'
-import { type MailValue, missingIn, shownIn, unknownIn } from './values'
+import { type MailValue, missingIn, openIn, shownIn, unknownIn } from './values'
 
 /** A template in one language as people write it, with the names of the values. */
 export interface Draft {
@@ -48,8 +48,12 @@ export function problemsOf(
   locale: Locale,
   text: MailsText,
 ): Errors {
-  const subject = unknownIn(title, values).map(text.unknown)
-  const body = unknownIn(html, values).map(text.unknown)
+  const wrongIn = (words: string) => [
+    ...openIn(words).map(text.open),
+    ...unknownIn(words, values).map(text.unknown),
+  ]
+  const subject = wrongIn(title)
+  const body = wrongIn(html)
   if (whole) {
     if (isEmpty(title)) subject.push(text.subjectMissing)
     if (isEmpty({ html })) body.push(text.bodyMissing)

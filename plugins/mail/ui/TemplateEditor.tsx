@@ -5,6 +5,7 @@ import { ArrowCounterClockwiseIcon } from '@phosphor-icons/react/dist/ssr/ArrowC
 import { DotsThreeVerticalIcon } from '@phosphor-icons/react/dist/ssr/DotsThreeVertical'
 import { useQuery } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 
 import { ActionMenu } from '@/components/common/ActionMenu'
 import { Alert } from '@/components/common/Alert'
@@ -37,6 +38,7 @@ import {
   withNames,
 } from '@/lib/content-edit'
 import { timeAt } from '@/lib/days'
+import { finishSyllable } from '@/lib/finish-syllable'
 import { useLocale } from '@/lib/locale'
 import { plainText } from '@/lib/rich-text'
 import { siteQuery } from '@/lib/site'
@@ -316,8 +318,12 @@ export function TemplateEditor({
       input.selectionStart ?? input.value.length,
       input.selectionEnd ?? input.value.length,
     ]
-    write({ title: input.value.slice(0, from) + value + input.value.slice(to) })
-    requestAnimationFrame(() => {
+    finishSyllable(() => {
+      flushSync(() =>
+        write({
+          title: input.value.slice(0, from) + value + input.value.slice(to),
+        }),
+      )
       input.focus()
       input.setSelectionRange(from + value.length, from + value.length)
     })

@@ -3,7 +3,7 @@ import { DEMO_USER, type DemoServer, json, languagesOf } from '@/lib/demo'
 import type { DemoMail, DemoRequest } from '@/lib/plugin-parts'
 
 import type { MailTemplate, MailTemplates, MailTranslation } from './api'
-import { missingIn, unknownIn } from './values'
+import { missingIn, openIn, unknownIn } from './values'
 
 interface Text {
   body: string
@@ -121,7 +121,10 @@ export function demoTemplates(
       body: keyed(fields?.body?.html ?? '', mail),
       title: keyed(title, mail),
     }
-    if (unknownIn(text.title + text.body, mail.values).length > 0) {
+    if (
+      unknownIn(text.title + text.body, mail.values).length > 0 ||
+      openIn(text.title + text.body).length > 0
+    ) {
       return refuse('UNKNOWN_VALUE')
     }
     if (whole) {

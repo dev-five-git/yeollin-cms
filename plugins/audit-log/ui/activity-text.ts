@@ -115,7 +115,7 @@ const TEXT = {
       reviewRequested: '검토 요청',
       roleChanged: '역할 변경',
       secondStepFailed: '2단계 인증 실패',
-      sent: '보냄',
+      sent: '보내기',
       settingsChanged: '설정 변경',
       signedIn: '성공',
       signedOut: '로그아웃',
