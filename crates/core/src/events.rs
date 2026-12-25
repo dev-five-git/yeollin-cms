@@ -413,11 +413,11 @@ impl EventBus {
             audit_kind: Set(E::AUDIT_KIND.as_str().to_string()),
             actor: Set(event.actor()),
             subject: Set(event.subject()),
-            // Only for the audit history. Visitors who send a form leave no address.
-            address: Set(REQUEST_ADDRESS
-                .try_with(|address| address.to_string())
-                .ok()
-                .filter(|_| E::AUDIT)),
+            // Only for the audit history, and only of administrators and of those who try to
+            // be one. People of the site leave no address.
+            address: Set(REQUEST_ADDRESS.try_with(|address| address.to_string()).ok().filter(
+                |_| E::AUDIT && (event.actor().is_some() || E::AUDIT_KIND == AuditKind::Access),
+            )),
             created_at: Set(now.into()),
             processed_at: Set(None),
             delivery_attempts: Set(0),
@@ -828,6 +828,8 @@ mod tests {
             let mut transaction = bus.begin().await.unwrap();
             transaction.emit(&TestEvent { value: "form" }).await.unwrap();
             transaction.emit(&AuditedTestEvent).await.unwrap();
+            // Nobody of the site has to do with the history of the administrators.
+            transaction.emit(&PersonalTestEvent).await.unwrap();
             transaction.commit().await.unwrap();
         };
         requested_from("203.0.113.24".parse().unwrap(), write()).await;
@@ -835,7 +837,7 @@ mod tests {
 
         let stored = events::Entity::find().all(&db).await.unwrap();
         let addresses: Vec<_> = stored.iter().map(|event| event.address.as_deref()).collect();
-        assert_eq!(addresses, [None, Some("203.0.113.24"), None, None]);
+        assert_eq!(addresses, [None, Some("203.0.113.24"), None, None, None, None]);
     }
 
     #[tokio::test]

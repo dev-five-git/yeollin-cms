@@ -1,10 +1,12 @@
 //! The site at other services, for the settings. Turning one on or off is a setting of the
 //! plugin. Secrets go in here and never come out.
 
+use std::collections::BTreeMap;
+
 use axum::{extract::Path, Extension, Json};
 use chrono::Utc;
 use sea_orm::{
-    sea_query::OnConflict, ColumnTrait, DatabaseConnection, EntityTrait, PaginatorTrait,
+    sea_query::OnConflict, DatabaseConnection, EntityTrait, PaginatorTrait,
     QueryFilter, Set,
 };
 use serde::{Deserialize, Serialize};
@@ -14,8 +16,10 @@ use yeollin_plugin::{
     Authorize, CurrentUser, EventBus, PluginError, PluginResult, Seal, SettingChange,
 };
 
+use super::accounts::names_of;
 use crate::{
     audit::ServiceSaved,
+    finding::with_password,
     joining::{refused, Problems},
     models::{accounts, services},
     rules::Problem,
@@ -56,8 +60,10 @@ pub struct MemberServicesResponse {
     /// Behind the address of the admin and before the name of the service, to show the address
     /// for the service before anyone has saved it.
     pub callback_path: String,
-    /// People who sign in with a password.
+    /// People who sign in with a password, or will once they have chosen one.
     pub password_members: u64,
+    /// Names of those who have saved the services, by username.
+    pub people: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Deserialize, Schema)]
@@ -77,6 +83,8 @@ pub struct SaveMemberServiceRequest {
 async fn shown(db: &DatabaseConnection, seal: &Seal) -> PluginResult<MemberServicesResponse> {
     let members = members_of(db).await?;
     let saved = services::Entity::find().all(db).await?;
+    let savers: Vec<&str> = saved.iter().map(|own| own.saved_by.as_str()).collect();
+    let people = names_of(db, &savers).await?;
     let own = Service::ALL.into_iter().map(|service| {
         let own = saved.iter().find(|own| own.service == service.name()).cloned();
         MemberService {
@@ -91,13 +99,12 @@ async fn shown(db: &DatabaseConnection, seal: &Seal) -> PluginResult<MemberServi
             members: members.get(&service).copied().unwrap_or_default(),
         }
     });
-    let with_password = accounts::Entity::find()
-        .filter(accounts::Column::LeftAt.is_null())
-        .filter(accounts::Column::PasswordHash.is_not_null());
+    let with_password = accounts::Entity::find().filter(with_password());
     Ok(MemberServicesResponse {
         services: own.collect(),
         callback_path: CALLBACK.to_string(),
         password_members: with_password.count(db).await?,
+        people,
     })
 }
 

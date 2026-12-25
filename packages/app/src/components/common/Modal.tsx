@@ -12,6 +12,7 @@ import {
   useState,
 } from 'react'
 
+import { hovers } from '@/lib/hover'
 import { useLocale } from '@/lib/locale'
 
 import { ToastArea } from './ToastArea'
@@ -25,6 +26,9 @@ const CloseContext = createContext(() => {})
 
 /** Closes the surrounding modal the way its X button does. */
 export const useCloseModal = () => useContext(CloseContext)
+
+/** Marks the part that scrolls. */
+const BODY = 'data-modal-body'
 
 /** What people fill in. Searching is only one way to choose, and needs no keyboard on screen. */
 const FIELDS = ['input', 'select', 'textarea']
@@ -42,6 +46,8 @@ const FIELDS = ['input', 'select', 'textarea']
 export function Modal({
   children,
   describedBy,
+  locked = false,
+  long = false,
   medium = false,
   onClose,
   pairs = false,
@@ -54,6 +60,10 @@ export function Modal({
   children: ReactNode
   /** Id of the text to read out together with the title. */
   describedBy?: string
+  /** Nobody can close it, as something is on its way that closing would not stop. */
+  locked?: boolean
+  /** Room for longer texts. */
+  long?: boolean
   /** Room for a grid of pictures. The whole screen on mobile. */
   medium?: boolean
   /** Called once the closing animation is over, to unmount the modal. */
@@ -82,7 +92,9 @@ export function Modal({
   useLayoutEffect(() => {
     const element = dialog.current
     element?.showModal()
-    element?.querySelector<HTMLElement>(FIELDS)?.focus()
+    const field = element?.querySelector<HTMLElement>(FIELDS)
+    // An iPhone would open the choices of a select, over the title.
+    if (field?.tagName !== 'SELECT' || hovers()) field?.focus()
     return () => element?.close()
   }, [])
 
@@ -118,26 +130,39 @@ export function Modal({
               ? '680px'
               : pairs
                 ? '560px'
-                : small
-                  ? '440px'
-                  : '480px'
+                : long
+                  ? '520px'
+                  : small
+                    ? '440px'
+                    : '480px'
       }
       onAnimationEnd={(event: React.AnimationEvent<HTMLDialogElement>) => {
         if (closing && event.target === event.currentTarget) onClose()
       }}
       onCancel={(event: React.SyntheticEvent<HTMLDialogElement>) => {
         event.preventDefault()
-        close()
+        if (!locked) close()
       }}
       // Browsers close it at once if someone presses Esc again.
       onClose={({ currentTarget }: React.SyntheticEvent<HTMLDialogElement>) => {
-        if (currentTarget.isConnected && !currentTarget.open) onClose()
+        if (!currentTarget.isConnected || currentTarget.open) return
+        if (locked) currentTarget.showModal()
+        else onClose()
       }}
       p="24px"
       role={role}
       w={[large ? '100%' : 'calc(100% - 32px)', 'calc(100% - 32px)']}
     >
-      <VStack gap="24px" h={[medium || wide ? '100%' : 'auto', 'auto']}>
+      <VStack
+        gap="24px"
+        h={[large ? '100%' : 'auto', 'auto']}
+        selectors={{
+          // Of a dialog that does not take all of the screen.
+          [`&:has(> [${BODY}])`]: {
+            maxH: [large ? 'none' : 'calc(100dvh - 80px)', 'none'],
+          },
+        }}
+      >
         <Flex alignItems="center" gap="12px">
           <Text
             as="h2"
@@ -169,6 +194,7 @@ export function Modal({
             onClick={close}
             p="0"
             type="button"
+            visibility={locked ? 'hidden' : 'visible'}
           >
             <XIcon aria-hidden="true" size={20} />
           </Button>
@@ -181,12 +207,13 @@ export function Modal({
 }
 
 /**
- * Between the title and the buttons of a `medium` or `wide` modal. On mobile only
+ * Between the title and the buttons of a modal that may be higher than a phone. There only
  * this part scrolls, so the buttons stay in reach. Figma: 225:55897.
  */
 export function ModalBody({ children }: { children: ReactNode }) {
   return (
     <VStack
+      {...{ [BODY]: '' }}
       flex={['1', '0 0 auto']}
       gap="16px"
       // Up to the edge of the screen, with room for the focus of its controls.

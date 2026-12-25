@@ -650,9 +650,9 @@ pub async fn leave_site(
     let db = events.database();
     let (member, _) = current(db, &headers).await?;
     confirm(db, &member, request.password, request.confirmation).await?;
+    let still_connected = Connections::of(db, &seal, &member.id, None).await?.end().await;
     let leaving = Leaving::now(db, &member, None).await?;
     let traces = Traces::of(db, &Digester::of_site(db).await?, &member, &leaving).await?;
-    let still_connected = Connections::of(db, &seal, &member.id, None).await?.end().await;
 
     let mut transaction = events.begin().await?;
     leave(transaction.connection(), mailer, &member, leaving, traces, None).await?;

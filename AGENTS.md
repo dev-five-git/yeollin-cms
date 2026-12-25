@@ -86,11 +86,11 @@ yeollin_plugin::yeollin_plugin! {
 
 ## CONVENTIONS
 
-- **Design tokens**: colors and typography in `packages/app/devup.json` mirror the Figma file. Typography: `display`, `h1`-`h3`, `bodyLg`, `body`, `bodySm`, `caption`, plus weight suffixes such as `body600`
+- **Design tokens**: colors and typography in `packages/app/devup.json` mirror the Figma file. Typography: `display`, `h1`-`h3`, `bodyLg`, `body`, `bodySm`, `caption`, `code`, plus weight suffixes such as `body600`
 - **Plugin frontend**: pages in `plugins/<name>/app/` with `(group)/` route groups; what they are made of in
   `plugins/<name>/ui/`, imported as `@/plugins/<name>/...`
-- **What other screens show of a plugin**: `ui/activity.ts`, `demo.ts`, `home.ts`, `images.ts`, `menu.ts` (types in
-  `packages/app/src/lib/plugin-parts.ts`). Prebuild collects them into `src/plugin-parts/`
+- **What other screens show of a plugin**: `ui/activity.ts`, `consent.tsx`, `demo.ts`, `home.ts`, `images.ts`, `menu.ts`
+  (types in `packages/app/src/lib/plugin-parts.ts`). Prebuild collects them into `src/plugin-parts/`
 - **Route metadata**: `route.meta.json` next to `page.tsx`. `access` is `authenticated`
   (default) / `public` / `guest`. Directory names grant nothing
 - **Plugin API namespace**: `/api/<name>`, overridable with `api_base`. Handler file

@@ -6,24 +6,32 @@ import { FieldError } from '@/components/common/Field'
 import { SideCard } from '@/components/content/SideCard'
 import type { SharedProps } from '@/components/entry/EntryEditor'
 import { useLocale } from '@/lib/locale'
+import { parts as consents } from '@/plugin-parts/consent'
 
 import type { PoliciesText } from './policies-text'
 
+const [consent] = Object.values(consents)
+
 export interface Shared {
+  /** Whether people have to agree again, where a plugin asks them. */
+  asksAgain: boolean
   /** Such as 2026-11-15. Empty for a draft. */
   effectiveOn: string
 }
 
 /** From which day on a version counts. Figma: 10:36855 and 263:111748. */
 export function EffectiveCard({
+  consentOf,
   errors,
   help,
   onChange,
   saved,
   text,
   today,
-  values: { effectiveOn },
+  values: { asksAgain, effectiveOn },
 }: SharedProps<Shared> & {
+  /** ID of the kind, if people can have agreed to an earlier version. */
+  consentOf?: string
   /** Why it cannot change here. */
   help?: string
   /** What the server has. */
@@ -80,6 +88,13 @@ export function EffectiveCard({
           )}
         </Box>
       </VStack>
+      {consent && consentOf && (
+        <consent.VersionField
+          asksAgain={asksAgain}
+          kind={consentOf}
+          onChange={onChange && ((again) => onChange({ asksAgain: again }))}
+        />
+      )}
     </SideCard>
   )
 }

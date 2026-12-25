@@ -17,6 +17,7 @@ export function TextArea({
   id,
   label,
   maxLength,
+  note,
   onChange,
   optional,
   placeholder,
@@ -32,7 +33,7 @@ export function TextArea({
   placeholder?: string
   value: string
 }) {
-  const field = { error, help, hideLabel, id, label, optional, warning }
+  const field = { error, help, hideLabel, id, label, note, optional, warning }
   return (
     <Field {...field}>
       <Box

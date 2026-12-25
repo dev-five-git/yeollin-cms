@@ -75,6 +75,8 @@ pub struct SearchMembersResponse {
     pub any_left: bool,
     /// What members sign in with.
     pub usernames: Usernames,
+    /// Whether people can sign in with other services, or do.
+    pub services: bool,
     /// In the order of the settings.
     pub kinds: Vec<MemberKind>,
 }
@@ -93,6 +95,8 @@ pub struct ExportMembersResponse {
     /// Nothing is hidden.
     pub members: Vec<MemberRow>,
     pub usernames: Usernames,
+    /// Whether people can sign in with other services, or do.
+    pub services: bool,
     pub kinds: Vec<MemberKind>,
 }
 
@@ -211,8 +215,8 @@ pub struct MemberDetail {
     pub left: Option<MemberLeft>,
     /// Only for administrators, and as long as the person is a member.
     pub leaving: Option<LeavingPlan>,
-    /// Whether sites have more than one kind of members.
-    pub has_kinds: bool,
+    /// Every kind of the site, in the order of the settings.
+    pub kinds: Vec<MemberKind>,
     /// Names of administrators by username, of those who have one.
     pub people: BTreeMap<String, String>,
 }
@@ -232,6 +236,11 @@ pub struct EndMembershipResponse {
     /// Services that did not end the connection. The person can do that in the settings of the
     /// account there.
     pub still_connected: Vec<Service>,
+}
+
+/// Also after the last service is off, as long as someone signs in with one.
+async fn has_services(db: &impl ConnectionTrait, settings: &MemberSettings) -> PluginResult<bool> {
+    Ok(!settings.services.is_empty() || logins::Entity::find().one(db).await?.is_some())
 }
 
 async fn all_kinds(db: &impl ConnectionTrait) -> PluginResult<Vec<MemberKind>> {
@@ -269,6 +278,7 @@ pub async fn search_members(
         masked: settings.mask_list,
         any: members_now.one(&db).await?.is_some(),
         any_left: left.one(&db).await?.is_some(),
+        services: has_services(&db, &settings).await?,
         usernames: settings.usernames,
         kinds: all_kinds(&db).await?,
     }))
@@ -313,9 +323,11 @@ pub async fn export_members(
         })
         .await?;
     transaction.commit().await?;
+    let settings = MemberSettings::read(db).await?;
     Ok(Json(ExportMembersResponse {
         members,
-        usernames: MemberSettings::read(db).await?.usernames,
+        usernames: settings.usernames,
+        services: has_services(db, &settings).await?,
         kinds,
     }))
 }
@@ -341,7 +353,7 @@ fn restriction(
 }
 
 /// Names of those administrators who have one.
-async fn names_of(
+pub(super) async fn names_of(
     db: &DatabaseConnection,
     usernames: &[&str],
 ) -> PluginResult<BTreeMap<String, String>> {
@@ -382,7 +394,9 @@ pub async fn get_member(
         .collect();
     let consents = consents::Entity::find()
         .filter(consents::Column::MemberId.eq(&id))
-        .order_by_desc(consents::Column::Id)
+        .order_by_desc(consents::Column::DecidedAt)
+        // What someone answered at once is in the order of the documents.
+        .order_by_asc(consents::Column::Id)
         .all(db)
         .await?;
     let consents = consents.into_iter().map(|own| {
@@ -456,7 +470,7 @@ pub async fn get_member(
         notes: notes.into_iter().map(MemberNote::from).collect(),
         left,
         leaving,
-        has_kinds: kinds.len() > 1,
+        kinds,
         people,
     }))
 }
@@ -480,10 +494,11 @@ pub async fn end_membership(
         return Err(PluginError::conflict("This person has left already").with_code("HAS_LEFT"));
     }
     let clock = Clock::read(db).await?;
+    // First, so that the record of the end has the outcome. What follows is as of after it.
+    let still_connected = Connections::of(db, &seal, &id, None).await?.end().await;
     let leaving = Leaving::now(db, &member, None).await?;
     let traces = Traces::of(db, &Digester::of_site(db).await?, &member, &leaving).await?;
     let erase_on = leaving.erase_at.map(|time| clock.day_of(time.to_utc()));
-    let still_connected = Connections::of(db, &seal, &id, None).await?.end().await;
 
     let mut transaction = events.begin().await?;
     let by = Some((current.sub.as_str(), reason.as_str()));

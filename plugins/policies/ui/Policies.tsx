@@ -22,6 +22,7 @@ import { useLocale } from '@/lib/locale'
 import { changedNames, nameOf, type Names } from '@/lib/names'
 import { siteLanguagesQuery } from '@/lib/site'
 import { dismissError, showToast } from '@/lib/toast'
+import { parts as consents } from '@/plugin-parts/consent'
 
 import {
   newAddress,
@@ -34,6 +35,8 @@ import { KindDialog } from './KindDialog'
 import { policiesText } from './policies-text'
 import { PolicyEditor } from './PolicyEditor'
 import { PolicyRows } from './PolicyRows'
+
+const [consent] = Object.values(consents)
 
 /** The policies of the site, or the version that `edit` names. */
 export function Policies() {
@@ -86,7 +89,12 @@ function PolicyList() {
     await client.invalidateQueries({ queryKey: policiesQuery.queryKey })
   }
 
-  const save = async (names: Names, slug: string, kind?: PolicyKind) => {
+  const save = async (
+    names: Names,
+    slug: string,
+    choice?: string,
+    kind?: PolicyKind,
+  ) => {
     try {
       const saved = await (kind
         ? request<PolicyKind>(`/${kind.id}`, 'PATCH', {
@@ -94,6 +102,7 @@ function PolicyList() {
             ...(slug !== kind.slug && { slug }),
           })
         : request<PolicyKind>('', 'POST', { names, slug }))
+      if (choice) await consent?.saveKind(saved.id, choice)
       await reload()
       close()
       showToast(kind ? words.changed : words.added)
@@ -196,7 +205,7 @@ function PolicyList() {
           kind={renamed}
           languages={languages}
           onClose={close}
-          onSave={(names, slug) => save(names, slug, renamed)}
+          onSave={(names, slug, choice) => save(names, slug, choice, renamed)}
           taken={(kinds ?? [])
             .filter((one) => one !== renamed)
             .map(({ slug }) => slug)}

@@ -28,12 +28,20 @@ export interface ActivityRecord {
 export type People = Record<string, string | null>
 
 export interface Described {
+  /** Who did it, where that is neither an administrator nor the server. */
+  by?: string
   /** What someone looked for, for files. */
   conditions?: string
+  /** What people should know about records like this one. */
+  hint?: string
+  /** What else there is to tell, below the notes. */
+  more?: SettingNote[]
   /** Numbers of the responses in a file. */
   numbers?: { count: number; list: string }
   /** What changed, or why. One line each where there is room. */
   notes: string[]
+  /** A page that tells more. */
+  open?: { href: string; label: string }
   /** The same in one line, or empty if there is nothing to tell. */
   short: string
   /** What it was done to, without how many there were. */
@@ -65,7 +73,7 @@ export interface SettingWords {
   unit?: string
   /** Whether the label says nothing that the value does not. */
   unnamed?: boolean
-  /** For values that are neither a number, a text, nor a switch. */
+  /** For values that are neither a number nor a switch. A text may stand for itself. */
   words?: (value: unknown) => string
 }
 
@@ -77,8 +85,14 @@ export interface ActivityTools {
     title: string,
     changes: SettingChange[],
   ) => Described
-  /** Adds how much was in a file, and why someone made it. */
-  file: (described: Described) => Described
+  /**
+   * Adds how much was in a file, and why someone made it. `words` are for files of
+   * something else than responses.
+   */
+  file: (
+    described: Described,
+    words?: { conditions?: string[]; count: (count: number) => string },
+  ) => Described
   locale: Locale
   /** What it was done to, and what changed. */
   on: (
@@ -284,6 +298,48 @@ export interface ImageLibrary {
   useImageInfo: (
     reference: string,
   ) => { originalName: string; sizeBytes: number } | undefined
+}
+
+/**
+ * `ui/consent.tsx`: what people of the site are asked about a text such as the terms. The
+ * screens of whichever plugin has these texts show it, and store it once they have saved
+ * the text itself.
+ */
+export interface PluginConsent {
+  /** What to choose for a kind of text, in the dialog that names it. */
+  KindField: ComponentType<{
+    /** Left out for a new one. */
+    id?: string
+    onChange: (choice: string) => void
+    /** What someone has chosen. Nothing until then. */
+    value?: string
+  }>
+  /** Whether a version asks everyone again. Nothing where it makes no difference. */
+  VersionField: ComponentType<{
+    asksAgain: boolean
+    /** ID of the kind. */
+    kind: string
+    onChange?: (asksAgain: boolean) => void
+  }>
+  /** What to know before a version takes effect. Nothing if nobody has to agree. */
+  VersionWarning: ComponentType<{
+    asksAgain: boolean
+    /** Once it is saved, not on a day to come. */
+    atOnce: boolean
+    /** Whether there is none before it. */
+    first: boolean
+    /** ID of the kind. */
+    kind: string
+  }>
+  /** What a new kind begins with. */
+  begin: string
+  /** Whether a version asks everyone again, by its ID. */
+  readVersion: (id: string) => Promise<boolean>
+  /** What another name of a kind does not change. */
+  renameNote: Record<Locale, string>
+  saveKind: (id: string, choice: string) => Promise<void>
+  /** Only before the version takes effect. */
+  saveVersion: (id: string, asksAgain: boolean) => Promise<void>
 }
 
 export interface ImagePickerProps {

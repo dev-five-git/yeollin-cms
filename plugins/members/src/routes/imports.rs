@@ -20,6 +20,9 @@ pub struct ImportRulesResponse {
     /// Rows without `username` if people sign in with their email.
     pub usernames: Usernames,
     pub most_rows: usize,
+    /// Whether the settings have the page where members choose a password. Nobody can be
+    /// registered without it.
+    pub has_reset_url: bool,
 }
 
 #[derive(Debug, Deserialize, Schema)]
@@ -121,8 +124,12 @@ pub async fn member_import_rules(
     Extension(current): Extension<CurrentUser>,
 ) -> Result<Json<ImportRulesResponse>, PluginError> {
     current.require_staff()?;
-    let usernames = MemberSettings::read(&db).await?.usernames;
-    Ok(Json(ImportRulesResponse { usernames, most_rows: MOST_ROWS }))
+    let settings = MemberSettings::read(&db).await?;
+    Ok(Json(ImportRulesResponse {
+        usernames: settings.usernames,
+        most_rows: MOST_ROWS,
+        has_reset_url: !settings.reset_url.is_empty(),
+    }))
 }
 
 /// Begin to check the rows of a file. Nobody is registered yet.
@@ -140,6 +147,7 @@ pub async fn start_member_import(
         return Err(PluginError::bad_request(format!("A file has at most {MOST_ROWS} rows"))
             .with_code("TOO_MANY_ROWS"));
     }
+    importing::needs_page(&MemberSettings::read(&db).await?)?;
     let id = importing::start(db, current.sub.clone(), request.rows);
     shown(id, &current.sub)
 }

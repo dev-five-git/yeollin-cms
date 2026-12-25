@@ -476,8 +476,19 @@ pub(crate) async fn register(events: EventBus, id: &str, by: &str) -> PluginResu
     Ok(())
 }
 
+/// They choose their password on that page, so nobody could sign in without it. Their number
+/// also decides what people sign in with, which someone has to have thought about first.
+pub(crate) fn needs_page(settings: &MemberSettings) -> PluginResult<()> {
+    if settings.reset_url.is_empty() {
+        return Err(PluginError::conflict("The settings need the page for a new password first")
+            .with_code("RESET_URL_MISSING"));
+    }
+    Ok(())
+}
+
 async fn register_all(events: &EventBus, findings: &Findings, by: &str) -> PluginResult<bool> {
     let mut transaction = events.begin().await?;
+    needs_page(&MemberSettings::read(transaction.connection()).await?)?;
     if !is_still_right(transaction.connection(), findings).await? {
         return Ok(false);
     }

@@ -110,6 +110,7 @@ function ExportForm({ note, onExport }: ExportDialogProps) {
           id="export-detail"
           label={words.detail}
           maxLength={MAX_DETAIL}
+          note={words.detailNote}
           onChange={setDetail}
           optional={reason === 'other' ? undefined : words.optional}
           value={detail}

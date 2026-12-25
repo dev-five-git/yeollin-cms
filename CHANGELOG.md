@@ -12,7 +12,6 @@ The project is pre-1.0, so breaking changes can appear in any release.
 - **Take vespera 0.11 in your application too**: `vespera = "0.11"` in its `Cargo.toml`, then `cargo update`. With 0.10 beside it Cargo builds two versions and the types do not match. `VESPERA_TARGET_DIR` in `.cargo/config.toml` is no longer needed.
 - **Plugins of your own that use vespertide should take 0.5**: a migration that adds a constraint with 0.3 can delete valid rows, and leaves the checks of a model out of new tables. Tables that exist do not get those checks by themselves.
 - **Commit the `yeollin.lock` that the next build writes next to your application**, and deploy with `yeollin build --locked`. Until then a build takes the latest packages that fit, as before.
-- `takes_mail` of a plugin that sends mails is a `MailCarrier` with `take` and `state` now, instead of a function.
 - `takes_mail` of a plugin that sends mails is a `MailCarrier` with `take`, `forget`, and `state` now, instead of a function. A `Mail` needs `person`, and a `JobContext` has a `mailer`.
 - **Changing `JWT_SECRET` now also means entering the password for mails and the signing secrets of webhooks again.** So does restoring a backup on a server with another one. Until then mails fail and webhooks stop, and their history says why. The first start after the upgrade encrypts the secrets of the webhooks that exist. Older backups still have them readable. A `JobContext` has `seal` now.
 - `restore` functions of a `TrashKind` take one `Restoring` with `item`, `actor`, and `slug` instead of three arguments, and answer `Restored::Done` instead of nothing.
@@ -61,7 +60,8 @@ The project is pre-1.0, so breaking changes can appear in any release.
 - `yeollin.lock` keeps the versions of the packages that the screens are built with, so the same commit gives the same admin again. `yeollin build --locked` installs exactly these, and fails if the file is missing or out of date.
 - `needs` of a plugin names others that it cannot do without. `yeollin build` refuses an application without them.
 - Mails that are only of use for a while, such as with a link for another password, go out before all others.
-- **The `members` plugin lets people join a site**, sign in, and leave, through the public API. They agree to the policies that need it when they join, are asked again after a new version, and can take back what was optional. It comes without pages in the admin for now. See [Members](docs/members.md).
+- **The `members` plugin lets people join a site**, sign in, and leave, through the public API. They agree to the policies that need it when they join, are asked again after a new version, and can take back what was optional. In the admin, all administrators find members, see what is known about one, keep someone out for a while, write notes, and register many from an Excel file. The settings and ending a membership are for administrators only. See [Members](docs/members.md).
+- `ui/consent.tsx` of a plugin adds to the *Terms and policies* page what people of the site are asked about each text.
 - `PluginError::invalid_fields` tells everything that is wrong with what someone entered, by field, in `problems`.
 - `Erasure::remember` for plugins that erase personal data. The server lists what is gone in `erasures.jsonl` in the runtime storage, beside the database, so that it can stay gone after someone restores a backup.
 - An application can live in a repository of its own and take the framework and its plugins from git. `yeollin plugin add <name>` adds a plugin of the framework from the same place as `yeollin-app`, `yeollin plugin doctor` knows such plugins, and `yeollin init` finds the types of the project it runs in. See [Your own repository](docs/your-own-repository.md).
@@ -204,6 +204,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 - The routes of a plugin that `yeollin init` creates are at `/api/<name>`. They were at `/api/<name>/api/<name>`. The example route also asks for a role now, and the created files pass the lint rules.
 - `yeollin plugin add` keeps the order of the plugins, which people see in the menu, instead of sorting them.
 - `yeollin dev` ends when one of its servers does, instead of hanging.
+- On an iPhone the choices of the first field no longer open by themselves when a dialog comes up, such as the one that asks why you export personal data. They covered its title.
 - The reason why something cannot be sent again no longer covers the buttons above. It only comes up for the mouse and the keyboard, in the history of webhooks too.
 - The activity log calls what people did with the order, categories, and positions of banners, popups, FAQs, and policies by its name, such as *Changed*, instead of *Other*, and finds it by that.
 - A menu in which nobody can choose anything closes with Esc.

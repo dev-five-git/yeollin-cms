@@ -148,7 +148,7 @@ export function PolicyRows({
             : []),
           {
             icon: <PencilSimpleIcon size={20} />,
-            label: text.kind.rename,
+            label: text.kind.edit,
             onSelect: () => onRename(kind),
           },
           {

@@ -34,6 +34,8 @@ export interface EntryColumn<T> {
   key: string
   /** People can sort by it. */
   sort?: ListQuery['sort']
+  /** The latest come first, and nobody can change that. */
+  sorted?: boolean
   title: string
   /** One column goes without, and takes what the others leave. */
   width?: string
@@ -169,15 +171,17 @@ export function EntryTable<T extends { id: string }>({
   label,
   minW,
   nameOf,
+  none,
   onClear,
   onRetry,
-  onSort,
+  onSort = () => {},
   query,
   rowAction,
   rowHeight,
   selection,
   stale,
   total,
+  totalText,
 }: {
   addressOf: (id: string) => string
   /** The same entry on small screens. */
@@ -196,24 +200,31 @@ export function EntryTable<T extends { id: string }>({
   /** Below this the table scrolls sideways. */
   minW: string
   nameOf: (entry: T) => string
+  /** Nothing fits the filters, where the usual words do not say it well. */
+  none?: string
   /** Look at everything again. */
   onClear: () => void
   onRetry: () => void
-  onSort: (values: Pick<ListQuery, 'order' | 'sort'>) => void
-  query: ListQuery
+  onSort?: (values: Pick<ListQuery, 'order' | 'sort'>) => void
+  /** Only for columns that people can sort by. */
+  query?: ListQuery
   /** A button at the end of a row, with a name for the column. */
   rowAction?: { of: (entry: T) => ReactNode; title: string }
   rowHeight: string
-  selection: Selection<T>
+  /** Left out where there is nothing to do with several of them. */
+  selection?: Selection<T>
   /** The entries are still those of the page before. */
   stale: boolean
   total: number
+  /** The total in words, where the usual ones do not fit. */
+  totalText?: string
 }) {
   const locale = useLocale()
   const words = listText(locale)
   const router = useRouter()
   const rows = entries ?? []
-  const { chosen, has, toggle } = selection
+  const chosen = selection?.chosen ?? []
+  const has = (id: string) => Boolean(selection?.has(id))
 
   const all = rows.length > 0 && chosen.length === rows.length
   const selectAll = (visible: boolean) => (
@@ -222,7 +233,7 @@ export function EntryTable<T extends { id: string }>({
       checked={all}
       indeterminate={chosen.length > 0 && !all}
       onChange={(on) =>
-        toggle(
+        selection?.toggle(
           rows.map(({ id }) => id),
           on,
         )
@@ -235,13 +246,13 @@ export function EntryTable<T extends { id: string }>({
     <Checkbox
       aria-label={words.select(nameOf(entry))}
       checked={has(entry.id)}
-      onChange={(on) => toggle([entry.id], on)}
+      onChange={(on) => selection?.toggle([entry.id], on)}
     />
   )
   const sortState = (sort: ListQuery['sort']) =>
-    query.sort !== sort
+    query?.sort !== sort
       ? 'none'
-      : query.order === 'asc'
+      : query?.order === 'asc'
         ? 'ascending'
         : 'descending'
 
@@ -261,7 +272,10 @@ export function EntryTable<T extends { id: string }>({
         </Button>
       </ListMessage>
     ) : !entries || total > 0 || stale ? null : filtered ? (
-      <ListMessage icon={<MagnifyingGlassIcon size={24} />} title={words.none}>
+      <ListMessage
+        icon={<MagnifyingGlassIcon size={24} />}
+        title={none ?? words.none}
+      >
         <Button onClick={onClear} variant="secondary">
           {words.clear}
         </Button>
@@ -276,11 +290,11 @@ export function EntryTable<T extends { id: string }>({
         <Flex
           alignItems="center"
           display={['flex', 'none']}
-          justifyContent="space-between"
+          justifyContent={selection ? 'space-between' : 'flex-end'}
         >
-          {selectAll(true)}
+          {selection && selectAll(true)}
           <Text color="$caption" typography="caption">
-            {words.total(total)}
+            {totalText ?? words.total(total)}
           </Text>
         </Flex>
       )}
@@ -317,38 +331,55 @@ export function EntryTable<T extends { id: string }>({
             >
               <thead>
                 <Box as="tr" bg="$gray100" h="48px">
-                  <Box
-                    {...cell}
-                    as="th"
-                    borderColor="$border"
-                    pr="0"
-                    scope="col"
-                    w="48px"
-                  >
-                    {selectAll(false)}
-                  </Box>
-                  {columns.map(({ key, sort, title, width = 'auto' }) => (
+                  {selection && (
                     <Box
-                      key={key}
                       {...cell}
-                      aria-sort={sort && sortState(sort)}
                       as="th"
                       borderColor="$border"
-                      color="$text"
+                      pr="0"
                       scope="col"
-                      styleVars={{ width }}
-                      typography="body700"
-                      w="var(--width)"
+                      w="48px"
                     >
-                      {sort ? (
-                        <SortButton onSort={onSort} query={query} sort={sort}>
-                          {title}
-                        </SortButton>
-                      ) : (
-                        title
-                      )}
+                      {selectAll(false)}
                     </Box>
-                  ))}
+                  )}
+                  {columns.map(
+                    ({ key, sort, sorted, title, width = 'auto' }) => (
+                      <Box
+                        key={key}
+                        {...cell}
+                        aria-sort={
+                          sort
+                            ? sortState(sort)
+                            : sorted
+                              ? 'descending'
+                              : undefined
+                        }
+                        as="th"
+                        borderColor="$border"
+                        color="$text"
+                        scope="col"
+                        styleVars={{ width }}
+                        typography="body700"
+                        w="var(--width)"
+                      >
+                        {sort && query ? (
+                          <SortButton onSort={onSort} query={query} sort={sort}>
+                            {title}
+                          </SortButton>
+                        ) : sorted ? (
+                          <Flex alignItems="center" gap="4px">
+                            {title}
+                            <Flex color="$link">
+                              <ArrowDownIcon aria-hidden="true" size={16} />
+                            </Flex>
+                          </Flex>
+                        ) : (
+                          title
+                        )}
+                      </Box>
+                    ),
+                  )}
                   {rowAction && (
                     <Box
                       {...cell}
@@ -373,7 +404,11 @@ export function EntryTable<T extends { id: string }>({
                       <Box
                         {...cell}
                         as="td"
-                        colSpan={columns.length + (rowAction ? 2 : 1)}
+                        colSpan={
+                          columns.length +
+                          (rowAction ? 1 : 0) +
+                          (selection ? 1 : 0)
+                        }
                       >
                         <Skeleton height="12px" width="320px" />
                       </Box>
@@ -395,9 +430,11 @@ export function EntryTable<T extends { id: string }>({
                     }}
                     styleVars={{ row: rowHeight }}
                   >
-                    <Box {...cell} as="td" pr="0">
-                      {select(entry)}
-                    </Box>
+                    {selection && (
+                      <Box {...cell} as="td" pr="0">
+                        {select(entry)}
+                      </Box>
+                    )}
                     {columns.map((column) => (
                       <Box key={column.key} {...cell} as="td">
                         <TintedGround tinted={has(entry.id)}>
@@ -450,9 +487,11 @@ export function EntryTable<T extends { id: string }>({
                 gap="12px"
                 p="16px"
               >
-                <Box flexShrink={0} pt="2px">
-                  {select(entry)}
-                </Box>
+                {selection && (
+                  <Box flexShrink={0} pt="2px">
+                    {select(entry)}
+                  </Box>
+                )}
                 <VStack flex="1" gap="6px" minW="0">
                   <TintedGround tinted={has(entry.id)}>
                     {card(entry)}

@@ -8,13 +8,12 @@ const subscribe = (listener: () => void) => {
   return () => query.removeEventListener('change', listener)
 }
 
+/** The same as `useHovers`, for once. */
+export const hovers = () => window.matchMedia(HOVERS).matches
+
 /**
  * Whether people point at things before they press them. Where they do not, iPhones take
  * the first touch for pointing if something comes up then, and only press with the next.
  */
 export const useHovers = () =>
-  useSyncExternalStore(
-    subscribe,
-    () => window.matchMedia(HOVERS).matches,
-    () => true,
-  )
+  useSyncExternalStore(subscribe, hovers, () => true)

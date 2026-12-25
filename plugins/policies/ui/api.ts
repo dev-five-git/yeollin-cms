@@ -40,6 +40,8 @@ export interface PolicyFields {
 }
 
 export interface Version extends EntryItem {
+  /** Whether people have to agree again, where a plugin asks them. */
+  asksAgain?: boolean
   effectiveOn: string | null
   endedOn: string | null
   fields: PolicyFields

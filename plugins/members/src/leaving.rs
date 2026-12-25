@@ -137,6 +137,11 @@ pub(crate) async fn leave(
     traces: Traces,
     by: Option<(&str, &str)>,
 ) -> PluginResult<()> {
+    let own = accounts::Entity::find_by_id(&member.id).filter(accounts::Column::LeftAt.is_null());
+    if own.one(db).await?.is_none() {
+        // Someone else was faster.
+        return Err(PluginError::not_found("Member not found").with_code("UNKNOWN_MEMBER"));
+    }
     if let Some(digest) = traces.username {
         retired_usernames::Entity::insert(retired_usernames::ActiveModel {
             digest: Set(digest),
@@ -165,7 +170,7 @@ pub(crate) async fn leave(
     let Some(erase_at) = leaving.erase_at else {
         return erase(db, mailer, &member.id, leaving).await;
     };
-    let left = accounts::Entity::update_many()
+    accounts::Entity::update_many()
         .set(accounts::ActiveModel {
             // Others can have the address from now on, and nobody signs in with these.
             username_key: Set(None),
@@ -178,12 +183,8 @@ pub(crate) async fn leave(
             ..Default::default()
         })
         .filter(accounts::Column::Id.eq(&member.id))
-        .filter(accounts::Column::LeftAt.is_null())
         .exec(db)
         .await?;
-    if left.rows_affected == 0 {
-        return Err(PluginError::not_found("Member not found").with_code("UNKNOWN_MEMBER"));
-    }
     logins::Entity::update_many()
         .col_expr(logins::Column::SubjectKey, Expr::value(None::<String>))
         .col_expr(logins::Column::RefreshToken, Expr::value(None::<String>))
@@ -433,11 +434,13 @@ mod tests {
         assert_eq!(barred::Entity::find().count(&db).await.unwrap(), 2, "not the other one");
     }
 
+    #[rstest]
+    #[case::erased_at_once(None)]
+    #[case::kept_for_a_month(Some(Duration::days(30)))]
     #[tokio::test]
-    async fn nobody_leaves_twice() {
+    async fn nobody_leaves_twice(#[case] kept: Option<Duration>) {
         let db = site().await;
         let one = join(&db, "one").await;
-        let kept = Some(Duration::days(30));
         let leaving = go(&db, &one, kept).await;
         let digester = Digester::of_site(&db).await.unwrap();
         let traces = Traces::of(&db, &digester, &one, &leaving).await.unwrap();
