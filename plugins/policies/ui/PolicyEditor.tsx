@@ -26,6 +26,7 @@ import { nativeName } from '@/lib/content-edit'
 import { todayAt } from '@/lib/days'
 import { useVisit } from '@/lib/leave'
 import { useLocale } from '@/lib/locale'
+import type { RequestNumber } from '@/lib/make-once'
 import { nameOf } from '@/lib/names'
 import { plainText, type RichText } from '@/lib/rich-text'
 import { siteLanguagesQuery, siteQuery } from '@/lib/site'
@@ -69,10 +70,11 @@ const request: EntryRequest = async <T,>(
   path: string,
   method = 'GET',
   body?: object,
+  number?: RequestNumber,
 ): Promise<T> => {
   const isVersion = /^\/[^/]+$/.test(path)
   if (!consent || (path !== '' && !isVersion) || method === 'DELETE') {
-    return versionRequest<T>(path, method, body)
+    return versionRequest<T>(path, method, body, number)
   }
   if (method === 'GET') {
     const id = path.slice(1)
@@ -101,13 +103,11 @@ const request: EntryRequest = async <T,>(
   }
   // Every version asks again unless someone says otherwise.
   if (asksAgain !== false) {
-    const version = await versionRequest<Version>('', method, {
-      ...rest,
-      ...changesDay,
-    })
+    const day = { ...rest, ...changesDay }
+    const version = await versionRequest<Version>('', method, day, number)
     return { ...version, asksAgain: true } as T
   }
-  const version = await versionRequest<Version>('', method, rest)
+  const version = await versionRequest<Version>('', method, rest, number)
   let saved = { ...version, asksAgain: true }
   try {
     await consent.saveVersion(version.id, false)

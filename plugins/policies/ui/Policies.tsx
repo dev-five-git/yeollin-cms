@@ -19,6 +19,7 @@ import { ListPages } from '@/components/list/ListPages'
 import { ContentRequestError, forgetLists } from '@/lib/content'
 import { beside, focusFirst } from '@/lib/focus'
 import { useLocale } from '@/lib/locale'
+import { changedFields, useMakeOnce } from '@/lib/make-once'
 import { changedNames, nameOf, type Names } from '@/lib/names'
 import { siteLanguagesQuery } from '@/lib/site'
 import { dismissError, showToast } from '@/lib/toast'
@@ -82,6 +83,7 @@ function PolicyList() {
     { kind: PolicyKind; what: 'delete' | 'rename' } | { what: 'add' } | null
   >(null)
   const [busy, setBusy] = useState(false)
+  const once = useMakeOnce<{ names: Names; slug: string }>()
 
   const close = () => setAsking(null)
   const reload = async () => {
@@ -101,7 +103,16 @@ function PolicyList() {
             names: changedNames(kind.names, names),
             ...(slug !== kind.slug && { slug }),
           })
-        : request<PolicyKind>('', 'POST', { names, slug }))
+        : once.make(
+            { names, slug },
+            {
+              changed: changedFields,
+              create: (wanted, number) =>
+                request<PolicyKind>('', 'POST', wanted, number),
+              goOn: (id, changes) =>
+                request<PolicyKind>(`/${id}`, 'PATCH', changes),
+            },
+          ))
       if (choice) await consent?.saveKind(saved.id, choice)
       await reload()
       close()
@@ -143,7 +154,10 @@ function PolicyList() {
     <Button
       data-add="policy"
       icon={<PlusIcon aria-hidden="true" size={20} />}
-      onClick={() => setAsking({ what: 'add' })}
+      onClick={() => {
+        once.forget()
+        setAsking({ what: 'add' })
+      }}
     >
       {text.add}
     </Button>

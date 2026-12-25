@@ -38,6 +38,7 @@ import {
   withNames,
 } from '@/lib/content-edit'
 import { useLocale } from '@/lib/locale'
+import { useMakeOnce } from '@/lib/make-once'
 import { useCurrentUser } from '@/lib/session'
 import { siteLanguagesQuery } from '@/lib/site'
 import { dismissError, showToast } from '@/lib/toast'
@@ -46,6 +47,7 @@ import {
   createForm,
   type FieldKind,
   type Form,
+  type FormChanges,
   formQuery,
   FormRequestError,
   formsQuery,
@@ -195,6 +197,9 @@ function Editor({
   /** The numbers have to be there before it can be saved. */
   const [saving, setSaving] = useState<'checking' | 'saving'>()
   const sending = useRef(false)
+  const once = useMakeOnce<FormChanges>()
+  /** ID of a new one that the server has, although its answer got lost. */
+  const made = useRef<string>(undefined)
 
   const before = changesOf(start, languages)
   const changes = changesOf(draft, languages)
@@ -247,8 +252,21 @@ function Editor({
         return
       }
       setSaving('saving')
-      if (!form) await createForm(changes)
-      else if (changed) {
+      if (!form) {
+        await once.make(changes, {
+          changed: (sent, now) =>
+            onlyParts(now, changedParts(sent, now, languages), languages),
+          create: createForm,
+          goOn: (id, since) => {
+            made.current = id
+            const revisions = parts.map((part) => [
+              part,
+              seen.find((item) => item.part === part)?.edit.revision ?? 0,
+            ])
+            return updateForm(id, since, Object.fromEntries(revisions))
+          },
+        })
+      } else if (changed) {
         const base = Object.fromEntries(
           parts.map((part) => [
             part,
@@ -320,9 +338,10 @@ function Editor({
   }
 
   const compare = async () => {
-    if (!form || !conflict) return
+    const id = form?.id ?? made.current
+    if (!id || !conflict) return
     try {
-      const latest = await loadForm(form.id)
+      const latest = await loadForm(id)
       const shown = conflict.items.map(({ part }) => part)
       setConflict({
         differences: differencesIn(

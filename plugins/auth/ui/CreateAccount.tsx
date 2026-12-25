@@ -7,6 +7,7 @@ import { Button } from '@/components/common/Button'
 import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
 import { RadioGroup } from '@/components/common/RadioGroup'
 import { TextField } from '@/components/common/TextField'
+import { useRequestNumber } from '@/lib/make-once'
 import { showToast } from '@/lib/toast'
 
 import {
@@ -52,6 +53,7 @@ function AccountForm({ onCreated, text }: Props) {
   const [role, setRole] = useState<Role>('user')
   const [errors, setErrors] = useState<{ name?: string; username?: string }>({})
   const [pending, setPending] = useState(false)
+  const number = useRequestNumber()
 
   const refuse = (found: typeof errors) => {
     setErrors(found)
@@ -76,11 +78,10 @@ function AccountForm({ onCreated, text }: Props) {
     setPending(true)
     try {
       onCreated(
-        await createAdministrator({
-          name: name.trim(),
-          role,
-          username: username.trim(),
-        }),
+        await createAdministrator(
+          { name: name.trim(), role, username: username.trim() },
+          number,
+        ),
       )
     } catch (error) {
       setPending(false)

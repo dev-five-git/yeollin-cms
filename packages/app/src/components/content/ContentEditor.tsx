@@ -55,6 +55,7 @@ import {
 } from '@/lib/content-edit'
 import { ImagePicker, useAltRequired } from '@/lib/images'
 import { useLocale } from '@/lib/locale'
+import { AlreadyMade, useNumbers } from '@/lib/make-once'
 import type { RichText } from '@/lib/rich-text'
 import { siteLanguagesQuery, siteQuery } from '@/lib/site'
 import { dismissError, showToast } from '@/lib/toast'
@@ -170,6 +171,27 @@ const withArrived = (
   }
 }
 
+const goneAsNull = (cause: unknown) => {
+  if (
+    cause instanceof ContentRequestError &&
+    [404, 410].includes(cause.status)
+  ) {
+    return null
+  }
+  throw cause
+}
+
+/** As the request has made it, before anyone else could change it. */
+const asMade = (entry: ContentEntry): ContentEntry => ({
+  ...entry,
+  contentEdit: { ...entry.contentEdit, revision: 0 },
+  mediaEdit: { ...entry.mediaEdit, revision: 0 },
+  ...(entry.own && {
+    own: { ...entry.own, edit: { ...entry.own.edit, revision: 0 } },
+  }),
+  slugEdit: { ...entry.slugEdit, revision: 0 },
+})
+
 /** The state of `now` with the content of `entry`, and the edits which that was from. */
 const withContentOf = (
   entry: ContentEntry,
@@ -263,6 +285,7 @@ export function ContentEditor({
   const sending = useRef(false)
   /** By language, all of them until one is answered. */
   const unsure = useRef<Record<string, Unsure[]>>({})
+  const numbers = useNumbers()
   /** The button that stays, but loses the focus while nobody can press it. */
   const pressed = useRef<Element | null>(null)
   useEffect(() => {
@@ -560,8 +583,38 @@ export function ContentEditor({
       options.shown?.[language]?.find((item) => item.part === part)?.edit
         .revision ?? known
     try {
-      const before = entry
-      const sentBefore = unsure.current[owner]
+      const make = async () => {
+        expect(owner, { draft, slug: own ? undefined : slug, values })
+        const place = own ? { ...own.place, ...requestOf(values) } : { slug }
+        const body = { ...draft, ...place }
+        const answer = await mutate<unknown>(apiPath, 'POST', body, numbers.now)
+        numbers.next()
+        return parse(answer)
+      }
+      let made: ContentEntry | null = null
+      let before = entry
+      if (!before) {
+        setPending(options)
+        try {
+          made = await make()
+        } catch (cause) {
+          if (!(cause instanceof AlreadyMade)) throw cause
+          // Only the answer to an earlier request got lost.
+          const now = await loadEntry(apiPath, cause.id, parse).catch(
+            goneAsNull,
+          )
+          if (now) {
+            before = asMade(now)
+            setEntry(before)
+          } else {
+            // Someone has deleted it since.
+            unsure.current = {}
+            numbers.next()
+            made = await make()
+          }
+        }
+      }
+      const sentBefore = before && unsure.current[owner]
       const latest =
         before && sentBefore && (await loadEntry(apiPath, before.id, parse))
       const known =
@@ -585,15 +638,8 @@ export function ContentEditor({
       setConflict(null)
       setPending(options)
       if (options.next === 'ask') pressed.current = document.activeElement
-      let current = known
-      if (!current) {
-        current = parse(
-          await mutate<unknown>(apiPath, 'POST', {
-            ...draft,
-            ...(own ? { ...own.place, ...requestOf(values) } : { slug }),
-          }),
-        )
-      } else {
+      let current = made ?? known
+      if (!made && current) {
         const saved = current.own?.values
         const chosen = Object.fromEntries(
           Object.entries(values).filter(

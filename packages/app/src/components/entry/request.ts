@@ -1,12 +1,18 @@
 import { isRecord, requestError } from '@/lib/content'
+import type { RequestNumber } from '@/lib/make-once'
 
 /** Sends a request below an address, and fails with what the server says about it. */
 export const requestTo =
   (address: string) =>
-  async <T>(path: string, method = 'GET', body?: object): Promise<T> => {
+  async <T>(
+    path: string,
+    method = 'GET',
+    body?: object,
+    number?: RequestNumber,
+  ): Promise<T> => {
     const response = await fetch(`${address}${path}`, {
       body: body && JSON.stringify(body),
-      headers: body ? { 'Content-Type': 'application/json' } : undefined,
+      headers: body && { 'Content-Type': 'application/json', ...number },
       method,
     })
     if (!response.ok) throw await requestError(response, 'The request failed.')

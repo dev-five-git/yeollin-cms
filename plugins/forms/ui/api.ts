@@ -2,6 +2,7 @@ import { keepPreviousData, queryOptions } from '@tanstack/react-query'
 
 import type { ContentEdit } from '@/lib/content-edit'
 import type { ExportReason } from '@/lib/export-reason'
+import { type RequestNumber, throwIfMade } from '@/lib/make-once'
 import { saveFile } from '@/lib/save-file'
 
 export type FieldKind =
@@ -153,6 +154,7 @@ async function answer(path: string, init?: RequestInit) {
     string,
     unknown
   > | null
+  throwIfMade(body ?? {})
   throw new FormRequestError(response.status, body ?? {})
 }
 
@@ -215,14 +217,20 @@ export type FormChanges = Pick<
   | 'successMessageTranslations'
 >
 
-const send = (path: string, method: 'POST' | 'PUT', body: unknown) =>
+const send = (
+  path: string,
+  method: 'POST' | 'PUT',
+  body: unknown,
+  number?: RequestNumber,
+) =>
   request<Form>(path, {
     body: JSON.stringify(body),
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...number },
     method,
   })
 
-export const createForm = (form: FormChanges) => send('', 'POST', form)
+export const createForm = (form: FormChanges, number: RequestNumber) =>
+  send('', 'POST', form, number)
 
 /** `base` has the revisions of the parts as they were on the screen. */
 export const updateForm = (

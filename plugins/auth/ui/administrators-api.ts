@@ -1,5 +1,7 @@
 import { queryOptions } from '@tanstack/react-query'
 
+import { type RequestNumber, throwIfMade } from '@/lib/make-once'
+
 export type Role = 'admin' | 'user'
 
 export interface Administrator {
@@ -33,14 +35,18 @@ async function request<T>(
   path: string,
   method = 'GET',
   body?: object,
+  number?: RequestNumber,
 ): Promise<T> {
   const response = await fetch(`/api/auth/users${path}`, {
     body: body && JSON.stringify(body),
-    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    headers: body && { 'Content-Type': 'application/json', ...number },
     method,
   })
   const answer = await response.json()
-  if (!response.ok) throw new AdministratorError(response.status, answer.code)
+  if (!response.ok) {
+    throwIfMade(answer)
+    throw new AdministratorError(response.status, answer.code)
+  }
   return answer
 }
 
@@ -51,11 +57,11 @@ export const administratorsQuery = queryOptions({
   staleTime: 0,
 })
 
-export const createAdministrator = (account: {
-  name: string
-  role: Role
-  username: string
-}) => request<TemporaryPassword>('', 'POST', account)
+/** The server goes on by itself with one whose answer got lost, for the password in it. */
+export const createAdministrator = (
+  account: { name: string; role: Role; username: string },
+  number: RequestNumber,
+) => request<TemporaryPassword>('', 'POST', account, number)
 
 export const changeRole = (id: number, role: Role) =>
   request<Administrator>(`/${id}`, 'PATCH', { role })

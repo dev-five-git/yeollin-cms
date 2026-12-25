@@ -6,6 +6,7 @@ import {
 } from '@tanstack/react-query'
 
 import type { ContentEdit } from './content-edit'
+import { type RequestNumber, throwIfMade } from './make-once'
 import { OVERVIEW_KEY } from './overview'
 
 export type LanguageState = 'complete' | 'draft' | 'missing' | 'outdated'
@@ -156,6 +157,7 @@ export async function requestError(
   fallback: string,
 ): Promise<ContentRequestError> {
   const body = (await response.json().catch(() => null)) as unknown
+  if (isRecord(body)) throwIfMade(body)
   const message =
     isRecord(body) && typeof body.error === 'string' ? body.error : fallback
   return new ContentRequestError(
@@ -201,11 +203,14 @@ async function mutate<T>(
   path: string,
   method: string,
   body?: unknown,
+  number?: RequestNumber,
 ): Promise<T> {
   const response = await fetch(path, {
     body: body === undefined ? undefined : JSON.stringify(body),
     headers:
-      body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      body === undefined
+        ? undefined
+        : { 'Content-Type': 'application/json', ...number },
     method,
   })
   if (!response.ok) {
@@ -229,9 +234,14 @@ export function forgetLists(client: QueryClient) {
 /** Sends a change of an entry. */
 export function useMutate() {
   const client = useQueryClient()
-  return async <T>(path: string, method: string, body?: unknown) => {
+  return async <T>(
+    path: string,
+    method: string,
+    body?: unknown,
+    number?: RequestNumber,
+  ) => {
     try {
-      return await mutate<T>(path, method, body)
+      return await mutate<T>(path, method, body, number)
     } finally {
       forgetLists(client)
     }

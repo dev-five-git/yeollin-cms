@@ -1,5 +1,7 @@
 import { keepPreviousData, queryOptions } from '@tanstack/react-query'
 
+import { type RequestNumber, throwIfMade } from '@/lib/make-once'
+
 /** What someone chooses about a redirect. */
 export interface RedirectDraft {
   destinationPath: string
@@ -32,14 +34,16 @@ async function request<T>(
   path: string,
   method = 'GET',
   body?: object,
+  number?: RequestNumber,
 ): Promise<T> {
   const response = await fetch(`/api/redirects${path}`, {
     body: body && JSON.stringify(body),
-    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    headers: body && { 'Content-Type': 'application/json', ...number },
     method,
   })
   const answer = await response.json()
   if (!response.ok) {
+    throwIfMade(answer)
     throw new RedirectError(response.status, answer.code, answer.usedBy)
   }
   return answer
@@ -66,8 +70,8 @@ export const redirectsQuery = ({
     staleTime: 0,
   })
 
-export const createRedirect = (draft: RedirectDraft) =>
-  request<Redirect>('', 'POST', draft)
+export const createRedirect = (draft: RedirectDraft, number: RequestNumber) =>
+  request<Redirect>('', 'POST', draft, number)
 
 /** Whatever is left out stays as it is on the server. */
 export const changeRedirect = (id: string, changes: Partial<RedirectDraft>) =>

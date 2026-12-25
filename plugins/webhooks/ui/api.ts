@@ -1,5 +1,7 @@
 import { keepPreviousData, queryOptions } from '@tanstack/react-query'
 
+import { type RequestNumber, throwIfMade } from '@/lib/make-once'
+
 /** What someone chooses about a webhook. */
 export interface WebhookDraft {
   allowPrivateNetworks: boolean
@@ -59,14 +61,18 @@ async function request<T>(
   path: string,
   method = 'GET',
   body?: object,
+  number?: RequestNumber,
 ): Promise<T> {
   const response = await fetch(`/api/webhooks${path}`, {
     body: body && JSON.stringify(body),
-    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    headers: body && { 'Content-Type': 'application/json', ...number },
     method,
   })
   const answer = await response.json()
-  if (!response.ok) throw new WebhookError(response.status, answer.code)
+  if (!response.ok) {
+    throwIfMade(answer)
+    throw new WebhookError(response.status, answer.code)
+  }
   return answer
 }
 
@@ -142,8 +148,8 @@ export const webhookQuery = (id: string | undefined, onGone: () => void) =>
     staleTime: Infinity,
   })
 
-export const createWebhook = (draft: WebhookDraft) =>
-  request<Webhook>('', 'POST', draft)
+export const createWebhook = (draft: WebhookDraft, number: RequestNumber) =>
+  request<Webhook>('', 'POST', draft, number)
 
 /** Whatever is left out stays as it is on the server. */
 export const changeWebhook = (id: string, changes: Partial<WebhookDraft>) =>

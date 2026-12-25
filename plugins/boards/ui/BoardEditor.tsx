@@ -33,6 +33,7 @@ import { pluginText } from '@/components/settings/plugin-text'
 import { forgetLists } from '@/lib/content'
 import { nativeName } from '@/lib/content-edit'
 import { useLocale } from '@/lib/locale'
+import { changedFields, useMakeOnce } from '@/lib/make-once'
 import { nameOf, type Names } from '@/lib/names'
 import { siteLanguagesQuery, siteQuery } from '@/lib/site'
 import { dismissError, showToast } from '@/lib/toast'
@@ -55,6 +56,7 @@ import {
   isSlug,
   MOST_MEGABYTES,
   type SwitchName,
+  withKeysOf,
 } from './board-draft'
 import { boardsText } from './boards-text'
 import { CategoryRows, focusCategory } from './CategoryRows'
@@ -173,6 +175,7 @@ function Editor({
   const [removing, setRemoving] = useState<CategoryDraft | null>(null)
   const [saving, setSaving] = useState(false)
   const sending = useRef(false)
+  const once = useMakeOnce<BoardDraft>()
   const added = useRef(0)
 
   // Others go on to write posts in the meantime.
@@ -217,14 +220,28 @@ function Editor({
     })
   }
 
+  /** The server has it already, but only its answer got lost. */
+  const goOnWith = async (id: string, since: Partial<BoardDraft>) => {
+    const all = await client.fetchQuery(boardsQuery)
+    const made = all.find((one) => one.id === id)
+    if (!made) throw new BoardError(404)
+    const wanted = { ...draftOf(made), ...since }
+    return changeBoard(id, changesOf(withKeysOf(wanted, made), made))
+  }
+
   const send = async () => {
     if (sending.current) return
     sending.current = true
     setSaving(true)
     setDoubts([])
     try {
-      if (!board) await createBoard(changes)
-      else if (changed) {
+      if (!board) {
+        await once.make(draft, {
+          changed: changedFields,
+          create: (_, number) => createBoard(changes, number),
+          goOn: goOnWith,
+        })
+      } else if (changed) {
         await changeBoard(board.id, {
           ...changes,
           ...(changes.slug &&

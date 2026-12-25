@@ -7,6 +7,7 @@ import { Button } from '@/components/common/Button'
 import { LabeledCheckbox } from '@/components/common/LabeledCheckbox'
 import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
 import { TextField } from '@/components/common/TextField'
+import { changedFields, useMakeOnce } from '@/lib/make-once'
 import { showToast } from '@/lib/toast'
 
 import {
@@ -50,6 +51,7 @@ function RedirectForm({ onGone, onSaved, redirect, text }: Props) {
   )
   const [errors, setErrors] = useState<{ from?: string; to?: string }>({})
   const [pending, setPending] = useState(false)
+  const once = useMakeOnce<RedirectDraft>()
 
   const refuse = (found: typeof errors) => {
     setErrors(found)
@@ -74,7 +76,13 @@ function RedirectForm({ onGone, onSaved, redirect, text }: Props) {
     setPending(true)
     try {
       if (redirect) await changeRedirect(redirect.id, changed(redirect, wanted))
-      else await createRedirect(wanted)
+      else {
+        await once.make(wanted, {
+          changed: changedFields,
+          create: createRedirect,
+          goOn: changeRedirect,
+        })
+      }
       onSaved()
     } catch (error) {
       setPending(false)
