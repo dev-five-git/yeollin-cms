@@ -1,0 +1,48 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/migration.schema.json",
+  "actions": [
+    {
+      "columns": [
+        {
+          "name": "id",
+          "nullable": false,
+          "primary_key": {
+            "auto_increment": true
+          },
+          "type": "big_int"
+        },
+        {
+          "comment": "Plugin that it belongs to",
+          "name": "owner",
+          "nullable": false,
+          "type": "text"
+        },
+        {
+          "comment": "A random one that nobody else gets, so it tells nothing about a person",
+          "name": "record_id",
+          "nullable": false,
+          "type": "text"
+        },
+        {
+          "comment": "What the plugin has to do again. Never personal data",
+          "name": "note",
+          "nullable": false,
+          "type": "json"
+        },
+        {
+          "default": "NOW()",
+          "name": "created_at",
+          "nullable": false,
+          "type": "timestamptz"
+        }
+      ],
+      "constraints": [],
+      "table": "erasures",
+      "type": "create_table"
+    }
+  ],
+  "comment": "keep what must stay gone",
+  "created_at": "2026-12-25T06:40:07Z",
+  "id": "9d9fbb11-8dc4-4d19-9e48-3eed5b5720d3",
+  "version": 13
+}

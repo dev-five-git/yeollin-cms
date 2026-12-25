@@ -1,0 +1,39 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/model.schema.json",
+  "name": "erasures",
+  "description": "What must stay gone after a restore, on its way out of the database",
+  "columns": [
+    {
+      "name": "id",
+      "type": "big_int",
+      "nullable": false,
+      "primary_key": {
+        "auto_increment": true
+      }
+    },
+    {
+      "name": "owner",
+      "type": "text",
+      "nullable": false,
+      "comment": "Plugin that it belongs to"
+    },
+    {
+      "name": "record_id",
+      "type": "text",
+      "nullable": false,
+      "comment": "A random one that nobody else gets, so it tells nothing about a person"
+    },
+    {
+      "name": "note",
+      "type": "json",
+      "nullable": false,
+      "comment": "What the plugin has to do again. Never personal data"
+    },
+    {
+      "name": "created_at",
+      "type": "timestamptz",
+      "nullable": false,
+      "default": "NOW()"
+    }
+  ]
+}
