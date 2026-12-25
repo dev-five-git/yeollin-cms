@@ -56,12 +56,21 @@ impl MailStatus {
 }
 
 /// Takes a mail of any plugin, to be sent once the transaction is done.
+///
+/// It replaces failed ones about the same. They stay in the history, but nobody can send
+/// what they said, which may be wrong by now.
 pub(crate) fn take<'a>(
     db: &'a DatabaseTransaction,
     mail: Mail,
 ) -> Pin<Box<dyn Future<Output = Result<(), PluginError>> + Send + 'a>> {
     Box::pin(async move {
         let now = Utc::now();
+        if let Some(about) = &mail.about {
+            let same = Condition::all()
+                .add(messages::Column::Template.eq(mail.template))
+                .add(messages::Column::About.eq(about));
+            forget_values(db, same).await?;
+        }
         messages::ActiveModel {
             id: Set(random_id()),
             template: Set(mail.template.to_string()),
@@ -352,6 +361,33 @@ mod tests {
             note(&db, &templates, &before, Err(&failure), Utc::now()).await.unwrap();
             assert_eq!(found(&db, "heard").await.recipient, heard);
         }
+    }
+
+    #[tokio::test]
+    async fn a_corrected_mail_replaces_the_one_that_failed() {
+        let db = database().await;
+        let failure = Failure { reason: Reason::UnknownAddress, lasting: true, reply: None };
+        for id in ["reply", "other"] {
+            waiting(&db, id, false).await;
+            let message = found(&db, id).await;
+            note(&db, &MailTemplates::default(), &message, Err(&failure), Utc::now()).await.unwrap();
+        }
+        let transaction = db.begin().await.unwrap();
+        let corrected = Mail {
+            template: "test",
+            to: "skylark@example.com".to_string(),
+            locale: None,
+            values: vec![],
+            until: None,
+            person: None,
+            about: Some("reply".to_string()),
+        };
+        take(&transaction, corrected).await.unwrap();
+        transaction.commit().await.unwrap();
+        assert_eq!(MailStatus::of(&found(&db, "reply").await), MailStatus::Failed);
+        assert!(found(&db, "reply").await.values.is_none(), "nobody sends the old text");
+        assert!(found(&db, "other").await.values.is_some());
+        assert_eq!(due(&db, Utc::now(), 10).await.unwrap().len(), 1);
     }
 
     #[tokio::test]
