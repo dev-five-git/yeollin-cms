@@ -21,9 +21,9 @@ use std::{path::PathBuf, sync::Arc};
 use vespera::Schema;
 use yeollin_auth::{auth_middleware, AuthConfig, AuthState, SessionUnavailable};
 use yeollin_core::{
-    build_menu, compile_route_manifest, start_erasure_list, start_request_expiry, start_trash_expiry, ContentCollections, EventBus, ExportEnvelope, Images, MenuConfig, PluginInfo,
+    address_taken_by, build_menu, compile_route_manifest, start_erasure_list, start_request_expiry, start_trash_expiry, ContentCollections, EventBus, ExportEnvelope, Images, MenuConfig, PluginInfo,
     MenuGroup, RouteAccess, RouteEntry, RouteSource, RuntimeStorage, Seal, SettingsRegistration, SettingsStore,
-    SubscriberRegistration, EXPORT_ENV_VAR, EXPORT_SCHEMA_VERSION,
+    SubscriberRegistration, EXPORT_ENV_VAR, EXPORT_SCHEMA_VERSION, TEMPLATE_PAGES,
 };
 use yeollin_plugin::{
     AdminPages, ClientIp, CommandContext, DisposalKinds, JobContext, MailTemplates, Mailer, NameTables, PluginCommand, PluginJob, PluginMetadata, RedirectResolver, ShortcutRegistry, Trash, TrashKind,
@@ -58,16 +58,6 @@ struct RedirectMiddlewareState {
     database: Option<DatabaseConnection>,
     admin_pages: AdminPages,
 }
-
-/// Pages that every application gets from the frontend template.
-const TEMPLATE_PAGES: [&str; 6] = [
-    "/",
-    "/account",
-    "/account/two-step",
-    "/settings/plugins",
-    "/setup",
-    "/signin",
-];
 
 /// Yeollin CMS Application
 pub struct YeollinApp {
@@ -759,6 +749,16 @@ impl YeollinAppBuilder {
             }
             if !plugin.content_collections.is_empty() {
                 let root_path = format!("/{}", plugin.name);
+                // Pages of files were checked where the plugin was compiled. These have none.
+                let own = plugin.content_collections.iter().map(|content| content.page_path());
+                for path in own.chain([root_path.as_str()]) {
+                    if let Some(owner) = address_taken_by(path) {
+                        panic!(
+                            "the page `{path}` of the plugin `{}` is already used by {owner}; choose another name",
+                            plugin.name
+                        );
+                    }
+                }
                 if !plugin_routes.iter().any(|route| route.path == root_path) {
                     plugin_routes.push(RouteEntry {
                         path: root_path,
@@ -1097,11 +1097,15 @@ fn humanize_identifier(value: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_redirect_candidate, YeollinAppBuilder, TEMPLATE_PAGES};
-    use axum::http::Method;
+    use super::{is_redirect_candidate, YeollinAppBuilder};
+    use axum::{http::Method, Router};
     use serde::{Deserialize, Serialize};
-    use yeollin_core::{compile_route_manifest, ContentFields, OwnContent, RouteSource};
-    use yeollin_plugin::PluginMetadata;
+    use serde_json::json;
+    use yeollin_core::{
+        compile_route_manifest, ContentCollectionRegistration, ContentFields, OwnContent, RouteSource,
+        TEMPLATE_PAGES,
+    };
+    use yeollin_plugin::{ContentCollection, PluginMetadata};
 
     #[derive(Clone, Default, Serialize, Deserialize)]
     struct Post {
@@ -1136,6 +1140,15 @@ mod tests {
     fn two_plugins_cannot_have_content_of_one_name() {
         let app = YeollinAppBuilder::new().register_plugin(board("boards"));
         app.register_plugin(board("news")).build();
+    }
+
+    #[test]
+    #[should_panic(expected = "of the plugin `health` is already used by the server itself")]
+    fn generated_pages_cannot_have_an_address_that_is_taken() {
+        let posts = ContentCollectionRegistration::new::<Post>("posts", "Posts", 0, json!({}));
+        let posts = ContentCollection::new(posts.for_plugin("health", "/api/health"), Router::new());
+        let plugin = PluginMetadata::builder("health", "1.0.0").content_collection(posts).build();
+        YeollinAppBuilder::new().register_plugin(plugin).build();
     }
 
     #[test]

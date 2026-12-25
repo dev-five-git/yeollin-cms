@@ -203,6 +203,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Fixed
 
+- **A plugin whose page would never open fails the build**, and the message says why. One with the name `health` built and started, but its page answered with the state of the server. The same goes for `api`, `static`, whose pages were served without asking for a sign-in, and the pages that every admin has, such as `/setup`. `yeollin init` refuses these names.
 - An application that only lists plugins no longer needs an empty `app/` directory. Without one, `yeollin build` left out every screen and said that it went well.
 - The routes of a plugin that `yeollin init` creates are at `/api/<name>`. They were at `/api/<name>/api/<name>`. The example route also asks for a role now, and the created files pass the lint rules.
 - `yeollin plugin add` keeps the order of the plugins, which people see in the menu, instead of sorting them.
