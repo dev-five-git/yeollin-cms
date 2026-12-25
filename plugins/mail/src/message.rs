@@ -215,8 +215,15 @@ pub(crate) async fn note(
 /// End every mail that waits, without sending it.
 ///
 /// After a backup is restored, it has mails that wait although they were sent since then.
-/// Administrators can still send one again themselves.
-pub async fn stop_waiting(db: &impl ConnectionTrait) -> Result<u64, DbErr> {
+/// Administrators can still send one again themselves. Plugins hear of theirs, or they would
+/// wait for a mail that nobody sends.
+pub async fn stop_waiting(db: &DatabaseConnection, templates: &MailTemplates) -> PluginResult<u64> {
+    let transaction = db.begin().await?;
+    let waiting = messages::Entity::find()
+        .filter(messages::Column::Status.eq(MailStatus::Sending.name()))
+        .filter(messages::Column::About.is_not_null())
+        .all(&transaction)
+        .await?;
     let now = Utc::now().fixed_offset();
     let ended = messages::Entity::update_many()
         .col_expr(messages::Column::Status, Expr::value(MailStatus::Failed.name()))
@@ -224,10 +231,15 @@ pub async fn stop_waiting(db: &impl ConnectionTrait) -> Result<u64, DbErr> {
         .col_expr(messages::Column::NextAttemptAt, Expr::value(None::<DateTime<Utc>>))
         .col_expr(messages::Column::FinishedAt, Expr::value(now))
         .filter(messages::Column::Status.eq(MailStatus::Sending.name()))
-        .exec(db)
+        .exec(&transaction)
         .await?
         .rows_affected;
-    forget_values(db, messages::Column::UsefulUntil.is_not_null().into()).await?;
+    forget_values(&transaction, messages::Column::UsefulUntil.is_not_null().into()).await?;
+    let outcome = MailOutcome::Failed(Reason::Restored.name());
+    for own in waiting {
+        templates.tell(&transaction, &own.template, own.about.as_deref(), outcome).await?;
+    }
+    transaction.commit().await?;
     Ok(ended)
 }
 
@@ -383,6 +395,23 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn plugins_hear_that_a_restored_backup_stopped_their_mails() {
+        let db = database().await;
+        waiting(&db, "mail", false).await;
+        waiting(&db, "heard", false).await;
+        let own = messages::ActiveModel { about: Set(None), ..Default::default() };
+        let heard = messages::Entity::update_many().set(own);
+        heard.filter(messages::Column::Id.eq("heard")).exec(&db).await.unwrap();
+        let (text, words) = (WidgetText::new("Test", "시험"), FirstWords { subject: "", body: "" });
+        let template = MailTemplate::new("test", text.clone(), text, words, words).heard_by(hear);
+        let templates = MailTemplates::new(vec![template]);
+        assert_eq!(stop_waiting(&db, &templates).await.unwrap(), 2);
+        assert_eq!(found(&db, "heard").await.recipient, "mail: Failed(\"restored\")");
+        // Not again if someone calls it twice.
+        assert_eq!(stop_waiting(&db, &templates).await.unwrap(), 0);
+    }
+
+    #[tokio::test]
     async fn another_mail_about_the_same_replaces_the_one_that_failed() {
         let db = database().await;
         let failure = Failure { reason: Reason::UnknownAddress, lasting: true, reply: None };
@@ -417,7 +446,7 @@ mod tests {
         waiting(&db, "alert", false).await;
         waiting(&db, "reset", true).await;
         assert_eq!(due(&db, Utc::now(), 10).await.unwrap().len(), 2);
-        assert_eq!(stop_waiting(&db).await.unwrap(), 2);
+        assert_eq!(stop_waiting(&db, &MailTemplates::default()).await.unwrap(), 2);
         assert!(due(&db, Utc::now() + Duration::days(1), 10).await.unwrap().is_empty());
         for (id, is_kept) in [("alert", true), ("reset", false)] {
             let message = found(&db, id).await;
