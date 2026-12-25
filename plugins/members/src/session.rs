@@ -110,19 +110,20 @@ async fn take_attempt(
     member_id: &str,
     now: DateTime<FixedOffset>,
 ) -> PluginResult<Option<i32>> {
-    let failures = || Expr::col(accounts::Column::Failures);
+    let failures = accounts::Column::Failures;
+    let more = sea_orm::ExprTrait::add(Expr::col(failures), 1);
     // A lock that is over leaves its failures behind.
     let count = CaseStatement::new()
-        .case(failures().gte(MAX_FAILURES), 1)
-        .finally(failures().add(1));
+        .case(failures.gte(MAX_FAILURES), 1)
+        .finally(more);
     let lock = CaseStatement::new()
-        .case(failures().eq(MAX_FAILURES - 1), now + Duration::minutes(i64::from(LOCK_MINUTES)))
+        .case(failures.eq(MAX_FAILURES - 1), now + Duration::minutes(i64::from(LOCK_MINUTES)))
         .finally(None::<DateTime<FixedOffset>>);
     let open = Condition::any()
         .add(accounts::Column::LockedUntil.is_null())
         .add(accounts::Column::LockedUntil.lte(now));
     let taken = accounts::Entity::update_many()
-        .col_expr(accounts::Column::Failures, count.into())
+        .col_expr(failures, count.into())
         .col_expr(accounts::Column::LockedUntil, lock.into())
         .filter(accounts::Column::Id.eq(member_id))
         .filter(open)
