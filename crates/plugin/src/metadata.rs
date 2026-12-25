@@ -1,6 +1,6 @@
 //! Plugin metadata definitions
 
-use crate::{ClientIp, FrontendAssets, PluginJob, ShortcutSource, TrashKind, Widget};
+use crate::{ClientIp, FrontendAssets, NameTable, PluginJob, ShortcutSource, TrashKind, Widget};
 use axum::Router;
 use sea_orm::DatabaseConnection;
 use std::future::Future;
@@ -194,6 +194,8 @@ pub struct PluginMetadata {
     pub shortcuts: Vec<ShortcutSource>,
     /// What the plugin deletes into the trash, apart from content.
     pub trash_kinds: Vec<TrashKind>,
+    /// Tables whose names follow the default language of the site.
+    pub name_tables: Vec<NameTable>,
     /// Whether people can bring deleted things back with this plugin.
     pub restores_trash: bool,
     /// Whether it serves the images that content refers to.
@@ -239,6 +241,7 @@ impl PluginMetadata {
             widgets: vec![],
             shortcuts: vec![],
             trash_kinds: vec![],
+            name_tables: vec![],
             restores_trash: false,
             serves_images: false,
             needs_images: false,
@@ -278,6 +281,7 @@ pub struct PluginMetadataBuilder {
     widgets: Vec<Widget>,
     shortcuts: Vec<ShortcutSource>,
     trash_kinds: Vec<TrashKind>,
+    name_tables: Vec<NameTable>,
     restores_trash: bool,
     serves_images: bool,
     needs_images: bool,
@@ -470,6 +474,12 @@ impl PluginMetadataBuilder {
         self
     }
 
+    /// Let the names in a table follow the default language of the site.
+    pub fn name_table(mut self, table: NameTable) -> Self {
+        self.name_tables.push(table);
+        self
+    }
+
     /// Keep what people delete, because this plugin brings it back.
     pub fn restores_trash(mut self) -> Self {
         self.restores_trash = true;
@@ -537,6 +547,7 @@ impl PluginMetadataBuilder {
             widgets: self.widgets,
             shortcuts: self.shortcuts,
             trash_kinds: self.trash_kinds,
+            name_tables: self.name_tables,
             restores_trash: self.restores_trash,
             serves_images: self.serves_images,
             needs_images: self.needs_images,

@@ -58,6 +58,19 @@ pub fn change(
     Ok(names)
 }
 
+/// Give a new default language the name of the one before it, unless someone has written
+/// one. Answers whether it did.
+pub fn take_over(names: &mut Names, before: &str, after: &str) -> bool {
+    if names.contains_key(after) {
+        return false;
+    }
+    let Some(name) = names.get(before).or_else(|| names.values().next()).cloned() else {
+        return false;
+    };
+    names.insert(after.to_string(), name);
+    true
+}
+
 /// The name for administrators. The site may have another default language by now.
 pub fn shown<'a>(names: &'a Names, languages: &ContentLanguages) -> &'a str {
     names
@@ -118,6 +131,25 @@ mod tests {
             Ok(expected) => assert_eq!(after.unwrap(), names(expected)),
             Err(code) => assert_eq!(after.unwrap_err().code(), code),
         }
+    }
+
+    #[rstest]
+    #[case::missing(&[("en", "Notices"), ("ko", "공지")] as &[_], "ja", Some("공지"))]
+    #[case::written(&[("en", "Notices"), ("ko", "공지")] as &[_], "en", None)]
+    #[case::without_the_one_before(&[("en", "Notices")] as &[_], "ja", Some("Notices"))]
+    #[case::nameless(&[] as &[_], "ja", None)]
+    fn a_new_default_language_takes_over_a_name(
+        #[case] pairs: &[(&str, &str)],
+        #[case] after: &str,
+        #[case] taken: Option<&str>,
+    ) {
+        let before = names(pairs);
+        let mut names = before.clone();
+        assert_eq!(take_over(&mut names, "ko", after), taken.is_some());
+        if let Some(name) = taken {
+            assert_eq!(names.remove(after).as_deref(), Some(name));
+        }
+        assert_eq!(names, before);
     }
 
     #[rstest]

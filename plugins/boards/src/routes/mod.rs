@@ -308,13 +308,14 @@ pub async fn delete_board(
     let mut transaction = events.begin().await?;
     let db = transaction.connection();
     let board = Board::find(db, &id).await?;
-    let name = called(&board, &ContentLanguages::load(db).await?)?;
+    let languages = ContentLanguages::load(db).await?;
+    let name = called(&board, &languages)?;
     let (posts, removed) =
         discard_posts(&mut transaction, &repository, &copies, trash, &current.sub, &board)
             .await?;
     let db = transaction.connection();
     board.delete(db).await?;
-    trash.discard(db, &current.sub, discarded(&board, &name)?).await?;
+    trash.discard(db, &current.sub, discarded(&board, &name, &languages)?).await?;
     transaction
         .emit(&BoardDeleted {
             actor: current.sub,

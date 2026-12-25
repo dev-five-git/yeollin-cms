@@ -20,7 +20,7 @@ use yeollin_plugin::{
     yeollin_core::{
         count_content_in_trash, language_progress, ContentCollections, ContentLanguage, ContentLanguages, LanguageProgress,
     },
-    Authorize, CurrentUser, EventBus, PluginError, RuntimeStorage, SettingChange, SettingsChanged,
+    Authorize, CurrentUser, EventBus, NameTables, PluginError, RuntimeStorage, SettingChange, SettingsChanged,
     SettingsStore, StorageError, Trash,
 };
 
@@ -204,6 +204,9 @@ pub struct LanguagesProgressResponse {
     pub languages: Vec<LanguageProgress>,
     /// Entries that can come back from the trash, in whatever language.
     pub entries_in_trash: u64,
+    /// Codes of the languages that would take over names, or what the site says about
+    /// itself, from the default one if they became it.
+    pub lacking: Vec<String>,
 }
 
 /// How much of the content there is in each language
@@ -212,11 +215,22 @@ pub async fn progress_of_languages(
     Extension(db): Extension<DatabaseConnection>,
     Extension(collections): Extension<ContentCollections>,
     Extension(trash): Extension<Trash>,
+    Extension(names): Extension<NameTables>,
+    Extension(settings): Extension<SettingsStore>,
     Extension(current): Extension<CurrentUser>,
 ) -> Result<Json<LanguagesProgressResponse>, PluginError> {
     current.require_role("admin")?;
+    let site = settings.get::<SiteSettings>(PLUGIN_NAME).await?;
+    let languages = language_progress(&db, &collections, trash).await?;
+    let mut lacking = vec![];
+    for code in languages.iter().map(|language| &language.code) {
+        if *code != site.default_locale && (site.lacks(code) || names.lack(&db, code).await?) {
+            lacking.push(code.clone());
+        }
+    }
     Ok(Json(LanguagesProgressResponse {
-        languages: language_progress(&db, &collections, trash).await?,
+        languages,
+        lacking,
         entries_in_trash: match trash {
             Trash::Kept => count_content_in_trash(&db).await?,
             Trash::Skipped => 0,

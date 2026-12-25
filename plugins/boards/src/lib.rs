@@ -16,7 +16,7 @@ mod visibility;
 mod widgets;
 
 use sea_orm::DatabaseConnection;
-use yeollin_plugin::{names, yeollin_core::content_index, PluginJob};
+use yeollin_plugin::{names, yeollin_core::content_index, NameTable, PluginJob};
 
 pub(crate) const PLUGIN_NAME: &str = "boards";
 /// The largest file that a board can take, and what surrounds it.
@@ -37,6 +37,7 @@ yeollin_plugin::yeollin_plugin! {
     widgets: [widgets::review_requests(), widgets::post_trend()],
     shortcuts: [widgets::new_post()],
     trash: [trash::boards(), trash::posts()],
+    names: [NameTable::of::<boards::Entity>(), NameTable::of::<categories::Entity>()],
     jobs: [
         PluginJob::new("visibility", visibility::PAUSE, visibility::watch),
         PluginJob::new("unsaved attachments", attachments::PAUSE, attachments::forget_unsaved),

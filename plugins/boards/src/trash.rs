@@ -6,6 +6,7 @@ use sea_orm::{
     ActiveModelTrait, ColumnTrait, DatabaseConnection, DatabaseTransaction, EntityTrait,
     IntoActiveModel, Order, QueryFilter, QueryOrder,
 };
+use serde::{Deserialize, Serialize};
 use yeollin_plugin::{
     yeollin_core::{
         content_trash_kind, count_parts, find_in_trash, items_in_trash, normalize_slug,
@@ -92,14 +93,32 @@ fn losses<'a>(
     })
 }
 
-pub(crate) fn discarded(board: &Board, name: &str) -> PluginResult<Discarded> {
+/// A board in the trash, where its names do not follow the default language of the site.
+#[derive(Serialize, Deserialize)]
+struct Kept {
+    #[serde(flatten)]
+    board: Board,
+    /// The default language when someone deleted it. Older versions did not keep it.
+    #[serde(default)]
+    default_locale: Option<String>,
+}
+
+pub(crate) fn discarded(
+    board: &Board,
+    name: &str,
+    languages: &ContentLanguages,
+) -> PluginResult<Discarded> {
+    let kept = Kept {
+        board: board.clone(),
+        default_locale: Some(languages.default.clone()),
+    };
     Ok(Discarded {
         id: board.board.id.clone(),
         kind: KIND.to_string(),
         name: name.to_string(),
         storage: None,
         size_bytes: 0,
-        data: serde_json::to_value(board).map_err(unreadable)?,
+        data: serde_json::to_value(kept).map_err(unreadable)?,
         parent: None,
     })
 }
@@ -202,7 +221,8 @@ fn restore<'a>(
 ) -> Pin<Box<dyn Future<Output = PluginResult<Restored>> + Send + 'a>> {
     Box::pin(async move {
         let db = transaction.connection();
-        let mut board: Board = serde_json::from_value(item.data).map_err(unreadable)?;
+        let Kept { mut board, default_locale } =
+            serde_json::from_value(item.data).map_err(unreadable)?;
         if let Some(slug) = slug {
             board.board.slug = normalize_slug(&slug)?;
         }
@@ -220,10 +240,12 @@ fn restore<'a>(
         }
         board.old_slugs = old_slugs;
         board.board.public = false;
+        let languages = ContentLanguages::load(db).await?;
+        let before = default_locale.as_ref().unwrap_or(&languages.default);
+        board.follow(before, &languages.default)?;
         board.board.position = last_position(db).await?;
         board.insert(db).await?;
         let posts = restore_posts(db, &board.board.id).await?;
-        let languages = ContentLanguages::load(db).await?;
         let name = names::shown(&names::read(&board.board.names)?, &languages).to_string();
         transaction
             .emit(&BoardRestored {

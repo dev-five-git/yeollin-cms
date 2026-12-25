@@ -695,6 +695,8 @@ struct PluginDef {
     widgets: Vec<Expr>,
     shortcuts: Vec<Expr>,
     trash: Vec<Expr>,
+    /// Tables whose names follow the default language of the site.
+    names: Vec<Expr>,
     restores_trash: bool,
     serves_images: bool,
     needs_images: bool,
@@ -731,6 +733,7 @@ impl Parse for PluginDef {
         let mut widgets = vec![];
         let mut shortcuts = vec![];
         let mut trash = vec![];
+        let mut names = vec![];
         let mut restores_trash = false;
         let mut serves_images = false;
         let mut needs_images = false;
@@ -856,6 +859,13 @@ impl Parse for PluginDef {
                         .into_iter()
                         .collect();
                 }
+                "names" => {
+                    let content;
+                    bracketed!(content in input);
+                    names = Punctuated::<Expr, Token![,]>::parse_terminated(&content)?
+                        .into_iter()
+                        .collect();
+                }
                 "restores_trash" => {
                     let val: LitBool = input.parse()?;
                     restores_trash = val.value();
@@ -937,6 +947,7 @@ impl Parse for PluginDef {
             widgets,
             shortcuts,
             trash,
+            names,
             restores_trash,
             serves_images,
             needs_images,
@@ -1216,6 +1227,7 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
                 after: &mut value,
                 collections: &collections,
                 trash,
+                names: &names,
             })
             .await?;
         }
@@ -1226,6 +1238,8 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
                 yeollin_plugin::vespera::axum::Extension<yeollin_plugin::yeollin_core::ContentCollections>,
             yeollin_plugin::vespera::axum::Extension(trash):
                 yeollin_plugin::vespera::axum::Extension<yeollin_plugin::Trash>,
+            yeollin_plugin::vespera::axum::Extension(names):
+                yeollin_plugin::vespera::axum::Extension<yeollin_plugin::NameTables>,
         }
     });
     let settings_lists = def.settings_lists.iter().map(|(list, name)| quote! { (#list, #name) });
@@ -1356,6 +1370,9 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
         }
     });
 
+    let name_setters = def.names.iter().map(|table| {
+        quote! { .name_table(#table) }
+    });
     let own_content_setters = def.own_content.iter().map(|content| {
         quote! { .own_content(#content) }
     });
@@ -1415,6 +1432,7 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
                 #(#widget_setters)*
                 #(#shortcut_setters)*
                 #(#trash_setters)*
+                #(#name_setters)*
                 #restores_trash_setter
                 #serves_images_setter
                 #needs_images_setter
@@ -1715,6 +1733,14 @@ mod api_base_tests {
 
         assert_eq!(def.own_content.len(), 1);
         assert!(def.collections.is_empty());
+    }
+
+    #[test]
+    fn accepts_tables_with_names() {
+        let def: PluginDef =
+            syn::parse_str(r#"name: "faq", names: [NameTable::of::<topics::Entity>()]"#).unwrap();
+
+        assert_eq!(def.names.len(), 1);
     }
 
     #[test]
