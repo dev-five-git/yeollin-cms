@@ -47,8 +47,13 @@ export const activity: PluginActivity = {
       case 'inquiries.answered_again':
         return on(text.inquiry, number, [text.again])
       case 'inquiries.assignee_changed':
+        // As whoever did it, also after another name or without the account.
         return configured(text.inquiry, number, [
-          { after: payload.to, before: payload.from, key: 'assignee' },
+          {
+            after: payload.to && person(payload.to),
+            before: payload.from && person(payload.from),
+            key: 'assignee',
+          },
         ])
       case 'inquiries.deleted':
       case 'inquiries.viewed':
