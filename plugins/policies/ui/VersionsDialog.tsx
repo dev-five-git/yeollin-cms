@@ -10,16 +10,11 @@ import { ListPages } from '@/components/list/ListPages'
 import { cell, head } from '@/components/list/table'
 import { useVisit } from '@/lib/leave'
 
-import { versionAddress, versionsQuery, type VersionSummary } from './api'
+import { versionAddress, versionsQuery } from './api'
+import { Period } from './Period'
 import type { PoliciesText } from './policies-text'
 
 const PAGE_SIZE = 10
-
-/** Days in force, such as 2025-06-01 ~ 2026-02-28. */
-export const periodOf = (
-  { effectiveOn, endedOn }: VersionSummary,
-  text: PoliciesText,
-) => `${effectiveOn} ~ ${endedOn ?? text.now}`
 
 /** Every version before another one. Figma: 23:56435. */
 export function VersionsDialog({
@@ -120,7 +115,8 @@ function Versions({
                 {`v${version.number}`}
               </Text>
               <Text color="$caption" typography="caption">
-                {`${periodOf(version, text)} · ${columns.author} ${version.author}`}
+                <Period text={text} version={version} />
+                {` · ${columns.author} ${version.author}`}
               </Text>
               <Flex pt="4px">{see(version.id)}</Flex>
             </VStack>
@@ -174,7 +170,7 @@ function Versions({
                     {`v${version.number}`}
                   </Box>
                   <Box {...cell} as="td" color="$text" typography="body">
-                    {periodOf(version, text)}
+                    <Period text={text} version={version} />
                   </Box>
                   <Box
                     {...cell}

@@ -6709,6 +6709,11 @@ async fn assembled_system_keeps_versions_of_policies() {
     let fourth = done(Method::POST, versions, fourth).await;
     let at_fourth = format!("{versions}/{}", fourth["id"].as_str().unwrap());
     assert_eq!(english(&at_fourth, "Fourth", true).await.0, 200);
+    // Only administrators find a version, by the name of its kind and its number.
+    let search = "/api/search?q=fourth";
+    let (code, found) = send(Method::GET, search, &member, Value::Null).await;
+    assert_eq!((code, &found["total"]), (200, &0.into()));
+    assert_eq!(done(Method::GET, search, Value::Null).await["results"][0]["title"], "이용약관 v4");
     // The third one never got its translation, and nobody has to write it now.
     done(Method::PATCH, settings, default).await;
     assert_eq!(shown("").await, text("Fourth", "en", true));
@@ -6719,12 +6724,6 @@ async fn assembled_system_keeps_versions_of_policies() {
     assert_eq!((&third["shownIn"], states(&third)), (&json!(["ko"]), vec!["outdated".into(), "complete".into()]));
     let listed = done(Method::GET, &format!("{versions}?kind={terms}&before=4&pageSize=2"), Value::Null).await;
     assert_eq!((&listed["total"], &listed["versions"][0]["number"]), (&3.into(), &3.into()));
-
-    // Only administrators find a version, by the name of its kind and its number.
-    let search = "/api/search?q=fourth";
-    let (code, found) = send(Method::GET, search, &member, Value::Null).await;
-    assert_eq!((code, &found["total"]), (200, &0.into()));
-    assert_eq!(done(Method::GET, search, Value::Null).await["results"][0]["title"], "Terms of service v4");
 
     // Someone goes back to an earlier version. Its English was never on the site.
     let back = json!({ "kindId": terms, "from": third["id"], "fields": says("Third") });

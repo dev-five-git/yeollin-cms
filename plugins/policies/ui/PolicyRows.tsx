@@ -13,6 +13,7 @@ import { ActionMenu } from '@/components/common/ActionMenu'
 import { Button } from '@/components/common/Button'
 import { IconButton } from '@/components/common/IconButton'
 import { Skeleton } from '@/components/common/Skeleton'
+import { WholeDays } from '@/components/common/WholeDays'
 import { contentText } from '@/components/content/list-words'
 import { cell, head } from '@/components/list/table'
 import { nativeName } from '@/lib/content-edit'
@@ -99,7 +100,7 @@ export function PolicyRows({
       <Flex alignItems="center" gap="8px">
         <StatusBadge status={version.status} text={text} />
         <Text color="$text" typography="body">
-          {since(version)}
+          <WholeDays>{since(version)}</WholeDays>
         </Text>
       </Flex>
       {unfinished(version)}
@@ -236,7 +237,7 @@ export function PolicyRows({
                     {kind.inForce ? (
                       <VStack gap="2px">
                         <Text color="$text" typography="body">
-                          {since(kind.inForce)}
+                          <WholeDays>{since(kind.inForce)}</WholeDays>
                         </Text>
                         {unfinished(kind.inForce)}
                       </VStack>
@@ -296,7 +297,9 @@ export function PolicyRows({
                 {link(kind)}
                 {kind.inForce && (
                   <Text color="$caption" typography="caption">
-                    {`${text.columns.inForce} ${since(kind.inForce)}`}
+                    <WholeDays>
+                      {`${text.columns.inForce} ${since(kind.inForce)}`}
+                    </WholeDays>
                   </Text>
                 )}
                 {kind.inForce && unfinished(kind.inForce)}

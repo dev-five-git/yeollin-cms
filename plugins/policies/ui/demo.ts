@@ -496,7 +496,7 @@ export const demo: PluginDemo = (server) => {
     trashKinds: [
       {
         name: 'policies',
-        title: { en: 'Kinds of policies', ko: '약관·방침 종류' },
+        title: { en: 'Kinds of policies', ko: '약관 종류' },
       },
       ...(versions.answers.trashKinds ?? []),
     ],

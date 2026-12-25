@@ -2,6 +2,7 @@ import { Text } from '@devup-ui/react'
 
 import { NameList } from '@/components/common/NameList'
 import { Question } from '@/components/common/Question'
+import { WholeDays } from '@/components/common/WholeDays'
 import { nativeName } from '@/lib/content-edit'
 import { daysBefore } from '@/lib/days'
 
@@ -80,7 +81,7 @@ export function SaveQuestion({
       </Text>
       {more.length > 0 && (
         <Text color="$caption" typography="caption" wordBreak="keep-all">
-          {more.join(' ')}
+          <WholeDays>{more.join(' ')}</WholeDays>
         </Text>
       )}
     </Question>

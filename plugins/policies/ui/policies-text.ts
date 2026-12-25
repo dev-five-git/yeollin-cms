@@ -34,14 +34,14 @@ const TEXT = {
     effective: {
       cleared: 'Saving makes it a draft again and takes it off the site.',
       empty: 'Choose a day',
-      help: 'It takes effect at midnight on this day, and nobody can change it from then on. Without a day it stays a draft and off the site.',
+      help: 'It takes effect at 00:00 on this day, and nobody can change it from then on. Without a day it stays a draft and off the site.',
       label: 'Effective date',
       late: (number: number, day: string) =>
         `Choose a day after ${day}, when v${number} took effect.`,
       now: 'Saving puts it in force at once, and nobody can change it.',
       planned: 'Saving publishes it on the site with its effective date.',
       started: 'It has taken effect, so this cannot change.',
-      title: 'Effect',
+      title: 'Schedule',
       tooEarly: 'Choose a later day.',
     },
     empty: 'There are no policies yet',
@@ -50,13 +50,13 @@ const TEXT = {
     exists: 'There is a version already that is not in force yet.',
     failed: 'Could not load the policies',
     frozen: 'A version cannot change once it has taken effect',
-    from: (day: string) => `since ${day}`,
+    from: (day: string) => `from ${day}`,
     hidden: {
-      help: 'It is on the site once the language is public, and nobody can change it from then on.',
+      help: 'It goes on the site once the language is public, and nobody can change it from then on.',
       note: (language: string) =>
-        `${language} is not public yet, so you can still change it. Nobody can once the language is public.`,
+        `${language} is not public yet, so you can still change it. Once the language is public, nobody can.`,
       source: (language: string) =>
-        `Match the translation to the ${language} text and save. It is on the site once the language is public, and nobody can change it from then on.`,
+        `Match the translation to the ${language} text and save. It goes on the site once the language is public, and nobody can change it from then on.`,
     },
     inForce: 'It has taken effect, so nobody can change it.',
     kind: {
@@ -77,7 +77,7 @@ const TEXT = {
       nameIn: (language: string) => `Name (${language})`,
       rename: 'Rename',
       renameNote:
-        'Only the name changes. Versions in force and consents stay as they are.',
+        'Only the name changes. Versions in force stay as they are.',
       slug: 'Slug',
       slugFormat: 'Use small letters, digits, and hyphens (-) only.',
       slugHelp:
@@ -100,14 +100,14 @@ const TEXT = {
       nowTitle: 'Put it in force now?',
       planText:
         'Saving publishes it on the site as the next version. You can change it until that day.',
-      planTitle: 'Save it with this day?',
+      planTitle: 'Schedule this version?',
       publish: 'Publish',
       publishText:
         'The version is in force already, so saving publishes the translation at once. A published translation cannot be changed.',
       publishTitle: (languages: string[]) =>
         `Publish the ${listedInEnglish(languages)} translation?`,
       replaced: (number: number, day: string) =>
-        `v${number}, which is in force now, stays until ${day}.`,
+        `The last day of v${number}, now in force, becomes ${day}.`,
       unfinished: (languages: string[]) =>
         `The ${listedInEnglish(languages)} translation is not on the site yet. You can still write it once the version is in force.`,
     },
@@ -203,8 +203,7 @@ const TEXT = {
       name: '이름',
       nameIn: (language: string) => `이름 (${language})`,
       rename: '이름 바꾸기',
-      renameNote:
-        '표시 이름만 바뀝니다. 시행된 버전과 동의 기록은 그대로 남습니다.',
+      renameNote: '표시 이름만 바뀝니다. 시행된 버전의 내용은 그대로입니다.',
       slug: '주소 이름',
       slugFormat: '영문 소문자·숫자·하이픈(-)만 쓸 수 있습니다.',
       slugHelp:

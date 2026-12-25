@@ -8,8 +8,9 @@ import { Button } from '@/components/common/Button'
 import { useVisit } from '@/lib/leave'
 
 import { versionAddress, versionsQuery } from './api'
+import { Period } from './Period'
 import type { PoliciesText } from './policies-text'
-import { periodOf, VersionsDialog } from './VersionsDialog'
+import { VersionsDialog } from './VersionsDialog'
 
 const SHOWN = 3
 
@@ -46,7 +47,7 @@ export function VersionsCard({
             {`v${version.number}`}
           </Text>
           <Text color="$text" flex="1" typography="body">
-            {periodOf(version, text)}
+            <Period text={text} version={version} />
           </Text>
           <Button
             aria-label={`v${version.number} ${text.see}`}

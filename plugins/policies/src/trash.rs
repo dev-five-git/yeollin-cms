@@ -24,7 +24,7 @@ use crate::{
 const KIND: &str = "policies";
 
 pub(crate) fn kinds() -> TrashKind {
-    TrashKind::new(KIND, WidgetText::new("Kinds of policies", "약관·방침 종류"), restore_kind)
+    TrashKind::new(KIND, WidgetText::new("Kinds of policies", "약관 종류"), restore_kind)
         .with_slug_note(WidgetText::new(
             "Another policy uses the slug {slug}. Choose a new one to restore this one.",
             "'{slug}' 주소 이름을 다른 약관이 쓰고 있습니다. 새 주소 이름으로 복원하세요.",

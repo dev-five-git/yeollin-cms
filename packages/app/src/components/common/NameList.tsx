@@ -1,5 +1,7 @@
 import { Text, VStack } from '@devup-ui/react'
 
+import { WholeDays } from './WholeDays'
+
 const NAMED = 3
 
 /** Names what a dialog is about. Figma: MD-01 (10:23365). */
@@ -30,7 +32,7 @@ export function NameList({
           overflowWrap="anywhere"
           typography="body600"
         >
-          {name}
+          <WholeDays>{name}</WholeDays>
         </Text>
       ))}
       {rest > 0 && (
