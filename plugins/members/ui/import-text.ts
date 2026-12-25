@@ -119,7 +119,7 @@ const TEXT = {
     },
     lines: (first: number[], more: number) =>
       `${first.length > 1 || more ? 'rows' : 'row'} ${first.join(', ')}${more ? ` and ${more} more` : ''}`,
-    title: 'Register many with Excel',
+    title: 'Import members with Excel',
     unknown:
       'It is not known whether they were registered. Look for them in the list.',
     unsure: 'Look again',

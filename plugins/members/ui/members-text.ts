@@ -7,7 +7,7 @@ const people = (count: number) =>
 
 const TEXT = {
   en: {
-    add: 'Register many',
+    add: 'Import members',
     back: 'Back to members',
     cancel: 'Cancel',
     changeKind: {
@@ -43,7 +43,7 @@ const TEXT = {
     empty: 'No members yet',
     eraseOnShort: (day: string) => `deleted on ${day}`,
     everyKind: 'All kinds',
-    everyLogin: 'All ways',
+    everyLogin: 'All sign-in methods',
     everyone: 'All members',
     exportNote:
       'The file holds personal data, so the activity log keeps the reason.',
@@ -72,7 +72,7 @@ const TEXT = {
       done: 'Restricted the member.',
       doneMany: (count: number, skipped: number) =>
         `Restricted ${people(count)}.${skipped ? ` ${skipped} were restricted already.` : ''}`,
-      endless: 'Without an end',
+      endless: 'No end date',
       failed: 'Could not restrict. Try again.',
       label: 'Restrict',
       period: 'Period',

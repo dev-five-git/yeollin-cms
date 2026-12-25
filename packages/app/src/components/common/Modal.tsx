@@ -6,6 +6,7 @@ import {
   createContext,
   type ReactNode,
   useContext,
+  useEffect,
   useId,
   useLayoutEffect,
   useRef,
@@ -37,6 +38,18 @@ const FIELDS = ['input', 'select', 'textarea']
       `${field}:not([type=checkbox], [type=file], [type=radio], [type=search], :disabled, [readonly])`,
   )
   .join()
+
+/** What tells people something: an `Alert`, and what a `Field` says below its control. */
+const MESSAGES = [
+  '[role=alert]',
+  '[role=status]',
+  '[id$="-error"]',
+  '[id$="-note"]',
+  '[id$="-warning"]',
+].join()
+
+const reveal = (message?: Element | null) =>
+  message?.scrollIntoView({ block: 'nearest' })
 
 /**
  * Dialog that is open while it is mounted. Esc, X, and `useCloseModal` close it;
@@ -80,6 +93,7 @@ export function Modal({
   wide?: boolean
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
+  const content = useRef<HTMLDivElement>(null)
   const [closing, setClosing] = useState(false)
   const titleId = useId()
   const locale = useLocale()
@@ -96,6 +110,22 @@ export function Modal({
     // An iPhone would open the choices of a select, over the title.
     if (field?.tagName !== 'SELECT' || hovers()) field?.focus()
     return () => element?.close()
+  }, [])
+
+  // A new message may be out of sight, behind the buttons. Figma: 124:195685.
+  useEffect(() => {
+    if (!content.current) return
+    const observer = new MutationObserver((changes) => {
+      const added = changes.flatMap(({ addedNodes }) => [...addedNodes])
+      reveal(
+        added.find(
+          (node): node is Element =>
+            node instanceof Element && node.matches(MESSAGES),
+        ),
+      )
+    })
+    observer.observe(content.current, { childList: true, subtree: true })
+    return () => observer.disconnect()
   }, [])
 
   return (
@@ -154,8 +184,14 @@ export function Modal({
       w={[large ? '100%' : 'calc(100% - 32px)', 'calc(100% - 32px)']}
     >
       <VStack
+        ref={content}
         gap="24px"
         h={[large ? '100%' : 'auto', 'auto']}
+        // Of a control that is refused again, whose message has been there.
+        onFocus={({ target }: React.FocusEvent) => {
+          if (target.matches('[aria-invalid=true]'))
+            reveal(document.getElementById(`${target.id}-error`))
+        }}
         selectors={{
           // Of a dialog that does not take all of the screen.
           [`&:has(> [${BODY}])`]: {
@@ -221,6 +257,7 @@ export function ModalBody({ children }: { children: ReactNode }) {
       minH="0"
       overflowY={['auto', 'visible']}
       p={['4px 24px', '0']}
+      scrollPaddingBlock="8px"
     >
       {children}
     </VStack>
