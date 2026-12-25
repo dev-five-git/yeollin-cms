@@ -41,10 +41,11 @@ import {
 import { downloadExcel } from '@/lib/excel'
 import { useListQuery } from '@/lib/list-query'
 import { useLocale } from '@/lib/locale'
+import { nameOf } from '@/lib/names'
 import { siteLanguagesQuery, siteQuery } from '@/lib/site'
 import { showToast } from '@/lib/toast'
 
-import { type Board, boardsQuery, nameOf } from './api'
+import { type Board, boardsQuery } from './api'
 import { BOARDS_PATH } from './Boards'
 import { deletionEffect, unpublishEffect } from './post-effects'
 import {

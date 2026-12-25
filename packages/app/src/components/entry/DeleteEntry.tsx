@@ -7,10 +7,10 @@ import { Question } from '@/components/common/Question'
 import { useRestoreNote } from '@/components/common/restore-note'
 import { useLocale } from '@/lib/locale'
 
-import type { ShownText } from './shown-text'
+import type { EntryText } from './entry-text'
 
-/** Asks before deleting something that the site shows for some days. */
-export function DeleteShown({
+/** Asks before deleting something that the site may show. */
+export function DeleteEntry({
   busy,
   name,
   onClose,
@@ -24,7 +24,7 @@ export function DeleteShown({
   onConfirm: () => void
   /** Whether the site shows it now. */
   shown: boolean
-  text: ShownText
+  text: EntryText
 }) {
   const { warning } = useRestoreNote(useLocale())
   return (

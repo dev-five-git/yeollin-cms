@@ -25,6 +25,7 @@ import { Skeleton } from '@/components/common/Skeleton'
 import { Switch } from '@/components/common/Switch'
 import { TextField, TextInput } from '@/components/common/TextField'
 import { LanguageTabs } from '@/components/content/LanguageTabs'
+import { NamesDialog } from '@/components/content/NamesDialog'
 import { SideCard } from '@/components/content/SideCard'
 import { PageBody } from '@/components/layout/PageBody'
 import { ListMessage } from '@/components/list/ListMessage'
@@ -32,6 +33,7 @@ import { pluginText } from '@/components/settings/plugin-text'
 import { forgetLists } from '@/lib/content'
 import { nativeName } from '@/lib/content-edit'
 import { useLocale } from '@/lib/locale'
+import { nameOf, type Names } from '@/lib/names'
 import { siteLanguagesQuery, siteQuery } from '@/lib/site'
 import { dismissError, showToast } from '@/lib/toast'
 
@@ -43,8 +45,6 @@ import {
   createBoard,
   deleteBoard,
   isAlone,
-  nameOf,
-  type Names,
 } from './api'
 import {
   type BoardDraft,
@@ -57,7 +57,6 @@ import {
   type SwitchName,
 } from './board-draft'
 import { boardsText } from './boards-text'
-import { CategoryDialog } from './CategoryDialog'
 import { CategoryRows, focusCategory } from './CategoryRows'
 import { DeleteBoard } from './DeleteBoard'
 
@@ -592,15 +591,25 @@ function Editor({
       </BottomBar>
 
       {category && (
-        <CategoryDialog
+        <NamesDialog
           languages={languages}
           names={category === 'new' ? undefined : category.names}
           onClose={() => setCategory(null)}
-          onSave={saveCategory}
+          onSave={(names) => {
+            saveCategory(names)
+            return undefined
+          }}
           taken={draft.categories
             .filter((one) => one !== category)
             .map((one) => one.names[owner] ?? '')}
-          text={text}
+          text={{
+            ...text.categories,
+            cancel: text.cancel,
+            confirm: category === 'new' ? text.add : text.change,
+            placeholders: { en: text.categories.placeholder },
+            title:
+              category === 'new' ? text.categories.add : text.categories.change,
+          }}
         />
       )}
       {removing && (

@@ -1,7 +1,6 @@
 import { queryOptions } from '@tanstack/react-query'
 
-/** What something is called, by language. */
-export type Names = Record<string, string>
+import type { Names } from '@/lib/names'
 
 export interface Category {
   id: string
@@ -104,7 +103,3 @@ export async function isAlone() {
   if (!response?.ok) return false
   return ((await response.json()) as { total?: number }).total === 1
 }
-
-/** The name in the language of the admin, or in the one that every board has. */
-export const nameOf = (names: Names, locale: string, owner: string) =>
-  names[locale] ?? names[owner] ?? Object.values(names)[0] ?? ''

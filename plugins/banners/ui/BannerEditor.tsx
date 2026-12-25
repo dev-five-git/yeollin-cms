@@ -6,17 +6,13 @@ import { useQuery } from '@tanstack/react-query'
 import { SelectField } from '@/components/common/SelectField'
 import { TextField } from '@/components/common/TextField'
 import { SideCard } from '@/components/content/SideCard'
+import type { FieldsProps, SharedProps } from '@/components/entry/EntryEditor'
 import { AltField } from '@/components/shown/AltField'
 import { ImageSlot } from '@/components/shown/ImageSlot'
 import { LinkFields } from '@/components/shown/LinkFields'
 import { pickImage } from '@/components/shown/pick-image'
 import { type Days, isAddress } from '@/components/shown/shown'
-import {
-  type FieldsProps,
-  type SharedProps,
-  ShownEditor,
-  type ShownKind,
-} from '@/components/shown/ShownEditor'
+import { ShownEditor, type ShownKind } from '@/components/shown/ShownEditor'
 import { useAltRequired } from '@/lib/images'
 import { useLocale } from '@/lib/locale'
 

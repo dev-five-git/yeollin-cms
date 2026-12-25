@@ -1,5 +1,6 @@
 import { daysAgo, json } from '@/lib/demo'
-import { demoDay as day, demoShown, swap } from '@/lib/demo-shown'
+import { swap } from '@/lib/demo-entries'
+import { demoDay as day, demoShown } from '@/lib/demo-shown'
 import type { PluginDemo } from '@/lib/plugin-parts'
 
 import type { BannerFields, Position } from './api'
@@ -145,8 +146,20 @@ export const demo: PluginDemo = (server) => {
     [id, action]: string[],
     method: string,
     body: Record<string, unknown>,
+    incomplete: string | null,
   ) => {
     if (!id) {
+      if (method === 'GET' && incomplete) {
+        const unfinished = banners
+          .items()
+          .filter((banner) => banners.isIncomplete(banner, incomplete))
+          .map(({ positionId }) => positionId)
+        return json({
+          positions: positions
+            .filter((position) => unfinished.includes(position.id))
+            .map(countOf),
+        })
+      }
       if (method === 'GET') return allPositions()
       if (positions.some(({ slug }) => slug === body.slug)) {
         return refused('DUPLICATE_SLUG')
@@ -183,7 +196,12 @@ export const demo: PluginDemo = (server) => {
       const { body, method, path, url } = request
       if (!/^\/api\/banners(\/|$)/.test(path)) return
       if (path.split('/')[3] === 'positions') {
-        return answerPositions(path.split('/').slice(4), method, body)
+        return answerPositions(
+          path.split('/').slice(4),
+          method,
+          body,
+          url.searchParams.get('incomplete'),
+        )
       }
       // Before one of them can go.
       positions.forEach(countOf)

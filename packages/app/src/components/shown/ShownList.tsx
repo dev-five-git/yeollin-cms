@@ -10,6 +10,8 @@ import { type ReactNode, useEffect, useState } from 'react'
 
 import { Button } from '@/components/common/Button'
 import { SelectField } from '@/components/common/SelectField'
+import { DeleteEntry } from '@/components/entry/DeleteEntry'
+import type { EntryRequest } from '@/components/entry/request'
 import { PageBody } from '@/components/layout/PageBody'
 import { ListMessage } from '@/components/list/ListMessage'
 import { ListPages } from '@/components/list/ListPages'
@@ -20,8 +22,7 @@ import { useVisit } from '@/lib/leave'
 import { siteQuery } from '@/lib/site'
 import { showToast } from '@/lib/toast'
 
-import { DeleteShown } from './DeleteShown'
-import { SHOWINGS, type ShownItem, type ShownRequest } from './shown'
+import { SHOWINGS, type ShownItem } from './shown'
 import type { ShownText } from './shown-text'
 import { ShownRows } from './ShownRows'
 import { StopShowing } from './StopShowing'
@@ -76,7 +77,7 @@ export function ShownList<Item extends ShownItem>({
   onRetry: () => void
   preview?: { label: string; of: (item: Item) => ReactNode }
   query: Choice
-  request: ShownRequest
+  request: EntryRequest
   /** Nothing while they load. */
   rows?: Item[]
   /** On the left of the choice of a state. */
@@ -280,7 +281,7 @@ export function ShownList<Item extends ShownItem>({
         />
       )}
       {asking?.what === 'delete' && (
-        <DeleteShown
+        <DeleteEntry
           busy={busy}
           name={nameOf(asking.item)}
           onClose={() => setAsking(null)}

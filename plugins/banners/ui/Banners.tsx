@@ -6,10 +6,11 @@ import { GearSixIcon } from '@phosphor-icons/react/dist/ssr/GearSix'
 import { ImageIcon } from '@phosphor-icons/react/dist/ssr/Image'
 import { useQuery } from '@tanstack/react-query'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { Suspense, useEffect, useRef, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 
 import { ActionSheet } from '@/components/common/ActionSheet'
 import { Button } from '@/components/common/Button'
+import { SideScroll } from '@/components/common/SideScroll'
 import { SHOWINGS } from '@/components/shown/shown'
 import { ShownList } from '@/components/shown/ShownList'
 import { imageAddress } from '@/lib/images'
@@ -27,6 +28,7 @@ import {
   positionsQuery,
   request,
   SETTINGS_PATH,
+  unfinishedQuery,
 } from './api'
 import { BannerEditor } from './BannerEditor'
 import { bannersText } from './banners-text'
@@ -109,9 +111,16 @@ function BannerList() {
     filters: ['position', 'showing'],
   })
   const positions = useQuery(positionsQuery)
-  const position =
-    positions.data?.find(({ slug }) => slug === query.position) ??
-    positions.data?.[0]
+  // Whoever comes from the languages of the site looks for unfinished translations.
+  const unfinished = useQuery({
+    ...unfinishedQuery(query.incomplete),
+    enabled: Boolean(query.incomplete && !query.position),
+  })
+  const position = unfinished.isLoading
+    ? undefined
+    : (positions.data?.find(({ slug }) => slug === query.position) ??
+      positions.data?.find(({ id }) => id === unfinished.data?.[0]?.id) ??
+      positions.data?.[0])
   const showing = SHOWINGS.find((state) => state === query.showing) ?? ''
   const list = useQuery({
     ...bannersQuery(position?.id ?? '', { ...query, showing }),
@@ -215,58 +224,40 @@ function PositionTabs({
   positions: Position[]
   value?: string
 }) {
-  const row = useRef<HTMLDivElement>(null)
-  // Also for people who come back from a banner, or open the address of a position.
-  useEffect(() => {
-    const tabs = row.current
-    const tab = tabs?.querySelector('[aria-selected=true]')
-    if (!tabs || !tab) return
-    const [all, own] = [tabs, tab].map((one) => one.getBoundingClientRect())
-    if (own.left >= all.left && own.right <= all.right) return
-    // Moves only this row; scrollIntoView could also scroll the page.
-    tabs.scrollLeft += own.left - all.left - (all.width - own.width) / 2
-  }, [positions.length, value])
-
   return (
-    <Flex
-      ref={row}
-      aria-label={label}
-      gap="4px"
-      minH="46px"
-      minW="0"
-      overflowX="auto"
-      role="tablist"
-    >
-      {positions.map(({ banners, id, name, slug }) => {
-        const active = id === value
-        return (
-          <Plain
-            key={id}
-            _focusVisible={{
-              boxShadow: 'inset 0 0 0 2px $primary',
-              outline: 'none',
-            }}
-            aria-selected={active}
-            bg="transparent"
-            border="none"
-            borderBottom="solid 2px"
-            borderColor={active ? '$primary' : 'transparent'}
-            color={active ? '$link' : '$caption'}
-            cursor="pointer"
-            flexShrink={0}
-            h="46px"
-            onClick={() => onChange(slug)}
-            px="4px"
-            py="0"
-            role="tab"
-            type="button"
-            typography="body600"
-            whiteSpace="nowrap"
-          >
-            {banners > 0 ? `${name} ${banners}` : name}
-          </Plain>
-        )
-      })}
-    </Flex>
+    <SideScroll count={positions.length} value={value}>
+      <Flex aria-label={label} gap="4px" minH="46px" role="tablist">
+        {positions.map(({ banners, id, name, slug }) => {
+          const active = id === value
+          return (
+            <Plain
+              key={id}
+              _focusVisible={{
+                boxShadow: 'inset 0 0 0 2px $primary',
+                outline: 'none',
+              }}
+              aria-selected={active}
+              bg="transparent"
+              border="none"
+              borderBottom="solid 2px"
+              borderColor={active ? '$primary' : 'transparent'}
+              color={active ? '$link' : '$caption'}
+              cursor="pointer"
+              flexShrink={0}
+              h="46px"
+              onClick={() => onChange(slug)}
+              px="4px"
+              py="0"
+              role="tab"
+              type="button"
+              typography="body600"
+              whiteSpace="nowrap"
+            >
+              {banners > 0 ? `${name} ${banners}` : name}
+            </Plain>
+          )
+        })}
+      </Flex>
+    </SideScroll>
   )
 }

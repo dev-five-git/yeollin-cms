@@ -1,0 +1,17 @@
+import { isRecord, requestError } from '@/lib/content'
+
+/** Sends a request below an address, and fails with what the server says about it. */
+export const requestTo =
+  (address: string) =>
+  async <T>(path: string, method = 'GET', body?: object): Promise<T> => {
+    const response = await fetch(`${address}${path}`, {
+      body: body && JSON.stringify(body),
+      headers: body ? { 'Content-Type': 'application/json' } : undefined,
+      method,
+    })
+    if (!response.ok) throw await requestError(response, 'The request failed.')
+    const answer: unknown = await response.json()
+    if (!isRecord(answer)) throw new Error('The server returned invalid data.')
+    return answer as T
+  }
+export type EntryRequest = ReturnType<typeof requestTo>

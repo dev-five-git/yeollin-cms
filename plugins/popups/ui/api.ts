@@ -1,6 +1,7 @@
 import { keepPreviousData, queryOptions } from '@tanstack/react-query'
 
-import { requestTo, type ShownItem } from '@/components/shown/shown'
+import { requestTo } from '@/components/entry/request'
+import type { ShownItem } from '@/components/shown/shown'
 import { contentKey } from '@/lib/content'
 import type { RichText } from '@/lib/rich-text'
 

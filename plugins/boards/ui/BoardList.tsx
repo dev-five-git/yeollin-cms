@@ -19,6 +19,7 @@ import { PageBody } from '@/components/layout/PageBody'
 import { ListMessage } from '@/components/list/ListMessage'
 import { ListTools } from '@/components/list/ListTools'
 import { useLocale } from '@/lib/locale'
+import { nameOf } from '@/lib/names'
 import { hiddenMenusQuery, showInMenu } from '@/lib/plugins'
 import { siteQuery } from '@/lib/site'
 import { showToast } from '@/lib/toast'
@@ -30,7 +31,6 @@ import {
   changeBoard,
   deleteBoard,
   moveBoard,
-  nameOf,
 } from './api'
 import { BoardRows } from './BoardRows'
 import { boardsText } from './boards-text'
