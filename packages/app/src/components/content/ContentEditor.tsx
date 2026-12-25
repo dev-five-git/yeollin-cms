@@ -57,7 +57,7 @@ import { ImagePicker, useAltRequired } from '@/lib/images'
 import { useLocale } from '@/lib/locale'
 import type { RichText } from '@/lib/rich-text'
 import { siteLanguagesQuery, siteQuery } from '@/lib/site'
-import { showToast } from '@/lib/toast'
+import { dismissError, showToast } from '@/lib/toast'
 
 import { ConfirmChanges } from './ConfirmChanges'
 import { ConfirmEntries } from './ConfirmEntries'
@@ -112,6 +112,63 @@ const changedSince = (entry: ContentEntry, now: ContentEntry) =>
   (['contentEdit', 'mediaEdit', 'slugEdit'] as const).some(
     (part) => now[part].revision !== entry[part].revision,
   )
+
+/** What a request had that failed. The server may have saved all of it, or a part. */
+interface Unsure {
+  complete?: boolean
+  draft?: Draft
+  slug?: string
+  values?: OwnValues
+}
+
+/**
+ * `entry` with what the server has by now of a request that failed. Otherwise nobody
+ * could take back what it saved without telling this page. The rest stays as it was, as
+ * someone else may have changed it.
+ */
+const withArrived = (
+  entry: ContentEntry,
+  now: ContentEntry,
+  sent: Unsure[],
+): ContentEntry => {
+  const theirs = now.own?.values ?? {}
+  const isMine = (key: string) =>
+    sent.some(
+      ({ values }) => values && key in values && same(values[key], theirs[key]),
+    )
+  const arrived = Object.keys(theirs).filter(isMine)
+  // One number counts the edits of all of them, also those of someone else.
+  const isAllMine = Object.keys(theirs).every(
+    (key) => same(theirs[key], entry.own?.values[key]) || isMine(key),
+  )
+  return {
+    ...entry,
+    ...(sent.some(({ draft }) => draft && same(draftOf(now), draft)) && {
+      contentEdit: now.contentEdit,
+      fields: now.fields,
+      mediaEdit: now.mediaEdit,
+      sourceRevision: now.sourceRevision,
+      title: now.title,
+    }),
+    ...(sent.some(({ slug }) => slug === now.slug) && {
+      oldSlugs: now.oldSlugs,
+      slug: now.slug,
+      slugEdit: now.slugEdit,
+    }),
+    ...(entry.own &&
+      now.own &&
+      arrived.length > 0 && {
+        own: {
+          ...entry.own,
+          edit: isAllMine ? now.own.edit : entry.own.edit,
+          values: {
+            ...entry.own.values,
+            ...Object.fromEntries(arrived.map((key) => [key, theirs[key]])),
+          },
+        },
+      }),
+  }
+}
 
 /** The state of `now` with the content of `entry`, and the edits which that was from. */
 const withContentOf = (
@@ -204,6 +261,8 @@ export function ContentEditor({
   const ownCards = useRef<HTMLDivElement>(null)
   // A second press while the first request is on its way does nothing.
   const sending = useRef(false)
+  /** By language, all of them until one is answered. */
+  const unsure = useRef<Record<string, Unsure[]>>({})
   /** The button that stays, but loses the focus while nobody can press it. */
   const pressed = useRef<Element | null>(null)
   useEffect(() => {
@@ -480,26 +539,19 @@ export function ContentEditor({
     return false
   }
 
+  const expect = (code: string, sent: Unsure) => {
+    unsure.current[code] = [...(unsure.current[code] ?? []), sent]
+  }
+
   const save = async (options: SaveOptions = {}) => {
     if (sending.current || !check(options.next)) return
+    // It would cover the dialogs that ask.
+    dismissError()
     if (entry?.own?.changed && !approval && !options.sure) {
       setPending(options)
       setAsking('changes')
       return
     }
-    if (
-      entry?.status === 'published' &&
-      slugChanged &&
-      options.remember === undefined
-    ) {
-      setPending(options)
-      setAsking('slug')
-      return
-    }
-    setAsking(null)
-    setConflict(null)
-    setPending(options)
-    if (options.next === 'ask') pressed.current = document.activeElement
     sending.current = true
     setBusy(true)
     // Which language a failure is about.
@@ -509,7 +561,31 @@ export function ContentEditor({
         .revision ?? known
     try {
       const before = entry
-      let current = entry
+      const sentBefore = unsure.current[owner]
+      const latest =
+        before && sentBefore && (await loadEntry(apiPath, before.id, parse))
+      const known =
+        latest && sentBefore ? withArrived(before, latest, sentBefore) : before
+      // The question below is about the address that visitors know.
+      if (before && known && known.slug !== before.slug) {
+        const { oldSlugs, slug: moved, slugEdit } = known
+        setEntry({ ...before, oldSlugs, slug: moved, slugEdit })
+      }
+      const isMoved = slug !== (known?.slug ?? '')
+      if (
+        known?.status === 'published' &&
+        isMoved &&
+        options.remember === undefined
+      ) {
+        setPending(options)
+        setAsking('slug')
+        return
+      }
+      setAsking(null)
+      setConflict(null)
+      setPending(options)
+      if (options.next === 'ask') pressed.current = document.activeElement
+      let current = known
       if (!current) {
         current = parse(
           await mutate<unknown>(apiPath, 'POST', {
@@ -518,17 +594,16 @@ export function ContentEditor({
           }),
         )
       } else {
-        const known = current.own?.values
+        const saved = current.own?.values
+        const chosen = Object.fromEntries(
+          Object.entries(values).filter(
+            ([key, value]) => !same(value, saved?.[key]),
+          ),
+        )
         const changes = {
           ...changesOf(draft, current, roles),
-          ...requestOf(
-            Object.fromEntries(
-              Object.entries(values).filter(
-                ([key, value]) => !same(value, known?.[key]),
-              ),
-            ),
-          ),
-          ...(slugChanged && { rememberOldSlug: options.remember, slug }),
+          ...requestOf(chosen),
+          ...(isMoved && { rememberOldSlug: options.remember, slug }),
           ...(removedSlugs.length > 0 && {
             oldSlugs: current.oldSlugs
               .map((old) => old.slug)
@@ -536,6 +611,11 @@ export function ContentEditor({
           }),
         }
         if (Object.keys(changes).length > 0) {
+          expect(owner, {
+            draft,
+            slug: own ? undefined : slug,
+            values: chosen,
+          })
           current = parse(
             await mutate<unknown>(`${apiPath}/${current.id}`, 'PUT', {
               ...changes,
@@ -550,22 +630,49 @@ export function ContentEditor({
               },
             }),
           )
-        }
+        } else if (latest) current = latest
       }
       if (!current) throw new Error('The server returned invalid content data.')
+      delete unsure.current[owner]
       show(current)
+      const { id: savedId, sourceRevision } = current
+      // The original that this person has just saved is not news to them,
+      // unless someone else has saved in between.
+      const isOwn = ({ saved }: Translation) =>
+        !before ||
+        !known ||
+        (saved.sourceRevision === before.sourceRevision &&
+          sourceRevision <= known.sourceRevision + 1)
+      // Also if saving one of them fails.
+      setTranslations((all) =>
+        Object.fromEntries(
+          Object.entries(all).map(([code, one]) => [
+            code,
+            isOwn(one)
+              ? { ...one, saved: { ...one.saved, sourceRevision } }
+              : one,
+          ]),
+        ),
+      )
 
       let changedAgain = false
-      for (const [code, item] of Object.entries(translations)) {
-        const looked = code === tab && item.saved.state === 'outdated'
-        if (!changed(item) && !looked) continue
+      for (const [code, opened] of Object.entries(translations)) {
         language = code
-        // The original that this person has just saved is not news to them,
-        // unless someone else has saved in between.
-        const own =
-          !before ||
-          (item.saved.sourceRevision === before.sourceRevision &&
-            current.sourceRevision <= before.sourceRevision + 1)
+        const sent = unsure.current[code]
+        const now = sent && (await loadTranslation(apiPath, savedId, code))
+        const arrived =
+          now &&
+          sent.some(
+            (one) =>
+              now.complete === one.complete && same(draftOf(now), one.draft),
+          )
+        const item = arrived ? { ...opened, saved: now } : opened
+        const looked = code === tab && item.saved.state === 'outdated'
+        if (!changed(item) && !looked) {
+          if (arrived) take(code, now)
+          continue
+        }
+        expect(code, { complete: item.complete, draft: item.draft })
         const saved = await mutate<ContentTranslation>(
           `${apiPath}/${current.id}/translations/${code}`,
           'PUT',
@@ -576,11 +683,12 @@ export function ContentEditor({
             ),
             complete: item.complete,
             revision: revisionOf('content', item.saved.revision),
-            sourceRevision: own
-              ? current.sourceRevision
+            sourceRevision: isOwn(opened)
+              ? sourceRevision
               : item.saved.sourceRevision,
           },
         )
+        delete unsure.current[code]
         take(code, saved)
         if (saved.textChangedAt || saved.mediaChangedAt) {
           changedAgain = true
