@@ -25,7 +25,7 @@ plugins/<name>/         # your features
 [workspace.dependencies]
 yeollin-app = { git = "https://github.com/dev-five-git/yeollin-cms", branch = "main" }
 yeollin-plugin = { git = "https://github.com/dev-five-git/yeollin-cms", branch = "main" }
-vespera = "0.10"
+vespera = "0.11"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 ```
@@ -33,16 +33,6 @@ serde_json = "1"
 Commit `Cargo.lock`. It holds the exact commit of the framework, which only changes when you
 run `cargo update` or add another plugin from git. Every entry has to name the same branch,
 or Cargo builds the framework twice and the types do not match.
-
-Until vespera 0.11, tell it where Cargo builds. Otherwise the API of a plugin from git is
-written into the directory that Cargo has downloaded it to, and the application fails with
-`failed to read child spec`:
-
-```toml
-# .cargo/config.toml
-[env]
-VESPERA_TARGET_DIR = { value = "target", relative = true }
-```
 
 ## The command
 

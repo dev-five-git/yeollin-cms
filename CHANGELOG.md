@@ -9,6 +9,8 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Upgrading
 
+- **Take vespera 0.11 in your application too**: `vespera = "0.11"` in its `Cargo.toml`, then `cargo update`. With 0.10 beside it Cargo builds two versions and the types do not match. `VESPERA_TARGET_DIR` in `.cargo/config.toml` is no longer needed.
+- **Plugins of your own that use vespertide should take 0.5**: a migration that adds a constraint with 0.3 can delete valid rows, and leaves the checks of a model out of new tables. Tables that exist do not get those checks by themselves.
 - **Commit the `yeollin.lock` that the next build writes next to your application**, and deploy with `yeollin build --locked`. Until then a build takes the latest packages that fit, as before.
 - `takes_mail` of a plugin that sends mails is a `MailCarrier` with `take` and `state` now, instead of a function.
 - **Changing `JWT_SECRET` now also means entering the password for mails and the signing secrets of webhooks again.** So does restoring a backup on a server with another one. Until then mails fail and webhooks stop, and their history says why. The first start after the upgrade encrypts the secrets of the webhooks that exist. Older backups still have them readable. A `JobContext` has `seal` now.
