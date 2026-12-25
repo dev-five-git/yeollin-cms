@@ -2,22 +2,27 @@
 
 import { Tooltip } from '@devup-ui/components'
 import { Button as Plain, css, Text, VStack } from '@devup-ui/react'
-import { ArrowCounterClockwiseIcon } from '@phosphor-icons/react/dist/ssr/ArrowCounterClockwise'
+import type { ReactNode } from 'react'
 
 /**
  * The button while it would not help, with the reason: in a tooltip that also comes up
  * for the keyboard, or right below on mobile, where the tooltip is only for screen
  * readers. Figma: 257:67400.
  */
-export function CannotSendAgain({
+export function OffButton({
+  atEnd = false,
   children,
+  icon,
   reason,
 }: {
+  /** At the end of its row, as beside a title. */
+  atEnd?: boolean
   children: string
+  icon: ReactNode
   reason: string
 }) {
   return (
-    <VStack alignItems="flex-start" gap="4px">
+    <VStack alignItems={atEnd ? 'flex-end' : 'flex-start'} gap="4px">
       <Tooltip
         className={css({
           selectors: {
@@ -49,7 +54,7 @@ export function CannotSendAgain({
           typography="caption600"
           whiteSpace="nowrap"
         >
-          <ArrowCounterClockwiseIcon aria-hidden="true" size={16} />
+          {icon}
           {children}
         </Plain>
       </Tooltip>
@@ -57,6 +62,8 @@ export function CannotSendAgain({
         aria-hidden="true"
         color="$caption"
         display={['block', 'none']}
+        maxW={atEnd ? '120px' : undefined}
+        textAlign={atEnd ? 'right' : undefined}
         typography="caption"
         wordBreak="keep-all"
       >

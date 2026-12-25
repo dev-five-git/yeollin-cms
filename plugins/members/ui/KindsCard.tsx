@@ -14,13 +14,14 @@ import { ActionMenu } from '@/components/common/ActionMenu'
 import { Button } from '@/components/common/Button'
 import { Card } from '@/components/common/Card'
 import { IconButton } from '@/components/common/IconButton'
+import { OffButton } from '@/components/common/OffButton'
 import { RadioButton } from '@/components/common/RadioButton'
 import { OrderButtons } from '@/components/list/OrderButtons'
 import { cell, head, oneLine } from '@/components/list/table'
 
 import { KindEditor } from './KindEditor'
 import { type KindDraft, type KindEdits, kindsAfter } from './kinds-draft'
-import type { KindSetting } from './settings-api'
+import { type KindSetting, MOST_KINDS } from './settings-api'
 import type { SettingsText } from './settings-text'
 
 /** Kinds of members, which are only saved with the page. Figma: 54:29437 and 294:179778. */
@@ -102,18 +103,25 @@ export function KindsCard({
     />
   )
 
+  const plus = <PlusIcon aria-hidden="true" size={16} />
   return (
     <Card
       aside={
-        <Button
-          aria-haspopup="dialog"
-          icon={<PlusIcon aria-hidden="true" size={16} />}
-          onClick={() => setEditing('new')}
-          size="sm"
-          variant="secondary"
-        >
-          {words.add}
-        </Button>
+        rows.length < MOST_KINDS ? (
+          <Button
+            aria-haspopup="dialog"
+            icon={plus}
+            onClick={() => setEditing('new')}
+            size="sm"
+            variant="secondary"
+          >
+            {words.add}
+          </Button>
+        ) : (
+          <OffButton atEnd icon={plus} reason={words.most}>
+            {words.add}
+          </OffButton>
+        )
       }
       description={words.help}
       title={words.title}

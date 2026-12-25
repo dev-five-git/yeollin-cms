@@ -9,7 +9,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 
 import { Button } from '@/components/common/Button'
-import { CannotSendAgain } from '@/components/common/CannotSendAgain'
+import { OffButton } from '@/components/common/OffButton'
 import { SelectField } from '@/components/common/SelectField'
 import { listText } from '@/components/list/list-text'
 import { ListMessage } from '@/components/list/ListMessage'
@@ -108,7 +108,14 @@ export function DeliveryHistory({
           ? text.sendNoSecret
           : undefined
     if (reason) {
-      return <CannotSendAgain reason={reason}>{text.sendAgain}</CannotSendAgain>
+      return (
+        <OffButton
+          icon={<ArrowCounterClockwiseIcon aria-hidden="true" size={16} />}
+          reason={reason}
+        >
+          {text.sendAgain}
+        </OffButton>
+      )
     }
     return (
       <Button

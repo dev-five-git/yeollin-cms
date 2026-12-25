@@ -222,13 +222,15 @@ export function MemberSettings() {
       setKindEdits(NO_EDITS)
       return true
     } catch (cause) {
-      const inUse =
-        cause instanceof ContentRequestError &&
-        cause.body.code === 'KIND_IN_USE'
+      const code = cause instanceof ContentRequestError && cause.body.code
+      const inUse = code === 'KIND_IN_USE'
       // It is in the list again, and so is what others have changed.
       await kinds.refetch()
       if (inUse) setKindEdits({ ...kindEdits, deleted: [] })
-      showToast(inUse ? text.kinds.inUse : text.kinds.failed, 'error')
+      const { failed, inUse: used, most } = text.kinds
+      // Someone else may have added some as well.
+      const tooMany = code === 'TOO_MANY_KINDS'
+      showToast(inUse ? used : tooMany ? most : failed, 'error')
       return false
     }
   }
