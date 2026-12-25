@@ -6,7 +6,7 @@ use sea_orm::DatabaseConnection;
 use tokio::{task::JoinHandle, time::MissedTickBehavior};
 use yeollin_core::{EventBus, Images, RuntimeStorage, Seal};
 
-use crate::MailTemplates;
+use crate::{MailTemplates, Mailer};
 
 /// What a [`PluginJob`] works with.
 #[derive(Clone)]
@@ -19,6 +19,7 @@ pub struct JobContext {
     pub storage: Option<RuntimeStorage>,
     /// Of every plugin.
     pub mail_templates: MailTemplates,
+    pub mailer: Mailer,
     /// For secrets in the database.
     pub seal: Seal,
 }

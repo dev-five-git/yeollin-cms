@@ -78,7 +78,7 @@
         },
         {
           "comment": "When the person said to be 14 or older",
-          "name": "adult_at",
+          "name": "age_checked_at",
           "nullable": true,
           "type": "timestamptz"
         },
@@ -88,6 +88,12 @@
           "name": "joined_at",
           "nullable": false,
           "type": "timestamptz"
+        },
+        {
+          "comment": "The administrator who entered the person. Null for people who joined by themselves",
+          "name": "registered_by",
+          "nullable": true,
+          "type": "text"
         },
         {
           "comment": "Last time",

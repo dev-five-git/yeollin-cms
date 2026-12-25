@@ -27,7 +27,7 @@ pub(crate) struct Entered {
     pub phone: String,
     pub password: String,
     /// The person says to be 14 or older. The law wants the consent of a parent below that.
-    pub is_adult: bool,
+    pub is_fourteen_or_older: bool,
     pub language: Option<String>,
 }
 
@@ -67,8 +67,8 @@ impl Entered {
         if let Err(problem) = rules::password(&self.password, entered, Some(self.email.trim())) {
             note("password", problem);
         }
-        if !self.is_adult {
-            note("isAdult", Problem::Missing);
+        if !self.is_fourteen_or_older {
+            note("isFourteenOrOlder", Problem::Missing);
         }
         match (problems.is_empty(), name, email, phone) {
             (true, Some(name), Some(email), Some(phone)) => Ok(Newcomer {
@@ -114,6 +114,8 @@ impl Prepared {
         let now = Utc::now().fixed_offset();
         let recent = accounts::Entity::find()
             .filter(accounts::Column::JoinedAt.gte(now - Duration::hours(1)))
+            // Hundreds that an administrator registers at once keep nobody out.
+            .filter(accounts::Column::RegisteredBy.is_null())
             .count(db)
             .await?;
         if recent >= MOST_PER_HOUR {
@@ -159,7 +161,7 @@ impl Prepared {
             password_hash: Set(Some(self.password_hash)),
             kind_id: Set(kind.id),
             language: Set(language),
-            adult_at: Set(Some(now)),
+            age_checked_at: Set(Some(now)),
             joined_at: Set(now),
             ..Default::default()
         })

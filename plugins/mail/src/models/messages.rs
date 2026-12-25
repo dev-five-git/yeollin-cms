@@ -11,6 +11,9 @@ pub struct Model {
     /// Address. Only shown in part
     #[sea_orm(indexed)]
     pub recipient: String,
+    /// Random ID of the recipient at the plugin that sent it. Null for administrators
+    #[sea_orm(indexed)]
+    pub person: Option<String>,
     /// Language of the recipient, if it is known
     pub locale: Option<String>,
     /// What stands in the template. Null once nobody can send it anymore
@@ -31,6 +34,7 @@ pub struct Model {
 
 // Index definitions (SeaORM uses Statement builders externally)
 // (unnamed) on [recipient]
+// (unnamed) on [person]
 // (unnamed) on [status]
 // (unnamed) on [created_at]
 vespera::schema_type!(Schema from Model, name = "MessagesSchema");

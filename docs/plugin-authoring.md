@@ -958,6 +958,7 @@ pub async fn answer(Extension(mailer): Extension<Mailer>, /* … */) -> /* … *
         locale: ticket.locale,
         values: vec![("answer", MailText::Formatted(answer))],
         until: None,
+        person: Some(ticket.author_id),
     };
     mailer.send(transaction.connection(), mail).await?;
     transaction.commit().await?;
@@ -969,6 +970,9 @@ pub async fn answer(Extension(mailer): Extension<Mailer>, /* … */) -> /* … *
   whether someone still has to connect a server.
 - Set `until` for a mail with a link that ends. It is not tried after that, nobody can send it
   again by hand, and the link is forgotten as soon as the mail is sent or has failed.
+- Set `person` to a random ID of whoever gets it, unless that is an administrator. When you erase
+  the person, `Mailer::forget` deletes every mail with it from the history, whatever the address
+  was. Jobs have a `mailer` in their `JobContext`.
 - `MailTemplate::in_default_language` is for mails to administrators, whose language nobody
   knows. They are in the default language of the site whatever `locale` says.
 - `MailText::AdminPage` is a page of the admin, such as `/tickets?edit=1`.

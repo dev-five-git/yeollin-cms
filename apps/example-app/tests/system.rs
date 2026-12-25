@@ -7944,7 +7944,7 @@ async fn assembled_system_has_members() {
     let someone = |username: &str, email: &str| {
         json!({
             "username": username, "name": "김하늘", "email": email, "phone": "010-1234-5678",
-            "password": "blue-door 27", "isAdult": true, "locale": "en",
+            "password": "blue-door 27", "isFourteenOrOlder": true, "locale": "en",
         })
     };
 
@@ -7965,7 +7965,7 @@ async fn assembled_system_has_members() {
     assert_eq!((code, &answer["code"]), (400, &"INVALID_FIELDS".into()));
     let problems = json!({
         "username": "format", "name": "missing", "email": "format", "password": "obvious",
-        "isAdult": "missing",
+        "isFourteenOrOlder": "missing",
     });
     assert_eq!(answer["problems"], problems);
 
@@ -8038,6 +8038,26 @@ async fn assembled_system_has_members() {
     let (code, other) = site("/join", "", someone("cloud", "cloud@example.com")).await;
     assert_eq!(code, 200, "{other}");
     let change = |email: &str, password: &str| json!({ "email": email, "password": password });
+    // A link that went to the address before is over then.
+    assert_eq!(site("/forgot", "", json!({ "email": "cloud@example.com" })).await.0, 200);
+    let mut to_cloud = None;
+    for _ in 0..150 {
+        to_cloud = links().into_iter().find(|link| !sent.contains(link));
+        if to_cloud.is_some() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    }
+    let to_cloud = to_cloud.expect("a link for the other member");
+    let mails = async |address: &str| {
+        let search = json!({ "recipient": address });
+        send(Method::POST, "/api/mail/messages/search", &admin, search).await.1["total"].clone()
+    };
+    let their = other["token"].as_str().unwrap();
+    assert_eq!(site("/email", their, change("rain@example.com", "blue-door 27")).await.0, 200);
+    assert_eq!(site("/reset", "", again(&to_cloud, "green-door 28")).await.1["code"], "RESET_OVER");
+    assert_eq!(site("/email", their, change("cloud@example.com", "blue-door 27")).await.0, 200);
+    assert_eq!((mails("sky@example.com").await, mails("cloud@example.com").await), (3.into(), 1.into()));
     let (_, answer) = site("/email", token, change("Cloud@example.com", "green-door 28")).await;
     assert_eq!(answer["problems"]["email"], "taken");
     assert_eq!(site("/email", token, change("new@example.com", "wrong")).await.0, 401);
@@ -8051,6 +8071,8 @@ async fn assembled_system_has_members() {
     assert_eq!(site("/leave", token, json!({ "password": "green-door 28" })).await.0, 200);
     assert_eq!(me(token).await.0, 401);
     assert_eq!(site("/sign-in", "", enter("green-door 28")).await.1["code"], "WRONG_PASSWORD");
+    // The history of mails has nothing left of the person, whose address was another one then.
+    assert_eq!((mails("sky@example.com").await, mails("cloud@example.com").await), (0.into(), 1.into()));
     let (_, answer) = site("/join", "", someone("sky1004", "new@example.com")).await;
     assert_eq!(answer["problems"], json!({ "username": "taken" }));
     assert_eq!(site("/join", "", someone("sky1005", "new@example.com")).await.0, 200);

@@ -31,9 +31,11 @@ pub struct Model {
     /// That mails to the person are in
     pub language: Option<String>,
     /// When the person said to be 14 or older
-    pub adult_at: Option<DateTimeWithTimeZone>,
+    pub age_checked_at: Option<DateTimeWithTimeZone>,
     #[sea_orm(indexed, default_value = "NOW()")]
     pub joined_at: DateTimeWithTimeZone,
+    /// The administrator who entered the person. Null for people who joined by themselves
+    pub registered_by: Option<String>,
     /// Last time
     pub signed_in_at: Option<DateTimeWithTimeZone>,
     /// Since when the person is no member anymore
