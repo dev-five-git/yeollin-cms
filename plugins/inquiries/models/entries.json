@@ -100,6 +100,12 @@
       "comment": "Counts every change of the draft, also when it goes"
     },
     {
+      "name": "keeps_months",
+      "type": "integer",
+      "nullable": true,
+      "comment": "How long it stays once it is done, as the person was told. Null until the site has a period"
+    },
+    {
       "name": "done_at",
       "type": "timestamptz",
       "nullable": true

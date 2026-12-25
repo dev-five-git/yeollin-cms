@@ -12,6 +12,16 @@ until you write one of your own. From then on, change it yourself whenever you c
 The default language always has both the short text and the details. A language that lacks one of
 them shows both in the default language. Each inquiry keeps the texts that the person agreed to.
 
+## How long inquiries stay
+
+An inquiry goes some time after it is done, 3 years at first. The person has agreed to the period
+that the site had when the inquiry came in, so that one counts, whatever you choose later. Another
+period is for inquiries that come in after you save it. Those that came in while there was no
+period get the next one that you choose, and keep it.
+
+An inquiry that you open again has no day until it is done once more. When it goes, its files,
+answers, notes, and mails go as well, and answers that have not gone out yet are not sent.
+
 ## The public API
 
 | Request | Purpose |

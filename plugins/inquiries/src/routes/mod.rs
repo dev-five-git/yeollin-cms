@@ -545,6 +545,8 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn someone_works_on_it_once_it_is_theirs() {
         let site = Site::new().await;
+        let agreed = entries::ActiveModel { keeps_months: Set(Some(36)), ..Default::default() };
+        entries::Entity::update_many().set(agreed).exec(site.db()).await.unwrap();
         assert!(site.assign("group", Some("nobody")).await.is_err());
         let now = site.assign("group", Some("lee")).await.unwrap();
         assert_eq!((now.state, now.assignee.as_deref()), (InquiryState::Working, Some("lee")));

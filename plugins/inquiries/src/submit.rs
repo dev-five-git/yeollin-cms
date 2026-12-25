@@ -20,7 +20,7 @@ use crate::{
     mails,
     models::{entries, files, numbers},
     settings::InquirySettings,
-    state::{period, InquiryState},
+    state::{period, to_store, InquiryState},
     PLUGIN_NAME,
 };
 
@@ -290,7 +290,8 @@ pub(crate) async fn save(
     let db = transaction.connection();
     let languages = ContentLanguages::load(db).await?;
     let settings = InquirySettings::read(db).await?;
-    let consent = settings.consent_in(&languages, request.locale.as_deref(), period(db).await?);
+    let period = period(db).await?;
+    let consent = settings.consent_in(&languages, request.locale.as_deref(), period);
     let asked = Asked::new(request, member_id, &languages)?;
     if let Some(inquiry_id) = same_before(&transaction, storage, &asked, uploads).await? {
         let response = SubmitInquiryResponse { inquiry_id };
@@ -318,6 +319,7 @@ pub(crate) async fn save(
         draft_by: Set(None),
         draft_at: Set(None),
         draft_revision: Set(0),
+        keeps_months: Set(to_store(period)),
         done_at: Set(None),
         erase_at: Set(None),
         created_at: Set(now.into()),

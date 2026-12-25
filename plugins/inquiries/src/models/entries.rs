@@ -37,6 +37,8 @@ pub struct Model {
     /// Counts every change of the draft, also when it goes
     #[sea_orm(default_value = 0)]
     pub draft_revision: i32,
+    /// How long it stays once it is done, as the person was told. Null until the site has a period
+    pub keeps_months: Option<i32>,
     pub done_at: Option<DateTimeWithTimeZone>,
     /// Night on which it is erased. Only of those that are done
     #[sea_orm(indexed)]

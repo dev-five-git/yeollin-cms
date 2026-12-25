@@ -100,6 +100,12 @@
           "type": "integer"
         },
         {
+          "comment": "How long it stays once it is done, as the person was told. Null until the site has a period",
+          "name": "keeps_months",
+          "nullable": true,
+          "type": "integer"
+        },
+        {
           "name": "done_at",
           "nullable": true,
           "type": "timestamptz"
@@ -273,7 +279,7 @@
     }
   ],
   "comment": "create inquiries",
-  "created_at": "2026-12-25T22:46:12Z",
-  "id": "3a19428a-bfea-46bb-8604-8388d9dc17df",
+  "created_at": "2026-12-25T22:56:39Z",
+  "id": "fc44db58-ea2d-4832-8b49-56e0b7df859b",
   "version": 1
 }

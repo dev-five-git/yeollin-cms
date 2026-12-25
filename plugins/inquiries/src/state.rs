@@ -1,11 +1,11 @@
 //! How far an inquiry is, and what changes that.
 //!
-//! The night on which one is erased counts from the day on which it was done. So whatever
-//! ends or opens one again comes through [`change_to`].
+//! The night on which one is erased counts from the day on which it was done, with the period
+//! that the person agreed to. So whatever ends or opens one again comes through [`change_to`].
 
 use std::{future::Future, pin::Pin};
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use sea_orm::{
     ColumnTrait, ConnectionTrait, DatabaseTransaction, EntityTrait, QueryFilter, QueryOrder, Set,
 };
@@ -80,16 +80,23 @@ impl ReplyState {
     }
 }
 
+/// Of the site, for inquiries that come in now.
 pub(crate) async fn period(db: &impl ConnectionTrait) -> PluginResult<Period> {
     Ok(period_of(db, PLUGIN_NAME, BEGIN).await?)
 }
 
-/// When one goes that is done now. What is over already waits for the next night, as with
-/// the responses of forms.
-async fn night(db: &impl ConnectionTrait) -> PluginResult<Option<DateTime<Utc>>> {
-    let clock = Clock::read(db).await?;
-    let day = period(db).await?.after(clock.today());
-    Ok(day.map(|day| clock.night_of(day).max(clock.next_night())))
+pub(crate) fn to_store(period: Period) -> Option<i32> {
+    match period {
+        Period::Endless => None,
+        Period::Months(months) => i32::try_from(months).ok(),
+    }
+}
+
+/// When one goes that was done on that day. What is over already waits for the next night, as
+/// with the responses of forms.
+pub(crate) fn night_of(clock: &Clock, day: NaiveDate, period: Period) -> Option<DateTime<Utc>> {
+    let night = clock.night_of(period.after(day)?);
+    Some(night.max(clock.next_night()))
 }
 
 /// Does nothing if it is so already: the period counts from the first time that it was done.
@@ -99,7 +106,13 @@ pub(crate) async fn change_to(
     state: InquiryState,
 ) -> PluginResult<()> {
     let is_done = state == InquiryState::Done;
-    let erase_at = if is_done { night(db).await? } else { None };
+    let erase_at = match entries::Entity::find_by_id(id).one(db).await? {
+        Some(own) if is_done => {
+            let clock = Clock::read(db).await?;
+            night_of(&clock, clock.today(), own.keeps_months.into())
+        }
+        _ => None,
+    };
     entries::Entity::update_many()
         .set(entries::ActiveModel {
             state: Set(state.name().to_string()),
@@ -199,6 +212,7 @@ mod tests {
 
     async fn ask(db: &DatabaseConnection, id: &str, number: i32, member: Option<&str>) {
         entries::Entity::insert(entries::ActiveModel {
+            keeps_months: Set(to_store(period(db).await.unwrap())),
             id: Set(id.to_string()),
             number: Set(number),
             name: Set("Sky Lark".to_string()),

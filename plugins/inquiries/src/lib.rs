@@ -3,6 +3,7 @@
 mod audit;
 mod erasing;
 mod finding;
+mod keeping;
 mod mails;
 pub mod models;
 pub mod routes;
@@ -10,7 +11,7 @@ mod settings;
 mod state;
 mod submit;
 
-use yeollin_plugin::{uploads, SubscriberRegistration};
+use yeollin_plugin::{uploads, PluginJob, SubscriberRegistration};
 
 use settings::InquirySettings;
 
@@ -31,6 +32,8 @@ yeollin_plugin::yeollin_plugin! {
     personal_data: true,
     needs: ["mail"],
     mails: [mails::received(), mails::reply()],
+    disposals: [keeping::kind()],
+    jobs: [PluginJob::new("erase inquiries", keeping::PAUSE, keeping::run)],
     subscribers: [SubscriberRegistration::inline(
         "forget members",
         ["members.erased"],
