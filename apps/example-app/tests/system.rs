@@ -573,6 +573,15 @@ async fn assembled_system_exposes_only_audited_events_to_admins() {
     assert_eq!((&listed["accessYears"], &listed["changeYears"]), (&1.into(), &3.into()));
     assert_eq!(listed["events"][0]["name"], "memo.created");
     assert_eq!(listed["events"][0]["payload"]["memo"]["id"], created["id"]);
+    // The activity log has no entry for this plugin and goes by the last word of the name.
+    assert_eq!(listed["events"][0]["action"], "created");
+    for (action, found) in [("created", true), ("deleted", false)] {
+        let path = format!("/api/audit-log?kind=change&action={action}");
+        let log = client.get(server.url(&path)).bearer_auth(&token).send().await.unwrap();
+        let log: Value = log.json().await.unwrap();
+        let mut names = log["events"].as_array().unwrap().iter().map(|event| &event["name"]);
+        assert_eq!(names.any(|name| name == "memo.created"), found, "{action}: {log}");
+    }
 
     let exact_filter: Value = client
         .get(server.url("/api/audit-log?eventName=memo"))

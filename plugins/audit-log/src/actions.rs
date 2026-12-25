@@ -135,17 +135,82 @@ const EVENTS: &[(&str, Action)] = &[
     ("auth.address_limit.turned_off", Action::Recovered),
 ];
 
+/// How the names of events end that the list above does not know, as those of plugins from
+/// elsewhere. In `docs/plugin-authoring.md` for whoever writes one.
+const LAST_WORDS: &[(&str, Action)] = &[
+    ("viewed", Action::Viewed),
+    ("downloaded", Action::Downloaded),
+    ("exported", Action::Downloaded),
+    ("created", Action::Created),
+    ("uploaded", Action::Uploaded),
+    ("updated", Action::Edited),
+    ("edited", Action::Edited),
+    ("changed", Action::Edited),
+    ("published", Action::Published),
+    ("unpublished", Action::Unpublished),
+    ("approved", Action::Approved),
+    ("rejected", Action::Rejected),
+    ("deleted", Action::Deleted),
+    ("restored", Action::Restored),
+    ("purged", Action::Purged),
+    ("sent", Action::Sent),
+];
+
+fn find(actions: &[(&str, Action)], name: &str) -> Option<Action> {
+    actions.iter().find(|(known, _)| *known == name).map(|(_, action)| *action)
+}
+
 impl Action {
-    /// `None` for events of plugins that this list does not know.
+    /// `None` for events that end in no word that is known.
     pub fn of(event: &str) -> Option<Self> {
-        EVENTS.iter().find(|(name, _)| *name == event).map(|(_, action)| *action)
+        find(EVENTS, event).or_else(|| {
+            let (_, last) = event.rsplit_once(['.', '_', '-'])?;
+            find(LAST_WORDS, last)
+        })
     }
 
-    pub fn events(self) -> Vec<String> {
-        EVENTS
-            .iter()
-            .filter(|(_, action)| *action == self)
-            .map(|(name, _)| (*name).to_string())
-            .collect()
+    /// The names of its events. `kept` are those on record, for the ones of other plugins.
+    pub fn events(self, kept: Vec<String>) -> Vec<String> {
+        let known = EVENTS.iter().map(|(name, _)| (*name).to_string());
+        let mut names: Vec<_> =
+            known.chain(kept).filter(|name| Self::of(name) == Some(self)).collect();
+        names.sort_unstable();
+        names.dedup();
+        names
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn events_of_other_plugins_are_told_by_their_last_word() {
+        for (event, action) in [
+            ("reports.viewed", Some(Action::Viewed)),
+            ("reports.list-exported", Some(Action::Downloaded)),
+            ("memo.created", Some(Action::Created)),
+            ("memo.updated", Some(Action::Edited)),
+            ("memo.old_ones_deleted", Some(Action::Deleted)),
+            // Only a whole word counts
+            ("reports.reviewed", None),
+            ("reports.sender_suspended", None),
+            ("viewed", None),
+        ] {
+            assert_eq!(Action::of(event), action, "{event}");
+        }
+    }
+
+    #[test]
+    fn an_action_has_the_events_on_record_as_well() {
+        let kept = ["reports.viewed", "members.viewed", "memo.created"].map(String::from);
+        let names = Action::Viewed.events(kept.to_vec());
+        assert_eq!(names, ["forms.submission-viewed", "members.viewed", "reports.viewed"]);
+    }
+
+    #[test]
+    fn the_list_goes_before_the_last_word() {
+        assert_eq!(Action::of("mail.settings_changed"), Some(Action::SettingsChanged));
+        assert_eq!(Action::of("auth.user.created"), Some(Action::AccountCreated));
     }
 }
