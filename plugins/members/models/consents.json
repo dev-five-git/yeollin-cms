@@ -15,14 +15,7 @@
       "name": "member_id",
       "type": "text",
       "nullable": false,
-      "index": true,
-      "foreign_key": {
-        "ref_table": "accounts",
-        "ref_columns": [
-          "id"
-        ],
-        "on_delete": "cascade"
-      }
+      "index": true
     },
     {
       "name": "kind_id",
