@@ -1,0 +1,41 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/model.schema.json",
+  "name": "made_records",
+  "description": "What requests have made, so that one that comes again makes nothing else",
+  "columns": [
+    {
+      "name": "number",
+      "type": "text",
+      "nullable": false,
+      "primary_key": true,
+      "comment": "What the screen calls the request"
+    },
+    {
+      "name": "actor",
+      "type": "text",
+      "nullable": false,
+      "primary_key": true,
+      "comment": "Username of the administrator who sent it"
+    },
+    {
+      "name": "kind",
+      "type": "text",
+      "nullable": false,
+      "primary_key": true,
+      "comment": "What it makes, such as forms"
+    },
+    {
+      "name": "record_id",
+      "type": "text",
+      "nullable": false,
+      "comment": "ID of what it has made. Never what was in it, which has to be gone once that is erased"
+    },
+    {
+      "name": "created_at",
+      "type": "timestamptz",
+      "nullable": false,
+      "default": "NOW()",
+      "index": true
+    }
+  ]
+}

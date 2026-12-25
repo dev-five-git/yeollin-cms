@@ -1,16 +1,19 @@
 'use client'
 
 import { Text, VStack } from '@devup-ui/react'
+import { useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useState } from 'react'
 
 import { Button } from '@/components/common/Button'
 import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
 import { RadioGroup } from '@/components/common/RadioGroup'
 import { TextField } from '@/components/common/TextField'
-import { showToast } from '@/lib/toast'
+import { useRequestNumber } from '@/lib/make-once'
+import { dismissError, showToast } from '@/lib/toast'
 
 import {
   AdministratorError,
+  administratorsQuery,
   createAdministrator,
   type Role,
   type TemporaryPassword,
@@ -52,6 +55,8 @@ function AccountForm({ onCreated, text }: Props) {
   const [role, setRole] = useState<Role>('user')
   const [errors, setErrors] = useState<{ name?: string; username?: string }>({})
   const [pending, setPending] = useState(false)
+  const number = useRequestNumber()
+  const client = useQueryClient()
 
   const refuse = (found: typeof errors) => {
     setErrors(found)
@@ -75,15 +80,17 @@ function AccountForm({ onCreated, text }: Props) {
     setErrors({})
     setPending(true)
     try {
-      onCreated(
-        await createAdministrator({
-          name: name.trim(),
-          role,
-          username: username.trim(),
-        }),
+      const created = await createAdministrator(
+        { name: name.trim(), role, username: username.trim() },
+        number,
       )
+      // Of an answer that got lost before.
+      dismissError()
+      onCreated(created)
     } catch (error) {
       setPending(false)
+      // It may be there already.
+      void client.invalidateQueries(administratorsQuery)
       const refusal =
         error instanceof AdministratorError && REFUSALS[error.code ?? '']
       if (refusal) {

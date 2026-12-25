@@ -1,5 +1,6 @@
 import { queryOptions } from '@tanstack/react-query'
 
+import { type RequestNumber, throwIfMade } from '@/lib/make-once'
 import type { Names } from '@/lib/names'
 
 export interface Category {
@@ -65,14 +66,16 @@ async function request<T>(
   path: string,
   method = 'GET',
   body?: object,
+  number?: RequestNumber,
 ): Promise<T> {
   const response = await fetch(`/api/boards${path}`, {
     body: body && JSON.stringify(body),
-    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    headers: body && { 'Content-Type': 'application/json', ...number },
     method,
   })
   const answer = await response.json()
   if (!response.ok) {
+    throwIfMade(answer)
     throw new BoardError(response.status, answer.code, answer.usedBy)
   }
   return answer
@@ -84,8 +87,8 @@ export const boardsQuery = queryOptions({
   staleTime: 0,
 })
 
-export const createBoard = (changes: BoardChanges) =>
-  request<Board>('', 'POST', changes)
+export const createBoard = (changes: BoardChanges, number: RequestNumber) =>
+  request<Board>('', 'POST', changes, number)
 
 export const changeBoard = (id: string, changes: BoardChanges) =>
   request<Board>(`/${id}`, 'PATCH', changes)

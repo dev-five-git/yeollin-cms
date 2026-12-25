@@ -13,6 +13,7 @@ import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
 import { Skeleton } from '@/components/common/Skeleton'
 import { TextField, TextInput } from '@/components/common/TextField'
 import { useLocale } from '@/lib/locale'
+import { changedFields, useMakeOnce } from '@/lib/make-once'
 import { showToast } from '@/lib/toast'
 
 import {
@@ -21,6 +22,7 @@ import {
   type Webhook,
   type WebhookDraft,
   WebhookError,
+  webhookKey,
   webhookQuery,
 } from './api'
 import { SecretField } from './SecretField'
@@ -94,6 +96,7 @@ function WebhookForm({
     turningOn ? ['EVENTS_REQUIRED'] : [],
   )
   const [pending, setPending] = useState(false)
+  const once = useMakeOnce<WebhookDraft>(webhookKey)
   const waiting = webhook !== undefined && !before
 
   const change = (changes: Partial<WebhookDraft>, ...solved: Problem[]) => {
@@ -134,7 +137,11 @@ function WebhookForm({
       onSaved(
         webhook && before
           ? await changeWebhook(webhook.id, changesOf(before, wanted))
-          : await createWebhook(wanted),
+          : await once.make(wanted, {
+              changed: changedFields,
+              create: createWebhook,
+              goOn: changeWebhook,
+            }),
       )
     } catch (cause) {
       setPending(false)

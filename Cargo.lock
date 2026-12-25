@@ -5768,6 +5768,7 @@ dependencies = [
  "hyper",
  "include_dir",
  "reqwest",
+ "rstest",
  "sea-orm",
  "serde",
  "serde_json",

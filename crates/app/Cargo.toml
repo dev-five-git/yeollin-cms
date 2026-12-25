@@ -51,3 +51,6 @@ futures-util = { workspace = true }
 # Utils
 anyhow = { workspace = true }
 include_dir = { workspace = true }
+
+[dev-dependencies]
+rstest = { workspace = true }

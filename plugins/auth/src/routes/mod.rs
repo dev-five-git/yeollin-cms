@@ -16,7 +16,8 @@ use serde::{Deserialize, Serialize};
 use vespera::Schema;
 use yeollin_plugin::{
     yeollin_auth::{generate_access_token, hash_password, verify_password},
-    Authorize, AuthConfig, ClientIp, CurrentUser, EventBus, PluginError,
+    yeollin_core::Made,
+    Authorize, AuthConfig, ClientIp, CurrentUser, EventBus, EventTransaction, PluginError,
 };
 
 use crate::models::{retired_username, session, user};
@@ -33,6 +34,9 @@ use crate::{
 /// deliberate. An unrecognised role is refused at the boundary rather than
 /// written and discovered later.
 const KNOWN_ROLES: [&str; 2] = ["admin", "user"];
+
+/// What requests that create an account make.
+const ACCOUNTS: &str = "auth/users";
 
 /// Languages the admin interface is translated into.
 const INTERFACE_LOCALES: [&str; 2] = ["ko", "en"];
@@ -658,6 +662,11 @@ pub async fn create_user(
     let temporary = temporary_password()?;
 
     let mut transaction = events.begin().await?;
+    if let Some(made) = transaction.made_before(ACCOUNTS, &current.sub).await? {
+        if let Some(account) = untouched(transaction.connection(), &made, &username).await? {
+            return start_over(transaction, account, (name, role), temporary, current.sub).await;
+        }
+    }
     let retired = retired_username::Entity::find_by_id(&username)
         .one(transaction.connection())
         .await?;
@@ -690,6 +699,7 @@ pub async fn create_user(
         _ => PluginError::from(error),
     })?;
 
+    transaction.made(ACCOUNTS, &current.sub, &account.id.to_string()).await?;
     transaction
         .emit(&audit::UserCreated {
             username: account.username.clone(),
@@ -697,6 +707,51 @@ pub async fn create_user(
             by: current.sub,
         })
         .await?;
+    transaction.commit().await?;
+    Ok(Json(TemporaryPasswordResponse {
+        user: summarize(account),
+        temporary_password: temporary.password,
+    }))
+}
+
+/// The account that the same request has made before, if nobody has done anything with it.
+async fn untouched(
+    db: &impl ConnectionTrait,
+    made: &Made,
+    username: &str,
+) -> Result<Option<user::Model>, PluginError> {
+    let account = user::Entity::find().filter(user::Column::Username.eq(username)).one(db).await?;
+    Ok(account.filter(|account| {
+        account.id.to_string() == made.record_id
+            && account.last_sign_in_at.is_none()
+            && account.updated_at <= made.at
+    }))
+}
+
+/// The answer with the temporary password got lost, and the server only keeps its hash. So
+/// the account gets another one, with what the administrator has entered by now.
+async fn start_over(
+    mut transaction: EventTransaction,
+    account: user::Model,
+    (name, role): (String, String),
+    temporary: TemporaryPassword,
+    by: String,
+) -> Result<Json<TemporaryPasswordResponse>, PluginError> {
+    let from = account.role.clone();
+    let mut changed: user::ActiveModel = account.into();
+    changed.name = Set(Some(name));
+    changed.role = Set(role);
+    let account = changed.update(transaction.connection()).await?;
+    let expires_at = Some(temporary.expires_at);
+    let account = set_password(transaction.connection(), account, temporary.hash, expires_at).await?;
+    transaction.made(ACCOUNTS, &by, &account.id.to_string()).await?;
+    let username = account.username.clone();
+    if account.role != from {
+        let to = account.role.clone();
+        let changed = audit::RoleChanged { username: username.clone(), from, to, by: by.clone() };
+        transaction.emit(&changed).await?;
+    }
+    transaction.emit(&audit::PasswordReset { username, by }).await?;
     transaction.commit().await?;
     Ok(Json(TemporaryPasswordResponse {
         user: summarize(account),
@@ -947,6 +1002,9 @@ async fn set_password(
 mod tests {
     use super::*;
     use axum::http::StatusCode;
+    use rstest::rstest;
+    use sea_orm::Database;
+    use yeollin_plugin::yeollin_core::{migrate_core, requested_as};
 
     #[test]
     fn a_known_role_is_accepted() {
@@ -973,5 +1031,80 @@ mod tests {
 
         assert!(body.contains("admin"), "got: {body}");
         assert!(body.contains("user"), "got: {body}");
+    }
+
+    const NUMBER: &str = "0b6f0b1e-7d0c-4f8e-9d5a-2f1c8a7b6e5d";
+
+    async fn accounts() -> EventBus {
+        let db = Database::connect("sqlite::memory:").await.unwrap();
+        migrate_core(&db).await.unwrap();
+        vespertide::vespertide_migration!(&db).await.unwrap();
+        EventBus::new(db, []).unwrap()
+    }
+
+    /// As the screen does it when the answer to the first one got lost.
+    async fn create(
+        events: &EventBus,
+        username: &str,
+        name: &str,
+    ) -> Result<TemporaryPasswordResponse, PluginError> {
+        let role = Some("admin".to_string());
+        let current = CurrentUser { sub: "kim".to_string(), role, data: None };
+        let (username, name) = (username.to_string(), name.to_string());
+        let body = CreateUserRequest { username, name, role: "user".to_string() };
+        let answer = create_user(Extension(events.clone()), Extension(current), Json(body));
+        requested_as(NUMBER.to_string(), answer).await.map(|answer| answer.0)
+    }
+
+    async fn stored(events: &EventBus, username: &str) -> user::Model {
+        let account = user::Entity::find().filter(user::Column::Username.eq(username));
+        account.one(events.database()).await.unwrap().unwrap()
+    }
+
+    #[tokio::test]
+    async fn an_account_whose_password_nobody_saw_gets_another_one() {
+        let events = accounts().await;
+        let mut last = create(&events, "haneul", "이하늘").await.unwrap();
+        for name in ["이하늘", "이하늘빛"] {
+            let next = create(&events, "haneul", name).await.unwrap();
+            assert_eq!(next.user.id, last.user.id);
+            let account = stored(&events, "haneul").await;
+            assert_eq!(account.name.as_deref(), Some(name));
+            assert!(verify_password(&next.temporary_password, &account.password_hash).unwrap());
+            assert!(!verify_password(&last.temporary_password, &account.password_hash).unwrap());
+            last = next;
+        }
+        assert_eq!(user::Entity::find().count(events.database()).await.unwrap(), 1);
+    }
+
+    #[tokio::test]
+    async fn another_username_is_another_account() {
+        let events = accounts().await;
+        for username in ["haneul", "haneul2"] {
+            create(&events, username, "이하늘").await.unwrap();
+        }
+        assert_eq!(user::Entity::find().count(events.database()).await.unwrap(), 2);
+    }
+
+    #[rstest]
+    #[case::someone_signed_in(true, false)]
+    #[case::someone_changed_it(false, true)]
+    #[tokio::test]
+    async fn an_account_in_use_keeps_its_password(#[case] signed_in: bool, #[case] changed: bool) {
+        let events = accounts().await;
+        create(&events, "haneul", "이하늘").await.unwrap();
+        let before = stored(&events, "haneul").await;
+        let later = chrono::Utc::now() + chrono::Duration::seconds(1);
+        let mut account: user::ActiveModel = before.clone().into();
+        if signed_in {
+            account.last_sign_in_at = Set(Some(later.into()));
+        }
+        if changed {
+            account.updated_at = Set(later.into());
+        }
+        account.update(events.database()).await.unwrap();
+        let refused = create(&events, "haneul", "이하늘").await.err().unwrap();
+        assert_eq!(refused.code(), "USERNAME_TAKEN");
+        assert_eq!(stored(&events, "haneul").await.password_hash, before.password_hash);
     }
 }

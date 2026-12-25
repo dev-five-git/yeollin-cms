@@ -10,6 +10,7 @@ import { LeaveGuard } from '@/components/common/LeaveGuard'
 import { Question } from '@/components/common/Question'
 import { TextArea } from '@/components/common/TextArea'
 import { timeAt } from '@/lib/days'
+import { changedFields, useMakeOnce } from '@/lib/make-once'
 import { useCurrentUser } from '@/lib/session'
 import { showToast } from '@/lib/toast'
 
@@ -42,6 +43,8 @@ export function NotesCard({
   const [deleting, setDeleting] = useState<MemberNote>()
   const [missing, setMissing] = useState<string>()
   const [busy, setBusy] = useState(false)
+  // Asking for the member once more would be one more visit in the activity log.
+  const once = useMakeOnce<{ memberId: string; text: string }>()
 
   /** Without asking for the member once more, which the activity log would keep. */
   const change = (next: (notes: MemberNote[]) => MemberNote[]) =>
@@ -72,11 +75,18 @@ export function NotesCard({
   const add = async () => {
     if (refuse(NEW_NOTE, written)) return
     const done = await send(async () => {
-      const note = await request<MemberNote>('/notes', 'POST', {
-        memberId: member.id,
-        text: written,
-      })
-      change((all) => [...all, note])
+      const note = await once.make(
+        { memberId: member.id, text: written },
+        {
+          changed: changedFields,
+          create: (wanted, number) =>
+            request<MemberNote>('/notes', 'POST', wanted, number),
+          goOn: (id) =>
+            request<MemberNote>(`/notes/${id}`, 'PATCH', { text: written }),
+        },
+      )
+      // It may be there already, if only the answer got lost.
+      change((all) => [...all.filter(({ id }) => id !== note.id), note])
     }, own.addFailed)
     if (done) setWritten('')
   }

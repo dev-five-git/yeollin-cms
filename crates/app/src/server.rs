@@ -9,15 +9,22 @@ use crate::state::AppState;
 use axum::{
     extract::{ConnectInfo, Request, State},
     middleware::{self, Next},
-    response::Response,
+    response::{IntoResponse, Response},
     Router,
 };
 use tower_http::cors::{Any, CorsLayer};
 use tower_http::trace::TraceLayer;
-use yeollin_plugin::{yeollin_core::requested_from, TrustedProxies};
+use yeollin_plugin::{
+    yeollin_core::{requested_as, requested_from},
+    PluginError, TrustedProxies,
+};
 
 /// Addresses and ranges of the reverse proxies in front of the server.
 pub const TRUSTED_PROXIES_VAR: &str = "YEOLLIN_TRUSTED_PROXIES";
+
+/// Has the number of a request that makes something. One that comes again has the same.
+const REQUEST_NUMBER: &str = "idempotency-key";
+const NUMBER_LENGTHS: std::ops::RangeInclusive<usize> = 16..=64;
 
 pub struct Server {
     router: Router,
@@ -36,7 +43,8 @@ impl Server {
 
     pub async fn run(self) -> anyhow::Result<()> {
         // Add middleware
-        let router = self.router.layer(TraceLayer::new_for_http()).layer(
+        let router = self.router.layer(middleware::from_fn(number_request));
+        let router = router.layer(TraceLayer::new_for_http()).layer(
             CorsLayer::new()
                 .allow_origin(Any)
                 .allow_methods(Any)
@@ -81,4 +89,53 @@ async fn find_client(
     let client = proxies.client(peer.ip(), request.headers());
     request.extensions_mut().insert(client);
     requested_from(client.0, next.run(request)).await
+}
+
+/// Lets a transaction find out whether the request has come before.
+async fn number_request(request: Request, next: Next) -> Response {
+    let Some(number) = request.headers().get(REQUEST_NUMBER) else {
+        return next.run(request).await;
+    };
+    // Others would mix up requests that have nothing to do with each other.
+    let is_plain = |number: &&str| {
+        NUMBER_LENGTHS.contains(&number.len())
+            && number.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+    };
+    match number.to_str().ok().filter(is_plain).map(str::to_string) {
+        Some(number) => requested_as(number, next.run(request)).await,
+        None => PluginError::bad_request("Idempotency-Key needs 16 to 64 letters, digits, or hyphens")
+            .with_code("INVALID_REQUEST_NUMBER")
+            .into_response(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::{body::Body, http::StatusCode, routing::post};
+    use rstest::rstest;
+    use tower::ServiceExt;
+
+    use super::*;
+
+    #[rstest]
+    #[case::none(None, StatusCode::OK)]
+    #[case::a_uuid(Some("0b6f0b1e-7d0c-4f8e-9d5a-2f1c8a7b6e5d"), StatusCode::OK)]
+    #[case::too_short(Some("1"), StatusCode::BAD_REQUEST)]
+    #[case::too_long(Some("0123456789012345678901234567890123456789012345678901234567890123456789"), StatusCode::BAD_REQUEST)]
+    #[case::other_characters(Some("0123456789 abcdef"), StatusCode::BAD_REQUEST)]
+    #[tokio::test]
+    async fn only_takes_numbers_that_are_hard_to_mix_up(
+        #[case] number: Option<&str>,
+        #[case] status: StatusCode,
+    ) {
+        let router = Router::new()
+            .route("/", post(|| async {}))
+            .layer(middleware::from_fn(number_request));
+        let mut request = Request::post("/");
+        if let Some(number) = number {
+            request = request.header(REQUEST_NUMBER, number);
+        }
+        let answer = router.oneshot(request.body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(answer.status(), status);
+    }
 }

@@ -5,6 +5,7 @@ pub mod content_translations;
 pub mod disposals;
 pub mod erasures;
 pub mod events;
+pub mod made_records;
 pub mod retention_periods;
 pub mod settings;
 pub mod trash;

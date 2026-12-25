@@ -464,6 +464,30 @@ A translation has one `revision`, which goes back in the same way.
 An entry that was deleted answers `410` with the code `DELETED`, `deletedBy`, and
 `deletedAt`, and with `restorable` while it is in [the trash](#the-trash).
 
+### Requests that come again
+
+Sometimes only the answer to a request gets lost: the server has made something, but the screen does
+not know. People press the button again then, and would get a second one. So a screen sends the header
+`Idempotency-Key` with every request that makes something, 16 to 64 letters, digits, or hyphens, and
+the same one when it tries again. A handler asks for it before it checks anything that would refuse
+a second one, and tells what it has made in the same transaction:
+
+```rust
+let mut transaction = events.begin().await?;
+transaction.expect_new("memo", &current.sub).await?;
+let memo = /* … insert it … */;
+transaction.made("memo", &current.sub, &memo.id).await?;
+transaction.commit().await?;
+```
+
+The second request gets `409 ALREADY_MADE` with `madeId`, and the screen saves to that what someone has
+changed since. `useMakeOnce` in `@/lib/make-once` does it for a dialog. The editors for content and
+entries do it by themselves, and so do content collections on the server. Requests without the header
+make something every time.
+
+The server only keeps the number, who sent it, and the ID, for a week. **Never keep what was in the
+request**, as it would still be there once someone has erased the record.
+
 ### Languages
 
 The `site` plugin holds the default language and the ones content is translated

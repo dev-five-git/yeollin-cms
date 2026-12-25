@@ -114,6 +114,20 @@ export function changesOf(draft: BoardDraft, board?: Board): BoardChanges {
   return changes
 }
 
+/** New categories only have the keys that the screen gave them, until the board is there. */
+export const withKeysOf = (draft: BoardDraft, board: Board): BoardDraft => ({
+  ...draft,
+  categories: draft.categories.map((category) => {
+    const names = JSON.stringify(changedNames({}, category.names))
+    const saved = board.categories.find(
+      (one) =>
+        one.id === category.key ||
+        JSON.stringify(changedNames({}, one.names)) === names,
+    )
+    return saved ? { ...category, key: saved.id } : category
+  }),
+})
+
 export const isSlug = (slug: string) => /^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)
 
 export const isMegabytes = (value: string) =>

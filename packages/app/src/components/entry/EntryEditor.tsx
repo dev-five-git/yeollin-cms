@@ -54,6 +54,7 @@ import {
 } from '@/lib/content-edit'
 import { timeAt } from '@/lib/days'
 import { useLocale } from '@/lib/locale'
+import { AlreadyMade, useNumbers } from '@/lib/make-once'
 import { siteLanguagesQuery, siteQuery } from '@/lib/site'
 import { dismissError, showToast } from '@/lib/toast'
 
@@ -363,6 +364,7 @@ export function EntryEditor<
   const sending = useRef(false)
   /** By language, all of them until one is answered. */
   const unsure = useRef<Record<string, Unsure<Written, Shared>[]>>({})
+  const numbers = useNumbers()
 
   const changed = ({ complete, saved, written: mine }: Translation<Written>) =>
     complete !== saved.complete || !same(mine, writtenOf(saved))
@@ -644,13 +646,31 @@ export function EntryEditor<
       (about === code &&
         seen.find((edit) => edit.part === part)?.edit.revision) ||
       own
-    const create = () => {
-      unsure.current = { [owner]: [{ shared: values, written }] }
-      return request<Item>('', 'POST', {
-        ...kind.extra,
-        ...values,
-        ...kind.bodyOf(written),
-      })
+    const create = async (): Promise<Item> => {
+      expect(owner, { shared: values, written })
+      const body = { ...kind.extra, ...values, ...kind.bodyOf(written) }
+      const made = await request<Item>('', 'POST', body, numbers.now)
+      numbers.next()
+      return made
+    }
+    /** Instead of one that someone has deleted since. */
+    const createAnother = () => {
+      unsure.current = {}
+      numbers.next()
+      return create()
+    }
+    /** What an earlier request has made, as it was before anyone else could change it. */
+    const madeBefore = async (id: string) => {
+      const now = await request<Item>(`/${id}`)
+      const first = {
+        ...now,
+        contentEdit: { ...now.contentEdit, revision: 0 },
+        optionsEdit: { ...now.optionsEdit, revision: 0 },
+      }
+      // What is being written stays on the screen.
+      setItem(first)
+      belongTo(first)
+      return first
     }
     /** What to do if this page made it, and someone has deleted it since. */
     const ifGone =
@@ -663,14 +683,24 @@ export function EntryEditor<
         throw cause
       }
     try {
-      const before = item
+      let made: Item | undefined
+      let before = item
+      if (!before) {
+        try {
+          made = await create()
+        } catch (cause) {
+          if (!(cause instanceof AlreadyMade)) throw cause
+          before = await madeBefore(cause.id).catch(ifGone(() => null))
+          if (!before) made = await createAnother()
+        }
+      }
       const known = before && (await catchUp(before).catch(ifGone(() => null)))
-      let current = known?.current
+      let current = made ?? known?.current
       const outdated = others.filter(
         (code) => stateOf[code] === 'complete' && !isFinished(code),
       )
-      if (!before || !known) current = await create()
-      else {
+      if (!current) current = await createAnother()
+      else if (before && known) {
         const chosen = Object.fromEntries(
           Object.entries(values).filter(
             ([name, value]) => !same(value, known.shared[name as keyof Shared]),
@@ -695,7 +725,7 @@ export function EntryEditor<
                 known.options.optionsEdit.revision,
               ),
             },
-          }).catch(ifGone(create))
+          }).catch(ifGone(createAnother))
         }
       }
       if (!current) return

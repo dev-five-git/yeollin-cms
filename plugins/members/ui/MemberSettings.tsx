@@ -20,6 +20,7 @@ import { useInMenu } from '@/components/settings/use-in-menu'
 import { ContentRequestError } from '@/lib/content'
 import { useLocale } from '@/lib/locale'
 import { mailStateQuery } from '@/lib/mail-state'
+import { useNumbers } from '@/lib/make-once'
 import { saveSettings, SettingsError } from '@/lib/settings'
 import { dismissError, showToast } from '@/lib/toast'
 
@@ -81,6 +82,7 @@ export function MemberSettings() {
   } | null>(null)
   const [typedUrl, setTypedUrl] = useState('')
   const [kindEdits, setKindEdits] = useState<KindEdits>(NO_EDITS)
+  const numbers = useNumbers()
   const [problems, setProblems] = useState<Problem[]>([])
   const [opened, setOpened] = useState<MemberService>()
   const [asking, setAsking] = useState(false)
@@ -217,20 +219,31 @@ export function MemberSettings() {
         '/kinds',
         'PUT',
         kindChanges(kinds.data, kindEdits),
+        numbers.now,
       )
+      numbers.next()
       client.setQueryData(kindsQuery.queryKey, after)
       setKindEdits(NO_EDITS)
       return true
     } catch (cause) {
-      const code = cause instanceof ContentRequestError && cause.body.code
+      const refused = cause instanceof ContentRequestError && cause.status < 500
+      const code = refused && cause.body.code
       const inUse = code === 'KIND_IN_USE'
-      // It is in the list again, and so is what others have changed.
-      await kinds.refetch()
+      // It is in the list again, and so is what others have changed. If nobody knows whether
+      // the server has saved it, new kinds would be there twice.
+      if (refused) await kinds.refetch()
+      else {
+        await client.invalidateQueries({
+          queryKey: kindsQuery.queryKey,
+          refetchType: 'none',
+        })
+      }
       if (inUse) setKindEdits({ ...kindEdits, deleted: [] })
-      const { failed, inUse: used, most } = text.kinds
+      const words = text.kinds
       // Someone else may have added some as well.
       const tooMany = code === 'TOO_MANY_KINDS'
-      showToast(inUse ? used : tooMany ? most : failed, 'error')
+      const problem = inUse ? words.inUse : tooMany ? words.most : words.refused
+      showToast(refused ? problem : words.failed, 'error')
       return false
     }
   }

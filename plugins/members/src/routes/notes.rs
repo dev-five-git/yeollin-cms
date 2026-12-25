@@ -62,17 +62,19 @@ pub async fn add_member_note(
     current.require_staff()?;
     let text = written(request.text)?;
     let transaction = events.begin().await?;
+    transaction.expect_new("members/notes", &current.sub).await?;
     let db = transaction.connection();
     let member = find_member(db, &request.member_id).await?;
     let note = notes::ActiveModel {
         member_id: Set(member.id),
-        author: Set(current.sub),
+        author: Set(current.sub.clone()),
         text: Set(text),
         created_at: Set(Utc::now().fixed_offset()),
         ..Default::default()
     }
     .insert(db)
     .await?;
+    transaction.made("members/notes", &current.sub, &note.id.to_string()).await?;
     transaction.commit().await?;
     Ok(Json(note.into()))
 }
@@ -88,7 +90,12 @@ pub async fn edit_member_note(
     current.require_staff()?;
     let text = written(request.text)?;
     let db = events.database();
-    let mut note = own_note(db, id, &current).await?.into_active_model();
+    let note = own_note(db, id, &current).await?;
+    // Such as one that comes again, because only the answer got lost.
+    if note.text == text {
+        return Ok(Json(note.into()));
+    }
+    let mut note = note.into_active_model();
     note.text = Set(text);
     note.edited_at = Set(Some(Utc::now().fixed_offset()));
     Ok(Json(note.update(db).await?.into()))

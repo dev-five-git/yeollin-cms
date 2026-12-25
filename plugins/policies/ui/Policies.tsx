@@ -19,6 +19,7 @@ import { ListPages } from '@/components/list/ListPages'
 import { ContentRequestError, forgetLists } from '@/lib/content'
 import { beside, focusFirst } from '@/lib/focus'
 import { useLocale } from '@/lib/locale'
+import { changedFields, useMakeOnce } from '@/lib/make-once'
 import { changedNames, nameOf, type Names } from '@/lib/names'
 import { siteLanguagesQuery } from '@/lib/site'
 import { dismissError, showToast } from '@/lib/toast'
@@ -68,6 +69,12 @@ function Screen() {
   )
 }
 
+/** What people are asked about a kind is saved after it. */
+async function withChoice(kind: PolicyKind, choice?: string) {
+  if (choice) await consent?.saveKind(kind.id, choice)
+  return kind
+}
+
 /** Figma: SI-04 (10:36610). */
 function PolicyList() {
   const locale = useLocale()
@@ -82,6 +89,9 @@ function PolicyList() {
     { kind: PolicyKind; what: 'delete' | 'rename' } | { what: 'add' } | null
   >(null)
   const [busy, setBusy] = useState(false)
+  const once = useMakeOnce<{ choice?: string; names: Names; slug: string }>(
+    policiesQuery.queryKey,
+  )
 
   const close = () => setAsking(null)
   const reload = async () => {
@@ -100,9 +110,30 @@ function PolicyList() {
         ? request<PolicyKind>(`/${kind.id}`, 'PATCH', {
             names: changedNames(kind.names, names),
             ...(slug !== kind.slug && { slug }),
-          })
-        : request<PolicyKind>('', 'POST', { names, slug }))
-      if (choice) await consent?.saveKind(saved.id, choice)
+          }).then((changed) => withChoice(changed, choice))
+        : once.make(
+            { choice, names, slug },
+            {
+              changed: changedFields,
+              create: async (_, number) => {
+                const made = await request<PolicyKind>(
+                  '',
+                  'POST',
+                  { names, slug },
+                  number,
+                )
+                return withChoice(made, choice).catch((cause: unknown) => {
+                  // The kind is there by now, whatever has become of the rest.
+                  throw new Error('Only saved in part', { cause })
+                })
+              },
+              goOn: async (id, { choice: _, ...changes }) =>
+                withChoice(
+                  await request<PolicyKind>(`/${id}`, 'PATCH', changes),
+                  choice,
+                ),
+            },
+          ))
       await reload()
       close()
       showToast(kind ? words.changed : words.added)
@@ -143,7 +174,10 @@ function PolicyList() {
     <Button
       data-add="policy"
       icon={<PlusIcon aria-hidden="true" size={20} />}
-      onClick={() => setAsking({ what: 'add' })}
+      onClick={() => {
+        once.forget()
+        setAsking({ what: 'add' })
+      }}
     >
       {text.add}
     </Button>
@@ -206,9 +240,6 @@ function PolicyList() {
           languages={languages}
           onClose={close}
           onSave={(names, slug, choice) => save(names, slug, choice, renamed)}
-          taken={(kinds ?? [])
-            .filter((one) => one !== renamed)
-            .map(({ slug }) => slug)}
           text={text}
         />
       )}

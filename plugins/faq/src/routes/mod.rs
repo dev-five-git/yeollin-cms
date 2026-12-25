@@ -294,6 +294,7 @@ pub async fn create_question(
     let actor = current.sub;
     let repository = repository(db, images);
     let mut transaction = events.begin().await?;
+    transaction.expect_new("faq", &actor).await?;
     let db = transaction.connection();
     let category_id = choose(db, request.category_id.as_deref().unwrap_or_default()).await?;
     let input = NewContent {
@@ -318,6 +319,7 @@ pub async fn create_question(
     }
     let place = place_of(db, &own).await?;
     let content = tell(repository.snapshot(&record)?, false, false);
+    transaction.made("faq", &actor, &record.id).await?;
     transaction.emit(&ContentCreated { actor, content }).await?;
     if request.public {
         let content = tell(repository.snapshot(&record)?, false, true);

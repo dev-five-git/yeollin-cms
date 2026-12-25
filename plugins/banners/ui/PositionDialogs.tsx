@@ -9,9 +9,10 @@ import { TextField } from '@/components/common/TextField'
 import { useKeepsDeleted } from '@/components/layout/build-context'
 import { ContentRequestError } from '@/lib/content'
 import { isSlug } from '@/lib/content-draft'
+import { changedFields, useMakeOnce } from '@/lib/make-once'
 import { showToast } from '@/lib/toast'
 
-import { type Position, request } from './api'
+import { type Position, positionsQuery, request } from './api'
 import type { BannersText } from './banners-text'
 
 function Cancel({ children }: { children: string }) {
@@ -41,6 +42,9 @@ export function PositionDialog({
   const [slug, setSlug] = useState('')
   const [errors, setErrors] = useState<{ name?: string; slug?: string }>({})
   const [busy, setBusy] = useState(false)
+  const once = useMakeOnce<Pick<Position, 'name' | 'slug'>>(
+    positionsQuery.queryKey,
+  )
 
   const refuse = (found: { name?: string; slug?: string }) => {
     setErrors(found)
@@ -60,7 +64,17 @@ export function PositionDialog({
     try {
       await (position
         ? request(`/positions/${position.id}`, 'PATCH', { name })
-        : request('/positions', 'POST', { name, slug }))
+        : once.make(
+            { name, slug },
+            {
+              changed: changedFields,
+              create: (wanted, number) =>
+                request<Position>('/positions', 'POST', wanted, number),
+              fixed: 'slug',
+              goOn: (id) =>
+                request<Position>(`/positions/${id}`, 'PATCH', { name }),
+            },
+          ))
       await onSaved()
       showToast(position ? words.renamed : words.added)
       onClose()

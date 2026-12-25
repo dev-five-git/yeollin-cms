@@ -1,0 +1,50 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/migration.schema.json",
+  "actions": [
+    {
+      "columns": [
+        {
+          "comment": "What the screen calls the request",
+          "name": "number",
+          "nullable": false,
+          "primary_key": true,
+          "type": "text"
+        },
+        {
+          "comment": "Username of the administrator who sent it",
+          "name": "actor",
+          "nullable": false,
+          "primary_key": true,
+          "type": "text"
+        },
+        {
+          "comment": "What it makes, such as forms",
+          "name": "kind",
+          "nullable": false,
+          "primary_key": true,
+          "type": "text"
+        },
+        {
+          "comment": "ID of what it has made. Never what was in it, which has to be gone once that is erased",
+          "name": "record_id",
+          "nullable": false,
+          "type": "text"
+        },
+        {
+          "default": "NOW()",
+          "index": true,
+          "name": "created_at",
+          "nullable": false,
+          "type": "timestamptz"
+        }
+      ],
+      "constraints": [],
+      "table": "made_records",
+      "type": "create_table"
+    }
+  ],
+  "comment": "Keep what requests have made",
+  "created_at": "2026-12-25T21:27:14Z",
+  "id": "17f6ff9e-abf1-49b5-a3e0-694c474589fc",
+  "version": 16
+}

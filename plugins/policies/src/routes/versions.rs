@@ -220,6 +220,7 @@ pub async fn create_policy_version(
     let first_day = day(request.effective_on.as_deref().unwrap_or_default())?;
     let texts = Texts::new(db, images);
     let mut transaction = events.begin().await?;
+    transaction.expect_new("policies/versions", &actor).await?;
     let db = transaction.connection();
     let clock = Clock::read(db).await?;
     let kind = find_kind(db, &request.kind_id).await?;
@@ -281,6 +282,7 @@ pub async fn create_policy_version(
         Some(_) => set_day(db, &texts, &clock, &actor, (&mut own, &mut record), first_day).await?,
         None => vec![],
     };
+    transaction.made("policies/versions", &actor, &record.id).await?;
     transaction.emit(&ContentCreated { actor: actor.clone(), content: created }).await?;
     if !changes.is_empty() {
         let content = tell(texts.live.snapshot(&record)?, &kind, &own, [false, true]);

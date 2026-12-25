@@ -23,6 +23,7 @@ import { useMenuSwitch } from '@/components/settings/use-menu-switch'
 import { ContentRequestError } from '@/lib/content'
 import { beside, focusFirst } from '@/lib/focus'
 import { useLocale } from '@/lib/locale'
+import { changedFields, useMakeOnce } from '@/lib/make-once'
 import { changedNames, nameOf, type Names, otherNames } from '@/lib/names'
 import { siteLanguagesQuery } from '@/lib/site'
 import { showToast } from '@/lib/toast'
@@ -53,6 +54,7 @@ export function FaqSettings() {
     { category: Category; what: 'change' | 'delete' } | { what: 'add' } | null
   >(null)
   const [busy, setBusy] = useState(false)
+  const once = useMakeOnce<{ names: Names }>(faqKey)
 
   const categories = data?.categories
   const called = ({ names }: Category) => nameOf(names, locale, languages[0])
@@ -78,7 +80,19 @@ export function FaqSettings() {
         ? request(`/categories/${category.id}`, 'PATCH', {
             names: changedNames(category.names, names) ?? {},
           })
-        : request('/categories', 'POST', { names }))
+        : once.make(
+            { names },
+            {
+              changed: changedFields,
+              create: (wanted, number) =>
+                request('/categories', 'POST', wanted, number),
+              goOn: (id, changes) =>
+                request(`/categories/${id}`, 'PATCH', {
+                  names: {},
+                  ...changes,
+                }),
+            },
+          ))
     } catch (cause) {
       const code = cause instanceof ContentRequestError && cause.body.code
       if (code === 'DUPLICATE_CATEGORY') return words.taken
@@ -119,7 +133,10 @@ export function FaqSettings() {
     <Button
       data-add="category"
       icon={<PlusIcon aria-hidden="true" size={20} />}
-      onClick={() => setAsking({ what: 'add' })}
+      onClick={() => {
+        once.forget()
+        setAsking({ what: 'add' })
+      }}
     >
       {words.add}
     </Button>
@@ -177,9 +194,6 @@ export function FaqSettings() {
           names={edited?.names}
           onClose={close}
           onSave={(names) => save(names, edited)}
-          taken={(categories ?? [])
-            .filter((one) => one !== edited)
-            .map(({ names }) => names[languages[0]] ?? '')}
           text={{
             ...words,
             cancel: text.cancel,
