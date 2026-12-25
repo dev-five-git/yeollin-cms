@@ -173,3 +173,45 @@ async fn change(
         .await?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use sea_orm::Database;
+    use yeollin_plugin::yeollin_core::migrate_core;
+
+    use super::*;
+
+    const PASSWORD: &str = "blue-door 27";
+
+    #[tokio::test]
+    async fn many_guesses_at_once_count_one_by_one() {
+        let db = Database::connect("sqlite::memory:").await.unwrap();
+        migrate_core(&db).await.unwrap();
+        vespertide::vespertide_migration!(&db).await.unwrap();
+        accounts::Entity::insert(accounts::ActiveModel {
+            id: Set("sky".to_string()),
+            password_hash: Set(hash_password(PASSWORD).ok()),
+            kind_id: Set("general".to_string()),
+            joined_at: Set(Utc::now().into()),
+            ..Default::default()
+        })
+        .exec_without_returning(&db)
+        .await
+        .unwrap();
+        let sky = accounts::Entity::find_by_id("sky").one(&db).await.unwrap().unwrap();
+
+        let mut guesses = tokio::task::JoinSet::new();
+        for number in 0..10 {
+            let (db, sky) = (db.clone(), sky.clone());
+            guesses.spawn(async move {
+                check_password(&db, Some(&sky), &format!("guess {number}")).await.unwrap()
+            });
+        }
+        let answers = guesses.join_all().await;
+        let checked = answers.iter().filter(|own| matches!(own, Err(Refused::Wrong))).count();
+        assert!(checked < 5, "{checked} guesses were told to be wrong");
+        let sky = accounts::Entity::find_by_id("sky").one(&db).await.unwrap().unwrap();
+        let answer = check_password(&db, Some(&sky), PASSWORD).await.unwrap();
+        assert!(matches!(answer, Err(Refused::Locked)), "{answer:?}");
+    }
+}
