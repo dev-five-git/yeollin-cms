@@ -85,7 +85,8 @@ impl InquirySettings {
     }
 
     /// What visitors see in this language. A language that lacks a part has the whole text of
-    /// the default one, as nobody agrees to half of it.
+    /// the default one, as nobody agrees to half of it. Until someone has written that, there
+    /// is a first text in English as well.
     pub(crate) fn consent_in(
         &self,
         languages: &ContentLanguages,
@@ -98,7 +99,7 @@ impl InquirySettings {
             .chain([languages.default.as_str()])
             .find_map(|code| self.consents.get(code).filter(|own| own.is_written()))
             .cloned()
-            .unwrap_or_else(|| Consent::first(&languages.default, period))
+            .unwrap_or_else(|| Consent::first(asked.unwrap_or(&languages.default), period))
     }
 }
 
@@ -188,7 +189,10 @@ mod tests {
     #[case::not_public_yet(&[KO, ("ja", "はい", "全部")], Some("ja"), "동의")]
     #[case::unknown(&[KO], Some("fr"), "동의")]
     #[case::nobody_asks(&[KO], None, "동의")]
-    #[case::nobody_wrote_one(&[], Some("en"), "개인정보 수집·이용에 동의합니다.")]
+    #[case::nobody_wrote_one(&[], None, "개인정보 수집·이용에 동의합니다.")]
+    #[case::nobody_wrote_one_in_english(&[], Some("en"), "I agree to the collection and use of my personal information.")]
+    #[case::nobody_wrote_one_for_a_hidden_language(&[], Some("ja"), "개인정보 수집·이용에 동의합니다.")]
+    #[case::only_the_default_is_written(&[KO], Some("en"), "동의")]
     fn people_agree_to_a_whole_text(
         #[case] written: &[(&str, &str, &str)],
         #[case] asked: Option<&str>,

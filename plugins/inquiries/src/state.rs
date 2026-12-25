@@ -188,7 +188,14 @@ pub(crate) fn hear<'a>(
                 change_to(db, &reply.entry_id, InquiryState::Working).await
             }
             MailOutcome::Failed(_) => Ok(()),
-            MailOutcome::Again => change_to(db, &reply.entry_id, InquiryState::Done).await,
+            // From the history of mails, which does not know what someone is writing meanwhile.
+            MailOutcome::Again => {
+                let entry = entries::Entity::find_by_id(&reply.entry_id).one(db).await?;
+                match entry.filter(|entry| entry.draft.is_none()) {
+                    Some(entry) => change_to(db, &entry.id, InquiryState::Done).await,
+                    None => Ok(()),
+                }
+            }
         }
     })
 }

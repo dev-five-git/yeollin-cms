@@ -10,7 +10,8 @@ from the beginning, with the period after which inquiries are erased. That text 
 until you write one of your own. From then on, change it yourself whenever you change the period.
 
 The default language always has both the short text and the details. A language that lacks one of
-them shows both in the default language. Each inquiry keeps the texts that the person agreed to.
+them shows both in the default language. Until someone writes a text, people who do not read Korean
+see the first one in English. Each inquiry keeps the texts that the person agreed to.
 
 ## How long inquiries stay
 

@@ -89,6 +89,8 @@ pub struct SendAnswerRequest {
 pub struct SendAgainRequest {
     /// The corrected text. The same as before when left out.
     pub body: Option<RichText>,
+    /// Of the draft that the screen has. The draft is gone after this.
+    pub draft_revision: i32,
 }
 
 pub(super) async fn all_replies(
@@ -306,8 +308,11 @@ pub async fn send_inquiry_answer_again(
         };
         return answer(db, &own.entry_id, outcome).await;
     }
-    check_mail(mail_state)?;
     let entry = find(db, &own.entry_id).await?;
+    if entry.draft_revision != request.draft_revision {
+        return answer(db, &entry.id, AnswerOutcome::DraftChanged).await;
+    }
+    check_mail(mail_state)?;
     let change = replies::ActiveModel {
         body: Set(body.as_html().to_string()),
         author: Set(current.sub.clone()),
@@ -318,6 +323,9 @@ pub async fn send_inquiry_answer_again(
     };
     let one = replies::Entity::update_many().set(change).filter(replies::Column::Id.eq(&id));
     one.exec(db).await?;
+    if entry.draft.is_some() {
+        set_draft(db, &entry, None).await?;
+    }
     deliver(&transaction, mailer, &entry, &id, body).await?;
     transaction.emit(&ReplySentAgain { actor: current.sub, number: entry.number }).await?;
     let now = answer(transaction.connection(), &entry.id, AnswerOutcome::Done).await?;
@@ -450,7 +458,18 @@ mod tests {
         }
 
         async fn send_again(&self, id: &str, text: Option<&str>) -> AnswerResponse {
-            let request = SendAgainRequest { body: text.map(RichText::from_html) };
+            let now = find(self.db(), "group").await.unwrap().draft_revision;
+            self.send_again_with(id, text, now).await
+        }
+
+        async fn send_again_with(
+            &self,
+            id: &str,
+            text: Option<&str>,
+            draft_revision: i32,
+        ) -> AnswerResponse {
+            let request =
+                SendAgainRequest { body: text.map(RichText::from_html), draft_revision };
             let (events, seal) = (Extension(self.events.clone()), Extension(Seal::default()));
             let (mailer, id) = (Extension(mailer()), Path(id.to_string()));
             let sent = send_inquiry_answer_again(events, mailer, seal, who("lee"), id, Json(request));
@@ -568,6 +587,49 @@ mod tests {
         let late = site.send_again(id, Some(&html("다른 글"))).await;
         assert_eq!(late.outcome, AnswerOutcome::AlreadySent);
         assert_eq!(site.mails().await.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn a_draft_goes_with_the_answer_that_is_sent_again() {
+        let site = Site::new().await;
+        let first = site.send("kim", &html("답변"), 0, None).await;
+        let id = first.replies[0].id.as_str();
+        site.mail_ends(id, MailOutcome::Failed("noAnswer")).await;
+        let kim = site.save("kim", &html("고친 답변"), 0).await;
+
+        // Someone else has written on since.
+        let lee = site.save("lee", &html("이가 고친 답변"), kim.draft_revision).await;
+        let text = html("고친 답변");
+        let early = site.send_again_with(id, Some(&text), kim.draft_revision).await;
+        assert_eq!(early.outcome, AnswerOutcome::DraftChanged);
+        assert_eq!(early.draft.unwrap().body, html("이가 고친 답변"));
+        assert_eq!(site.mails().await.len(), 1, "a mail cannot be taken back");
+
+        let sent = site.send_again_with(id, Some(&text), lee.draft_revision).await;
+        assert_eq!((sent.outcome, sent.state), (AnswerOutcome::Done, InquiryState::Done));
+        assert!(sent.draft.is_none(), "nobody sends it as another answer");
+    }
+
+    #[rstest]
+    #[case::with_a_draft(true, InquiryState::Working)]
+    #[case::without(false, InquiryState::Done)]
+    #[tokio::test]
+    async fn sending_from_the_history_leaves_what_someone_is_writing(
+        #[case] has_draft: bool,
+        #[case] state: InquiryState,
+    ) {
+        let site = Site::new().await;
+        let first = site.send("kim", &html("답변"), 0, None).await;
+        let id = first.replies[0].id.as_str();
+        site.mail_ends(id, MailOutcome::Failed("noAnswer")).await;
+        if has_draft {
+            site.save("lee", &html("쓰다 만 글"), 0).await;
+        }
+        for outcome in [MailOutcome::Again, MailOutcome::Sent] {
+            site.mail_ends(id, outcome).await;
+            let own = site.open("group").await.unwrap();
+            assert_eq!((own.state, own.draft.is_some()), (state, has_draft));
+        }
     }
 
     #[rstest]
