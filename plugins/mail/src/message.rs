@@ -4,12 +4,16 @@ use std::{future::Future, pin::Pin};
 
 use chrono::{DateTime, Duration, Utc};
 use sea_orm::{
-    sea_query::Expr, ActiveModelTrait, ColumnTrait, Condition, ConnectionTrait, DatabaseTransaction,
-    DbErr, EntityTrait, QueryFilter, QueryOrder, QuerySelect, Set,
+    sea_query::Expr, ActiveModelTrait, ColumnTrait, Condition, ConnectionTrait,
+    DatabaseConnection, DatabaseTransaction, DbErr, EntityTrait, QueryFilter, QueryOrder,
+    QuerySelect, Set, TransactionTrait,
 };
 use serde::{Deserialize, Serialize};
 use vespera::Schema;
-use yeollin_plugin::{names::unreadable, yeollin_core::random_id, Mail, PluginError};
+use yeollin_plugin::{
+    names::unreadable, yeollin_core::random_id, Mail, MailOutcome, MailTemplates, PluginError,
+    PluginResult,
+};
 
 use crate::{
     models::messages,
@@ -63,6 +67,7 @@ pub(crate) fn take<'a>(
             template: Set(mail.template.to_string()),
             recipient: Set(mail.to.trim().to_string()),
             person: Set(mail.person),
+            about: Set(mail.about),
             locale: Set(mail.locale),
             values: Set(Some(serde_json::to_value(&mail.values).map_err(unreadable)?)),
             status: Set(MailStatus::Sending.name().to_string()),
@@ -130,17 +135,21 @@ fn next_attempt(
     Some(now + *pause).filter(|next| useful_until.is_none_or(|until| *next < until))
 }
 
-/// Write down how an attempt went. Does nothing if something else has ended the mail.
+/// Write down how an attempt went, and tell the plugin once it is over. Does nothing if
+/// something else has ended the mail.
 pub(crate) async fn note(
-    db: &impl ConnectionTrait,
+    db: &DatabaseConnection,
+    templates: &MailTemplates,
     message: &messages::Model,
     result: Result<(), &Failure>,
     now: DateTime<Utc>,
-) -> Result<(), DbErr> {
+) -> PluginResult<()> {
     let attempts = message.attempts + 1;
     let mut change = messages::ActiveModel { attempts: Set(attempts), ..Default::default() };
+    let mut outcome = None;
     match result {
         Ok(()) => {
+            outcome = Some(MailOutcome::Sent);
             change.status = Set(MailStatus::Sent.name().to_string());
             change.reason = Set(None);
             change.values = Set(None);
@@ -153,6 +162,7 @@ pub(crate) async fn note(
             change.reason = Set(Some(failure.reason.name().to_string()));
             change.next_attempt_at = Set(next.map(Into::into));
             if next.is_none() {
+                outcome = Some(MailOutcome::Failed);
                 change.status = Set(MailStatus::Failed.name().to_string());
                 change.finished_at = Set(Some(now.into()));
                 if until.is_some() {
@@ -163,12 +173,17 @@ pub(crate) async fn note(
             }
         }
     }
-    messages::Entity::update_many()
+    let transaction = db.begin().await?;
+    let written = messages::Entity::update_many()
         .set(change)
         .filter(messages::Column::Id.eq(&message.id))
         .filter(messages::Column::Status.eq(MailStatus::Sending.name()))
-        .exec(db)
+        .exec(&transaction)
         .await?;
+    if let Some(outcome) = outcome.filter(|_| written.rows_affected > 0) {
+        templates.tell(&transaction, &message.template, message.about.as_deref(), outcome).await?;
+    }
+    transaction.commit().await?;
     Ok(())
 }
 
@@ -218,8 +233,8 @@ pub(crate) async fn clean(db: &impl ConnectionTrait, now: DateTime<Utc>) -> Resu
 #[cfg(test)]
 mod tests {
     use rstest::rstest;
-    use sea_orm::{Database, DatabaseConnection, PaginatorTrait};
-    use yeollin_plugin::MailText;
+    use sea_orm::{Database, IntoActiveModel, PaginatorTrait};
+    use yeollin_plugin::{FirstWords, MailTemplate, MailText, WidgetText};
 
     use super::*;
 
@@ -238,6 +253,7 @@ mod tests {
             template: Set("test".to_string()),
             recipient: Set("skylark@example.com".to_string()),
             person: Set(Some(format!("of-{id}"))),
+            about: Set(Some(id.to_string())),
             locale: Set(None),
             values: Set(Some(serde_json::to_value(values).unwrap())),
             status: Set(MailStatus::Sending.name().to_string()),
@@ -270,13 +286,11 @@ mod tests {
 
     #[tokio::test]
     async fn nothing_is_left_of_mails_to_someone_who_is_erased() {
-        use sea_orm::TransactionTrait;
-
         let db = database().await;
         for id in ["waits", "sent", "other"] {
             waiting(&db, id, false).await;
         }
-        note(&db, &found(&db, "sent").await, Ok(()), Utc::now()).await.unwrap();
+        note(&db, &MailTemplates::default(), &found(&db, "sent").await, Ok(()), Utc::now()).await.unwrap();
         let transaction = db.begin().await.unwrap();
         for person in ["of-waits", "of-sent"] {
             forget(&transaction, person).await.unwrap();
@@ -284,6 +298,60 @@ mod tests {
         transaction.commit().await.unwrap();
         let left = messages::Entity::find().all(&db).await.unwrap();
         assert_eq!(left.iter().map(|own| own.id.as_str()).collect::<Vec<_>>(), ["other"]);
+    }
+
+    /// Writes what it hears into another mail, and then fails if that is what it is about.
+    fn hear<'a>(
+        db: &'a DatabaseTransaction,
+        about: &'a str,
+        outcome: MailOutcome,
+    ) -> Pin<Box<dyn Future<Output = PluginResult<()>> + Send + 'a>> {
+        Box::pin(async move {
+            messages::Entity::update_many()
+                .col_expr(messages::Column::Recipient, Expr::value(format!("{about}: {outcome:?}")))
+                .filter(messages::Column::Id.eq("heard"))
+                .exec(db)
+                .await?;
+            if about == "fails" { Err(PluginError::internal()) } else { Ok(()) }
+        })
+    }
+
+    #[rstest]
+    #[case::sent("mail", None, "sent", "mail: Sent")]
+    #[case::tried_again_later("mail", Some(false), "sending", "nothing")]
+    #[case::failed("mail", Some(true), "failed", "mail: Failed")]
+    #[case::plugin_that_fails("fails", None, "sent", "nothing")]
+    #[tokio::test]
+    async fn plugins_hear_what_became_of_their_mails(
+        #[case] id: &str,
+        #[case] lasting: Option<bool>,
+        #[case] status: &str,
+        #[case] heard: &str,
+    ) {
+        let db = database().await;
+        for id in [id, "heard"] {
+            waiting(&db, id, false).await;
+        }
+        let mut silent = found(&db, "heard").await.into_active_model();
+        silent.recipient = Set("nothing".to_string());
+        silent.update(&db).await.unwrap();
+        let (text, words) = (WidgetText::new("Test", "시험"), FirstWords { subject: "", body: "" });
+        let template = MailTemplate::new("test", text.clone(), text, words, words).heard_by(hear);
+        let templates = MailTemplates::new(vec![template]);
+        let failure =
+            lasting.map(|lasting| Failure { reason: Reason::Failed, lasting, reply: None });
+        let result = failure.as_ref().map_or(Ok(()), Err);
+        let before = found(&db, id).await;
+        note(&db, &templates, &before, result, Utc::now()).await.unwrap();
+        // Also if the plugin fails, or the mail would go out again.
+        assert_eq!(found(&db, id).await.status, status);
+        assert_eq!(found(&db, "heard").await.recipient, heard);
+        // Only once, whatever comes after the end.
+        if status != "sending" {
+            let failure = Failure { reason: Reason::Failed, lasting: true, reply: None };
+            note(&db, &templates, &before, Err(&failure), Utc::now()).await.unwrap();
+            assert_eq!(found(&db, "heard").await.recipient, heard);
+        }
     }
 
     #[tokio::test]
@@ -303,7 +371,7 @@ mod tests {
         }
         // Whatever was under way when it ended does not change that.
         let message = messages::Model { status: "sending".to_string(), ..found(&db, "alert").await };
-        note(&db, &message, Ok(()), Utc::now()).await.unwrap();
+        note(&db, &MailTemplates::default(), &message, Ok(()), Utc::now()).await.unwrap();
         assert_eq!(MailStatus::of(&found(&db, "alert").await), MailStatus::Failed);
     }
 
@@ -315,9 +383,9 @@ mod tests {
         }
         let now = Utc::now();
         let failure = Failure { reason: Reason::UnknownAddress, lasting: true, reply: None };
-        note(&db, &found(&db, "sent").await, Ok(()), now).await.unwrap();
+        note(&db, &MailTemplates::default(), &found(&db, "sent").await, Ok(()), now).await.unwrap();
         for id in ["failed", "link"] {
-            note(&db, &found(&db, id).await, Err(&failure), now).await.unwrap();
+            note(&db, &MailTemplates::default(), &found(&db, id).await, Err(&failure), now).await.unwrap();
         }
         let kept = async |id: &str| found(&db, id).await.values.is_some();
         assert_eq!((kept("sent").await, kept("failed").await, kept("link").await), (false, true, false));

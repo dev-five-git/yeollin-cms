@@ -11,7 +11,8 @@ use serde::{Deserialize, Serialize};
 use site::Clock;
 use vespera::Schema;
 use yeollin_plugin::{
-    masked_email, Authorize, CurrentUser, EventBus, MailTemplates, PluginError, Seal, WidgetText,
+    masked_email, Authorize, CurrentUser, EventBus, MailOutcome, MailTemplates, PluginError, Seal,
+    WidgetText,
 };
 
 use crate::{
@@ -214,6 +215,7 @@ pub async fn send_mail_again(
     again.next_attempt_at = Set(Some(chrono::Utc::now().into()));
     again.finished_at = Set(None);
     let message = again.update(db).await?;
+    all.tell(db, &message.template, message.about.as_deref(), MailOutcome::Again).await?;
     let event = SentAgain {
         actor: current.sub,
         recipient: masked_email(&message.recipient),

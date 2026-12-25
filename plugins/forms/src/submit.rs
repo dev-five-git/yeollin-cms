@@ -159,6 +159,7 @@ pub(crate) async fn save(
                 ],
                 until: None,
                 person: None,
+                about: None,
             };
             mailer.send(transaction.connection(), mail).await?;
         }

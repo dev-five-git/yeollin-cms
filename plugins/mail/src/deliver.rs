@@ -44,7 +44,7 @@ async fn work(context: JobContext) -> PluginResult<()> {
     for message in waiting {
         let now = Utc::now();
         if let Some(failure) = &common {
-            note(&db, &message, Err(failure), now).await?;
+            note(&db, &mail_templates, &message, Err(failure), now).await?;
             continue;
         }
         let Some(server) = &server else { continue };
@@ -74,7 +74,7 @@ async fn work(context: JobContext) -> PluginResult<()> {
                 "A mail was not sent"
             );
         }
-        note(&db, &message, result.as_ref().copied(), Utc::now()).await?;
+        note(&db, &mail_templates, &message, result.as_ref().copied(), Utc::now()).await?;
         common = result.err().filter(|failure| failure.reason.is_about_the_server());
     }
     Ok(())
