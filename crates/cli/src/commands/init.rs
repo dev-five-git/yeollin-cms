@@ -4,9 +4,11 @@
 
 use anyhow::Result;
 use clap::Args;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tokio::fs;
 use tracing::info;
+
+use crate::template::AppTemplate;
 
 #[derive(Args)]
 pub struct InitArgs {
@@ -47,11 +49,9 @@ pub async fn run(args: InitArgs) -> Result<()> {
     // Flat crate layout: the manifest sits at the plugin root so that
     // `CARGO_MANIFEST_DIR` resolves to the directory holding `app/`.
     let src_dir = plugin_dir.join("src");
-    // The directory is both a Rust module name, which cannot contain hyphens, and
-    // the URL segment. Vespera kebab-cases snake_case segments, so `media_library`
-    // here serves `/api/media-library`.
-    let route_segment = to_rust_ident(&plugin_name);
-    let routes_dir = src_dir.join("routes").join("api").join(&route_segment);
+    // Handlers in `routes/mod.rs` sit at the root of the namespace, which comes from
+    // the name of the plugin: `media-library` serves `/api/media-library`.
+    let routes_dir = src_dir.join("routes");
     let app_dir = plugin_dir.join("app");
     let app_plugin_dir = app_dir.join(format!("({})", plugin_name));
     let ui_dir = plugin_dir.join("ui");
@@ -66,11 +66,9 @@ pub async fn run(args: InitArgs) -> Result<()> {
     // Pre-compute all content (CPU-bound, synchronous)
     let cargo_toml_content = generate_cargo_toml_content(&app_name, &args.description);
     let lib_rs_content = generate_lib_rs_content(&plugin_name, &args.description);
-    let routes_mod_content = generate_routes_mod_content();
-    let routes_api_mod_content = generate_routes_api_mod_content(&plugin_name);
-    let routes_plugin_mod_content = generate_routes_plugin_mod_content(&plugin_name);
+    let routes_content = generate_routes_content(&plugin_name);
     let package_json_content = generate_package_json_content(&app_name);
-    let tsconfig_content = generate_tsconfig_content(&plugin_name);
+    let tsconfig_content = generate_tsconfig_content(&plugin_name, &frontend_dir(&project_dir));
     let page_tsx_content = generate_page_tsx_content(&plugin_name);
     let screen_tsx_content = generate_screen_tsx_content(&plugin_name);
     let screen_file = format!("{}.tsx", to_pascal_case(&plugin_name));
@@ -80,12 +78,7 @@ pub async fn run(args: InitArgs) -> Result<()> {
     tokio::try_join!(
         fs::write(plugin_dir.join("Cargo.toml"), &cargo_toml_content),
         fs::write(src_dir.join("lib.rs"), &lib_rs_content),
-        fs::write(src_dir.join("routes").join("mod.rs"), &routes_mod_content),
-        fs::write(
-            src_dir.join("routes").join("api").join("mod.rs"),
-            &routes_api_mod_content
-        ),
-        fs::write(routes_dir.join("mod.rs"), &routes_plugin_mod_content),
+        fs::write(routes_dir.join("mod.rs"), &routes_content),
         fs::write(plugin_dir.join("package.json"), &package_json_content),
         fs::write(plugin_dir.join("tsconfig.json"), &tsconfig_content),
         fs::write(app_plugin_dir.join("page.tsx"), &page_tsx_content),
@@ -107,20 +100,11 @@ pub async fn run(args: InitArgs) -> Result<()> {
     }
     info!("");
     info!("Next steps:");
-    info!("  1. Add to workspace Cargo.toml:");
-    info!("     members = [..., \"plugins/{}\"]", plugin_name);
+    info!("  1. Register it, from the directory of your app:");
+    info!("     yeollin plugin add {}", plugin_name);
     info!("");
-    info!("  2. Add to your app's Cargo.toml:");
-    info!(
-        "     {} = {{ path = \"../../plugins/{}\" }}",
-        app_name, plugin_name
-    );
-    info!("");
-    info!("  3. Register in your app's yeollin_app! plugin list:");
-    info!("     plugins: [..., {}]", app_name.replace('-', "_"));
-    info!("");
-    info!("  4. Start development from your app directory:");
-    info!("     cargo run -p yeollin-cli -- dev");
+    info!("  2. Start development from there:");
+    info!("     yeollin dev");
 
     Ok(())
 }
@@ -134,9 +118,27 @@ fn sanitize_name(name: &str) -> String {
         .collect()
 }
 
-/// Convert plugin name to Rust identifier
-fn to_rust_ident(name: &str) -> String {
-    name.replace('-', "_")
+/// The frontend that pages are written against, relative to a project.
+///
+/// Only this repository has `packages/app`. Any other project has the copy that prebuild
+/// puts together in its app.
+fn frontend_dir(project_dir: &Path) -> String {
+    if project_dir.join("packages/app/package.json").is_file() {
+        return "packages/app".to_string();
+    }
+    let mut apps: Vec<_> = std::fs::read_dir(project_dir.join("apps"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| {
+            std::fs::read_to_string(entry.path().join("Cargo.toml"))
+                .is_ok_and(|manifest| manifest.contains("yeollin-app"))
+        })
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect();
+    apps.sort();
+    let app = apps.first().map_or("admin", String::as_str);
+    format!("apps/{app}/.yeollin/app")
 }
 
 /// Convert plugin name to PascalCase
@@ -190,105 +192,85 @@ yeollin_plugin::yeollin_plugin! {{
     )
 }
 
-fn generate_routes_mod_content() -> String {
-    r#"//! Route handlers
-
-pub mod api;
-"#
-    .to_string()
-}
-
-fn generate_routes_api_mod_content(name: &str) -> String {
-    let rust_name = to_rust_ident(name);
-    format!(
-        r#"//! API routes
-
-pub mod {rust_name};
-"#
-    )
-}
-
-fn generate_routes_plugin_mod_content(name: &str) -> String {
+fn generate_routes_content(name: &str) -> String {
     let pascal_name = to_pascal_case(name);
     format!(
-        r#"//! /{name} API routes
+        r#"//! Routes below `/api/{name}`.
 
-use serde::{{Deserialize, Serialize}};
-use vespera::axum::Json;
+use serde::Serialize;
+use vespera::axum::{{Extension, Json}};
 use vespera::Schema;
+use yeollin_plugin::{{Authorize, CurrentUser, PluginError}};
 
 /// {pascal_name} item
-#[derive(Debug, Clone, Serialize, Deserialize, Schema)]
+#[derive(Debug, Serialize, Schema)]
 #[serde(rename_all = "camelCase")]
 pub struct {pascal_name}Item {{
     pub id: String,
     pub name: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub description: Option<String>,
-    pub created_at: String,
 }}
 
 /// List all items
-#[vespera::route(get, path = "/", tags = ["{name}"])]
-pub async fn list() -> Json<Vec<{pascal_name}Item>> {{
-    Json(vec![
-        {pascal_name}Item {{
-            id: "1".to_string(),
-            name: "Example Item".to_string(),
-            description: Some("This is an example item".to_string()),
-            created_at: "2024-01-01T00:00:00Z".to_string(),
-        }},
-    ])
-}}
-
-/// Get a single item by ID
-#[vespera::route(get, path = "/{{id}}", tags = ["{name}"])]
-pub async fn get(
-    vespera::axum::extract::Path(id): vespera::axum::extract::Path<String>,
-) -> Result<Json<{pascal_name}Item>, vespera::axum::http::StatusCode> {{
-    if id == "1" {{
-        Ok(Json({pascal_name}Item {{
-            id: "1".to_string(),
-            name: "Example Item".to_string(),
-            description: Some("This is an example item".to_string()),
-            created_at: "2024-01-01T00:00:00Z".to_string(),
-        }}))
-    }} else {{
-        Err(vespera::axum::http::StatusCode::NOT_FOUND)
-    }}
+///
+/// Signing in is not enough to be allowed to do something, so every handler asks.
+#[vespera::route(get, tags = ["{name}"])]
+pub async fn list(
+    Extension(current): Extension<CurrentUser>,
+) -> Result<Json<Vec<{pascal_name}Item>>, PluginError> {{
+    current.require_staff()?;
+    Ok(Json(vec![{pascal_name}Item {{
+        id: "1".to_string(),
+        name: "Example".to_string(),
+    }}]))
 }}
 "#
     )
 }
 
+/// Only for editors and type checks: prebuild merges `dependencies`, and refuses one that
+/// asks for another version than the template.
 fn generate_package_json_content(name: &str) -> String {
+    let dev_dependencies: Vec<_> = [
+        "@devup-ui/components",
+        "@devup-ui/react",
+        "@types/react",
+        "react",
+        "typescript",
+        "vinext",
+    ]
+    .into_iter()
+    .filter_map(|package| {
+        let requirement = AppTemplate::requirement(package)?;
+        Some(format!("    \"{package}\": \"{requirement}\""))
+    })
+    .collect();
+    let dev_dependencies = dev_dependencies.join(",\n");
     format!(
         r#"{{
   "name": "@yeollin-plugin/{name}",
   "version": "0.1.0",
   "private": true,
-  "scripts": {{
-    "dev": "cargo run -p yeollin-cli -- dev",
-    "build": "cargo run -p yeollin-cli -- build"
+  "devDependencies": {{
+{dev_dependencies}
   }}
 }}
 "#
     )
 }
 
-fn generate_tsconfig_content(name: &str) -> String {
+fn generate_tsconfig_content(name: &str, frontend: &str) -> String {
     format!(
         r#"{{
-  "extends": "../../packages/app/tsconfig.json",
+  "extends": "../../{frontend}/tsconfig.json",
   "compilerOptions": {{
     "paths": {{
       "@/plugins/{name}/*": ["./ui/*"],
-      "@/*": ["../../packages/app/src/*"]
+      "@/*": ["../../{frontend}/src/*"]
     }},
     "noEmit": true
   }},
   "include": [
-    "../../packages/app/vite-env.d.ts",
+    "../../{frontend}/vite-env.d.ts",
     "app/**/*.ts",
     "app/**/*.tsx",
     "ui/**/*.ts",
@@ -317,10 +299,10 @@ fn generate_route_meta_content(name: &str) -> String {
 fn generate_page_tsx_content(name: &str) -> String {
     let pascal_name = to_pascal_case(name);
     format!(
-        r#"import {{ {pascal_name} }} from "@/plugins/{name}/{pascal_name}";
+        r#"import {{ {pascal_name} }} from '@/plugins/{name}/{pascal_name}'
 
 export default function {pascal_name}Page() {{
-  return <{pascal_name} />;
+  return <{pascal_name} />
 }}
 "#
     )
@@ -330,29 +312,79 @@ export default function {pascal_name}Page() {{
 fn generate_screen_tsx_content(name: &str) -> String {
     let pascal_name = to_pascal_case(name);
     format!(
-        r#""use client";
+        r#"'use client'
 
-import {{ Box, Flex, Text }} from "@devup-ui/react";
+import {{ Text }} from '@devup-ui/react'
+
+import {{ PageBody }} from '@/components/layout/PageBody'
 
 export function {pascal_name}() {{
   return (
-    <Box p={{6}}>
-      <Text color="$title" typography="h1" mb={{4}}>
-        {pascal_name}
+    <PageBody title="{pascal_name}">
+      <Text color="$caption" typography="body">
+        This is the {name} plugin. Start building your feature here.
       </Text>
-      <Flex flexDirection="column" gap={{4}}>
-        <Box bg="$containerBackground" p={{4}} borderRadius="8px" border="1px solid $border">
-          <Text color="$title" typography="h3" mb={{2}}>
-            Welcome
-          </Text>
-          <Text color="$caption">
-            This is the {name} plugin. Start building your feature here.
-          </Text>
-        </Box>
-      </Flex>
-    </Box>
-  );
+    </PageBody>
+  )
 }}
 "#
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{run, InitArgs};
+
+    async fn created_in(files: &[(&str, &str)]) -> tempfile::TempDir {
+        let root = tempfile::tempdir().unwrap();
+        for (path, content) in files {
+            let path = root.path().join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, content).unwrap();
+        }
+        let args = InitArgs {
+            name: "media-library".to_string(),
+            project_dir: Some(root.path().to_path_buf()),
+            description: "Files".to_string(),
+            app_name: None,
+        };
+        run(args).await.unwrap();
+        root
+    }
+
+    #[rstest::rstest]
+    #[case::in_this_repository(&[("packages/app/package.json", "{}")], "packages/app")]
+    #[case::in_another_one(
+        &[("apps/front/package.json", "{}"), ("apps/office/Cargo.toml", r#"yeollin-app = "0.1""#)],
+        "apps/office/.yeollin/app"
+    )]
+    #[case::before_there_is_an_application(&[], "apps/admin/.yeollin/app")]
+    #[tokio::test]
+    async fn types_come_from_the_frontend_of_the_project(
+        #[case] files: &[(&str, &str)],
+        #[case] frontend: &str,
+    ) {
+        let root = created_in(files).await;
+        let config = std::fs::read_to_string(root.path().join("plugins/media-library/tsconfig.json"));
+        let config: serde_json::Value = serde_json::from_str(&config.unwrap()).unwrap();
+
+        assert_eq!(config["extends"], format!("../../{frontend}/tsconfig.json"));
+        assert_eq!(config["compilerOptions"]["paths"]["@/*"][0], format!("../../{frontend}/src/*"));
+    }
+
+    /// The namespace comes from the name of the plugin, so a directory for it would repeat it.
+    #[tokio::test]
+    async fn routes_sit_at_the_root_of_the_namespace() {
+        let root = created_in(&[]).await;
+        let plugin = root.path().join("plugins/media-library");
+        let mut routes = std::fs::read_dir(plugin.join("src/routes")).unwrap();
+
+        assert_eq!(routes.next().unwrap().unwrap().file_name(), "mod.rs");
+        assert!(routes.next().is_none());
+        // Prebuild refuses a dependency that asks for another version than the template.
+        let manifest = std::fs::read_to_string(plugin.join("package.json")).unwrap();
+        let manifest: serde_json::Value = serde_json::from_str(&manifest).unwrap();
+        assert!(manifest["dependencies"].is_null());
+        assert!(manifest["devDependencies"]["react"].is_string());
+    }
 }

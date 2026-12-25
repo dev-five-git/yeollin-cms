@@ -104,6 +104,7 @@ CI additionally builds the release binary with
 
 - [Architecture overview](docs/architecture.md)
 - [Plugin authoring](docs/plugin-authoring.md)
+- [Your own repository](docs/your-own-repository.md)
 - [Boards on your site](docs/boards.md)
 - [Frequent questions on your site](docs/faq.md)
 - [Who is behind your site](docs/site.md)

@@ -33,6 +33,15 @@ df/
         Ok(())
     }
 
+    /// The version that the template asks for, for a manifest that has to agree with it.
+    pub fn requirement(package: &str) -> Option<String> {
+        let manifest = APP_TEMPLATE.get_file("package.json")?;
+        let manifest: serde_json::Value = serde_json::from_slice(manifest.contents()).ok()?;
+        ["dependencies", "devDependencies"]
+            .iter()
+            .find_map(|group| manifest[group][package].as_str().map(str::to_string))
+    }
+
     /// Recursively extract a directory with parallel file writes
     async fn extract_dir(dir: &Dir<'_>, target: &Path) -> Result<()> {
         fs::create_dir_all(target)
