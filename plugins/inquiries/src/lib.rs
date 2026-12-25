@@ -34,9 +34,15 @@ yeollin_plugin::yeollin_plugin! {
     mails: [mails::received(), mails::reply()],
     disposals: [keeping::kind()],
     jobs: [PluginJob::new("erase inquiries", keeping::PAUSE, keeping::run)],
-    subscribers: [SubscriberRegistration::inline(
-        "forget members",
-        ["members.erased"],
-        |event, db| Box::pin(state::forget_member(event, db)),
-    )],
+    subscribers: [
+        SubscriberRegistration::inline("forget members", ["members.erased"], |event, db| {
+            Box::pin(state::forget_member(event, db))
+        }),
+        SubscriberRegistration::inline("leave open", ["auth.user.deleted"], |event, db| {
+            Box::pin(state::leave_open(event, db))
+        }),
+        SubscriberRegistration::inline("begin anew", ["auth.user.created"], |event, db| {
+            Box::pin(state::begin_anew(event, db))
+        }),
+    ],
 }

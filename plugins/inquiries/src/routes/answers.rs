@@ -24,7 +24,7 @@ use crate::{
     audit::{ReplySent, ReplySentAgain},
     mails,
     models::{entries, replies},
-    state::{change_to, InquiryState, ReplyState},
+    state::{change_to, end_now, InquiryState, ReplyState},
 };
 
 const MAX_ANSWER_CHARS: usize = 10_000;
@@ -57,6 +57,8 @@ pub struct AnswerResponse {
     pub draft: Option<InquiryDraft>,
     pub draft_revision: i32,
     pub state: InquiryState,
+    /// Username. Nothing if whoever looked after it has no account anymore.
+    pub assignee: Option<String>,
     /// Day on which the inquiry is erased.
     pub erase_on: Option<NaiveDate>,
 }
@@ -114,6 +116,7 @@ async fn answer(
         draft: draft_of(&own),
         draft_revision: own.draft_revision,
         state: InquiryState::of(&own),
+        assignee: own.assignee,
         erase_on: own.erase_at.map(|night| clock.day_of(night.to_utc())),
     }))
 }
@@ -209,8 +212,7 @@ async fn deliver(
         about: Some(reply_id.to_string()),
     };
     mailer.send(db, mail).await?;
-    change_to(db, &entry.id, InquiryState::Working).await?;
-    change_to(db, &entry.id, InquiryState::Done).await
+    end_now(db, &entry.id).await
 }
 
 /// Send an answer. With an `Idempotency-Key` the same request sends only one mail.

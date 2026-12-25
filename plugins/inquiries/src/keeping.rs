@@ -22,7 +22,7 @@ use yeollin_plugin::{
 use crate::{
     erasing::erase,
     models::entries::{ActiveModel, Column, Entity, Model},
-    state::{night_of, to_store, BEGIN},
+    state::{forget_long_gone, night_of, to_store, BEGIN},
     PLUGIN_NAME,
 };
 
@@ -180,6 +180,7 @@ async fn dispose(transaction: &mut EventTransaction, what: Disposing) -> PluginR
 }
 
 pub(crate) async fn run(context: JobContext) -> anyhow::Result<()> {
+    forget_long_gone(&context.db).await.map_err(|error| anyhow::anyhow!("{error:?}"))?;
     // Nobody can send files to an application without it.
     let Some(storage) = context.storage else { return Ok(()) };
     erase_due(&context.events, context.mailer, &storage)

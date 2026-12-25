@@ -7,7 +7,9 @@ use std::{future::Future, pin::Pin};
 
 use chrono::{DateTime, NaiveDate, Utc};
 use sea_orm::{
-    ColumnTrait, ConnectionTrait, DatabaseTransaction, EntityTrait, QueryFilter, QueryOrder, Set,
+    sea_query::Expr,
+    ColumnTrait, ConnectionTrait, DatabaseTransaction, DbErr, EntityTrait, QueryFilter, QueryOrder,
+    Set,
 };
 use serde::{Deserialize, Serialize};
 use site::Clock;
@@ -18,7 +20,7 @@ use yeollin_plugin::{
 };
 
 use crate::{
-    models::{entries, replies},
+    models::{entries, notes, replies},
     PLUGIN_NAME,
 };
 
@@ -105,23 +107,49 @@ pub(crate) async fn change_to(
     id: &str,
     state: InquiryState,
 ) -> PluginResult<()> {
+    match entries::Entity::find_by_id(id).one(db).await? {
+        Some(own) if InquiryState::of(&own) != state => set(db, own, state).await,
+        _ => Ok(()),
+    }
+}
+
+/// Also if it was done before, such as with another answer. The period begins again.
+pub(crate) async fn end_now(db: &impl ConnectionTrait, id: &str) -> PluginResult<()> {
+    match entries::Entity::find_by_id(id).one(db).await? {
+        Some(own) => set(db, own, InquiryState::Done).await,
+        None => Ok(()),
+    }
+}
+
+async fn set(
+    db: &impl ConnectionTrait,
+    own: entries::Model,
+    state: InquiryState,
+) -> PluginResult<()> {
     let is_done = state == InquiryState::Done;
-    let erase_at = match entries::Entity::find_by_id(id).one(db).await? {
-        Some(own) if is_done => {
-            let clock = Clock::read(db).await?;
-            night_of(&clock, clock.today(), own.keeps_months.into())
+    let erase_at = if is_done {
+        let clock = Clock::read(db).await?;
+        night_of(&clock, clock.today(), own.keeps_months.into())
+    } else {
+        None
+    };
+    let assignee = match own.assignee {
+        // Someone has to look after it again, and nobody finds it with an account that is gone.
+        Some(username) if !is_done => {
+            let all = auth::administrators(db).await?;
+            all.into_iter().map(|person| person.username).find(|known| *known == username)
         }
-        _ => None,
+        other => other,
     };
     entries::Entity::update_many()
         .set(entries::ActiveModel {
             state: Set(state.name().to_string()),
+            assignee: Set(assignee),
             done_at: Set(is_done.then(|| Utc::now().into())),
             erase_at: Set(erase_at.map(Into::into)),
             ..Default::default()
         })
-        .filter(entries::Column::Id.eq(id))
-        .filter(entries::Column::State.ne(state.name()))
+        .filter(entries::Column::Id.eq(own.id))
         .exec(db)
         .await?;
     Ok(())
@@ -189,6 +217,69 @@ pub(crate) async fn forget_member(
         .filter(entries::Column::MemberId.eq(id))
         .exec(db)
         .await?;
+    Ok(())
+}
+
+fn username_in(event: &EventEnvelope) -> anyhow::Result<&str> {
+    let username = event.payload.get("username").and_then(|name| name.as_str());
+    username.ok_or_else(|| anyhow::anyhow!("the event has no username"))
+}
+
+/// Nobody looks after the inquiries of a deleted account anymore. Those that are done keep it,
+/// as it tells who has done them. The activity log has the account only, and not every inquiry.
+pub(crate) async fn leave_open(
+    event: EventEnvelope,
+    db: &DatabaseTransaction,
+) -> anyhow::Result<()> {
+    entries::Entity::update_many()
+        .set(entries::ActiveModel { assignee: Set(None), ..Default::default() })
+        .filter(entries::Column::Assignee.eq(username_in(&event)?))
+        .filter(entries::Column::State.ne(InquiryState::Done.name()))
+        .exec(db)
+        .await?;
+    Ok(())
+}
+
+/// Stands for an account that is long gone, wherever an inquiry has a username.
+pub(crate) const FORGOTTEN: &str = "";
+
+/// Someone has got a username that is free again. What another person did with it before is
+/// not theirs.
+pub(crate) async fn begin_anew(
+    event: EventEnvelope,
+    db: &DatabaseTransaction,
+) -> anyhow::Result<()> {
+    use sea_orm::ExprTrait;
+
+    let username = username_in(&event)?;
+    forget_names(db, |column| column.eq(username)).await?;
+    Ok(())
+}
+
+/// Forget the usernames that no account has, and that the activity log has forgotten as well.
+pub(crate) async fn forget_long_gone(db: &impl ConnectionTrait) -> PluginResult<()> {
+    use sea_orm::ExprTrait;
+
+    let known: Vec<String> =
+        auth::people(db).await?.into_iter().map(|person| person.username).collect();
+    let known = known.iter().map(String::as_str).chain([FORGOTTEN]).collect::<Vec<_>>();
+    Ok(forget_names(db, |column| column.is_not_in(known.iter().copied())).await?)
+}
+
+async fn forget_names(
+    db: &impl ConnectionTrait,
+    which: impl Fn(Expr) -> Expr,
+) -> Result<(), DbErr> {
+    macro_rules! forget {
+        ($($table:ident.$column:ident),*) => {
+            $($table::Entity::update_many()
+                .col_expr($table::Column::$column, Expr::value(FORGOTTEN))
+                .filter(which(Expr::col($table::Column::$column)))
+                .exec(db)
+                .await?;)*
+        };
+    }
+    forget!(entries.Assignee, entries.DraftBy, replies.Author, notes.Author);
     Ok(())
 }
 

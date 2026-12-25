@@ -166,6 +166,7 @@ pub struct InquiryDetail {
     pub consent: Consent,
     pub files: Vec<InquiryFile>,
     pub state: InquiryState,
+    /// Username. Usernames are empty for accounts that are long gone.
     pub assignee: Option<String>,
     /// The oldest first.
     pub replies: Vec<InquiryReply>,
@@ -368,9 +369,13 @@ pub(crate) mod tests {
     use rstest::rstest;
     use sea_orm::{ActiveModelTrait, Database, DbBackend, Schema as Tables};
     use vespera::tempfile::{tempdir, TempDir};
-    use yeollin_plugin::yeollin_core::{migrate_core, AuditFilter};
+    use yeollin_plugin::{
+        yeollin_core::{migrate_core, AuditFilter},
+        SubscriberRegistration,
+    };
 
     use super::*;
+    use crate::state::{begin_anew, forget_long_gone, leave_open};
 
     pub(crate) struct Site {
         pub events: EventBus,
@@ -571,6 +576,126 @@ pub(crate) mod tests {
         assert_eq!((now.state, now.erase_on), (InquiryState::Done, done.erase_on));
         let now = site.assign("group", None).await.unwrap();
         assert_eq!((now.state, now.assignee), (InquiryState::Done, None));
+    }
+
+    #[derive(Serialize)]
+    struct Deleted {
+        username: &'static str,
+    }
+
+    impl yeollin_plugin::Event for Deleted {
+        const NAME: &'static str = "auth.user.deleted";
+    }
+
+    #[derive(Serialize)]
+    struct Created {
+        username: &'static str,
+    }
+
+    impl yeollin_plugin::Event for Created {
+        const NAME: &'static str = "auth.user.created";
+    }
+
+    impl Site {
+        /// Without the account of someone who is remembered for as long as the activity log is.
+        async fn without(&self, username: &'static str) {
+            let one = auth::models::user::Entity::delete_many();
+            let one = one.filter(auth::models::user::Column::Username.eq(username));
+            one.exec(self.db()).await.unwrap();
+            auth::models::retired_username::ActiveModel {
+                username: Set(username.to_string()),
+                name: Set(Some("이도윤".to_string())),
+                retired_at: Set(chrono::Utc::now().into()),
+            }
+            .insert(self.db())
+            .await
+            .unwrap();
+            let leaves = SubscriberRegistration::inline("open", ["auth.user.deleted"], |event, db| {
+                Box::pin(leave_open(event, db))
+            });
+            let events = EventBus::new(self.db().clone(), [leaves.for_plugin("test")]).unwrap();
+            let mut transaction = events.begin().await.unwrap();
+            transaction.emit(&Deleted { username }).await.unwrap();
+            transaction.commit().await.unwrap();
+        }
+
+        async fn assignee_of(&self, id: &str) -> Option<String> {
+            find(self.db(), id).await.unwrap().assignee
+        }
+    }
+
+    #[tokio::test]
+    async fn open_inquiries_of_a_deleted_account_wait_for_someone_else() {
+        let site = Site::new().await;
+        for id in ["parking", "group", "refund"] {
+            site.assign(id, Some("lee")).await.unwrap();
+        }
+        site.assign("refund", Some("kim")).await.unwrap();
+        site.put("parking", InquiryState::Done).await;
+        let log = site.log().await.len();
+        site.without("lee").await;
+
+        assert_eq!(site.assignee_of("group").await, None);
+        assert_eq!(find(site.db(), "group").await.unwrap().state, "working", "it does not go back");
+        assert_eq!(site.assignee_of("refund").await.as_deref(), Some("kim"));
+        // It tells who has done it, with the last name.
+        assert_eq!(site.assignee_of("parking").await.as_deref(), Some("lee"));
+        assert_eq!(site.open("parking").await.unwrap().people["lee"], "이도윤");
+        assert_eq!(site.log().await.len(), log + 1, "only that someone opened it just now");
+        let nobody = InquiryConditions { unassigned: Some(true), ..Default::default() };
+        assert_eq!(site.search(nobody.clone()).await.inquiries[0].id, "group");
+
+        // Someone has to look after it again.
+        let now = site.put("parking", InquiryState::Working).await;
+        assert_eq!(now.assignee, None);
+        assert_eq!(site.search(nobody).await.total, 2);
+    }
+
+    #[tokio::test]
+    async fn whoever_has_an_account_keeps_what_is_opened_again() {
+        let site = Site::new().await;
+        site.assign("group", Some("lee")).await.unwrap();
+        site.put("group", InquiryState::Done).await;
+        let now = site.put("group", InquiryState::Working).await;
+        assert_eq!(now.assignee.as_deref(), Some("lee"));
+    }
+
+    #[rstest]
+    #[case::the_log_has_forgotten_it(true)]
+    #[case::someone_else_has_the_username(false)]
+    #[tokio::test]
+    async fn nobody_is_taken_for_someone_who_is_long_gone(#[case] by_the_job: bool) {
+        let site = Site::new().await;
+        site.assign("parking", Some("lee")).await.unwrap();
+        site.put("parking", InquiryState::Done).await;
+        site.reply("parking", "answer", "sent", 0).await;
+        site.without("lee").await;
+        forget_long_gone(site.db()).await.unwrap();
+        assert_eq!(site.assignee_of("parking").await.as_deref(), Some("lee"), "still remembered");
+
+        let gone = auth::models::retired_username::Entity::delete_many();
+        gone.exec(site.db()).await.unwrap();
+        if by_the_job {
+            forget_long_gone(site.db()).await.unwrap();
+        } else {
+            let anew = SubscriberRegistration::inline("anew", ["auth.user.created"], |event, db| {
+                Box::pin(begin_anew(event, db))
+            });
+            let events = EventBus::new(site.db().clone(), [anew.for_plugin("test")]).unwrap();
+            let mut transaction = events.begin().await.unwrap();
+            transaction.emit(&Created { username: "lee" }).await.unwrap();
+            transaction.commit().await.unwrap();
+        }
+        let own = site.open("parking").await.unwrap();
+        assert_eq!((own.assignee.as_deref(), own.replies[0].author.as_str()), (Some(""), ""));
+        let other = notes::AddInquiryNoteRequest {
+            inquiry_id: "parking".to_string(),
+            text: Some("메모".to_string()),
+        };
+        let events = Extension(site.events.clone());
+        let _ = notes::add_inquiry_note(events, kim(), Json(other)).await.unwrap();
+        forget_long_gone(site.db()).await.unwrap();
+        assert_eq!(site.open("parking").await.unwrap().notes[0].author, "kim");
     }
 
     #[tokio::test]

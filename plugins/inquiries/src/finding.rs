@@ -80,7 +80,7 @@ pub struct InquiryRow {
     /// Whether the mail with the last answer could not be sent, and someone has to do something
     /// about it. Not once an administrator has ended the inquiry without that.
     pub mail_failed: bool,
-    /// Username.
+    /// Username. Empty if the account is long gone.
     pub assignee: Option<String>,
     pub created_at: String,
 }
