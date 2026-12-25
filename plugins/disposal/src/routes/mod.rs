@@ -249,7 +249,10 @@ pub struct UpcomingDisposal {
 pub struct UpcomingDisposalsResponse {
     /// Soonest first.
     pub items: Vec<UpcomingDisposal>,
+    /// How many lines there are.
     pub total: u64,
+    /// How many items all of the lines stand for.
+    pub item_count: u64,
     pub page: u64,
     pub page_size: u64,
 }
@@ -265,12 +268,13 @@ pub async fn list_upcoming_disposals(
     current.require_role("admin")?;
     let (page, page_size) = query.checked();
     let mut all: Vec<(&str, Upcoming)> = vec![];
-    let mut total = 0;
+    let (mut total, mut item_count) = (0, 0);
     for kind in in_order(&kinds) {
         // Any of them may have every line up to this page.
-        let (lines, own) = (kind.list())(&db, page * page_size).await?;
-        all.extend(lines.into_iter().map(|line| (kind.name(), line)));
-        total += own;
+        let own = (kind.list())(&db, page * page_size).await?;
+        all.extend(own.next.into_iter().map(|line| (kind.name(), line)));
+        total += own.lines;
+        item_count += own.items;
     }
     all.sort_by_key(|(_, line)| line.on);
     let skipped = usize::try_from((page - 1) * page_size).unwrap_or(usize::MAX);
@@ -291,6 +295,7 @@ pub async fn list_upcoming_disposals(
     Ok(Json(UpcomingDisposalsResponse {
         items: items.collect(),
         total,
+        item_count,
         page,
         page_size,
     }))
@@ -472,7 +477,7 @@ pub async fn list_past_disposals(
 mod tests {
     use rstest::rstest;
     use sea_orm::Database;
-    use yeollin_plugin::{yeollin_core::migrate_core, DisposalWords, Outlook};
+    use yeollin_plugin::{yeollin_core::migrate_core, DisposalWords, Outlook, UpcomingLines};
 
     use super::*;
 
@@ -509,7 +514,11 @@ mod tests {
                                 until: None,
                             };
                             let most = usize::try_from(most).unwrap();
-                            Ok(([1, 9].map(line).into_iter().take(most).collect(), 2))
+                            Ok(UpcomingLines {
+                                next: [1, 9].map(line).into_iter().take(most).collect(),
+                                lines: 2,
+                                items: 10,
+                            })
                         })
                     },
                     |_, _| {
@@ -656,7 +665,10 @@ mod tests {
             .iter()
             .map(|own| (own.kind.as_str(), own.items))
             .collect();
-        assert_eq!((lines.as_slice(), answer.total), (expected, 4));
+        assert_eq!(
+            (lines.as_slice(), answer.total, answer.item_count),
+            (expected, 4, 20)
+        );
     }
 
     #[rstest]

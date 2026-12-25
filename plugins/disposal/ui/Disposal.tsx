@@ -229,7 +229,7 @@ export function Disposal() {
             void reload()
           }}
           periods={periods.data}
-          planned={upcoming.data?.total ?? 0}
+          planned={upcoming.data?.itemCount ?? 0}
           text={text}
         />
       )}

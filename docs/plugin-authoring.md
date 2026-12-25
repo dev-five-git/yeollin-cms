@@ -1182,7 +1182,8 @@ yeollin_plugin::yeollin_plugin! {
 }
 ```
 
-- `list` answers the next lines, soonest first, and how many there are. Mask names in them, and
+- `list` answers the next lines, soonest first, how many there are, and how many items all of them
+  stand for. Mask names in them, and
   write a `warning` with everything that goes for the question before someone erases it. A line
   can stand for many items of a day. Then set `until`, such as to the highest number among them.
 - `foresee` answers how many have a day already, and how many have none and would be over by now.

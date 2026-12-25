@@ -67,6 +67,12 @@ interface Page<Item> {
   total: number
 }
 
+/** Lines, each of which can stand for much. */
+interface UpcomingPage extends Page<UpcomingDisposal> {
+  /** How much all of the lines stand for. */
+  itemCount: number
+}
+
 export const request = requestTo('/api/disposal')
 
 const disposalKey = ['disposal']
@@ -89,18 +95,18 @@ export const outlookQuery = (kind: string, months: number | null) =>
     staleTime: 10_000,
   })
 
-const pageQuery = <Item>(path: string, page: number, pageSize: number) =>
+const pageQuery = <Answer>(path: string, page: number, pageSize: number) =>
   queryOptions({
     placeholderData: keepPreviousData,
     queryFn: () =>
-      request<Page<Item>>(`/${path}?page=${page}&pageSize=${pageSize}`),
+      request<Answer>(`/${path}?page=${page}&pageSize=${pageSize}`),
     queryKey: [...disposalKey, path, page, pageSize],
     // It goes on without anyone here.
     staleTime: 0,
   })
 
 export const upcomingQuery = (page: number, pageSize: number) =>
-  pageQuery<UpcomingDisposal>('upcoming', page, pageSize)
+  pageQuery<UpcomingPage>('upcoming', page, pageSize)
 
 export const historyQuery = (page: number, pageSize: number) =>
-  pageQuery<PastDisposal>('history', page, pageSize)
+  pageQuery<Page<PastDisposal>>('history', page, pageSize)

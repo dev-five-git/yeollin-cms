@@ -115,7 +115,11 @@ export const demo: PluginDemo = (server) => {
             kind.list().map((line) => ({ ...line, kind: kind.name })),
           )
           .sort((a, b) => a.on.localeCompare(b.on))
-        return json({ ...pageOf(lines, url, 20), total: lines.length })
+        return json({
+          ...pageOf(lines, url, 20),
+          itemCount: lines.reduce((sum, { items }) => sum + items, 0),
+          total: lines.length,
+        })
       }
       if (part === 'history') {
         const { disposed } = server

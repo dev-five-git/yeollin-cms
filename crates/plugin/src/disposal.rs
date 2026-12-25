@@ -15,8 +15,8 @@ use crate::{Mailer, PluginError, WidgetText};
 
 type Answer<'a, T> = Pin<Box<dyn Future<Output = Result<T, PluginError>> + Send + 'a>>;
 
-/// The next ones that go, soonest first and at most so many, with how many there are.
-pub type ListUpcoming = for<'a> fn(&'a DatabaseConnection, u64) -> Answer<'a, (Vec<Upcoming>, u64)>;
+/// The next ones that go, at most so many.
+pub type ListUpcoming = for<'a> fn(&'a DatabaseConnection, u64) -> Answer<'a, UpcomingLines>;
 
 /// What another period would change.
 pub type Foresee = for<'a> fn(&'a DatabaseConnection, Period) -> Answer<'a, Outlook>;
@@ -30,6 +30,17 @@ pub type Schedule = for<'a> fn(&'a mut EventTransaction, Period) -> Answer<'a, (
 /// Erases items before their day. Answers how many are gone, which is none if someone
 /// else was faster.
 pub type Dispose = for<'a> fn(&'a mut EventTransaction, Disposing) -> Answer<'a, u32>;
+
+/// What goes one day.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct UpcomingLines {
+    /// Soonest first.
+    pub next: Vec<Upcoming>,
+    /// How many there are.
+    pub lines: u64,
+    /// How many items all of them stand for.
+    pub items: u64,
+}
 
 /// A line of what comes.
 #[derive(Clone, Debug, PartialEq, Eq)]

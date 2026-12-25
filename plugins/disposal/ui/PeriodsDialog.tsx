@@ -16,24 +16,33 @@ import { SelectField } from '@/components/common/SelectField'
 import { useLocale } from '@/lib/locale'
 import { showToast } from '@/lib/toast'
 
-import { MONTHS, outlookQuery, request, type RetentionPeriod } from './api'
+import {
+  MONTHS,
+  type Outlook,
+  outlookQuery,
+  request,
+  type RetentionPeriod,
+} from './api'
 import { type DisposalText, periodName } from './disposal-text'
+
+/** The numbers have to be there before it can be saved. */
+type Busy = 'checking' | 'saving' | undefined
 
 interface PeriodsDialogProps {
   onClose: () => void
   onSaved: () => void
   periods: RetentionPeriod[]
-  /** How many lines have their day already. */
+  /** How much has its day already. */
   planned: number
   text: DisposalText
 }
 
 /** For how long each kind of data stays. Figma: 23:56612, 292:161156, and 305:183937. */
 export function PeriodsDialog(props: PeriodsDialogProps) {
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState<Busy>()
   return (
     <Modal
-      locked={busy}
+      locked={Boolean(busy)}
       long
       onClose={props.onClose}
       title={props.text.periods.label}
@@ -51,8 +60,8 @@ function PeriodsForm({
   planned,
   text,
 }: PeriodsDialogProps & {
-  busy: boolean
-  onBusy: (busy: boolean) => void
+  busy: Busy
+  onBusy: (busy: Busy) => void
 }) {
   const locale = useLocale()
   const client = useQueryClient()
@@ -71,39 +80,48 @@ function PeriodsForm({
   const queries = turned.map(({ kind }) => outlookQuery(kind, chosen[kind]))
   const outlooks = useQueries({ queries })
 
-  const warnings = turned.flatMap(({ endless, kind, months, title }, index) => {
-    const outlook = outlooks[index].data
-    if (!outlook) return []
-    const name = title[locale]
-    if (months !== null) {
-      if (outlook.planned === 0) return []
-      return {
-        description: endless?.[locale],
-        kind,
-        title: words.off(name, outlook.planned),
+  /** What to know before it is saved, as far as the numbers are there. */
+  const warningsOf = (found: (Outlook | undefined)[]) =>
+    turned.flatMap(({ endless, kind, months, title }, index) => {
+      const outlook = found[index]
+      if (!outlook) return []
+      const name = title[locale]
+      if (months !== null) {
+        if (outlook.planned === 0) return []
+        return {
+          description: endless?.[locale],
+          kind,
+          title: words.off(name, outlook.planned),
+        }
       }
-    }
-    return {
-      description: [
-        outlook.overdue > 0 && words.first.overdue(name, outlook.overdue),
-        words.first.stays,
-      ]
-        .filter(Boolean)
-        .join(' '),
-      kind,
-      title: words.first.title(name),
-    }
-  })
+      return {
+        description: [
+          outlook.overdue > 0 && words.first.overdue(name, outlook.overdue),
+          words.first.stays,
+        ]
+          .filter(Boolean)
+          .join(' '),
+        kind,
+        title: words.first.title(name),
+      }
+    })
+  const warnings = warningsOf(outlooks.map(({ data }) => data))
   const showsPlanned =
     planned > 0 && (turned.length === 0 || changed.length > turned.length)
 
   const save = async () => {
     if (busy) return
     if (changed.length === 0) return close()
-    onBusy(true)
+    onBusy('checking')
     try {
-      // Nobody should save before the numbers are there, as this cannot be undone.
-      await Promise.all(queries.map((query) => client.fetchQuery(query)))
+      const found = await Promise.all(
+        queries.map((query) => client.fetchQuery(query)),
+      )
+      // Nobody can take it back, so people have to see everything before they press it.
+      if (JSON.stringify(warningsOf(found)) !== JSON.stringify(warnings)) {
+        return onBusy(undefined)
+      }
+      onBusy('saving')
       await request('/periods', 'PATCH', {
         periods: changed.map(({ kind }) => ({ kind, months: chosen[kind] })),
       })
@@ -111,7 +129,7 @@ function PeriodsForm({
       close()
     } catch {
       showToast(words.failed, 'error')
-      onBusy(false)
+      onBusy(undefined)
     }
   }
 
@@ -158,7 +176,7 @@ function PeriodsForm({
                 </VStack>
                 <Box w={['100%', '200px']}>
                   <SelectField
-                    disabled={busy}
+                    disabled={Boolean(busy)}
                     hideLabel
                     id={id}
                     label={`${title[locale]}, ${from[locale]}`}
@@ -194,11 +212,15 @@ function PeriodsForm({
         </Text>
       </ModalBody>
       <ModalActions>
-        <Button disabled={busy} onClick={close} variant="secondary">
+        <Button disabled={Boolean(busy)} onClick={close} variant="secondary">
           {text.cancel}
         </Button>
-        <Button aria-busy={busy} disabled={busy} onClick={() => void save()}>
-          {busy ? words.saving : words.save}
+        <Button
+          aria-busy={Boolean(busy)}
+          disabled={Boolean(busy)}
+          onClick={() => void save()}
+        >
+          {busy ? words[busy] : words.save}
         </Button>
       </ModalActions>
     </>

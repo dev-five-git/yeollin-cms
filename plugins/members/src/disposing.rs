@@ -9,7 +9,7 @@ use yeollin_plugin::{
     masked_name,
     yeollin_core::{EventTransaction, Period},
     DisposalKind, DisposalWords, Disposing, Mailer, Outlook, PluginError, PluginResult, Upcoming,
-    WidgetText, WithoutPeriod,
+    UpcomingLines, WidgetText, WithoutPeriod,
 };
 
 use crate::{
@@ -57,7 +57,7 @@ fn shown(member: &Model) -> WidgetText {
     WidgetText::new(own("No name"), own("이름 없음"))
 }
 
-async fn list(db: &DatabaseConnection, most: u64) -> PluginResult<(Vec<Upcoming>, u64)> {
+async fn list(db: &DatabaseConnection, most: u64) -> PluginResult<UpcomingLines> {
     let clock = Clock::read(db).await?;
     let left = Entity::find().filter(Column::EraseAt.is_not_null());
     let total = left.clone().count(db).await?;
@@ -87,10 +87,11 @@ async fn list(db: &DatabaseConnection, most: u64) -> PluginResult<(Vec<Upcoming>
             until: None,
         })
     };
-    Ok((
-        next.all(db).await?.into_iter().filter_map(line).collect(),
-        total,
-    ))
+    Ok(UpcomingLines {
+        next: next.all(db).await?.into_iter().filter_map(line).collect(),
+        lines: total,
+        items: total,
+    })
 }
 
 async fn foresee(db: &DatabaseConnection, _: Period) -> PluginResult<Outlook> {
@@ -181,9 +182,16 @@ pub(crate) mod tests {
         ] {
             add(&db, id, days).await;
         }
-        let (lines, total) = list(&db, most).await.unwrap();
-        let names: Vec<_> = lines.iter().map(|line| line.name.ko.as_str()).collect();
-        assert_eq!((names.as_slice(), total), (expected, 3));
+        let lines = list(&db, most).await.unwrap();
+        let names: Vec<_> = lines
+            .next
+            .iter()
+            .map(|line| line.name.ko.as_str())
+            .collect();
+        assert_eq!(
+            (names.as_slice(), lines.lines, lines.items),
+            (expected, 3, 3)
+        );
         assert_eq!(
             foresee(&db, Period::AT_ONCE).await.unwrap(),
             Outlook {
@@ -219,7 +227,7 @@ pub(crate) mod tests {
         };
         assert_eq!(dispose(&mut transaction, what).await.unwrap(), items);
         transaction.commit().await.unwrap();
-        assert_eq!(list(&db, 20).await.unwrap().1, still_planned);
+        assert_eq!(list(&db, 20).await.unwrap().lines, still_planned);
         assert!(Entity::find_by_id("member")
             .one(&db)
             .await

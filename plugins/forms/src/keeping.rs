@@ -20,7 +20,7 @@ use vespera::Schema;
 use yeollin_plugin::{
     yeollin_core::{period_of, Disposal, DisposalReason, Erasure, EventTransaction, Period},
     DisposalKind, DisposalWords, Disposing, EventBus, JobContext, Outlook, PluginError,
-    PluginResult, RuntimeStorage, Upcoming, WidgetText, WithoutPeriod,
+    PluginResult, RuntimeStorage, Upcoming, UpcomingLines, WidgetText, WithoutPeriod,
 };
 
 use crate::{
@@ -324,7 +324,7 @@ async fn count_others(db: &DatabaseConnection, site: Period) -> PluginResult<u64
 }
 
 /// Responses of a form that go in the same night are one line.
-async fn list(db: &DatabaseConnection, most: u64) -> PluginResult<(Vec<Upcoming>, u64)> {
+async fn list(db: &DatabaseConnection, most: u64) -> PluginResult<UpcomingLines> {
     let clock = Clock::read(db).await?;
     let lines = submission::Entity::find()
         .select_only()
@@ -335,7 +335,9 @@ async fn list(db: &DatabaseConnection, most: u64) -> PluginResult<(Vec<Upcoming>
         .filter(submission::Column::EraseAt.is_not_null())
         .group_by(submission::Column::FormId)
         .group_by(submission::Column::EraseAt);
-    let total = lines.clone().count(db).await?;
+    let count = lines.clone().count(db).await?;
+    let all = submission::Entity::find().filter(submission::Column::EraseAt.is_not_null());
+    let items = all.count(db).await?;
     let next: Vec<(String, DateTime<Utc>, i64, i32)> = lines
         .order_by_asc(submission::Column::EraseAt)
         .order_by_asc(submission::Column::FormId)
@@ -379,7 +381,11 @@ async fn list(db: &DatabaseConnection, most: u64) -> PluginResult<(Vec<Upcoming>
             until: Some(latest.into()),
         }
     };
-    Ok((next.into_iter().map(line).collect(), total))
+    Ok(UpcomingLines {
+        next: next.into_iter().map(line).collect(),
+        lines: count,
+        items,
+    })
 }
 
 async fn dispose(transaction: &mut EventTransaction, what: Disposing) -> PluginResult<u32> {
@@ -705,8 +711,12 @@ mod tests {
         }
         site.respond(&other, 2, 1, Some(later)).await;
 
-        let (lines, total) = list(&site.db, 20).await.unwrap();
-        assert_eq!((lines.len(), total), (3, 3));
+        let UpcomingLines {
+            next: lines,
+            lines: total,
+            items,
+        } = list(&site.db, 20).await.unwrap();
+        assert_eq!((lines.len(), total, items), (3, 3, 5));
         let first = &lines[0];
         assert_eq!((first.items, first.until), (3, Some(4)));
         assert_eq!(
@@ -714,8 +724,11 @@ mod tests {
             WidgetText::new("행사 신청: 3 responses", "행사 신청 응답 3건")
         );
         assert_eq!(first.on, site.clock.day_of(soon));
-        let (some, total) = list(&site.db, 1).await.unwrap();
-        assert_eq!((some.as_slice(), total), (&lines[..1], 3));
+        let some = list(&site.db, 1).await.unwrap();
+        assert_eq!(
+            (some.next.as_slice(), some.lines, some.items),
+            (&lines[..1], 3, 5)
+        );
     }
 
     #[tokio::test]
@@ -747,7 +760,7 @@ mod tests {
             .exec_without_returning(&site.db)
             .await
             .unwrap();
-        let (lines, _) = list(&site.db, 20).await.unwrap();
+        let lines = list(&site.db, 20).await.unwrap().next;
         // They come in while the administrator thinks about it.
         site.respond(&form, 4, 0, Some(night)).await;
         site.respond(&form, 5, 0, Some(night + Days::new(1))).await;

@@ -57,6 +57,7 @@ const TEXT = {
     on: 'Deletion day',
     over: (after: string) => `Period ${after} is over`,
     periods: {
+      checking: 'Checking',
       failed: 'Could not save. Try again.',
       first: {
         overdue: (title: string, count: number) =>
@@ -142,6 +143,7 @@ const TEXT = {
     on: '파기 예정일',
     over: (after: string) => `${after} 보관 기간 끝`,
     periods: {
+      checking: '확인하는 중',
       failed: '저장하지 못했습니다. 다시 시도해 주세요.',
       first: {
         overdue: (title: string, count: number) =>
