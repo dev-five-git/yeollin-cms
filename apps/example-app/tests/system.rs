@@ -8434,9 +8434,16 @@ async fn assembled_system_lets_administrators_look_after_members() {
     assert_eq!(me["kind"], "group");
     let without = json!({ "kinds": [], "deleted": [group] });
     assert_eq!(send(Method::PUT, kinds, &admin, without).await.1["code"], "KIND_IN_USE");
-    let swapped = json!({ "kinds": [{ "id": group, "name": "개인" }, { "id": general, "name": "기관" }] });
+    let swapped = json!({
+        "kinds": [{ "id": group, "name": "개인" }, { "id": general, "name": "기관" }], "ordered": true,
+    });
     let (code, saved) = send(Method::PUT, kinds, &admin, swapped).await;
     assert_eq!((code, &saved["kinds"][0]["name"], &saved["kinds"][1]["isDefault"]), (200, &"개인".into(), &true.into()));
+    // Whoever only adds one does not bring back old names or an old order.
+    let more = json!({ "kinds": [{ "id": general }, { "id": group }, { "slug": "teacher", "name": "교원" }] });
+    let (_, saved) = send(Method::PUT, kinds, &admin, more).await;
+    let own: Vec<_> = saved["kinds"].as_array().unwrap().iter().map(|own| own["name"].as_str().unwrap()).collect();
+    assert_eq!(own, ["개인", "기관", "교원"]);
     let same = json!({ "kinds": [{ "slug": "other", "name": "기관" }] });
     let (_, answer) = send(Method::PUT, kinds, &admin, same).await;
     assert_eq!(answer["code"], "INVALID_FIELDS");

@@ -55,16 +55,21 @@ pub struct MemberKindInput {
     pub id: Option<String>,
     /// Only for a new one: small letters, digits, and hyphens.
     pub slug: Option<String>,
+    /// One that is there already keeps its name when this is left out, also if someone else has
+    /// changed it in the meantime.
     pub name: Option<String>,
+    /// The default stays as it is if no kind has this.
     pub is_default: Option<bool>,
 }
 
 #[derive(Debug, Deserialize, Schema)]
 #[serde(rename_all = "camelCase")]
 pub struct SaveMemberKindsRequest {
-    /// In their order. Kinds that are not here, such as one that someone else has added in the
-    /// meantime, stay behind these.
+    /// New kinds, and those that change. Others stay as they are.
     pub kinds: Vec<MemberKindInput>,
+    /// Whether `kinds` are in the order that they should have. Those that are not there come
+    /// after them. Otherwise the order stays, and new kinds are the last.
+    pub ordered: Option<bool>,
     /// IDs.
     pub deleted: Option<Vec<String>>,
 }
@@ -126,30 +131,31 @@ fn unknown() -> PluginError {
     PluginError::not_found("Kind not found").with_code("UNKNOWN_KIND")
 }
 
-/// The whole list as it will be, or everything that is wrong with it by its place, such as
-/// `kinds.1.name`.
+/// The whole list as it will be, or everything that is wrong with it by its place in the
+/// request, such as `kinds.1.name`.
 fn arranged(
     before: Vec<kinds::Model>,
     inputs: Vec<MemberKindInput>,
+    ordered: bool,
 ) -> PluginResult<Vec<kinds::Model>> {
     let mut problems: Vec<(String, Problem)> = vec![];
     let mut after: Vec<kinds::Model> = vec![];
     let chosen = inputs.iter().filter(|own| own.is_default == Some(true)).count();
     for (index, input) in inputs.into_iter().enumerate() {
         let mut note = |field: &str, problem| problems.push((format!("kinds.{index}.{field}"), problem));
-        let name = rules::name(&input.name.unwrap_or_default());
-        let name = name.map_err(|problem| note("name", problem)).unwrap_or_default();
-        let (id, slug) = match input.id {
+        let (id, slug, old_name) = match input.id {
             Some(id) => {
                 let own = before.iter().find(|own| own.id == id).ok_or_else(unknown)?;
-                (id, own.slug.clone())
+                (id, own.slug.clone(), Some(own.name.clone()))
             }
             None => {
                 let slug = rules::slug(&input.slug.unwrap_or_default());
                 let slug = slug.map_err(|problem| note("slug", problem)).unwrap_or_default();
-                (random_id(), slug)
+                (random_id(), slug, None)
             }
         };
+        let name = rules::name(&input.name.or(old_name).unwrap_or_default());
+        let name = name.map_err(|problem| note("name", problem)).unwrap_or_default();
         if after.iter().any(|other| other.id == id) {
             return Err(PluginError::bad_request("A kind is in the list twice"));
         }
@@ -162,6 +168,7 @@ fn arranged(
         });
     }
     let listed: BTreeSet<_> = after.iter().map(|own| own.id.clone()).collect();
+    let places: HashMap<_, _> = before.iter().map(|own| (own.id.clone(), own.place)).collect();
     for own in before {
         let was_default = own.is_default && chosen == 0;
         if !listed.contains(&own.id) {
@@ -193,6 +200,9 @@ fn arranged(
     if after.len() > MOST_KINDS {
         return Err(PluginError::bad_request(format!("There can be {MOST_KINDS} kinds")));
     }
+    if !ordered {
+        after.sort_by_key(|own| places.get(&own.id).copied().unwrap_or(i32::MAX));
+    }
     for (place, own) in (0..).zip(&mut after) {
         own.place = place;
     }
@@ -209,7 +219,9 @@ pub async fn list_member_kinds(
     Ok(Json(shown(&db).await?))
 }
 
-/// Save the whole list at once: new kinds, other names, the order, and which one is the default.
+/// Save everything at once: new kinds, other names, the order, and which one is the default.
+///
+/// What the request leaves out stays, so that nobody undoes what someone else has changed.
 #[vespera::route(put, tags = ["members"])]
 pub async fn save_member_kinds(
     Extension(events): Extension<EventBus>,
@@ -227,7 +239,7 @@ pub async fn save_member_kinds(
     }
     let (gone, before): (Vec<_>, Vec<_>) =
         all.into_iter().partition(|own| deleted.contains(&own.id));
-    let after = arranged(before.clone(), request.kinds)?;
+    let after = arranged(before.clone(), request.kinds, request.ordered.unwrap_or_default())?;
 
     kinds::Entity::delete_many().filter(kinds::Column::Id.is_in(&deleted)).exec(db).await?;
     let old = |id: &str| before.iter().find(|own| own.id == id);
@@ -394,7 +406,7 @@ mod tests {
         #[case] inputs: Vec<MemberKindInput>,
         #[case] expected: &[(&str, &str, bool)],
     ) {
-        let after = arranged(before(), inputs).unwrap();
+        let after = arranged(before(), inputs, true).unwrap();
         let own: Vec<_> =
             after.iter().map(|own| (own.name.as_str(), own.slug.as_str(), own.is_default)).collect();
         assert_eq!(own, expected);
@@ -410,6 +422,16 @@ mod tests {
     #[case::someone_deleted_it(vec![old("c", "교원", None)])]
     #[case::twice(vec![old("a", "일반", None), old("a", "기타", None)])]
     fn lists_that_cannot_be(#[case] inputs: Vec<MemberKindInput>) {
-        assert!(arranged(before(), inputs).is_err());
+        assert!(arranged(before(), inputs, true).is_err());
+    }
+
+    #[test]
+    fn what_someone_else_has_changed_stays() {
+        let same = |id: &str| MemberKindInput { id: Some(id.to_string()), ..Default::default() };
+        let after = arranged(before(), vec![new("teacher", "교원"), same("b"), same("a")], false);
+        let after = after.unwrap();
+        let names: Vec<_> = after.iter().map(|own| own.name.as_str()).collect();
+        assert_eq!(names, ["일반", "기관", "교원"]);
+        assert!(after[0].is_default);
     }
 }
