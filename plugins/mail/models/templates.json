@@ -1,0 +1,20 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/model.schema.json",
+  "name": "templates",
+  "description": "Which content entry has the text of a template",
+  "columns": [
+    {
+      "name": "entry_id",
+      "type": "text",
+      "nullable": false,
+      "primary_key": true
+    },
+    {
+      "name": "name",
+      "type": "text",
+      "nullable": false,
+      "unique": true,
+      "comment": "As the plugin that sends it calls it"
+    }
+  ]
+}

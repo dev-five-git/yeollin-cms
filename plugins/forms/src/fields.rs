@@ -16,7 +16,7 @@ const MAX_OPTIONS: usize = 50;
 const MAX_OPTION_CHARS: usize = 100;
 const MAX_TEXT_CHARS: usize = 500;
 const MAX_TEXTAREA_CHARS: usize = 5_000;
-const MAX_EMAIL_CHARS: usize = 320;
+pub(crate) const MAX_EMAIL_CHARS: usize = 320;
 const MAX_FILES: u32 = 3;
 
 /// A field that public clients render and the server validates on submission.

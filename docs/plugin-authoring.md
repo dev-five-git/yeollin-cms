@@ -123,6 +123,8 @@ collected automatically.
 | `trash` | no | expression list | Kinds of things that the plugin deletes into the trash. See [The trash](#the-trash). |
 | `names` | no | expression list | Tables with names that people write in each language, such as `NameTable::of::<categories::Entity>()`. Each has a text column `id` and a JSON column `names`. When the default language changes, rows without a name in the new one take over the one they had. Things in the trash do not: keep the default language with them, and call `names::take_over` when they come back. |
 | `jobs` | no | expression list | Work that goes on while the server runs. See [Jobs](#jobs). |
+| `mails` | no | expression list | Kinds of mail that the plugin sends. See [Mails](#mails). |
+| `takes_mail` | no | function | Send the mails of all plugins. For the `mail` plugin, or one that takes its place. |
 | `commands` | no | expression list | Register tasks an operator runs on the server. See [Server commands](#server-commands). |
 | `public_api_routes` | no | string-literal list | Exact, fixed suffixes below this plugin's API namespace that do not require authentication. |
 | `runtime_storage` | no | bool literal | Require the host to configure a writable `RuntimeStorage` extension. |
@@ -575,7 +577,7 @@ own_content: [
 
 `state` answers with what visitors see of an entry, for webhooks after someone has changed
 the languages of the site. Add `.admin_only()` if only administrators can open the page, so
-that nobody else finds the entries in the search.
+that nobody else finds the entries in the search, or `.not_searched()` if nobody should.
 
 The entries are kept with `ContentRepository::<PostFields>::new(db, "posts")`, so the
 progress of the languages, changing the default one, and the search include them.
@@ -901,6 +903,50 @@ been off. Compare what is stored with what should be, rather than counting on th
 time. Look first and begin a transaction only if there is something to do. A failure goes
 to the log, and the job tries again after the pause. Do not decide in a job what visitors
 get to see: compute that from the time when they ask.
+
+## Mails
+
+Declare a template for each kind of mail, with the words to begin with in English and Korean.
+Administrators change them, and write them in the other languages of the site.
+
+```rust
+mails: [
+    MailTemplate::new(
+        "tickets-answer",
+        WidgetText::new("Answer to a ticket", "문의 답변"),
+        WidgetText::new("Goes to whoever wrote the ticket.", "문의한 사람에게 갑니다."),
+        FirstWords { subject: "Your ticket", body: "<p>{{answer}}</p>" },
+        FirstWords { subject: "문의에 답변드립니다", body: "<p>{{answer}}</p>" },
+    )
+    .with(MailValue::site_name())
+    .with(MailValue::new("answer", name, example).needed()),
+],
+```
+
+Hand in a mail in the transaction in which its reason happens, so that nobody hears of
+something that was not saved:
+
+```rust
+pub async fn answer(Extension(mailer): Extension<Mailer>, /* … */) -> /* … */ {
+    let mail = Mail {
+        template: "tickets-answer",
+        to: ticket.email,
+        locale: ticket.locale,
+        values: vec![("answer", MailText::Formatted(answer))],
+        until: None,
+    };
+    mailer.send(transaction.connection(), mail).await?;
+    transaction.commit().await?;
+}
+```
+
+- An application may have no plugin that sends mails. `send` does nothing then, and
+  `Mailer::is_there` tells. In the admin, `sends_mail` of a plugin does.
+- Set `until` for a mail with a link that ends. It is not tried after that, nobody can send it
+  again by hand, and the link is forgotten as soon as the mail is sent or has failed.
+- `MailText::AdminPage` is a page of the admin, such as `/tickets?edit=1`.
+- Leave personal data out of mails to administrators, and link to it instead. Nobody can tell
+  who has read a mail.
 
 ## Dashboard widgets
 

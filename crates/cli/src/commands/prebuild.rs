@@ -1471,6 +1471,7 @@ mod assembly_tests {
             description_ko: None,
             always_in_menu: false,
             restores_trash: false,
+            sends_mail: false,
             personal_data: false,
             shows_activity: false,
             serves_images: false,

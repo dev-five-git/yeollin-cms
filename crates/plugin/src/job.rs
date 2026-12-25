@@ -6,6 +6,8 @@ use sea_orm::DatabaseConnection;
 use tokio::{task::JoinHandle, time::MissedTickBehavior};
 use yeollin_core::{EventBus, Images, RuntimeStorage};
 
+use crate::MailTemplates;
+
 /// What a [`PluginJob`] works with.
 #[derive(Clone)]
 pub struct JobContext {
@@ -15,6 +17,8 @@ pub struct JobContext {
     pub images: Images,
     /// Of an application that has plugins with files.
     pub storage: Option<RuntimeStorage>,
+    /// Of every plugin.
+    pub mail_templates: MailTemplates,
 }
 
 type JobFn = Box<

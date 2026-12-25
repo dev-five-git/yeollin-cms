@@ -7121,7 +7121,7 @@ async fn assembled_system_arranges_the_dashboard() {
     assert_eq!(shown["shortcuts"].as_array().unwrap().len(), 1);
     let (_, every) = get("/api/dashboard/arrangement", &admin).await;
     let last = every["widgets"].as_array().unwrap().last().unwrap();
-    assert_eq!((&last["id"], &last["new"]), (&"forms.new-responses".into(), &true.into()));
+    assert_eq!((&last["id"], &last["new"]), (&"mail.failed-mails".into(), &true.into()));
 
     let (_, history) = get("/api/audit-log?eventName=settings.changed", &admin).await;
     assert_eq!(history["total"], 1);
@@ -7465,4 +7465,286 @@ async fn assembled_system_translates_content() {
     let history = "/api/audit-log?eventName=content.translation_saved";
     let (_, history) = send(Method::GET, history, &admin, Value::Null).await;
     assert_eq!(history["events"][0]["payload"]["locale"], "en");
+}
+
+/// A server for mails that takes everything, except for some addresses, and remembers it.
+struct MailServer {
+    port: u16,
+    /// Accounts and mails as they came in.
+    heard: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+}
+
+impl MailServer {
+    async fn start() -> Self {
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let heard = std::sync::Arc::new(std::sync::Mutex::new(vec![]));
+        let ears = heard.clone();
+        tokio::spawn(async move {
+            while let Ok((stream, _)) = listener.accept().await {
+                let ears = ears.clone();
+                tokio::spawn(async move {
+                    let (read, mut write) = stream.into_split();
+                    let mut lines = BufReader::new(read).lines();
+                    write.write_all(b"220 mail.test\r\n").await.unwrap();
+                    let mut mail = None::<String>;
+                    while let Ok(Some(line)) = lines.next_line().await {
+                        if let Some(text) = &mut mail {
+                            if line != "." {
+                                text.push_str(&line);
+                                text.push('\n');
+                                continue;
+                            }
+                            ears.lock().unwrap().push(mail.take().unwrap());
+                            if write.write_all(b"250 2.0.0 I have it\r\n").await.is_err() {
+                                return;
+                            }
+                            continue;
+                        }
+                        let command = line.to_uppercase();
+                        let answer = match command.split([' ', ':']).next().unwrap_or_default() {
+                            "EHLO" => "250-mail.test\r\n250 AUTH PLAIN",
+                            "AUTH" => {
+                                ears.lock().unwrap().push(line);
+                                "235 2.7.0 Welcome"
+                            }
+                            "RCPT" if command.contains("NOBODY@") => "550 5.1.1 No such user",
+                            "RCPT" if command.contains("BUSY@") => "451 4.7.1 Come back later",
+                            "DATA" => {
+                                mail = Some(String::new());
+                                "354 Go on"
+                            }
+                            "QUIT" => "221 Bye",
+                            "MAIL" | "RCPT" => "250 2.0.0 Fine",
+                            _ => "500 5.5.2 What?",
+                        };
+                        // Nobody has to wait for the goodbye.
+                        if write.write_all(format!("{answer}\r\n").as_bytes()).await.is_err() {
+                            return;
+                        }
+                    }
+                });
+            }
+        });
+        Self { port, heard }
+    }
+
+    fn heard(&self) -> Vec<String> {
+        self.heard.lock().unwrap().clone()
+    }
+}
+
+#[tokio::test]
+async fn assembled_system_sends_mails_of_plugins() {
+    use reqwest::Method;
+    use serde_json::json;
+
+    let server = start().await;
+    let post_office = MailServer::start().await;
+    let client = reqwest::Client::new();
+    let (admin, _) = sign_in(&client, &server, ADMIN).await;
+    add_user(&client, &server, &admin, "member").await;
+    let (member, _) = sign_in(&client, &server, "member").await;
+    let send = async |method: Method, path: &str, token: &str, body: Value| {
+        let request = client.request(method, server.url(path)).bearer_auth(token).json(&body);
+        let response = request.send().await.unwrap();
+        (response.status().as_u16(), response.json::<Value>().await.unwrap_or_default())
+    };
+    let done = async |method: Method, path: &str, body: Value| {
+        let (code, answer) = send(method, path, &admin, body).await;
+        assert_eq!(code, 200, "{path}: {answer}");
+        answer
+    };
+    let refused = async |method: Method, path: &str, body: Value| {
+        let (code, answer) = send(method, path, &admin, body).await;
+        (code, answer["code"].as_str().unwrap_or_default().to_string())
+    };
+    let is = |code: u16, reason: &str| (code, reason.to_string());
+    let (mail, settings, search) = ("/api/mail", "/api/mail/settings", "/api/mail/messages/search");
+
+    // Only administrators have to do with mails.
+    for (method, path) in [
+        (Method::GET, mail),
+        (Method::GET, "/api/mail/forms-received"),
+        (Method::GET, settings),
+        (Method::PATCH, settings),
+        (Method::POST, search),
+        (Method::POST, "/api/mail/messages/1/send"),
+    ] {
+        assert_eq!(send(method, path, &member, json!({})).await.0, 403, "{path}");
+    }
+
+    // A site can begin in any language, also in one that no plugin brings words in. Then it
+    // is the English ones that are sent.
+    let default = async |code: &str, others: &[&str]| {
+        let languages: Vec<_> =
+            others.iter().map(|code| json!({ "code": code, "public": true })).collect();
+        let changes = json!({ "defaultLocale": code, "languages": languages });
+        done(Method::PATCH, "/api/site/settings", changes).await;
+        let list = done(Method::GET, mail, Value::Null).await;
+        let template = &list["templates"][0];
+        (template["title"].clone(), template["languages"][0]["state"].clone())
+    };
+    let english = "[{{site-name}}] New response to {{form-name}}";
+    assert_eq!(default("en", &["ko"]).await, (english.into(), "complete".into()));
+    assert_eq!(default("ja", &["ko"]).await, ("".into(), "missing".into()));
+    let korean = "[{{site-name}}] {{form-name}}에 새 응답이 들어왔습니다";
+    assert_eq!(default("ko", &["en"]).await, (korean.into(), "complete".into()));
+
+    // Plugins bring their words, which are finished in the languages of the site.
+    let languages = json!({ "languages": [{ "code": "en", "public": true }, { "code": "ja", "public": true }] });
+    done(Method::PATCH, "/api/site/settings", languages).await;
+    let list = done(Method::GET, mail, Value::Null).await;
+    let template = &list["templates"][0];
+    assert_eq!((&list["isSetUp"], &template["id"]), (&false.into(), &"forms-received".into()));
+    let states: Vec<_> =
+        template["languages"].as_array().unwrap().iter().map(|own| &own["state"]).collect();
+    assert_eq!(states, ["complete", "complete", "missing"]);
+    let received = "/api/mail/forms-received";
+    let words = |title: &str, body: &str| json!({ "title": title, "fields": { "body": { "html": body } } });
+    // What they bring is right as it is.
+    let first = json!({ "title": template["title"], "fields": template["fields"] });
+    assert_eq!(done(Method::PUT, received, first).await["contentEdit"], template["contentEdit"]);
+    for (title, body, reason) in [
+        ("{{폼이름}}", "<p>{{응답 링크}}</p>", "UNKNOWN_VALUE"),
+        ("New", "<p>{{폼 이름}}</p>", "VALUE_NEEDED"),
+        ("", "<p>{{응답 링크}}</p>", "INCOMPLETE"),
+    ] {
+        assert_eq!(refused(Method::PUT, received, words(title, body)).await, is(400, reason));
+    }
+    let ours = words("[{{Site name}}] {{폼 이름}}", "<p>Number {{응답 번호}} at {{Response link}}</p>");
+    let saved = done(Method::PUT, received, ours).await;
+    assert_eq!(saved["title"], "[{{site-name}}] {{form-name}}");
+    assert_eq!(saved["fields"]["body"]["html"], "<p>Number {{response-number}} at {{response-link}}</p>");
+    done(Method::PATCH, "/api/site/settings", json!({ "texts": { "ko": { "name": "Hanbit" } } })).await;
+
+    // What a plugin brings in another language stays until someone looks at it.
+    let states: Vec<_> =
+        saved["languages"].as_array().unwrap().iter().map(|own| &own["state"]).collect();
+    assert_eq!(states, ["complete", "outdated", "missing"]);
+    let english = done(Method::GET, "/api/mail/forms-received/translations/en", Value::Null).await;
+    assert_eq!((&english["complete"], &english["revision"]), (&true.into(), &0.into()));
+    let ours = json!({ "title": english["title"], "fields": english["fields"], "complete": true, "revision": 0 });
+    let english = done(Method::PUT, "/api/mail/forms-received/translations/en", ours).await;
+    assert_eq!((&english["state"], &english["revision"]), (&"complete".into(), &1.into()));
+
+    // Without a server for mails they fail, but responses arrive all the same.
+    let form = json!({
+        "name": "Visits", "fields": [{ "id": "name", "label": "Name", "kind": "text" }],
+        "notify": ["skylark@example.com", "nobody@example.com", "busy@example.com"],
+    });
+    let form = done(Method::POST, "/api/forms", form).await["id"].clone();
+    let submit = async || {
+        let response = json!({ "formId": form, "values": { "name": "Very Private" } });
+        let sent = client.post(server.url("/api/forms/submit")).json(&response).send().await.unwrap();
+        assert_eq!(sent.status(), 200);
+    };
+    submit().await;
+    // The mails with these results, once nothing waits for its first attempt anymore.
+    let history = async |request: Value| {
+        for _ in 0..60 {
+            let found = done(Method::POST, search, request.clone()).await;
+            let mails = found["mails"].as_array().unwrap();
+            let waits = |own: &Value| own["status"] == "sending" && own["attempts"] == 0;
+            if !mails.is_empty() && !mails.iter().any(waits) {
+                return found;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        }
+        panic!("the mails still wait");
+    };
+    let found = history(json!({})).await;
+    for own in found["mails"].as_array().unwrap() {
+        assert_eq!((&own["status"], &own["reason"]), (&"failed".into(), &"noSettings".into()), "{own}");
+    }
+    let to_skylark = json!({ "recipient": " Skylark@example.com" });
+    let found = history(to_skylark.clone()).await;
+    let ours = found["mails"][0].clone();
+    assert_eq!((&found["total"], &ours["recipient"]), (&1.into(), &"sk***@example.com".into()));
+    assert_eq!(done(Method::POST, search, json!({ "recipient": "skylark" })).await["total"], 0);
+    let again = format!("/api/mail/messages/{}/send", ours["id"].as_str().unwrap());
+    assert_eq!(refused(Method::POST, &again, Value::Null).await, is(409, "NO_SETTINGS"));
+    let test = "/api/mail/test";
+    let to = json!({ "to": "harin@example.com" });
+    assert_eq!(refused(Method::POST, test, to.clone()).await, is(409, "NO_SETTINGS"));
+
+    // Someone tries the settings before saving them.
+    let ours = json!({
+        "fromAddress": "no-reply@example.com", "replyTo": "info@example.com",
+        "adminUrl": "https://cms.example.com/", "host": "127.0.0.1", "port": post_office.port,
+        "security": "none", "username": "sender", "password": "top-secret",
+    });
+    let unsaved = json!({ "to": "harin@example.com", "settings": ours });
+    assert_eq!(done(Method::POST, test, unsaved).await["sent"], true);
+    assert_eq!(done(Method::GET, settings, Value::Null).await["isSetUp"], false);
+    let saved = done(Method::PATCH, settings, ours).await;
+    assert_eq!((&saved["isSetUp"], &saved["hasPassword"]), (&true.into(), &true.into()));
+    assert!(!saved.to_string().contains("top-secret"));
+    // Nobody can have the password sent to a server of their own.
+    let theirs = json!({ "host": "smtp.attacker.example" });
+    assert_eq!(refused(Method::PATCH, settings, theirs.clone()).await, is(400, "PASSWORD_REQUIRED"));
+    let theirs = json!({ "to": "harin@example.com", "settings": theirs });
+    assert_eq!(refused(Method::POST, test, theirs).await, is(400, "PASSWORD_REQUIRED"));
+    let closed = json!({ "to": "harin@example.com", "settings": { "port": 1 } });
+    let answer = done(Method::POST, test, closed).await;
+    assert_eq!((&answer["sent"], &answer["reason"]), (&false.into(), &"unreachable".into()));
+    let example = json!({ "to": "harin@example.com", "template": {
+        "id": "forms-received", "locale": "en", "title": "Try {{Form name}}",
+        "fields": { "body": { "html": "<p>{{Response link}}</p>" } },
+    } });
+    assert_eq!(done(Method::POST, test, example).await["sent"], true);
+
+    // What failed goes out when someone asks for it, with a link to the admin and without
+    // what the visitor wrote.
+    done(Method::POST, &again, Value::Null).await;
+    let found = history(to_skylark.clone()).await;
+    assert_eq!((&found["mails"][0]["status"], &found["mails"][0]["attempts"]), (&"sent".into(), &1.into()));
+    assert_eq!(refused(Method::POST, &again, Value::Null).await, is(409, "NOT_FAILED"));
+    let heard = post_office.heard();
+    let last = heard.last().unwrap();
+    for part in [
+        "Subject: [Hanbit] Visits",
+        "To: skylark@example.com",
+        "Reply-To: info@example.com",
+        "Number 1 at ",
+        "https://cms.example.com/forms/submissions?form=",
+    ] {
+        assert!(last.contains(part), "{part} is not in {last}: {heard:?}");
+    }
+    assert!(!last.contains("Very Private"), "{last}");
+    assert!(heard.iter().any(|text| text.contains("Subject: Try Group visits")), "{heard:?}");
+
+    // Servers say who does not exist, and who has to wait.
+    submit().await;
+    let found = history(json!({ "recipient": "nobody@example.com" })).await;
+    let nobody = &found["mails"][0];
+    assert_eq!((&nobody["reason"], &nobody["attempts"]), (&"unknownAddress".into(), &1.into()));
+    let found = history(json!({ "recipient": "busy@example.com" })).await;
+    let busy = &found["mails"][0];
+    assert_eq!((&busy["reason"], &busy["attempts"]), (&"noAnswer".into(), &1.into()));
+    let failed = done(Method::POST, search, json!({ "status": "failed", "days": 7 })).await;
+    let widget = done(Method::GET, "/api/dashboard/widgets/mail.failed-mails", Value::Null).await;
+    assert_eq!(widget["number"]["value"].as_f64(), failed["total"].as_f64(), "{widget}");
+
+    // The activity log knows who did it, but neither the password nor a whole address.
+    let log = done(Method::GET, "/api/audit-log?pageSize=100", Value::Null).await.to_string();
+    for event in ["mail.settings_changed", "mail.template_changed", "mail.tested", "mail.sent_again"] {
+        assert!(log.contains(event), "{event} is not in {log}");
+    }
+    for secret in ["top-secret", "harin@example.com", "skylark@example.com"] {
+        assert!(!log.contains(secret), "{secret} is in the log");
+    }
+
+    // The site can have another default language once the templates are finished in it.
+    let japanese = json!({ "defaultLocale": "ja" });
+    let reason = "DEFAULT_LANGUAGE_INCOMPLETE";
+    assert_eq!(refused(Method::PATCH, "/api/site/settings", japanese.clone()).await, is(409, reason));
+    let ours = json!({
+        "title": "{{form-name}}", "complete": true,
+        "fields": { "body": { "html": "<p>{{response-link}}</p>" } },
+    });
+    done(Method::PUT, "/api/mail/forms-received/translations/ja", ours).await;
+    assert_eq!(send(Method::GET, "/api/search?q=visits", &admin, Value::Null).await.1["total"], 0);
 }

@@ -19,6 +19,9 @@ pub struct Model {
     pub enabled: bool,
     #[sea_orm(default_value = 100)]
     pub max_submissions_per_hour: i32,
+    /// Addresses that hear of every response.
+    #[sea_orm(default_value = "[]")]
+    pub notify: Json,
     /// Number of the newest response, even if it is deleted.
     #[sea_orm(default_value = 0)]
     pub last_number: i32,

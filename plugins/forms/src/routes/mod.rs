@@ -18,12 +18,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use vespera::Schema;
 use yeollin_plugin::{
-    yeollin_core::ContentLanguages, Authorize, ContentEdit, CurrentUser, EditConflict, Event,
-    EventBus, PluginError, PluginResult, RuntimeStorage,
+    yeollin_core::{is_email, ContentLanguages}, Authorize, ContentEdit, CurrentUser, EditConflict,
+    Event, EventBus, Mailer, PluginError, PluginResult, RuntimeStorage,
 };
 
 use crate::{
-    fields::{bounded_text, validate_fields, FormField},
+    fields::{bounded_text, validate_fields, FormField, MAX_EMAIL_CHARS},
     models::{definition, deletion, file, submission},
     submit::{delete_files, open_form, save, save_with_files},
     uploads::{read_answers, read_files},
@@ -35,6 +35,7 @@ const MAX_DESCRIPTION_CHARS: usize = 500;
 const MAX_SUCCESS_MESSAGE_CHARS: usize = 240;
 const DEFAULT_SUBMISSIONS_PER_HOUR: i32 = 100;
 const MAX_SUBMISSIONS_PER_HOUR: i32 = 10_000;
+const MAX_ADDRESSES: usize = 10;
 
 #[derive(Clone, Debug, Deserialize, Schema)]
 #[serde(rename_all = "camelCase")]
@@ -54,6 +55,8 @@ pub struct CreateFormRequest {
     #[serde(default = "default_submissions_per_hour")]
     #[schema(default = 100)]
     pub max_submissions_per_hour: i32,
+    /// Addresses that hear of every response by mail, at most 10. None when left out.
+    pub notify: Option<Vec<String>>,
 }
 
 /// What to change. Everything that is left out stays as it is.
@@ -70,6 +73,8 @@ pub struct UpdateFormRequest {
     pub success_message_translations: BTreeMap<String, String>,
     pub enabled: Option<bool>,
     pub max_submissions_per_hour: Option<i32>,
+    /// Addresses that hear of every response by mail, at most 10.
+    pub notify: Option<Vec<String>>,
     /// Revisions of the `edits` that the caller had on screen, by part. A part
     /// that is left out is not checked.
     #[serde(default)]
@@ -87,10 +92,12 @@ pub struct FormResponse {
     pub success_message_translations: BTreeMap<String, String>,
     pub enabled: bool,
     pub max_submissions_per_hour: i32,
+    /// Addresses that hear of every response, if the application sends mails.
+    pub notify: Vec<String>,
     /// How many responses there are.
     pub submission_count: u64,
     /// Last edit of each part that someone changed: `name`, `description`,
-    /// `fields`, `enabled`, `maxSubmissionsPerHour`, and `successMessage` with a
+    /// `fields`, `enabled`, `maxSubmissionsPerHour`, `notify`, and `successMessage` with a
     /// language, such as `successMessage.ko`.
     pub edits: BTreeMap<String, ContentEdit>,
     pub created_by: String,
@@ -244,6 +251,7 @@ pub async fn create_form(
         success_messages: Set(values.success_messages),
         enabled: Set(values.enabled),
         max_submissions_per_hour: Set(values.max_submissions_per_hour),
+        notify: Set(serde_json::json!(values.notify)),
         last_number: Set(0),
         edits: Set(serde_json::json!({})),
         created_by: Set(current.sub.clone()),
@@ -338,6 +346,7 @@ pub async fn update_form(
     active.success_messages = Set(values.success_messages);
     active.enabled = Set(values.enabled);
     active.max_submissions_per_hour = Set(values.max_submissions_per_hour);
+    active.notify = Set(serde_json::json!(values.notify));
     active.edits = Set(serde_json::to_value(&edits).map_err(internal_serialize)?);
     active.updated_at = Set(now.into());
     let model = active.update(transaction.connection()).await?;
@@ -423,9 +432,10 @@ pub async fn public_form(
 #[vespera::route(post, path = "/submit", tags = ["forms"])]
 pub async fn submit_form(
     Extension(events): Extension<EventBus>,
+    Extension(mailer): Extension<Mailer>,
     Json(request): Json<SubmitFormRequest>,
 ) -> Result<Json<SubmitFormResponse>, PluginError> {
-    Ok(Json(save(&events, request, &[]).await?))
+    Ok(Json(save(&events, mailer, request, &[]).await?))
 }
 
 /// Store a response with files. The first part, `response`, has the JSON of
@@ -434,6 +444,7 @@ pub async fn submit_form(
 pub async fn submit_form_with_files(
     Extension(db): Extension<DatabaseConnection>,
     Extension(events): Extension<EventBus>,
+    Extension(mailer): Extension<Mailer>,
     Extension(storage): Extension<RuntimeStorage>,
     mut multipart: Multipart,
 ) -> Result<Json<SubmitFormResponse>, PluginError> {
@@ -442,7 +453,7 @@ pub async fn submit_form_with_files(
     let form = open_form(&db, &request.form_id, 1).await?;
     let fields = decode_fields(form.fields)?;
     let uploads = read_files(&mut multipart, &fields).await?;
-    let response = save_with_files(events, storage, request, uploads).await?;
+    let response = save_with_files(events, mailer, storage, request, uploads).await?;
     Ok(Json(response))
 }
 
@@ -471,6 +482,7 @@ impl FormResponse {
             success_message_translations,
             enabled: model.enabled,
             max_submissions_per_hour: model.max_submissions_per_hour,
+            notify: decode_addresses(model.notify)?,
             submission_count,
             edits: serde_json::from_value(model.edits).map_err(|error| {
                 tracing::error!(%error, "Stored edits of a form are invalid");
@@ -531,6 +543,7 @@ impl UpdateFormRequest {
             max_submissions_per_hour: self
                 .max_submissions_per_hour
                 .unwrap_or(before.max_submissions_per_hour),
+            notify: Some(self.notify.unwrap_or_else(|| before.notify.clone())),
         }
     }
 }
@@ -544,6 +557,7 @@ struct FormValues {
     success_messages: Value,
     enabled: bool,
     max_submissions_per_hour: i32,
+    notify: Vec<String>,
 }
 
 impl FormValues {
@@ -589,6 +603,7 @@ impl FormValues {
             success_messages: serde_json::json!(success_messages),
             enabled: request.enabled,
             max_submissions_per_hour: request.max_submissions_per_hour,
+            notify: addresses(request.notify.unwrap_or_default())?,
         })
     }
 
@@ -608,6 +623,7 @@ impl FormValues {
                 "maxSubmissionsPerHour",
                 self.max_submissions_per_hour != before.max_submissions_per_hour,
             ),
+            ("notify", self.notify != before.notify),
         ];
         let messages = languages.codes().into_iter().filter(|code| {
             let known = if *code == languages.default {
@@ -674,6 +690,34 @@ async fn find_form(db: &DatabaseConnection, id: &str) -> PluginResult<definition
 pub(crate) fn decode_fields(value: Value) -> PluginResult<Vec<FormField>> {
     serde_json::from_value(value).map_err(|error| {
         tracing::error!(%error, "Stored form field definition is invalid");
+        PluginError::internal()
+    })
+}
+
+/// Who hears of a response, each one once.
+fn addresses(all: Vec<String>) -> PluginResult<Vec<String>> {
+    let mut found: Vec<String> = vec![];
+    for address in all.iter().map(|address| address.trim()).filter(|address| !address.is_empty()) {
+        if !is_email(address) || address.chars().count() > MAX_EMAIL_CHARS {
+            return Err(PluginError::bad_request("`notify` must have email addresses only")
+                .with_code("INVALID_ADDRESS"));
+        }
+        if !found.iter().any(|known| known.eq_ignore_ascii_case(address)) {
+            found.push(address.to_string());
+        }
+    }
+    if found.len() > MAX_ADDRESSES {
+        return Err(PluginError::bad_request(format!(
+            "`notify` has at most {MAX_ADDRESSES} addresses"
+        ))
+        .with_code("TOO_MANY_ADDRESSES"));
+    }
+    Ok(found)
+}
+
+pub(crate) fn decode_addresses(stored: Value) -> PluginResult<Vec<String>> {
+    serde_json::from_value(stored).map_err(|error| {
+        tracing::error!(%error, "Stored addresses of a form are invalid");
         PluginError::internal()
     })
 }
@@ -757,6 +801,9 @@ mod tests {
     #[case::default_language_twice(json!({ "successMessageTranslations": { "ko": "감사합니다." } }), false)]
     #[case::no_responses(json!({ "maxSubmissionsPerHour": 0 }), false)]
     #[case::no_fields(json!({ "fields": [] }), false)]
+    #[case::who_hears_of_it(json!({ "notify": ["a@example.com", " A@example.com ", ""] }), true)]
+    #[case::no_address(json!({ "notify": ["a@example"] }), false)]
+    #[case::too_many_addresses(json!({ "notify": (0..11).map(|one| format!("{one}@example.com")).collect::<Vec<_>>() }), false)]
     fn forms_are_checked_when_they_are_saved(#[case] changes: Value, #[case] accepted: bool) {
         let values = FormValues::new(request(changes), &[], &languages());
         assert_eq!(values.is_ok(), accepted);
@@ -773,6 +820,7 @@ mod tests {
             success_messages,
             enabled: true,
             max_submissions_per_hour: 100,
+            notify: json!(["a@example.com"]),
             last_number: 0,
             edits: json!({}),
             created_by: String::new(),
@@ -809,6 +857,8 @@ mod tests {
     #[case::the_same_fields(json!({ "fields": [{ "id": "email", "label": "이메일 ", "kind": "email" }] }), &[])]
     #[case::settings(json!({ "name": "문의하기", "description": "답을 드립니다.", "enabled": false, "maxSubmissionsPerHour": 5 }), &["name", "description", "enabled", "maxSubmissionsPerHour"])]
     #[case::fields(json!({ "fields": [{ "id": "email", "label": "이메일", "kind": "email", "required": true }] }), &["fields"])]
+    #[case::nobody_hears_of_it(json!({ "notify": [] }), &["notify"])]
+    #[case::the_same_people(json!({ "notify": [" a@example.com"] }), &[])]
     #[case::one_language(json!({ "successMessageTranslations": { "en": "Thank you." } }), &["successMessage.en"])]
     #[case::a_new_language(json!({ "successMessageTranslations": { "ja": "受け付けました。" } }), &["successMessage.ja"])]
     #[case::a_language_removed(json!({ "successMessageTranslations": { "en": "" } }), &["successMessage.en"])]

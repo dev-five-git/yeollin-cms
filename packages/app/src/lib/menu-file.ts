@@ -26,12 +26,13 @@ export const readBuild = async (): Promise<Plugin[]> =>
       title_ko,
     }) => ({
       collections: [...collections, ...own_content].map(
-        ({ adminOnly, label, labelKo, name, pagePath }) => ({
+        ({ adminOnly, label, labelKo, name, pagePath, searched }) => ({
           adminOnly,
           label,
           labelKo,
           name,
           pagePath,
+          searched,
         }),
       ),
       name,

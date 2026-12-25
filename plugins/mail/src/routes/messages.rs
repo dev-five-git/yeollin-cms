@@ -1,0 +1,205 @@
+//! The history of mails, mounted at `/api/mail/messages`.
+
+use axum::{extract::Path, Extension, Json};
+use chrono::Days;
+use sea_orm::{
+    sea_query::{Expr, Func},
+    ActiveModelTrait, ColumnTrait, Condition, DatabaseConnection, EntityTrait, IntoActiveModel,
+    PaginatorTrait, QueryFilter, QueryOrder, Set,
+};
+use serde::{Deserialize, Serialize};
+use site::Clock;
+use vespera::Schema;
+use yeollin_plugin::{
+    Authorize, CurrentUser, EventBus, MailTemplates, PluginError, WidgetText,
+};
+
+use crate::{
+    audit::SentAgain,
+    message::{masked, MailStatus},
+    models::messages,
+    server::saved,
+    smtp::Reason,
+};
+
+const DEFAULT_PAGE_SIZE: u64 = 20;
+const MAX_PAGE_SIZE: u64 = 100;
+const DEFAULT_DAYS: u64 = 30;
+/// As far as the history goes back.
+const MAX_DAYS: u64 = 90;
+
+#[derive(Default, Deserialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchMailsRequest {
+    /// The whole address of who got them, in capital or small letters. A part of it finds
+    /// nothing.
+    pub recipient: Option<String>,
+    pub status: Option<MailStatus>,
+    /// How many days up to today, in the time zone of the site. 30 when left out, at most 90.
+    pub days: Option<u64>,
+    pub page: Option<u64>,
+    pub page_size: Option<u64>,
+}
+
+/// Why nobody can send a mail again that has failed.
+#[derive(Clone, Copy, Debug, Serialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub enum NotAgain {
+    /// It was of use for some time only, such as with a link.
+    Expired,
+    /// Nobody did within 7 days, and its text is gone since then.
+    TooLate,
+}
+
+#[derive(Debug, Serialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub struct MailResponse {
+    pub id: String,
+    /// Only in part, such as `sk***@example.com`.
+    pub recipient: String,
+    /// Name of the template. Nothing if its plugin is not in the application anymore.
+    pub template: Option<WidgetText>,
+    pub status: MailStatus,
+    pub attempts: i32,
+    /// Why the last attempt failed.
+    pub reason: Option<Reason>,
+    /// Why it stays as it is, for those that failed.
+    pub not_again: Option<NotAgain>,
+    pub created_at: String,
+}
+
+#[derive(Debug, Serialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchMailsResponse {
+    /// The latest first.
+    pub mails: Vec<MailResponse>,
+    /// Whether there is any mail at all, whatever the request asks for.
+    pub any: bool,
+    /// Whether there is a server. Mails cannot be sent again without one.
+    pub is_set_up: bool,
+    pub total: u64,
+    pub page: u64,
+    pub page_size: u64,
+}
+
+fn shown(message: messages::Model, all: &MailTemplates) -> MailResponse {
+    let status = MailStatus::of(&message);
+    let gone = status == MailStatus::Failed && message.values.is_none();
+    MailResponse {
+        recipient: masked(&message.recipient),
+        template: all.get(&message.template).map(|template| template.title().clone()),
+        status,
+        attempts: message.attempts,
+        reason: message.reason.as_deref().map(Reason::named),
+        not_again: gone.then_some(match message.useful_until {
+            Some(_) => NotAgain::Expired,
+            None => NotAgain::TooLate,
+        }),
+        created_at: message.created_at.to_rfc3339(),
+        id: message.id,
+    }
+}
+
+/// Mails from this many days up to today.
+pub(crate) fn within(clock: &Clock, days: u64) -> Condition {
+    let first = clock.today() - Days::new(days.saturating_sub(1));
+    Condition::all().add(messages::Column::CreatedAt.gte(clock.start_of(first)))
+}
+
+/// What else a mail in the list has to be.
+pub(crate) struct Found {
+    pub status: Option<MailStatus>,
+    /// Address.
+    pub recipient: Option<String>,
+}
+
+impl Found {
+    pub(crate) fn condition(self) -> Condition {
+        use sea_orm::sea_query::ExprTrait;
+
+        let address = self.recipient.map(|address| address.trim().to_lowercase());
+        Condition::all()
+            .add_option(self.status.map(|status| messages::Column::Status.eq(status.name())))
+            .add_option(address.filter(|address| !address.is_empty()).map(|address| {
+                Expr::expr(Func::lower(Expr::col(messages::Column::Recipient))).eq(address)
+            }))
+    }
+}
+
+/// Look through the mails of the last days.
+///
+/// The conditions are in the body, as an address in the address of a request would end up in
+/// histories and logs.
+#[vespera::route(post, path = "/search", tags = ["mail"])]
+pub async fn search_mails(
+    Extension(db): Extension<DatabaseConnection>,
+    Extension(all): Extension<MailTemplates>,
+    Extension(current): Extension<CurrentUser>,
+    Json(request): Json<SearchMailsRequest>,
+) -> Result<Json<SearchMailsResponse>, PluginError> {
+    current.require_role("admin")?;
+    let page = request.page.unwrap_or(1).max(1);
+    let page_size = request.page_size.unwrap_or(DEFAULT_PAGE_SIZE).clamp(1, MAX_PAGE_SIZE);
+    let days = request.days.unwrap_or(DEFAULT_DAYS).clamp(1, MAX_DAYS);
+    let clock = Clock::read(&db).await?;
+    let found = Found { status: request.status, recipient: request.recipient };
+    let pages = messages::Entity::find()
+        .filter(within(&clock, days))
+        .filter(found.condition())
+        .order_by_desc(messages::Column::CreatedAt)
+        .order_by_asc(messages::Column::Id)
+        .paginate(&db, page_size);
+    let total = pages.num_items().await?;
+    let mails = pages.fetch_page(page - 1).await?;
+    Ok(Json(SearchMailsResponse {
+        any: total > 0 || messages::Entity::find().one(&db).await?.is_some(),
+        is_set_up: saved(&db).await?.is_some(),
+        mails: mails.into_iter().map(|message| shown(message, &all)).collect(),
+        total,
+        page,
+        page_size,
+    }))
+}
+
+/// Send a mail again that has failed, with what its template says now.
+#[vespera::route(post, path = "/{id}/send", tags = ["mail"])]
+pub async fn send_mail_again(
+    Extension(events): Extension<EventBus>,
+    Extension(all): Extension<MailTemplates>,
+    Extension(current): Extension<CurrentUser>,
+    Path(id): Path<String>,
+) -> Result<Json<MailResponse>, PluginError> {
+    current.require_role("admin")?;
+    let mut transaction = events.begin().await?;
+    let db = transaction.connection();
+    let message = messages::Entity::find_by_id(&id)
+        .one(db)
+        .await?
+        .ok_or_else(|| PluginError::not_found("Mail not found"))?;
+    let refuse = |code: &'static str, message: &str| Err(PluginError::conflict(message).with_code(code));
+    if MailStatus::of(&message) != MailStatus::Failed {
+        return refuse("NOT_FAILED", "The mail is on its way or was sent");
+    }
+    if message.values.is_none() {
+        return refuse("GONE", "What the mail said is not kept anymore");
+    }
+    if saved(db).await?.is_none() {
+        return refuse("NO_SETTINGS", "Nobody has set up a server for mails yet");
+    }
+    let mut again = message.into_active_model();
+    again.status = Set(MailStatus::Sending.name().to_string());
+    again.attempts = Set(0);
+    again.reason = Set(None);
+    again.next_attempt_at = Set(Some(chrono::Utc::now().into()));
+    again.finished_at = Set(None);
+    let message = again.update(db).await?;
+    let event = SentAgain {
+        actor: current.sub,
+        recipient: masked(&message.recipient),
+        template: message.template.clone(),
+        title: all.get(&message.template).map(|template| template.title().clone()),
+    };
+    transaction.emit(&event).await?;
+    transaction.commit().await?;
+    Ok(Json(shown(message, &all)))
+}

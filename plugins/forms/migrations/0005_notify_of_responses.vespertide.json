@@ -1,0 +1,21 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/migration.schema.json",
+  "actions": [
+    {
+      "column": {
+        "comment": "Addresses that hear of every response",
+        "default": "'[]'",
+        "name": "notify",
+        "nullable": false,
+        "type": "json"
+      },
+      "fill_with": null,
+      "table": "definitions",
+      "type": "add_column"
+    }
+  ],
+  "comment": "notify_of_responses",
+  "created_at": "2026-12-25T03:47:47Z",
+  "id": "2b542bd5-f1a7-4832-a375-80bf1a31786d",
+  "version": 5
+}

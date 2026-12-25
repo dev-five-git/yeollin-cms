@@ -697,6 +697,10 @@ struct PluginDef {
     trash: Vec<Expr>,
     /// Tables whose names follow the default language of the site.
     names: Vec<Expr>,
+    /// Kinds of mail that the plugin sends.
+    mails: Vec<Expr>,
+    /// Function of the plugin that sends the mails of all plugins.
+    takes_mail: Option<Expr>,
     restores_trash: bool,
     serves_images: bool,
     needs_images: bool,
@@ -734,6 +738,8 @@ impl Parse for PluginDef {
         let mut shortcuts = vec![];
         let mut trash = vec![];
         let mut names = vec![];
+        let mut mails = vec![];
+        let mut takes_mail = None;
         let mut restores_trash = false;
         let mut serves_images = false;
         let mut needs_images = false;
@@ -866,6 +872,16 @@ impl Parse for PluginDef {
                         .into_iter()
                         .collect();
                 }
+                "mails" => {
+                    let content;
+                    bracketed!(content in input);
+                    mails = Punctuated::<Expr, Token![,]>::parse_terminated(&content)?
+                        .into_iter()
+                        .collect();
+                }
+                "takes_mail" => {
+                    takes_mail = Some(input.parse()?);
+                }
                 "restores_trash" => {
                     let val: LitBool = input.parse()?;
                     restores_trash = val.value();
@@ -948,6 +964,8 @@ impl Parse for PluginDef {
             shortcuts,
             trash,
             names,
+            mails,
+            takes_mail,
             restores_trash,
             serves_images,
             needs_images,
@@ -1373,6 +1391,12 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
     let name_setters = def.names.iter().map(|table| {
         quote! { .name_table(#table) }
     });
+    let mail_setters = def.mails.iter().map(|template| {
+        quote! { .mail_template(#template) }
+    });
+    let takes_mail_setter = def.takes_mail.as_ref().map(|take| {
+        quote! { .takes_mail(#take) }
+    });
     let own_content_setters = def.own_content.iter().map(|content| {
         quote! { .own_content(#content) }
     });
@@ -1433,6 +1457,8 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
                 #(#shortcut_setters)*
                 #(#trash_setters)*
                 #(#name_setters)*
+                #(#mail_setters)*
+                #takes_mail_setter
                 #restores_trash_setter
                 #serves_images_setter
                 #needs_images_setter

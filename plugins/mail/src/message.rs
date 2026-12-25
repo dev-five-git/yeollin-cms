@@ -1,0 +1,323 @@
+//! Mails that wait, were sent, or could not be.
+
+use std::{future::Future, pin::Pin};
+
+use chrono::{DateTime, Duration, Utc};
+use sea_orm::{
+    sea_query::Expr, ActiveModelTrait, ColumnTrait, Condition, ConnectionTrait, DatabaseTransaction,
+    DbErr, EntityTrait, QueryFilter, QueryOrder, QuerySelect, Set,
+};
+use serde::{Deserialize, Serialize};
+use vespera::Schema;
+use yeollin_plugin::{names::unreadable, yeollin_core::random_id, Mail, PluginError};
+
+use crate::{
+    models::messages,
+    smtp::{Failure, Reason},
+};
+
+/// How long after an attempt the next one follows. After the last one it is over.
+const PAUSES: [Duration; 3] = [Duration::minutes(1), Duration::minutes(10), Duration::hours(1)];
+/// How long someone can send a mail again that has failed.
+const KEPT_TO_SEND: Duration = Duration::days(7);
+/// How long the history goes back.
+const KEPT: Duration = Duration::days(90);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub enum MailStatus {
+    /// Also while it waits for another attempt.
+    Sending,
+    /// The server has taken it. Whether it arrived is not known.
+    Sent,
+    Failed,
+}
+
+impl MailStatus {
+    pub(crate) const fn name(self) -> &'static str {
+        match self {
+            Self::Sending => "sending",
+            Self::Sent => "sent",
+            Self::Failed => "failed",
+        }
+    }
+
+    pub(crate) fn of(message: &messages::Model) -> Self {
+        match message.status.as_str() {
+            "sent" => Self::Sent,
+            "failed" => Self::Failed,
+            _ => Self::Sending,
+        }
+    }
+}
+
+/// Takes a mail of any plugin, to be sent once the transaction is done.
+pub(crate) fn take<'a>(
+    db: &'a DatabaseTransaction,
+    mail: Mail,
+) -> Pin<Box<dyn Future<Output = Result<(), PluginError>> + Send + 'a>> {
+    Box::pin(async move {
+        let now = Utc::now();
+        messages::ActiveModel {
+            id: Set(random_id()),
+            template: Set(mail.template.to_string()),
+            recipient: Set(mail.to.trim().to_string()),
+            locale: Set(mail.locale),
+            values: Set(Some(serde_json::to_value(&mail.values).map_err(unreadable)?)),
+            status: Set(MailStatus::Sending.name().to_string()),
+            attempts: Set(0),
+            reason: Set(None),
+            next_attempt_at: Set(Some(now.into())),
+            useful_until: Set(mail.until.map(Into::into)),
+            created_at: Set(now.into()),
+            finished_at: Set(None),
+        }
+        .insert(db)
+        .await?;
+        Ok(())
+    })
+}
+
+/// Those whose time has come, the oldest first.
+pub(crate) async fn due(
+    db: &impl ConnectionTrait,
+    now: DateTime<Utc>,
+    most: u64,
+) -> Result<Vec<messages::Model>, DbErr> {
+    messages::Entity::find()
+        .filter(messages::Column::Status.eq(MailStatus::Sending.name()))
+        .filter(messages::Column::NextAttemptAt.lte(now))
+        .order_by_asc(messages::Column::NextAttemptAt)
+        .order_by_asc(messages::Column::CreatedAt)
+        .limit(most)
+        .all(db)
+        .await
+}
+
+/// Whether it is of no use anymore.
+pub(crate) fn is_over(message: &messages::Model, now: DateTime<Utc>) -> bool {
+    message.useful_until.is_some_and(|until| until <= now)
+}
+
+/// When to try again after this many attempts, if at all.
+fn next_attempt(
+    attempts: i32,
+    lasting: bool,
+    useful_until: Option<DateTime<Utc>>,
+    now: DateTime<Utc>,
+) -> Option<DateTime<Utc>> {
+    if lasting {
+        return None;
+    }
+    let pause = PAUSES.get(usize::try_from(attempts).ok()?.checked_sub(1)?)?;
+    Some(now + *pause).filter(|next| useful_until.is_none_or(|until| *next < until))
+}
+
+/// Write down how an attempt went. Does nothing if something else has ended the mail.
+pub(crate) async fn note(
+    db: &impl ConnectionTrait,
+    message: &messages::Model,
+    result: Result<(), &Failure>,
+    now: DateTime<Utc>,
+) -> Result<(), DbErr> {
+    let attempts = message.attempts + 1;
+    let mut change = messages::ActiveModel { attempts: Set(attempts), ..Default::default() };
+    match result {
+        Ok(()) => {
+            change.status = Set(MailStatus::Sent.name().to_string());
+            change.reason = Set(None);
+            change.values = Set(None);
+            change.next_attempt_at = Set(None);
+            change.finished_at = Set(Some(now.into()));
+        }
+        Err(failure) => {
+            let until = message.useful_until.map(|until| until.to_utc());
+            let next = next_attempt(attempts, failure.lasting, until, now);
+            change.reason = Set(Some(failure.reason.name().to_string()));
+            change.next_attempt_at = Set(next.map(Into::into));
+            if next.is_none() {
+                change.status = Set(MailStatus::Failed.name().to_string());
+                change.finished_at = Set(Some(now.into()));
+                if until.is_some() {
+                    // Nobody can send it again, so nothing is left of a link that opens
+                    // someone's account.
+                    change.values = Set(None);
+                }
+            }
+        }
+    }
+    messages::Entity::update_many()
+        .set(change)
+        .filter(messages::Column::Id.eq(&message.id))
+        .filter(messages::Column::Status.eq(MailStatus::Sending.name()))
+        .exec(db)
+        .await?;
+    Ok(())
+}
+
+/// End every mail that waits, without sending it.
+///
+/// After a backup is restored, it has mails that wait although they were sent since then.
+/// Administrators can still send one again themselves.
+pub async fn stop_waiting(db: &impl ConnectionTrait) -> Result<u64, DbErr> {
+    let now = Utc::now().fixed_offset();
+    let ended = messages::Entity::update_many()
+        .col_expr(messages::Column::Status, Expr::value(MailStatus::Failed.name()))
+        .col_expr(messages::Column::Reason, Expr::value(Reason::Restored.name()))
+        .col_expr(messages::Column::NextAttemptAt, Expr::value(None::<DateTime<Utc>>))
+        .col_expr(messages::Column::FinishedAt, Expr::value(now))
+        .filter(messages::Column::Status.eq(MailStatus::Sending.name()))
+        .exec(db)
+        .await?
+        .rows_affected;
+    forget_values(db, messages::Column::UsefulUntil.is_not_null().into()).await?;
+    Ok(ended)
+}
+
+/// Of failed mails.
+async fn forget_values(db: &impl ConnectionTrait, which: Condition) -> Result<(), DbErr> {
+    messages::Entity::update_many()
+        .col_expr(messages::Column::Values, Expr::value(None::<serde_json::Value>))
+        .filter(messages::Column::Status.eq(MailStatus::Failed.name()))
+        .filter(messages::Column::Values.is_not_null())
+        .filter(which)
+        .exec(db)
+        .await?;
+    Ok(())
+}
+
+/// Forget what nobody may send anymore, and what is too old for the history.
+pub(crate) async fn clean(db: &impl ConnectionTrait, now: DateTime<Utc>) -> Result<(), DbErr> {
+    let failed_long_ago = messages::Column::FinishedAt.lte(now - KEPT_TO_SEND);
+    forget_values(db, Condition::all().add(failed_long_ago)).await?;
+    messages::Entity::delete_many()
+        .filter(messages::Column::CreatedAt.lt(now - KEPT))
+        .filter(messages::Column::Status.ne(MailStatus::Sending.name()))
+        .exec(db)
+        .await?;
+    Ok(())
+}
+
+/// An address that says little about whose it is, such as `sk***@example.com`.
+pub(crate) fn masked(address: &str) -> String {
+    let Some((name, domain)) = address.rsplit_once('@') else {
+        return "***".to_string();
+    };
+    // At least one letter stays hidden.
+    let shown = name.chars().count().saturating_sub(1).min(2);
+    format!("{}***@{domain}", name.chars().take(shown).collect::<String>())
+}
+
+#[cfg(test)]
+mod tests {
+    use rstest::rstest;
+    use sea_orm::{Database, DatabaseConnection, PaginatorTrait};
+    use yeollin_plugin::MailText;
+
+    use super::*;
+
+    async fn database() -> DatabaseConnection {
+        let db = Database::connect("sqlite::memory:").await.unwrap();
+        vespertide::vespertide_migration!(&db).await.unwrap();
+        db
+    }
+
+    /// A mail that waits, with something that works for half an hour if it has a link.
+    async fn waiting(db: &DatabaseConnection, id: &str, with_a_link: bool) {
+        let now = Utc::now();
+        let values = [("link", MailText::Link("https://example.com".to_string()))];
+        messages::ActiveModel {
+            id: Set(id.to_string()),
+            template: Set("test".to_string()),
+            recipient: Set("skylark@example.com".to_string()),
+            locale: Set(None),
+            values: Set(Some(serde_json::to_value(values).unwrap())),
+            status: Set(MailStatus::Sending.name().to_string()),
+            attempts: Set(0),
+            reason: Set(None),
+            next_attempt_at: Set(Some(now.into())),
+            useful_until: Set(with_a_link.then(|| (now + Duration::minutes(30)).into())),
+            created_at: Set(now.into()),
+            finished_at: Set(None),
+        }
+        .insert(db)
+        .await
+        .unwrap();
+    }
+
+    async fn found(db: &DatabaseConnection, id: &str) -> messages::Model {
+        messages::Entity::find_by_id(id).one(db).await.unwrap().unwrap()
+    }
+
+    #[tokio::test]
+    async fn nothing_goes_out_twice_after_a_backup_is_restored() {
+        let db = database().await;
+        waiting(&db, "alert", false).await;
+        waiting(&db, "reset", true).await;
+        assert_eq!(due(&db, Utc::now(), 10).await.unwrap().len(), 2);
+        assert_eq!(stop_waiting(&db).await.unwrap(), 2);
+        assert!(due(&db, Utc::now() + Duration::days(1), 10).await.unwrap().is_empty());
+        for (id, is_kept) in [("alert", true), ("reset", false)] {
+            let message = found(&db, id).await;
+            assert_eq!(MailStatus::of(&message), MailStatus::Failed);
+            assert_eq!(message.reason.as_deref(), Some("restored"));
+            // Administrators can send it themselves, but no link that opens an account.
+            assert_eq!(message.values.is_some(), is_kept, "{id}");
+        }
+        // Whatever was under way when it ended does not change that.
+        let message = messages::Model { status: "sending".to_string(), ..found(&db, "alert").await };
+        note(&db, &message, Ok(()), Utc::now()).await.unwrap();
+        assert_eq!(MailStatus::of(&found(&db, "alert").await), MailStatus::Failed);
+    }
+
+    #[tokio::test]
+    async fn what_mails_say_is_forgotten_as_soon_as_it_can_be() {
+        let db = database().await;
+        for (id, with_a_link) in [("sent", false), ("failed", false), ("link", true)] {
+            waiting(&db, id, with_a_link).await;
+        }
+        let now = Utc::now();
+        let failure = Failure { reason: Reason::UnknownAddress, lasting: true, reply: None };
+        note(&db, &found(&db, "sent").await, Ok(()), now).await.unwrap();
+        for id in ["failed", "link"] {
+            note(&db, &found(&db, id).await, Err(&failure), now).await.unwrap();
+        }
+        let kept = async |id: &str| found(&db, id).await.values.is_some();
+        assert_eq!((kept("sent").await, kept("failed").await, kept("link").await), (false, true, false));
+        clean(&db, now + Duration::days(6)).await.unwrap();
+        assert!(kept("failed").await);
+        clean(&db, now + Duration::days(7)).await.unwrap();
+        assert!(!kept("failed").await);
+        clean(&db, now + Duration::days(91)).await.unwrap();
+        assert_eq!(messages::Entity::find().count(&db).await.unwrap(), 0);
+    }
+
+    #[rstest]
+    #[case::first(1, false, None, Some(1))]
+    #[case::second(2, false, None, Some(10))]
+    #[case::third(3, false, None, Some(60))]
+    #[case::fourth(4, false, None, None)]
+    #[case::of_no_use(1, true, None, None)]
+    #[case::link_that_still_works(2, false, Some(29), Some(10))]
+    #[case::link_that_ends_before(3, false, Some(19), None)]
+    fn mails_are_tried_four_times(
+        #[case] attempts: i32,
+        #[case] lasting: bool,
+        #[case] useful_minutes: Option<i64>,
+        #[case] pause: Option<i64>,
+    ) {
+        let now = Utc::now();
+        let after = |minutes: Option<i64>| minutes.map(|minutes| now + Duration::minutes(minutes));
+        assert_eq!(next_attempt(attempts, lasting, after(useful_minutes), now), after(pause));
+    }
+
+    #[rstest]
+    #[case::usual("skylark@example.com", "sk***@example.com")]
+    #[case::two_letters("ab@example.com", "a***@example.com")]
+    #[case::one_letter("a@example.com", "***@example.com")]
+    #[case::korean("하늘이@example.com", "하늘***@example.com")]
+    #[case::none("nobody", "***")]
+    fn addresses_are_shown_in_part(#[case] address: &str, #[case] expected: &str) {
+        assert_eq!(masked(address), expected);
+    }
+}

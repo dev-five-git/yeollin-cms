@@ -34,6 +34,11 @@ impl Clock {
         today(time, self.zone)
     }
 
+    /// What clocks at the site show then, such as `2026-12-20 09:00`.
+    pub fn shown(&self, time: DateTime<Utc>) -> String {
+        time.with_timezone(&self.zone).format("%Y-%m-%d %H:%M").to_string()
+    }
+
     /// When a day begins.
     pub fn start_of(&self, day: NaiveDate) -> DateTime<Utc> {
         start_of(day, self.zone)

@@ -56,7 +56,10 @@ function Finder() {
   const isAdmin = useCurrentUser()?.role !== 'user'
   const collections = usePlugins()
     .flatMap(({ collections: all = [] }) => all)
-    .filter(({ adminOnly }) => isAdmin || !adminOnly)
+    .filter(
+      ({ adminOnly, searched }) =>
+        searched !== false && (isAdmin || !adminOnly),
+    )
   const names = collections.map(
     ({ label, labelKo }) => (locale === 'ko' && labelKo) || label,
   )
