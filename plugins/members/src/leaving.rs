@@ -1,0 +1,372 @@
+//! Members who leave, and what stays of them.
+//!
+//! Everything that ends a membership comes through here: the person, an administrator, the
+//! day on which the rest is erased, and a restored backup from before. No table has a key
+//! that deletes rows of others, so [`erase`] has to know every table with members.
+
+use chrono::{DateTime, Duration, FixedOffset, Utc};
+use sea_orm::{
+    sea_query::{Expr, OnConflict},
+    ColumnTrait, Condition, ConnectionTrait, EntityTrait, QueryFilter, QueryOrder, Set,
+};
+use serde::{Deserialize, Serialize};
+use yeollin_plugin::{yeollin_core::Erasure, PluginError, PluginResult};
+
+use crate::{
+    digest::{Digester, Of},
+    models::{
+        accounts, barred, consents, logins, notes, resets, restrictions, retired_usernames,
+        sessions,
+    },
+    rules::email_key,
+    PLUGIN_NAME,
+};
+
+/// The longest that someone cannot join again, also after a restriction without an end.
+const LONGEST_BAR: Duration = Duration::days(365);
+
+/// How someone leaves. The list of erasures has it as it is, so it tells nothing about
+/// the person.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Leaving {
+    pub left_at: DateTime<FixedOffset>,
+    /// When to erase what is known about the person. At once without one.
+    pub erase_at: Option<DateTime<FixedOffset>>,
+    /// Until when the same person cannot join again.
+    pub barred_until: Option<DateTime<FixedOffset>>,
+}
+
+impl Leaving {
+    /// `kept` is how long the site keeps what it knows, as it is set now.
+    pub(crate) async fn now(
+        db: &impl ConnectionTrait,
+        member: &accounts::Model,
+        kept: Option<Duration>,
+    ) -> PluginResult<Self> {
+        let now = Utc::now().fixed_offset();
+        let restriction = restriction_of(db, &member.id, now).await?;
+        Ok(Self {
+            left_at: now,
+            erase_at: kept.map(|kept| now + kept),
+            barred_until: restriction.map(|own| {
+                let longest = now + LONGEST_BAR;
+                own.ends_at.map_or(longest, |end| end.min(longest))
+            }),
+        })
+    }
+}
+
+/// Why someone cannot sign in now, if there is a reason. The one that ends last counts.
+pub(crate) async fn restriction_of(
+    db: &impl ConnectionTrait,
+    member_id: &str,
+    now: DateTime<FixedOffset>,
+) -> PluginResult<Option<restrictions::Model>> {
+    let open = Condition::any()
+        .add(restrictions::Column::EndsAt.is_null())
+        .add(restrictions::Column::EndsAt.gt(now));
+    let mut found = restrictions::Entity::find()
+        .filter(restrictions::Column::MemberId.eq(member_id))
+        .filter(restrictions::Column::LiftedAt.is_null())
+        .filter(restrictions::Column::StartsAt.lte(now))
+        .filter(open)
+        .order_by_desc(restrictions::Column::EndsAt)
+        .all(db)
+        .await?;
+    // Without an end is the longest, wherever the database puts those.
+    let endless = found.iter().position(|own| own.ends_at.is_none()).unwrap_or(0);
+    Ok((!found.is_empty()).then(|| found.swap_remove(endless)))
+}
+
+/// The values that stay of someone. They take a moment, so compute them before the
+/// transaction.
+pub(crate) struct Traces {
+    username: Option<String>,
+    /// Nothing if the person can come back at once.
+    barred: Vec<String>,
+}
+
+impl Traces {
+    pub(crate) async fn of(
+        db: &impl ConnectionTrait,
+        digester: &Digester,
+        member: &accounts::Model,
+        leaving: &Leaving,
+    ) -> PluginResult<Self> {
+        let username = match &member.username {
+            Some(username) => Some(digester.digest(Of::Username, username).await?),
+            None => None,
+        };
+        let mut own = vec![];
+        if leaving.barred_until.is_some_and(|until| until > Utc::now()) {
+            if let Some(email) = &member.email {
+                own.push(digester.digest(Of::Email, &email_key(email)).await?);
+            }
+            let logins = logins::Entity::find()
+                .filter(logins::Column::MemberId.eq(&member.id))
+                .all(db)
+                .await?;
+            for key in logins.into_iter().filter_map(|login| login.subject_key) {
+                own.push(digester.digest(Of::Login, &key).await?);
+            }
+        }
+        Ok(Self { username, barred: own })
+    }
+}
+
+/// End a membership, in the transaction of whoever asks for it.
+///
+/// `by` is the administrator, or nobody if the person did it.
+pub(crate) async fn leave(
+    db: &impl ConnectionTrait,
+    member: &accounts::Model,
+    leaving: Leaving,
+    traces: Traces,
+    by: Option<(&str, &str)>,
+) -> PluginResult<()> {
+    if let Some(digest) = traces.username {
+        retired_usernames::Entity::insert(retired_usernames::ActiveModel {
+            digest: Set(digest),
+            retired_at: Set(leaving.left_at),
+        })
+        .on_conflict(OnConflict::column(retired_usernames::Column::Digest).do_nothing().to_owned())
+        .exec_without_returning(db)
+        .await?;
+    }
+    if let Some(until) = leaving.barred_until {
+        for digest in traces.barred {
+            let mut again = OnConflict::column(barred::Column::Digest);
+            again.update_column(barred::Column::Until);
+            barred::Entity::insert(barred::ActiveModel { digest: Set(digest), until: Set(until) })
+                .on_conflict(again)
+                .exec_without_returning(db)
+                .await?;
+        }
+    }
+
+    let Some(erase_at) = leaving.erase_at else {
+        return erase(db, &member.id, leaving).await;
+    };
+    let left = accounts::Entity::update_many()
+        .set(accounts::ActiveModel {
+            // Others can have the address from now on, and nobody signs in with these.
+            username_key: Set(None),
+            email_key: Set(None),
+            password_hash: Set(None),
+            left_at: Set(Some(leaving.left_at)),
+            left_by: Set(by.map(|(who, _)| who.to_string())),
+            left_reason: Set(by.map(|(_, reason)| reason.to_string())),
+            erase_at: Set(Some(erase_at)),
+            ..Default::default()
+        })
+        .filter(accounts::Column::Id.eq(&member.id))
+        .filter(accounts::Column::LeftAt.is_null())
+        .exec(db)
+        .await?;
+    if left.rows_affected == 0 {
+        return Err(PluginError::not_found("Member not found").with_code("UNKNOWN_MEMBER"));
+    }
+    logins::Entity::update_many()
+        .col_expr(logins::Column::SubjectKey, Expr::value(None::<String>))
+        .filter(logins::Column::MemberId.eq(&member.id))
+        .exec(db)
+        .await?;
+    sign_out(db, &member.id).await?;
+    resets::Entity::delete_many().filter(resets::Column::MemberId.eq(&member.id)).exec(db).await?;
+    remember(db, &member.id, leaving).await
+}
+
+/// Everywhere at once.
+pub(crate) async fn sign_out(db: &impl ConnectionTrait, member_id: &str) -> PluginResult<()> {
+    sessions::Entity::delete_many()
+        .filter(sessions::Column::MemberId.eq(member_id))
+        .exec(db)
+        .await?;
+    Ok(())
+}
+
+/// Delete everything that is known about someone.
+pub(crate) async fn erase(
+    db: &impl ConnectionTrait,
+    member_id: &str,
+    leaving: Leaving,
+) -> PluginResult<()> {
+    macro_rules! forget {
+        ($($table:ident),*) => {
+            $($table::Entity::delete_many()
+                .filter($table::Column::MemberId.eq(member_id))
+                .exec(db)
+                .await?;)*
+        };
+    }
+    forget!(consents, logins, notes, resets, restrictions, sessions);
+    accounts::Entity::delete_by_id(member_id).exec(db).await?;
+    remember(db, member_id, Leaving { erase_at: None, ..leaving }).await
+}
+
+async fn remember(
+    db: &impl ConnectionTrait,
+    member_id: &str,
+    leaving: Leaving,
+) -> PluginResult<()> {
+    let note = serde_json::to_value(leaving).map_err(|_| PluginError::internal())?;
+    Ok(Erasure::new(PLUGIN_NAME, member_id, note).remember(db).await?)
+}
+
+#[cfg(test)]
+mod tests {
+    use rstest::rstest;
+    use sea_orm::{Database, DatabaseConnection, DbBackend, PaginatorTrait, Statement};
+    use yeollin_plugin::yeollin_core::migrate_core;
+
+    use super::*;
+
+    async fn site() -> DatabaseConnection {
+        let db = Database::connect("sqlite::memory:").await.unwrap();
+        migrate_core(&db).await.unwrap();
+        vespertide::vespertide_migration!(&db).await.unwrap();
+        db
+    }
+
+    /// Someone with a row in every table.
+    async fn join(db: &DatabaseConnection, id: &str) -> accounts::Model {
+        let now = Utc::now().fixed_offset();
+        let name = format!("{id}-name");
+        let email = format!("{id}@Example.com");
+        let member = accounts::ActiveModel {
+            id: Set(id.to_string()),
+            username: Set(Some(name.clone())),
+            username_key: Set(Some(name)),
+            email: Set(Some(email.clone())),
+            email_key: Set(Some(email_key(&email))),
+            password_hash: Set(Some("hash".to_string())),
+            kind_id: Set("general".to_string()),
+            joined_at: Set(now),
+            ..Default::default()
+        };
+        accounts::Entity::insert(member).exec_without_returning(db).await.unwrap();
+        for table in tables_with_members(db).await {
+            let text = match table.as_str() {
+                "members_consents" => "(member_id, kind_id, version_id, number, decision) VALUES (?, 'k', 'v', 1, 'agreed')",
+                "members_logins" => "(member_id, provider, subject_key) VALUES (?1, 'kakao', 'kakao:' || ?1)",
+                "members_notes" => "(member_id, author, text) VALUES (?, 'admin', 'called')",
+                "members_resets" => "(member_id, token_hash, expires_at) VALUES (?1, 'r' || ?1, '2030-01-01T00:00:00Z')",
+                "members_restrictions" => "(member_id, reason, created_by, lifted_at) VALUES (?, 'old', 'admin', '2020-01-01T00:00:00Z')",
+                "members_sessions" => "(member_id, token_hash, stays, expires_at) VALUES (?1, 's' || ?1, 0, '2030-01-01T00:00:00Z')",
+                other => panic!("add {other} to this test and to `erase`"),
+            };
+            let sql = format!("INSERT INTO {table} {text}");
+            let row = Statement::from_sql_and_values(DbBackend::Sqlite, sql, [id.into()]);
+            db.execute_raw(row).await.unwrap();
+        }
+        accounts::Entity::find_by_id(id).one(db).await.unwrap().unwrap()
+    }
+
+    async fn tables_with_members(db: &DatabaseConnection) -> Vec<String> {
+        let sql = "SELECT m.name AS name FROM sqlite_master m JOIN pragma_table_info(m.name) c \
+                   WHERE m.type = 'table' AND c.name = 'member_id' ORDER BY m.name";
+        let rows = db.query_all_raw(Statement::from_string(DbBackend::Sqlite, sql)).await.unwrap();
+        rows.iter().map(|row| row.try_get("", "name").unwrap()).collect()
+    }
+
+    async fn rows_of(db: &DatabaseConnection, id: &str) -> i64 {
+        let mut count = 0;
+        for table in tables_with_members(db).await {
+            let sql = format!("SELECT COUNT(*) AS rows FROM {table} WHERE member_id = ?");
+            let query = Statement::from_sql_and_values(DbBackend::Sqlite, sql, [id.into()]);
+            let row = db.query_one_raw(query).await.unwrap().unwrap();
+            count += row.try_get::<i64>("", "rows").unwrap();
+        }
+        count
+    }
+
+    async fn restrict(db: &DatabaseConnection, id: &str, days: Option<i64>) {
+        let now = Utc::now().fixed_offset();
+        restrictions::Entity::insert(restrictions::ActiveModel {
+            member_id: Set(id.to_string()),
+            reason: Set("spam".to_string()),
+            starts_at: Set(now),
+            ends_at: Set(days.map(|days| now + Duration::days(days))),
+            created_by: Set("admin".to_string()),
+            ..Default::default()
+        })
+        .exec_without_returning(db)
+        .await
+        .unwrap();
+    }
+
+    async fn go(db: &DatabaseConnection, member: &accounts::Model, kept: Option<Duration>) -> Leaving {
+        let digester = Digester::of_site(db).await.unwrap();
+        let leaving = Leaving::now(db, member, kept).await.unwrap();
+        let traces = Traces::of(db, &digester, member, &leaving).await.unwrap();
+        leave(db, member, leaving, traces, Some(("admin", "asked for it"))).await.unwrap();
+        leaving
+    }
+
+    #[tokio::test]
+    async fn nothing_is_left_of_someone_who_is_erased() {
+        let db = site().await;
+        let (one, other) = (join(&db, "one").await, join(&db, "other").await);
+        go(&db, &one, None).await;
+
+        assert!(accounts::Entity::find_by_id("one").one(&db).await.unwrap().is_none());
+        assert_eq!(rows_of(&db, "one").await, 0);
+        assert_eq!(rows_of(&db, &other.id).await, 6, "others stay as they are");
+        let kept = retired_usernames::Entity::find().all(&db).await.unwrap();
+        assert_eq!(kept.len(), 1);
+        assert!(!kept[0].digest.contains("one"));
+        assert_eq!(barred::Entity::find().count(&db).await.unwrap(), 0, "they can come back");
+    }
+
+    #[tokio::test]
+    async fn someone_who_left_is_known_until_the_day() {
+        let db = site().await;
+        let one = join(&db, "one").await;
+        let leaving = go(&db, &one, Some(Duration::days(30))).await;
+
+        let left = accounts::Entity::find_by_id("one").one(&db).await.unwrap().unwrap();
+        assert_eq!(left.email, one.email);
+        assert_eq!((left.email_key, left.username_key, left.password_hash), (None, None, None));
+        assert_eq!(left.erase_at, leaving.erase_at);
+        assert_eq!(left.left_by.as_deref(), Some("admin"));
+        // Agreements, notes, restrictions, and which services it was stay for administrators.
+        assert_eq!(rows_of(&db, "one").await, 4);
+    }
+
+    #[rstest]
+    #[case::never_restricted(None, None)]
+    #[case::for_a_month(Some(Some(30)), Some(30))]
+    #[case::for_longer_than_a_year(Some(Some(900)), Some(365))]
+    #[case::without_an_end(Some(None), Some(365))]
+    #[tokio::test]
+    async fn restricted_people_cannot_come_back_at_once(
+        #[case] restriction: Option<Option<i64>>,
+        #[case] days: Option<i64>,
+    ) {
+        let db = site().await;
+        let one = join(&db, "one").await;
+        if let Some(length) = restriction {
+            restrict(&db, "one", length).await;
+        }
+        let leaving = go(&db, &one, None).await;
+
+        let until = leaving.barred_until.map(|until| (until - leaving.left_at).num_hours());
+        assert_eq!(until.map(|hours| (hours + 12) / 24), days);
+        // The address and the other service.
+        let values = barred::Entity::find().all(&db).await.unwrap();
+        assert_eq!(values.len(), if days.is_some() { 2 } else { 0 });
+        assert!(values.iter().all(|value| !value.digest.contains("one")));
+    }
+
+    #[tokio::test]
+    async fn nobody_leaves_twice() {
+        let db = site().await;
+        let one = join(&db, "one").await;
+        let kept = Some(Duration::days(30));
+        let leaving = go(&db, &one, kept).await;
+        let digester = Digester::of_site(&db).await.unwrap();
+        let traces = Traces::of(&db, &digester, &one, &leaving).await.unwrap();
+        assert!(leave(&db, &one, leaving, traces, None).await.is_err());
+    }
+}
