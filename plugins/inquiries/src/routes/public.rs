@@ -18,6 +18,7 @@ use yeollin_plugin::{
 
 use crate::{
     settings::{Consent, InquirySettings},
+    state::period,
     submit::{
         check_file, check_room, save, save_with_files, SubmitInquiryRequest, SubmitInquiryResponse,
     },
@@ -44,7 +45,7 @@ pub async fn public_inquiries(
 ) -> Result<Json<PublicInquiriesResponse>, PluginError> {
     let languages = ContentLanguages::load(&db).await?;
     let settings = InquirySettings::read(&db).await?;
-    let consent = settings.consent_in(&languages, query.locale.as_deref());
+    let consent = settings.consent_in(&languages, query.locale.as_deref(), period(&db).await?);
     Ok(Json(PublicInquiriesResponse { consent }))
 }
 

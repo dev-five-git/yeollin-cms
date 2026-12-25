@@ -6,7 +6,7 @@ use sea_orm::ConnectionTrait;
 use serde::{Deserialize, Serialize};
 use vespera::Schema;
 use yeollin_plugin::{
-    yeollin_core::{is_email, ContentLanguages},
+    yeollin_core::{is_email, ContentLanguages, Period},
     PluginError, PluginResult, SettingsChange, SettingsStore,
 };
 
@@ -32,20 +32,41 @@ impl Consent {
         !self.label.is_empty() && !self.details.is_empty()
     }
 
-    /// Until someone writes another one. With the period that inquiries have at first.
-    fn first(locale: &str) -> Self {
+    /// Until someone writes another one. It has the period of that moment, so nobody agrees to
+    /// one that is not true.
+    fn first(locale: &str, period: Period) -> Self {
+        let years = |months: u32| (months >= 12 && months.is_multiple_of(12)).then_some(months / 12);
         let (label, details) = if locale.starts_with("ko") {
+            let kept = match period {
+                Period::Endless => "삭제할 때까지".to_string(),
+                Period::Months(months) => match years(months) {
+                    Some(years) => format!("처리를 마친 날부터 {years}년"),
+                    None => format!("처리를 마친 날부터 {months}개월"),
+                },
+            };
             (
                 "개인정보 수집·이용에 동의합니다.",
-                "수집 목적: 문의 확인과 답변\n수집 항목: 이름, 이메일, 문의 내용, 첨부 파일\n보유 기간: 처리를 마친 날부터 3년\n동의하지 않을 수 있으며, 동의하지 않으면 문의를 보낼 수 없습니다.",
+                format!("수집 목적: 문의 확인과 답변\n수집 항목: 이름, 이메일, 문의 내용, 첨부 파일\n보유 기간: {kept}\n동의하지 않을 수 있으며, 동의하지 않으면 문의를 보낼 수 없습니다."),
             )
         } else {
+            let (count, unit) = match period {
+                Period::Endless => (0, ""),
+                Period::Months(months) => match years(months) {
+                    Some(years) => (years, "year"),
+                    None => (months, "month"),
+                },
+            };
+            let kept = match count {
+                0 => "until we delete it".to_string(),
+                1 => format!("for 1 {unit} from the day the inquiry is closed"),
+                _ => format!("for {count} {unit}s from the day the inquiry is closed"),
+            };
             (
                 "I agree to the collection and use of my personal information.",
-                "Purpose: to read and answer your inquiry\nData: name, email, inquiry, and attached files\nKept for: 3 years from the day the inquiry is closed\nYou may refuse, but then you cannot send an inquiry.",
+                format!("Purpose: to read and answer your inquiry\nData: name, email, inquiry, and attached files\nKept: {kept}\nYou may refuse, but then you cannot send an inquiry."),
             )
         };
-        Self { label: label.to_string(), details: details.to_string() }
+        Self { label: label.to_string(), details }
     }
 }
 
@@ -65,14 +86,19 @@ impl InquirySettings {
 
     /// What visitors see in this language. A language that lacks a part has the whole text of
     /// the default one, as nobody agrees to half of it.
-    pub(crate) fn consent_in(&self, languages: &ContentLanguages, asked: Option<&str>) -> Consent {
+    pub(crate) fn consent_in(
+        &self,
+        languages: &ContentLanguages,
+        asked: Option<&str>,
+        period: Period,
+    ) -> Consent {
         let asked = asked.filter(|code| languages.shows(code));
         asked
             .into_iter()
             .chain([languages.default.as_str()])
             .find_map(|code| self.consents.get(code).filter(|own| own.is_written()))
             .cloned()
-            .unwrap_or_else(|| Consent::first(&languages.default))
+            .unwrap_or_else(|| Consent::first(&languages.default, period))
     }
 }
 
@@ -134,6 +160,7 @@ mod tests {
     use yeollin_plugin::yeollin_core::ContentLanguage;
 
     use super::*;
+    use crate::state::BEGIN;
 
     fn consent(label: &str, details: &str) -> Consent {
         Consent { label: label.to_string(), details: details.to_string() }
@@ -167,13 +194,25 @@ mod tests {
         #[case] asked: Option<&str>,
         #[case] label: &str,
     ) {
-        assert_eq!(settings(written).consent_in(&languages("ko"), asked).label, label);
+        assert_eq!(settings(written).consent_in(&languages("ko"), asked, BEGIN).label, label);
     }
 
-    #[test]
-    fn a_site_in_english_begins_in_english() {
-        let first = InquirySettings::default().consent_in(&languages("en"), None);
-        assert!(first.label.starts_with("I agree") && first.is_written());
+    #[rstest]
+    #[case::at_first("ko", BEGIN, "보유 기간: 처리를 마친 날부터 3년\n")]
+    #[case::months("ko", Period::Months(6), "보유 기간: 처리를 마친 날부터 6개월\n")]
+    #[case::endless("ko", Period::Endless, "보유 기간: 삭제할 때까지\n")]
+    #[case::english("en", BEGIN, "Kept: for 3 years from")]
+    #[case::one_year("en", Period::Months(12), "Kept: for 1 year from")]
+    #[case::one_month("en", Period::Months(1), "Kept: for 1 month from")]
+    #[case::english_endless("en", Period::Endless, "Kept: until we delete it\n")]
+    #[case::other_language("ja", BEGIN, "Kept: for 3 years from")]
+    fn a_new_site_has_a_consent_with_the_true_period(
+        #[case] default: &str,
+        #[case] period: Period,
+        #[case] kept: &str,
+    ) {
+        let first = InquirySettings::default().consent_in(&languages(default), None, period);
+        assert!(first.is_written() && first.details.contains(kept), "{first:?}");
     }
 
     #[rstest]

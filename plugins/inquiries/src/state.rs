@@ -72,11 +72,15 @@ impl ReplyState {
     }
 }
 
+pub(crate) async fn period(db: &impl ConnectionTrait) -> PluginResult<Period> {
+    Ok(period_of(db, PLUGIN_NAME, BEGIN).await?)
+}
+
 /// When one goes that is done now. What is over already waits for the next night, as with
 /// the responses of forms.
 async fn night(db: &impl ConnectionTrait) -> PluginResult<Option<DateTime<Utc>>> {
     let clock = Clock::read(db).await?;
-    let day = period_of(db, PLUGIN_NAME, BEGIN).await?.after(clock.today());
+    let day = period(db).await?.after(clock.today());
     Ok(day.map(|day| clock.night_of(day).max(clock.next_night())))
 }
 
