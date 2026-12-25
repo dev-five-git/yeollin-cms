@@ -29,6 +29,7 @@ function start() {
     deleted: [],
     documents: () => all().flatMap((plugin) => plugin.documents?.() ?? []),
     keepsDeleted: () => all().some((plugin) => plugin.restoresDeleted),
+    mails: () => all().flatMap((plugin) => plugin.mails ?? []),
     names: () => all().flatMap((plugin) => plugin.names?.() ?? []),
     next: () => ++last,
     people: () =>

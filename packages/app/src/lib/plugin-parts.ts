@@ -139,7 +139,25 @@ export interface WebhookEvent {
 /** `ui/demo.ts`: answers in place of the server, for the demo in the browser. */
 export type PluginDemo = (server: DemoServer) => DemoAnswers
 
+/** A kind of mail that a plugin sends, with what it says at first. */
+export interface DemoMail {
+  first: Record<Locale, { body: string; title: string }>
+  id: string
+  name: Record<Locale, string>
+  /** Who gets it and when. */
+  note: Record<Locale, string>
+  /** What is different in every mail. */
+  values: {
+    example: Record<Locale, string>
+    key: string
+    name: Record<Locale, string>
+    needed: boolean
+  }[]
+}
+
 export interface DemoAnswers {
+  /** What it sends by mail, if the build has a plugin for that. */
+  mails?: DemoMail[]
   /** Texts move when the site gets another default language. */
   changeDefaultLanguage?: (from: string, to: string) => void
   /** Nothing for what is not an address of the plugin. */

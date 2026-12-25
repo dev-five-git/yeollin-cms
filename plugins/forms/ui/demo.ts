@@ -2,6 +2,7 @@ import { DEMO_NOW, json } from '@/lib/demo'
 import type { DemoRecord, PluginDemo } from '@/lib/plugin-parts'
 
 import { answerSubmissions, demoForms, demoSubmissions } from './demo-forms'
+import { demoMails } from './demo-mails'
 
 const NAME_IN_USE = {
   code: 'FORM_NAME_IN_USE',
@@ -65,6 +66,7 @@ export const demo: PluginDemo = (server) => {
       }
       return json(form)
     },
+    mails: demoMails,
     records: records(),
     widgets: [
       {
