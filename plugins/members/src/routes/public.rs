@@ -2,6 +2,8 @@
 //!
 //! The site sends the token of a session as `Authorization: Bearer …`.
 
+use std::collections::BTreeMap;
+
 use axum::{
     http::{header::AUTHORIZATION, HeaderMap},
     Extension, Json,
@@ -12,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use site::Clock;
 use vespera::Schema;
 use yeollin_plugin::{
-    names::Names, yeollin_core::Images, EventBus, Mailer, PluginError, PluginResult,
+    yeollin_core::Images, EventBus, Mailer, PluginError, PluginResult,
 };
 
 use crate::{
@@ -46,7 +48,7 @@ pub struct PublicMembersResponse {
 pub struct AskedDocument {
     pub slug: String,
     /// By language.
-    pub names: Names,
+    pub names: BTreeMap<String, String>,
     /// Nobody can join without agreeing.
     pub required: bool,
     /// The one in force. Send it back with the answer.
@@ -58,7 +60,7 @@ pub struct AskedDocument {
 #[serde(rename_all = "camelCase")]
 pub struct GivenConsent {
     pub slug: String,
-    pub names: Names,
+    pub names: BTreeMap<String, String>,
     pub required: bool,
     pub version: i32,
     /// `agreed`, `refused`, or `withdrawn`.
