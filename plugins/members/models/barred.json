@@ -10,6 +10,13 @@
       "primary_key": true
     },
     {
+      "name": "person",
+      "type": "text",
+      "nullable": false,
+      "index": true,
+      "comment": "The same random one for every value of a person, to let them all go at once"
+    },
+    {
       "name": "until",
       "type": "timestamptz",
       "nullable": false,
