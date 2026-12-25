@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection, DbErr, EntityTrait,
-    QueryFilter, QueryOrder, Set,
+    QueryFilter, QueryOrder, QuerySelect, Set,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -25,6 +25,8 @@ use crate::{models::erasures, RuntimeStorage, StorageError};
 const LIST: &str = "erasures";
 /// How long something can wait for the list. Backups are far rarer than that.
 const PAUSE: Duration = Duration::from_secs(60);
+/// A night can erase more than fits into one query.
+const AT_ONCE: u64 = 1_000;
 
 /// Two at once would write the same ones twice.
 static WRITING: Mutex<()> = Mutex::const_new(());
@@ -96,21 +98,25 @@ pub async fn write_down_erasures(
     storage: &RuntimeStorage,
 ) -> Result<usize, ErasureError> {
     let _alone = WRITING.lock().await;
-    let rows = erasures::Entity::find().order_by_asc(erasures::Column::Id).all(db).await?;
-    let ids: Vec<i64> = rows.iter().map(|row| row.id).collect();
-    if ids.is_empty() {
-        return Ok(0);
+    let mut count = 0;
+    loop {
+        let next = erasures::Entity::find().order_by_asc(erasures::Column::Id).limit(AT_ONCE);
+        let rows = next.all(db).await?;
+        if rows.is_empty() {
+            return Ok(count);
+        }
+        count += rows.len();
+        let ids: Vec<i64> = rows.iter().map(|row| row.id).collect();
+        let lines = rows
+            .into_iter()
+            .map(|row| serde_json::to_string(&Erasure::from(row)))
+            .collect::<Result<Vec<_>, _>>()?;
+        storage.append_lines(LIST, &lines).await?;
+        erasures::Entity::delete_many()
+            .filter(erasures::Column::Id.is_in(ids))
+            .exec(db)
+            .await?;
     }
-    let lines = rows
-        .into_iter()
-        .map(|row| serde_json::to_string(&Erasure::from(row)))
-        .collect::<Result<Vec<_>, _>>()?;
-    storage.append_lines(LIST, &lines).await?;
-    erasures::Entity::delete_many()
-        .filter(erasures::Column::Id.is_in(ids.iter().copied()))
-        .exec(db)
-        .await?;
-    Ok(ids.len())
 }
 
 /// Everything on the list, in the order in which it happened.

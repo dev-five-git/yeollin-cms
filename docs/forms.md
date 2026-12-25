@@ -44,8 +44,8 @@ answers `edits`: who last changed each part, when, and its `revision`. Send the
 revisions that were on screen back as `base`. If someone else has changed one of
 the same parts since, nothing is saved and the answer is `409 EDIT_CONFLICT` with
 their edits. Changes of different parts are both kept. The parts are `name`,
-`description`, `fields`, `enabled`, `maxSubmissionsPerHour`, and the success message
-of each language, such as `successMessage.ko`. A form that someone deleted answers
+`description`, `fields`, `enabled`, `maxSubmissionsPerHour`, `notify`, `period`, and the success
+message of each language, such as `successMessage.ko`. A form that someone deleted answers
 `410 DELETED` with who did it and when; visitors only learn that there is none.
 
 The submission inbox stores the exact field definition that accepted every
@@ -59,6 +59,7 @@ Every administrator of the site can use these routes, standard ones included:
 |---|---|---|
 | `GET` / `POST` | `/api/forms` | List or create forms |
 | `GET` / `PUT` / `DELETE` | `/api/forms/{id}` | Read, replace, or remove a form |
+| `GET` | `/api/forms/{id}/outlook` | Look what another `period` would do to the responses that are there |
 | `GET` | `/api/forms/submissions` | List responses of one form (`formId`) or of all, by `days` or `from` and `to`, and by `search` |
 | `GET` / `DELETE` | `/api/forms/submissions/{id}` | Open or delete one response |
 | `GET` | `/api/forms/files/{id}` | Download a file of a response |
@@ -70,6 +71,23 @@ and downloading their files is recorded in the activity log with the form, the n
 never with the answers. An export also records its reason, its period, whether a
 search narrowed it, and the numbers of the responses, such as `3, 8-15`. The reason `other` needs a
 `reasonDetail`.
+
+## How long responses stay
+
+Responses stay until someone deletes them, unless an administrator has chosen a period in
+[Erasing personal data](disposal.md) or in the form. **It has to fit the time that visitors agree
+to** in the consent of the form.
+
+`period` of a form is `{ "ofSite": true }` for the one of the site, which is in `siteMonths`. Its own
+one is `{ "ofSite": false, "months": 3 }`, with 1, 3, 6, 12, 36, or 60 months from the day on which a
+response comes in, or without `months` for no end.
+
+A response gets its night when it comes in, and goes then at three with its files. Another period
+does not move it. Responses without a night get one from the new period, and those whose time is over
+go the next night. Ask `/outlook` with `ofSite` or `months` first and tell people: `overdue` is how
+many go the next night, and `planned` how many keep the night that they have. **Nobody can take that
+back.** So once a form has responses, only administrators with the role `admin` change its period, and
+others get `403 HAS_RESPONSES`.
 
 ## Public integration
 

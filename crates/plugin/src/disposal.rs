@@ -21,6 +21,9 @@ pub type ListUpcoming = for<'a> fn(&'a DatabaseConnection, u64) -> Answer<'a, (V
 /// What another period would change.
 pub type Foresee = for<'a> fn(&'a DatabaseConnection, Period) -> Answer<'a, Outlook>;
 
+/// Counts what has another period of its own than this one of the site.
+pub type CountExceptions = for<'a> fn(&'a DatabaseConnection, Period) -> Answer<'a, u64>;
+
 /// Gives a day to every item that has none. Those with one keep it, as people were told so.
 pub type Schedule = for<'a> fn(&'a mut EventTransaction, Period) -> Answer<'a, ()>;
 
@@ -71,6 +74,7 @@ pub struct DisposalKind {
     foresee: Foresee,
     schedule: Schedule,
     dispose: Dispose,
+    exceptions: Option<CountExceptions>,
 }
 
 impl DisposalKind {
@@ -91,7 +95,22 @@ impl DisposalKind {
             foresee,
             schedule,
             dispose,
+            exceptions: None,
         }
+    }
+
+    /// For a kind whose items can have a period of their own. `list` has them all, but
+    /// `foresee` and `schedule` leave them alone.
+    #[must_use]
+    pub fn with_exceptions(self, exceptions: CountExceptions) -> Self {
+        Self {
+            exceptions: Some(exceptions),
+            ..self
+        }
+    }
+
+    pub fn exceptions(&self) -> Option<CountExceptions> {
+        self.exceptions
     }
 
     pub fn name(&self) -> &'static str {

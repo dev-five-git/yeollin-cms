@@ -19,8 +19,6 @@ const DEFAULT_PAGE_SIZE: u64 = 20;
 const MAX_PAGE_SIZE: u64 = 100;
 /// So that nobody asks for more lines than there is memory.
 const MAX_PAGE: u64 = 1_000;
-/// What administrators choose from.
-const MONTHS: [u32; 6] = [1, 3, 6, 12, 36, 60];
 const MAX_DETAIL_CHARS: usize = 200;
 
 #[derive(Debug, Default, Deserialize, Schema)]
@@ -51,6 +49,8 @@ pub struct RetentionPeriod {
     pub months: Option<i32>,
     /// Whether it can go at once. The others can stay until someone erases them.
     pub goes_at_once: bool,
+    /// How much of it has another period of its own, such as forms.
+    pub exceptions: u64,
 }
 
 #[derive(Debug, Serialize, Schema)]
@@ -76,11 +76,17 @@ async fn periods(
 ) -> PluginResult<RetentionPeriodsResponse> {
     let mut periods = vec![];
     for kind in kinds.iter() {
+        let period = period_of(db, kind.name(), kind.begin()).await?;
+        let exceptions = match kind.exceptions() {
+            Some(count) => count(db, period).await?,
+            None => 0,
+        };
         periods.push(RetentionPeriod {
             kind: kind.name().to_string(),
             title: kind.title().clone(),
-            months: period_of(db, kind.name(), kind.begin()).await?.into(),
+            months: period.into(),
             goes_at_once: kind.goes_at_once(),
+            exceptions,
         });
     }
     Ok(RetentionPeriodsResponse { periods })
@@ -144,7 +150,7 @@ fn checked(kind: &DisposalKind, months: Option<i32>) -> PluginResult<Period> {
     let fits = match period {
         Period::Endless => !kind.goes_at_once(),
         Period::AT_ONCE => kind.goes_at_once() && months == Some(0),
-        Period::Months(months) => MONTHS.contains(&months),
+        Period::Months(months) => Period::CHOICES.contains(&months),
     };
     let refused = || PluginError::bad_request("Choose another period").with_code("UNKNOWN_PERIOD");
     fits.then_some(period).ok_or_else(refused)

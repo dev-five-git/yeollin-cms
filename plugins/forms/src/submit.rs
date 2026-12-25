@@ -16,6 +16,7 @@ use yeollin_plugin::{
 
 use crate::{
     fields::validate_answers,
+    keeping::{night_of, period_of_site, FormPeriod},
     mails,
     models::{definition, file, submission},
     routes::{
@@ -113,7 +114,10 @@ pub(crate) async fn save(
         .exec(transaction.connection())
         .await?;
     let submission_id = random_id();
-    let now = chrono::Utc::now();
+    let clock = Clock::read(transaction.connection()).await?;
+    let now = clock.now;
+    let site = period_of_site(transaction.connection()).await?;
+    let period = FormPeriod::stored(form.keeps_months).within(site);
     submission::ActiveModel {
         id: Set(submission_id.clone()),
         form_id: Set(form.id.clone()),
@@ -122,6 +126,7 @@ pub(crate) async fn save(
         form_fields: Set(form.fields),
         values: Set(values),
         created_at: Set(now.into()),
+        erase_at: Set(night_of(&clock, clock.today(), period).map(Into::into)),
     }
     .insert(transaction.connection())
     .await?;
@@ -140,7 +145,6 @@ pub(crate) async fn save(
         .await?;
     }
     if mailer.is_there() {
-        let clock = Clock::read(transaction.connection()).await?;
         for address in decode_addresses(form.notify)? {
             let page = format!("/forms/submissions?form={}&response={submission_id}", form.id);
             let mail = Mail {

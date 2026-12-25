@@ -2,9 +2,9 @@
 
 use std::time::Duration;
 
-use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter, TransactionTrait};
+use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
 use site::Clock;
-use yeollin_plugin::{yeollin_core::DisposalReason, JobContext, Mailer, PluginResult};
+use yeollin_plugin::{yeollin_core::DisposalReason, EventBus, JobContext, Mailer, PluginResult};
 
 use crate::{
     disposing::erase_one,
@@ -15,26 +15,27 @@ use crate::{
 pub(crate) const PAUSE: Duration = Duration::from_secs(10 * 60);
 
 pub(crate) async fn run(context: JobContext) -> anyhow::Result<()> {
-    erase_due(&context.db, context.mailer)
+    erase_due(&context.events, context.mailer)
         .await
         .map_err(|error| anyhow::anyhow!("{error:?}"))
 }
 
 /// Everyone's time is over at three at night, by the clocks of the site. A server that was
 /// off then does it once it is on again.
-async fn erase_due(db: &DatabaseConnection, mailer: Mailer) -> PluginResult<()> {
+async fn erase_due(events: &EventBus, mailer: Mailer) -> PluginResult<()> {
+    let db = events.database();
     let clock = Clock::read(db).await?;
     let due = accounts::Entity::find()
         .filter(accounts::Column::EraseAt.lte(clock.now))
         .all(db)
         .await?;
     for member in due {
-        let transaction = db.begin().await?;
+        let transaction = events.begin().await?;
         // An administrator may have been faster.
-        if erase_one(&transaction, mailer, &member.id).await? {
+        if erase_one(transaction.connection(), mailer, &member.id).await? {
             // One entry for the night.
             disposal(DisposalReason::Expired, None)
-                .record_since(&transaction, clock.now)
+                .record_since(transaction.connection(), clock.now)
                 .await?;
         }
         transaction.commit().await?;
@@ -70,9 +71,10 @@ mod tests {
         for (id, days) in all {
             add(&db, id, days).await;
         }
+        let events = EventBus::new(db.clone(), []).unwrap();
         // The second time nobody is left.
         for _ in 0..2 {
-            erase_due(&db, Mailer::default()).await.unwrap();
+            erase_due(&events, Mailer::default()).await.unwrap();
         }
         let left = accounts::Entity::find().all(&db).await.unwrap();
         let mut ids: Vec<_> = left.iter().map(|member| member.id.as_str()).collect();

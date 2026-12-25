@@ -22,6 +22,9 @@ pub struct Model {
     /// Addresses that hear of every response.
     #[sea_orm(default_value = "[]")]
     pub notify: Json,
+    /// How long responses stay. 0 is until someone erases them, and nothing is the period
+    /// of the site.
+    pub keeps_months: Option<i32>,
     /// Number of the newest response, even if it is deleted.
     #[sea_orm(default_value = 0)]
     pub last_number: i32,

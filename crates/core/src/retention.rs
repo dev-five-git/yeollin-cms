@@ -27,6 +27,8 @@ pub enum Period {
 
 impl Period {
     pub const AT_ONCE: Self = Self::Months(0);
+    /// Months that administrators choose from.
+    pub const CHOICES: [u32; 6] = [1, 3, 6, 12, 36, 60];
 
     /// The day on which something goes that has begun to wait on `start`: the one after
     /// the last day of the period, so that nothing goes before its time is over.

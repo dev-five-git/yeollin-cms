@@ -11,6 +11,7 @@ it every kind has the period that it begins with:
 | Kind | Counts from | Begins with |
 |------|-------------|-------------|
 | `members` | The day on which someone leaves | At once |
+| `forms` | The day on which a response comes in | Never by itself |
 
 ## Choosing a period
 
@@ -18,7 +19,7 @@ Only administrators with the role `admin` use `/api/disposal`.
 
 | Request | Purpose |
 |---------|---------|
-| `GET /periods` | Every kind of the installed plugins with its `months`: 0 means at once, and nothing that it stays until someone erases it. |
+| `GET /periods` | Every kind of the installed plugins with its `months`: 0 means at once, and nothing that it stays until someone erases it. `exceptions` is how much of it has another period of its own, such as forms. |
 | `PATCH /periods` | Choose 1, 3, 6, 12, 36, or 60 months. 0 is only for a kind with `goesAtOnce`, and nothing only for the others (`UNKNOWN_PERIOD`). |
 | `GET /outlook?kind=&months=` | What that would change, to tell before someone saves it: how many are `planned` and keep their day, and how many are `overdue` and would go the next night. |
 | `GET /upcoming` | What goes when, soonest first. Names are masked. |
@@ -27,6 +28,12 @@ Only administrators with the role `admin` use `/api/disposal`.
 
 **A day that is set stays**, whatever someone chooses later, because people were told the period
 before. A new period is for what begins to count from then on, and for what has no day yet.
+
+A form can have a period of its own, which has to fit what its visitors agree to. Then a new period
+of the site does not count for its responses. See [Forms](forms.md#how-long-responses-stay).
+
+What is over by then does not go at once but the next night, and the answer of `outlook` has told how
+many that are.
 
 Nothing goes before its time is over. The day on which it begins to count does not count itself, and
 data goes in the night after the last day:

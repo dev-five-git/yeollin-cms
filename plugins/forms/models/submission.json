@@ -9,6 +9,7 @@
     { "name": "form_name", "type": "text", "nullable": false },
     { "name": "form_fields", "type": "json", "nullable": false },
     { "name": "values", "type": "json", "nullable": false },
-    { "name": "created_at", "type": "timestamptz", "nullable": false, "default": "NOW()", "index": true }
+    { "name": "created_at", "type": "timestamptz", "nullable": false, "default": "NOW()", "index": true },
+    { "name": "erase_at", "type": "timestamptz", "nullable": true, "index": true, "comment": "Night on which it is erased. Nothing if it stays until someone does that" }
   ]
 }

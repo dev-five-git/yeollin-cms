@@ -18,12 +18,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use vespera::Schema;
 use yeollin_plugin::{
-    yeollin_core::{is_email, ContentLanguages}, Authorize, ContentEdit, CurrentUser, EditConflict,
+    yeollin_core::{is_email, ContentLanguages, Period}, Authorize, ContentEdit, CurrentUser, EditConflict,
     Event, EventBus, Mailer, PluginError, PluginResult, RuntimeStorage,
 };
 
 use crate::{
     fields::{bounded_text, validate_fields, FormField, MAX_EMAIL_CHARS},
+    keeping::{foresee, of_form, period_of_site, remember, schedule, FormPeriod, Gone},
     models::{definition, deletion, file, submission},
     submit::{delete_files, open_form, save, save_with_files},
     uploads::{read_answers, read_files},
@@ -57,6 +58,8 @@ pub struct CreateFormRequest {
     pub max_submissions_per_hour: i32,
     /// Addresses that hear of every response by mail, at most 10. None when left out.
     pub notify: Option<Vec<String>>,
+    /// How long responses stay. The period of the site when left out.
+    pub period: Option<FormPeriod>,
 }
 
 /// What to change. Everything that is left out stays as it is.
@@ -75,6 +78,9 @@ pub struct UpdateFormRequest {
     pub max_submissions_per_hour: Option<i32>,
     /// Addresses that hear of every response by mail, at most 10.
     pub notify: Option<Vec<String>>,
+    /// How long responses stay. Those that have their night already keep it, and the others
+    /// get one. Once there are responses, only administrators change it (`HAS_RESPONSES`).
+    pub period: Option<FormPeriod>,
     /// Revisions of the `edits` that the caller had on screen, by part. A part
     /// that is left out is not checked.
     #[serde(default)]
@@ -94,11 +100,15 @@ pub struct FormResponse {
     pub max_submissions_per_hour: i32,
     /// Addresses that hear of every response, if the application sends mails.
     pub notify: Vec<String>,
+    pub period: FormPeriod,
+    /// Months that responses stay in forms with the period of the site. Nothing means until
+    /// someone erases them.
+    pub site_months: Option<i32>,
     /// How many responses there are.
     pub submission_count: u64,
     /// Last edit of each part that someone changed: `name`, `description`,
-    /// `fields`, `enabled`, `maxSubmissionsPerHour`, `notify`, and `successMessage` with a
-    /// language, such as `successMessage.ko`.
+    /// `fields`, `enabled`, `maxSubmissionsPerHour`, `notify`, `period`, and `successMessage`
+    /// with a language, such as `successMessage.ko`.
     pub edits: BTreeMap<String, ContentEdit>,
     pub created_by: String,
     pub created_at: String,
@@ -206,6 +216,7 @@ pub async fn list_forms(
 ) -> Result<Json<ListFormsResponse>, PluginError> {
     current.require_staff()?;
     let languages = ContentLanguages::load(&db).await?;
+    let site = period_of_site(&db).await?;
     let counts: HashMap<String, i64> = submission::Entity::find()
         .select_only()
         .column(submission::Column::FormId)
@@ -223,7 +234,7 @@ pub async fn list_forms(
         .into_iter()
         .map(|form| {
             let count = counts.get(&form.id).copied().unwrap_or_default();
-            FormResponse::new(form, u64::try_from(count).unwrap_or_default(), &languages)
+            FormResponse::new(form, u64::try_from(count).unwrap_or_default(), &languages, site)
         })
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Json(ListFormsResponse { forms }))
@@ -252,6 +263,7 @@ pub async fn create_form(
         enabled: Set(values.enabled),
         max_submissions_per_hour: Set(values.max_submissions_per_hour),
         notify: Set(serde_json::json!(values.notify)),
+        keeps_months: Set(values.period.to_store()),
         last_number: Set(0),
         edits: Set(serde_json::json!({})),
         created_by: Set(current.sub.clone()),
@@ -260,7 +272,8 @@ pub async fn create_form(
     }
     .insert(transaction.connection())
     .await?;
-    let response = FormResponse::new(model, 0, &languages)?;
+    let site = period_of_site(transaction.connection()).await?;
+    let response = FormResponse::new(model, 0, &languages, site)?;
     transaction
         .emit(&FormChanged {
             actor: current.sub,
@@ -284,7 +297,42 @@ pub async fn get_form(
     let form = open_or_deleted(&db, &id).await?;
     let languages = ContentLanguages::load(&db).await?;
     let count = count_submissions(&db, &form.id).await?;
-    Ok(Json(FormResponse::new(form, count, &languages)?))
+    let site = period_of_site(&db).await?;
+    Ok(Json(FormResponse::new(form, count, &languages, site)?))
+}
+
+#[derive(Debug, Deserialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub struct FormOutlookQuery {
+    /// As in `period` of a form.
+    #[serde(default)]
+    pub of_site: bool,
+    pub months: Option<i32>,
+}
+
+/// What another period would change, to tell before someone saves it.
+#[derive(Debug, PartialEq, Eq, Serialize, Schema)]
+pub struct FormOutlookResponse {
+    /// How many responses have their night already. They keep it.
+    pub planned: u64,
+    /// How many would go the next night, as their time would be over by then.
+    pub overdue: u64,
+}
+
+/// Look what another period would do to the responses of a form.
+#[vespera::route(get, path = "/{id}/outlook", tags = ["forms"])]
+pub async fn foresee_form(
+    Extension(db): Extension<DatabaseConnection>,
+    Extension(current): Extension<CurrentUser>,
+    axum::extract::Path(id): axum::extract::Path<String>,
+    Query(query): Query<FormOutlookQuery>,
+) -> Result<Json<FormOutlookResponse>, PluginError> {
+    current.require_staff()?;
+    let form = open_or_deleted(&db, &id).await?;
+    let period = FormPeriod { of_site: query.of_site, months: query.months }.checked()?;
+    let site = period_of_site(&db).await?;
+    let outlook = foresee(&db, of_form(&form.id), period.within(site)).await?;
+    Ok(Json(FormOutlookResponse { planned: outlook.planned, overdue: outlook.overdue }))
 }
 
 /// Change a form. Responses keep the fields that they were sent with.
@@ -304,7 +352,8 @@ pub async fn update_form(
     let id = existing.id.clone();
     let languages = ContentLanguages::load(transaction.connection()).await?;
     let count = count_submissions(transaction.connection(), &id).await?;
-    let before = FormResponse::new(existing.clone(), count, &languages)?;
+    let site = period_of_site(transaction.connection()).await?;
+    let before = FormResponse::new(existing.clone(), count, &languages, site)?;
     let base = request.base.clone();
     let values = FormValues::new(request.onto(&before), &before.fields, &languages)?;
 
@@ -312,6 +361,13 @@ pub async fn update_form(
     if changed.is_empty() {
         transaction.rollback().await?;
         return Ok(Json(before));
+    }
+    // Responses that are gone do not come back, so that is not for everyone.
+    let has_new_period = values.period != before.period;
+    if has_new_period && count > 0 && !current.has_role("admin") {
+        transaction.rollback().await?;
+        let refused = "Only administrators change the period of a form that has responses";
+        return Err(PluginError::forbidden(refused).with_code("HAS_RESPONSES"));
     }
     let mut edits = before.edits;
     let unseen: Vec<_> = changed
@@ -347,10 +403,14 @@ pub async fn update_form(
     active.enabled = Set(values.enabled);
     active.max_submissions_per_hour = Set(values.max_submissions_per_hour);
     active.notify = Set(serde_json::json!(values.notify));
+    active.keeps_months = Set(values.period.to_store());
     active.edits = Set(serde_json::to_value(&edits).map_err(internal_serialize)?);
     active.updated_at = Set(now.into());
     let model = active.update(transaction.connection()).await?;
-    let response = FormResponse::new(model, count, &languages)?;
+    if has_new_period {
+        schedule(transaction.connection(), of_form(&id), values.period.within(site)).await?;
+    }
+    let response = FormResponse::new(model, count, &languages, site)?;
     transaction
         .emit(&FormChanged {
             actor: current.sub,
@@ -384,6 +444,7 @@ pub async fn delete_form(
     definition::Entity::delete_by_id(&id)
         .exec(transaction.connection())
         .await?;
+    remember(transaction.connection(), Gone::Form, &id).await?;
     deletion::ActiveModel {
         form_id: Set(id.clone()),
         deleted_by: Set(current.sub.clone()),
@@ -462,6 +523,7 @@ impl FormResponse {
         model: definition::Model,
         submission_count: u64,
         languages: &ContentLanguages,
+        site: Period,
     ) -> PluginResult<Self> {
         let success_message = message_in(&model, &languages.default);
         let success_message_translations = languages
@@ -483,6 +545,8 @@ impl FormResponse {
             enabled: model.enabled,
             max_submissions_per_hour: model.max_submissions_per_hour,
             notify: decode_addresses(model.notify)?,
+            period: FormPeriod::stored(model.keeps_months),
+            site_months: site.into(),
             submission_count,
             edits: serde_json::from_value(model.edits).map_err(|error| {
                 tracing::error!(%error, "Stored edits of a form are invalid");
@@ -544,6 +608,7 @@ impl UpdateFormRequest {
                 .max_submissions_per_hour
                 .unwrap_or(before.max_submissions_per_hour),
             notify: Some(self.notify.unwrap_or_else(|| before.notify.clone())),
+            period: Some(self.period.unwrap_or(before.period)),
         }
     }
 }
@@ -558,6 +623,7 @@ struct FormValues {
     enabled: bool,
     max_submissions_per_hour: i32,
     notify: Vec<String>,
+    period: FormPeriod,
 }
 
 impl FormValues {
@@ -604,6 +670,7 @@ impl FormValues {
             enabled: request.enabled,
             max_submissions_per_hour: request.max_submissions_per_hour,
             notify: addresses(request.notify.unwrap_or_default())?,
+            period: request.period.unwrap_or(FormPeriod::OF_SITE).checked()?,
         })
     }
 
@@ -624,6 +691,7 @@ impl FormValues {
                 self.max_submissions_per_hour != before.max_submissions_per_hour,
             ),
             ("notify", self.notify != before.notify),
+            ("period", self.period != before.period),
         ];
         let messages = languages.codes().into_iter().filter(|code| {
             let known = if *code == languages.default {
@@ -803,6 +871,9 @@ mod tests {
     #[case::no_fields(json!({ "fields": [] }), false)]
     #[case::who_hears_of_it(json!({ "notify": ["a@example.com", " A@example.com ", ""] }), true)]
     #[case::no_address(json!({ "notify": ["a@example"] }), false)]
+    #[case::a_period(json!({ "period": { "ofSite": false, "months": 12 } }), true)]
+    #[case::no_period_to_choose(json!({ "period": { "ofSite": false, "months": 7 } }), false)]
+    #[case::less_than_no_period(json!({ "period": { "ofSite": false, "months": -1 } }), false)]
     #[case::too_many_addresses(json!({ "notify": (0..11).map(|one| format!("{one}@example.com")).collect::<Vec<_>>() }), false)]
     fn forms_are_checked_when_they_are_saved(#[case] changes: Value, #[case] accepted: bool) {
         let values = FormValues::new(request(changes), &[], &languages());
@@ -821,6 +892,7 @@ mod tests {
             enabled: true,
             max_submissions_per_hour: 100,
             notify: json!(["a@example.com"]),
+            keeps_months: Some(3),
             last_number: 0,
             edits: json!({}),
             created_by: String::new(),
@@ -848,7 +920,7 @@ mod tests {
         let mut form = form(json!({ "ko": "접수했습니다.", "en": "Thanks." }));
         form.name = "문의".to_string();
         form.fields = json!([{ "id": "email", "label": "이메일", "kind": "email" }]);
-        FormResponse::new(form, 0, &languages()).unwrap()
+        FormResponse::new(form, 0, &languages(), Period::Endless).unwrap()
     }
 
     #[rstest]
@@ -859,6 +931,9 @@ mod tests {
     #[case::fields(json!({ "fields": [{ "id": "email", "label": "이메일", "kind": "email", "required": true }] }), &["fields"])]
     #[case::nobody_hears_of_it(json!({ "notify": [] }), &["notify"])]
     #[case::the_same_people(json!({ "notify": [" a@example.com"] }), &[])]
+    #[case::the_period_of_the_site(json!({ "period": { "ofSite": true } }), &["period"])]
+    #[case::no_end(json!({ "period": { "ofSite": false } }), &["period"])]
+    #[case::the_same_period(json!({ "period": { "ofSite": false, "months": 3 } }), &[])]
     #[case::one_language(json!({ "successMessageTranslations": { "en": "Thank you." } }), &["successMessage.en"])]
     #[case::a_new_language(json!({ "successMessageTranslations": { "ja": "受け付けました。" } }), &["successMessage.ja"])]
     #[case::a_language_removed(json!({ "successMessageTranslations": { "en": "" } }), &["successMessage.en"])]
@@ -872,7 +947,7 @@ mod tests {
 
     #[test]
     fn a_form_from_before_there_were_languages_keeps_its_message() {
-        let old = FormResponse::new(form(json!({})), 3, &languages()).unwrap();
+        let old = FormResponse::new(form(json!({})), 3, &languages(), Period::Endless).unwrap();
         assert_eq!(old.success_message, "접수했습니다.");
         assert!(old.success_message_translations.is_empty());
         assert_eq!(old.submission_count, 3);
