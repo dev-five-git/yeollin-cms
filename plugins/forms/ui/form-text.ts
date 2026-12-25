@@ -131,6 +131,10 @@ const TEXT = {
     optionOf: (place: number) => `Option ${place}`,
     options: 'Options',
     period: {
+      endless: {
+        text: 'They are not deleted, even after the time that people agreed to. Choose a period.',
+        title: 'Responses stay for good',
+      },
       first: {
         none: 'Also applies to existing responses',
         stays:
@@ -160,6 +164,15 @@ const TEXT = {
         title:
           'A response came in meanwhile, so the period could not be changed',
       },
+      planned: {
+        text: 'The new period is for responses that come in after you save.',
+        title: (count: number) =>
+          count === 1
+            ? 'The 1 response that is due keeps its day'
+            : `The ${count.toLocaleString()} responses that are due keep their days`,
+      },
+      stopped: 'Not saved yet. Read the note and press [Save] again.',
+      unset: 'not deleted',
     },
     receiving: 'Open',
     remove: (name: string) => `Delete ${name}`,
@@ -311,6 +324,10 @@ const TEXT = {
     optionOf: (place: number) => `선택지 ${place}`,
     options: '선택지',
     period: {
+      endless: {
+        text: '동의 문구에 적은 기간이 지나도 지워지지 않습니다. 기간을 정하세요.',
+        title: '응답이 계속 남습니다',
+      },
       first: {
         none: '이미 있는 응답에도 적용합니다',
         stays: '정해진 예정일은 나중에 기간을 바꿔도 그대로입니다.',
@@ -334,6 +351,14 @@ const TEXT = {
         text: '저장된 기간으로 되돌렸습니다.',
         title: '그사이 응답이 들어와 기간은 바꾸지 못했습니다',
       },
+      planned: {
+        text: '바꾼 기간은 저장한 뒤 들어오는 응답부터 적용됩니다.',
+        title: (count: number) =>
+          `이미 잡힌 파기 예정 ${count.toLocaleString()}건은 바뀌지 않습니다`,
+      },
+      stopped:
+        '아직 저장하지 않았습니다. 안내를 확인하고 [저장]을 다시 누르세요.',
+      unset: '파기하지 않음',
     },
     receiving: '받는 중',
     remove: (name: string) => `${name} 삭제`,

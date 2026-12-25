@@ -11,36 +11,39 @@ import {
 import type { FormText } from './form-text'
 
 /** The months that count, with those of the site. */
-const monthsOf = ({ months, ofSite }: FormPeriod, siteMonths: number | null) =>
+const monthsOf = <Site>({ months, ofSite }: FormPeriod, siteMonths: Site) =>
   ofSite ? siteMonths : months
 
 export interface PeriodNotice {
   description: string
   title: string
+  tone: 'info' | 'warning'
 }
 
 /** What to know about the responses that are there. Nothing if nothing happens to them. */
-function noticeOf(
+function turnOf(
   { overdue, planned }: Outlook,
   begins: boolean,
   { first, off }: FormText['period'],
 ): PeriodNotice | undefined {
   if (!begins) {
     if (planned === 0) return
-    return { description: off.text, title: off.title(planned) }
+    return {
+      description: off.text,
+      title: off.title(planned),
+      tone: 'warning',
+    }
   }
   return overdue > 0
     ? {
         description: `${first.text} ${first.stays}`,
         title: first.title(overdue),
+        tone: 'warning',
       }
-    : { description: first.stays, title: first.none }
+    : { description: first.stays, title: first.none, tone: 'warning' }
 }
 
-/**
- * What another period does to the responses that are there. Only if they begin or stop
- * going by themselves, as those with a day keep it otherwise.
- */
+/** What to know about the period of a form. Figma: 10:14949. */
 export function usePeriodNotice(
   form: Form | undefined,
   before: FormPeriod,
@@ -60,31 +63,47 @@ export function usePeriodNotice(
     setSiteMonths(data.siteMonths)
   }
 
-  const noticeWith = (outlook: Outlook | undefined) => {
+  /** If responses begin or stop going by themselves. The others keep the day that they have. */
+  const turnWith = (outlook: Outlook | undefined) => {
     if (!form?.submissionCount || !isChanged || !outlook) return
     const begins = monthsOf(after, outlook.siteMonths) !== null
     const wentBefore = monthsOf(before, outlook.siteMonths) !== null
-    return begins === wentBefore ? undefined : noticeOf(outlook, begins, words)
+    return begins === wentBefore ? undefined : turnOf(outlook, begins, words)
   }
-  const notice = noticeWith(data)
+  const turn = turnWith(data)
+
+  /** Nothing at all while it is not known yet. */
+  const known = form ? siteMonths : ofNew.data
+  const months = monthsOf(after, known)
+  /** What does not have to be seen before it is saved. */
+  const hint = (): PeriodNotice | undefined => {
+    if (months === null) {
+      const { text: description, title } = words.endless
+      return { description, title, tone: 'warning' }
+    }
+    if (!isChanged || !data?.planned || months === monthsOf(before, known)) {
+      return
+    }
+    const { text: description, title } = words.planned
+    return { description, title: title(data.planned), tone: 'info' }
+  }
 
   return {
     /**
-     * Whether people have seen it, by what the server says now. Nobody can take back what
-     * goes then, so they have to before they save.
+     * Whether people have seen what happens to the responses that are there, by what the
+     * server says now. Nobody can take back what goes then, so they have to before they save.
      */
     isSeen: async () => {
       if (!isChanged) return true
       const latest = await client.fetchQuery(query)
-      const next = noticeWith(latest)
+      const next = turnWith(latest)
       return (
         !next ||
-        (JSON.stringify(next) === JSON.stringify(notice) &&
+        (JSON.stringify(next) === JSON.stringify(turn) &&
           monthsOf(after, latest.siteMonths) === monthsOf(after, siteMonths))
       )
     },
-    notice,
-    /** Nothing at all while it is not known yet. */
-    siteMonths: form ? siteMonths : ofNew.data,
+    notice: turn ?? hint(),
+    siteMonths: known,
   }
 }

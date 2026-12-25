@@ -236,6 +236,9 @@ function Editor({
     setConflict(null)
     try {
       if (!(await isSeen())) {
+        // The button may be far away, so it would look as if it was saved.
+        showToast(text.period.stopped, 'info')
+        focusAfterDialogs(PERIOD)
         showPeriod()
         sending.current = false
         setSaving(undefined)
@@ -280,7 +283,8 @@ function Editor({
     requestAnimationFrame(() =>
       document
         .getElementById(`${PERIOD}-part`)
-        ?.scrollIntoView({ block: 'center' }),
+        // Leaves the end of small screens to the message.
+        ?.scrollIntoView({ block: 'start' }),
     )
 
   /** The first response was faster, and responses that are gone do not come back. */
