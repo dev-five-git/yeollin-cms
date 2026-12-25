@@ -31,8 +31,8 @@ interface Making<Value, Made> {
   create: (value: Value, number: RequestNumber) => Promise<Made>
   /** Cannot change once it is there. With another one it is something else. */
   fixed?: keyof Value
-  /** Saves that to what is there. */
-  goOn: (id: string, changes: Partial<Value>) => Promise<Made>
+  /** Saves that to what is there. `sent` is what it may have by now. */
+  goOn: (id: string, changes: Partial<Value>, sent: Value[]) => Promise<Made>
 }
 
 /**
@@ -61,10 +61,15 @@ export class MakeOnce<Value extends object> {
     } catch (cause) {
       if (cause instanceof AlreadyMade)
         return this.goOn(cause.id, value, making)
-      const status = statusOf(cause)
-      if (status === 0 || status >= 500) this.unsure.push(value)
+      this.note(cause, value)
       throw cause
     }
+  }
+
+  /** The server may have it, unless it has refused it. */
+  private note(cause: unknown, value: Value) {
+    const status = statusOf(cause)
+    if (status === 0 || status >= 500) this.unsure.push(value)
   }
 
   private async goOn<Made>(
@@ -81,11 +86,14 @@ export class MakeOnce<Value extends object> {
       return this.make(value, making)
     }
     try {
-      const made = await making.goOn(id, since)
+      const made = await making.goOn(id, since, this.unsure)
       this.forget()
       return made
     } catch (cause) {
-      if (![404, 410].includes(statusOf(cause))) throw cause
+      if (![404, 410].includes(statusOf(cause))) {
+        this.note(cause, value)
+        throw cause
+      }
       // Someone has deleted it since.
       this.forget()
       return this.make(value, making)

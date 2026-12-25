@@ -69,6 +69,12 @@ function Screen() {
   )
 }
 
+/** What people are asked about a kind is saved after it. */
+async function withChoice(kind: PolicyKind, choice?: string) {
+  if (choice) await consent?.saveKind(kind.id, choice)
+  return kind
+}
+
 /** Figma: SI-04 (10:36610). */
 function PolicyList() {
   const locale = useLocale()
@@ -83,7 +89,7 @@ function PolicyList() {
     { kind: PolicyKind; what: 'delete' | 'rename' } | { what: 'add' } | null
   >(null)
   const [busy, setBusy] = useState(false)
-  const once = useMakeOnce<{ names: Names; slug: string }>()
+  const once = useMakeOnce<{ choice?: string; names: Names; slug: string }>()
 
   const close = () => setAsking(null)
   const reload = async () => {
@@ -102,18 +108,30 @@ function PolicyList() {
         ? request<PolicyKind>(`/${kind.id}`, 'PATCH', {
             names: changedNames(kind.names, names),
             ...(slug !== kind.slug && { slug }),
-          })
+          }).then((changed) => withChoice(changed, choice))
         : once.make(
-            { names, slug },
+            { choice, names, slug },
             {
               changed: changedFields,
-              create: (wanted, number) =>
-                request<PolicyKind>('', 'POST', wanted, number),
-              goOn: (id, changes) =>
-                request<PolicyKind>(`/${id}`, 'PATCH', changes),
+              create: async (_, number) => {
+                const made = await request<PolicyKind>(
+                  '',
+                  'POST',
+                  { names, slug },
+                  number,
+                )
+                return withChoice(made, choice).catch((cause: unknown) => {
+                  // The kind is there by now, whatever has become of the rest.
+                  throw new Error('Only saved in part', { cause })
+                })
+              },
+              goOn: async (id, { choice: _, ...changes }) =>
+                withChoice(
+                  await request<PolicyKind>(`/${id}`, 'PATCH', changes),
+                  choice,
+                ),
             },
           ))
-      if (choice) await consent?.saveKind(saved.id, choice)
       await reload()
       close()
       showToast(kind ? words.changed : words.added)

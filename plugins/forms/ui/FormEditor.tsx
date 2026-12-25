@@ -257,13 +257,20 @@ function Editor({
           changed: (sent, now) =>
             onlyParts(now, changedParts(sent, now, languages), languages),
           create: createForm,
-          goOn: (id, since) => {
+          goOn: async (id, since, sent) => {
             made.current = id
-            const revisions = parts.map((part) => [
-              part,
-              seen.find((item) => item.part === part)?.edit.revision ?? 0,
-            ])
-            return updateForm(id, since, Object.fromEntries(revisions))
+            const now = await loadForm(id)
+            const latest = changesOf(draftOf(now, owner), languages)
+            // An edit that an earlier request has made is not one of someone else.
+            const isMine = (part: string) =>
+              sent.some(
+                (one) => !changedParts(one, latest, languages).includes(part),
+              )
+            const known = (part: string) =>
+              seen.find((item) => item.part === part)?.edit ??
+              (isMine(part) ? now.edits[part] : undefined)
+            const base = parts.map((part) => [part, known(part)?.revision ?? 0])
+            return updateForm(id, since, Object.fromEntries(base))
           },
         })
       } else if (changed) {
