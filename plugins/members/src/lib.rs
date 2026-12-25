@@ -44,6 +44,7 @@ yeollin_plugin::yeollin_plugin! {
     on_init: initialize,
     runtime_storage: true,
     personal_data: true,
+    needs: ["mail", "policies"],
     mails: [mails::reset()],
     jobs: [PluginJob::new("erase members who left", erasing::PAUSE, erasing::run)],
 }

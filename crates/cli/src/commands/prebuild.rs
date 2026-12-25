@@ -310,6 +310,7 @@ pub async fn run_prebuild(
 ) -> Result<()> {
     check_personal_data(metadata)?;
     check_images(metadata)?;
+    check_needs(metadata)?;
 
     // 1. Prepare output directory
     prepare_output_dir(output_dir, force).await?;
@@ -401,6 +402,25 @@ fn check_images(metadata: Option<&ExportEnvelope>) -> Result<()> {
             "{} cannot do without images, so the application needs a plugin that serves them. \
              Add `media` to the plugins of `yeollin_app!`.",
             names.join(", ")
+        );
+    }
+    Ok(())
+}
+
+/// Some plugins only work together with others, such as members with policies to agree to.
+fn check_needs(metadata: Option<&ExportEnvelope>) -> Result<()> {
+    let plugins = metadata.map_or(&[][..], |envelope| &envelope.plugins);
+    let is_there = |name: &str| plugins.iter().any(|plugin| plugin.name == name);
+    let missing: Vec<_> = plugins
+        .iter()
+        .flat_map(|plugin| plugin.needs.iter().map(move |name| (&plugin.name, name)))
+        .filter(|(_, name)| !is_there(name))
+        .map(|(plugin, name)| format!("`{plugin}` needs `{name}`"))
+        .collect();
+    if !missing.is_empty() {
+        anyhow::bail!(
+            "{}. Add what is missing to the plugins of `yeollin_app!`.",
+            missing.join(", ")
         );
     }
     Ok(())
@@ -1531,6 +1551,7 @@ mod assembly_tests {
             sends_mail: false,
             personal_data: false,
             shows_activity: false,
+            needs: vec![],
             serves_images: false,
             needs_images: false,
             in_menu: false,
@@ -1785,6 +1806,28 @@ mod assembly_tests {
                 assert!(!assembled);
                 assert!(error.to_string().contains("`plugin-alpha`"), "{error}");
             }
+        }
+    }
+
+    #[rstest]
+    #[case::nothing_needed(&[], None)]
+    #[case::there(&["plugin-beta"], None)]
+    #[case::missing(&["plugin-beta", "policies"], Some("`plugin-alpha` needs `policies`"))]
+    #[tokio::test]
+    async fn some_plugins_need_others_by_name(
+        #[case] needs: &[&str],
+        #[case] refused: Option<&str>,
+    ) {
+        let tmp = TempDir::new().unwrap();
+        let (app_dir, output_dir, frontend, mut metadata) = fixture(&tmp);
+        metadata.plugins[0].needs = needs.iter().map(|name| name.to_string()).collect();
+        let result =
+            run_prebuild(&output_dir, &app_dir, Some(&frontend), Some(&metadata), true, false)
+                .await;
+        let error = result.err().map(|error| error.to_string());
+        match refused {
+            Some(reason) => assert!(error.is_some_and(|error| error.starts_with(reason))),
+            None => assert_eq!(error, None),
         }
     }
 

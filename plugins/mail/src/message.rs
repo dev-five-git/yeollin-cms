@@ -78,7 +78,8 @@ pub(crate) fn take<'a>(
     })
 }
 
-/// Those whose time has come, the oldest first.
+/// Those whose time has come, the oldest first. Mails that are only of use for a while go
+/// before all others: a link for half an hour cannot wait behind a thousand notifications.
 pub(crate) async fn due(
     db: &impl ConnectionTrait,
     now: DateTime<Utc>,
@@ -87,6 +88,7 @@ pub(crate) async fn due(
     messages::Entity::find()
         .filter(messages::Column::Status.eq(MailStatus::Sending.name()))
         .filter(messages::Column::NextAttemptAt.lte(now))
+        .order_by_asc(messages::Column::UsefulUntil.is_null())
         .order_by_asc(messages::Column::NextAttemptAt)
         .order_by_asc(messages::Column::CreatedAt)
         .limit(most)
@@ -247,6 +249,17 @@ mod tests {
 
     async fn found(db: &DatabaseConnection, id: &str) -> messages::Model {
         messages::Entity::find_by_id(id).one(db).await.unwrap().unwrap()
+    }
+
+    #[tokio::test]
+    async fn what_cannot_wait_goes_first() {
+        let db = database().await;
+        for id in ["alert-1", "alert-2", "reset"] {
+            waiting(&db, id, id == "reset").await;
+        }
+        let first = due(&db, Utc::now(), 2).await.unwrap();
+        let ids: Vec<_> = first.iter().map(|message| message.id.as_str()).collect();
+        assert_eq!(ids, ["reset", "alert-1"]);
     }
 
     #[tokio::test]

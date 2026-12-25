@@ -215,6 +215,8 @@ pub struct PluginMetadata {
     pub personal_data: bool,
     /// Whether it shows who did what with personal data.
     pub shows_activity: bool,
+    /// Names of plugins that it cannot do without.
+    pub needs: Vec<&'static str>,
 }
 
 impl PluginMetadata {
@@ -257,6 +259,7 @@ impl PluginMetadata {
             needs_content: false,
             personal_data: false,
             shows_activity: false,
+            needs: vec![],
         }
     }
 }
@@ -299,6 +302,7 @@ pub struct PluginMetadataBuilder {
     needs_content: bool,
     personal_data: bool,
     shows_activity: bool,
+    needs: Vec<&'static str>,
 }
 
 impl PluginMetadataBuilder {
@@ -528,6 +532,12 @@ impl PluginMetadataBuilder {
         self
     }
 
+    /// Only work in applications that also have the plugin with this name.
+    pub fn needs(mut self, plugin: &'static str) -> Self {
+        self.needs.push(plugin);
+        self
+    }
+
     /// Only work in applications that also show who used the personal data.
     pub fn personal_data(mut self) -> Self {
         self.personal_data = true;
@@ -579,6 +589,7 @@ impl PluginMetadataBuilder {
             needs_content: self.needs_content,
             personal_data: self.personal_data,
             shows_activity: self.shows_activity,
+            needs: self.needs,
         }
     }
 }

@@ -4,8 +4,8 @@ The `members` plugin lets people join a site, sign in, and leave. They do all of
 itself, through the public API. Administrators of the CMS are no members, and members cannot
 open the admin.
 
-Applications with it need runtime storage, and the `mail` plugin for people who forget their
-password.
+Applications with it need runtime storage and three other plugins: `mail` for people who forget
+their password, `policies` for what they agree to, and `audit_log` for who looked at them.
 
 ## Before anyone can join
 
