@@ -18,6 +18,7 @@ import type { HistoryText } from './history-text'
 const LOADING_ROWS = [0, 1, 2]
 const TONES: Record<MailStatus, BadgeProps['tone']> = {
   failed: 'error',
+  replaced: 'neutral',
   sending: 'info',
   sent: 'success',
 }
@@ -27,7 +28,8 @@ function noteOf({ attempts, reason, status }: SentMail, text: HistoryText) {
   if (status === 'sending') {
     return attempts > 0 ? text.trying(attempts + 1) : ''
   }
-  if (status === 'sent' || !reason) return ''
+  // The other mail may have arrived, so why this one did not is of no use anymore.
+  if (status === 'sent' || status === 'replaced' || !reason) return ''
   // Those that failed at once were of no use to try again.
   return attempts > 1
     ? `${text.reasons[reason]} · ${text.attempts(attempts)}`
@@ -41,7 +43,7 @@ export function HistoryRows({
   rows,
   text,
 }: {
-  /** Nothing for a mail that has not failed. */
+  /** Nothing for a mail that has no need for it. */
   againButton: (mail: SentMail) => ReactNode
   label: string
   /** Nothing while they load. */
@@ -221,7 +223,11 @@ export function HistoryRows({
                   </Text>
                 )}
               </Flex>
-              {again && <Flex pt={mail.notAgain ? '0' : '4px'}>{again}</Flex>}
+              {again && (
+                <Flex pt={mail.elsewhere || mail.notAgain ? '0' : '4px'}>
+                  {again}
+                </Flex>
+              )}
             </VStack>
           )
         })}

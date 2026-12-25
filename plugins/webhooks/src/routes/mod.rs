@@ -108,7 +108,7 @@ pub struct CreateWebhookRequest {
     pub secret: String,
     /// At least one of `content.published`, `content.unpublished`,
     /// `content.updated`, `content.deleted`, `forms.submitted`,
-    /// `media.uploaded`, and `media.deleted`.
+    /// `inquiries.received`, `media.uploaded`, and `media.deleted`.
     #[serde(default)]
     #[schema(default = "[]")]
     pub event_names: Vec<String>,

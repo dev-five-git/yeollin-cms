@@ -1556,6 +1556,7 @@ dependencies = [
  "forms",
  "hmac",
  "include_dir",
+ "inquiries",
  "mail",
  "media",
  "members",
