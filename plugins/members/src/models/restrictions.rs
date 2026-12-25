@@ -19,8 +19,6 @@ pub struct Model {
     /// When someone ended it early
     pub lifted_at: Option<DateTimeWithTimeZone>,
     pub lifted_by: Option<String>,
-    #[sea_orm(belongs_to, from = "member_id", to = "id")]
-    pub member: HasOne<super::accounts::Entity>,
 }
 
 // Index definitions (SeaORM uses Statement builders externally)

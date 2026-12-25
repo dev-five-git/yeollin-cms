@@ -40,18 +40,6 @@ pub struct Model {
     /// Fixed when the person left, whatever the settings say later
     #[sea_orm(indexed)]
     pub erase_at: Option<DateTimeWithTimeZone>,
-    #[sea_orm(has_many)]
-    pub restrictions: HasMany<super::restrictions::Entity>,
-    #[sea_orm(has_many)]
-    pub sessions: HasMany<super::sessions::Entity>,
-    #[sea_orm(has_many)]
-    pub logins: HasMany<super::logins::Entity>,
-    #[sea_orm(has_many)]
-    pub resets: HasMany<super::resets::Entity>,
-    #[sea_orm(has_many)]
-    pub notes: HasMany<super::notes::Entity>,
-    #[sea_orm(has_many)]
-    pub consents: HasMany<super::consents::Entity>,
 }
 
 // Index definitions (SeaORM uses Statement builders externally)

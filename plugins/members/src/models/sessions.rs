@@ -17,8 +17,6 @@ pub struct Model {
     pub used_at: DateTimeWithTimeZone,
     #[sea_orm(indexed)]
     pub expires_at: DateTimeWithTimeZone,
-    #[sea_orm(belongs_to, from = "member_id", to = "id")]
-    pub member: HasOne<super::accounts::Entity>,
 }
 
 // Index definitions (SeaORM uses Statement builders externally)

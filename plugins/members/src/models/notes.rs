@@ -14,8 +14,6 @@ pub struct Model {
     #[sea_orm(default_value = "NOW()")]
     pub created_at: DateTimeWithTimeZone,
     pub edited_at: Option<DateTimeWithTimeZone>,
-    #[sea_orm(belongs_to, from = "member_id", to = "id")]
-    pub member: HasOne<super::accounts::Entity>,
 }
 
 // Index definitions (SeaORM uses Statement builders externally)

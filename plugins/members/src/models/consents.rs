@@ -19,8 +19,6 @@ pub struct Model {
     pub decision: String,
     #[sea_orm(default_value = "NOW()")]
     pub decided_at: DateTimeWithTimeZone,
-    #[sea_orm(belongs_to, from = "member_id", to = "id")]
-    pub member: HasOne<super::accounts::Entity>,
 }
 
 // Index definitions (SeaORM uses Statement builders externally)
