@@ -5,12 +5,12 @@ import { useEffect, useRef } from 'react'
 
 import { Alert } from '@/components/common/Alert'
 import { SelectField } from '@/components/common/SelectField'
-import { useChoosesPeriods } from '@/components/layout/build-context'
 import { useLocale } from '@/lib/locale'
 import { RETENTION_MONTHS, retentionName } from '@/lib/retention'
 
 import type { FormPeriod } from './api'
 import type { FormText } from './form-text'
+import { useHasSitePeriod } from './period-name'
 import type { PeriodNotice } from './use-period-notice'
 
 export const PERIOD = 'form-period'
@@ -42,8 +42,7 @@ export function PeriodField({
   value: FormPeriod
 }) {
   const locale = useLocale()
-  // One that is chosen still counts in an application without the place to choose it.
-  const hasSitePeriod = useChoosesPeriods() || typeof siteMonths === 'number'
+  const hasSitePeriod = useHasSitePeriod(siteMonths)
   const words = text.period
   const never = retentionName(null, locale)
   const site = {
@@ -78,7 +77,7 @@ export function PeriodField({
   }, [said])
 
   return (
-    <VStack gap="8px" id={`${PERIOD}-part`} scrollMarginTop="72px">
+    <VStack gap="8px" id={`${PERIOD}-part`} scrollMarginTop="8px">
       <SelectField
         disabled={locked}
         help={locked ? words.lockedHelp : words.help}
@@ -92,7 +91,8 @@ export function PeriodField({
           })
         }}
         options={[
-          site,
+          // Both have the same name if there is no period of the site.
+          ...(hasSitePeriod || chosen !== ENDLESS ? [site] : []),
           ...(hasSitePeriod || chosen === ENDLESS
             ? [{ label: never, value: ENDLESS }]
             : []),
@@ -106,9 +106,8 @@ export function PeriodField({
       {notice && (
         <Box
           ref={box}
-          // Below the header, and above the bar.
           scrollMarginBottom="calc(var(--above-bar, 0px) + 8px)"
-          scrollMarginTop="72px"
+          scrollMarginTop="8px"
         >
           <Alert {...notice} />
         </Box>

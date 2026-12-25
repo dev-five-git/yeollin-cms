@@ -2,11 +2,11 @@ import type { Difference } from '@/components/content/ConflictCompare'
 import type { EditWords, SeenEdit } from '@/components/content/edit-text'
 import { type ContentEdit, languageName } from '@/lib/content-edit'
 import type { Locale } from '@/lib/locale'
-import { retentionName } from '@/lib/retention'
 
 import type { FormChanges, FormField } from './api'
 import { messagePart, takesHint, takesOptions } from './form-draft'
 import { type FormText, formText } from './form-text'
+import { periodName } from './period-name'
 
 export interface FormConflict {
   edit: ContentEdit
@@ -191,6 +191,7 @@ export function differencesIn(
   mine: FormChanges,
   latest: FormChanges,
   languages: string[],
+  followsSite: boolean,
   locale: Locale,
 ): Difference[] {
   const text = formText(locale)
@@ -208,9 +209,7 @@ export function differencesIn(
     }
     if (part === 'notify') return form.notify.join('\n')
     if (part === 'period') {
-      return form.period.ofSite
-        ? text.period.ofSiteShort
-        : retentionName(form.period.months, locale)
+      return periodName(form.period, followsSite, locale)
     }
     return part === 'description' ? form.description : form.name
   }

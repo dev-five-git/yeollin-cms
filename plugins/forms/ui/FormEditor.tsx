@@ -77,6 +77,7 @@ import {
 import { defaultsFor, type FormText, formText } from './form-text'
 import { KIND_ICONS } from './kinds'
 import { NotifyField } from './NotifyField'
+import { useHasSitePeriod } from './period-name'
 import { PERIOD, PeriodField } from './PeriodField'
 import { type PeriodNotice, usePeriodNotice } from './use-period-notice'
 
@@ -207,6 +208,7 @@ function Editor({
     draft.period,
     text.period,
   )
+  const followsSite = useHasSitePeriod(siteMonths)
   const errorOf = (id: string) => {
     const mistake = mistakes.find((item) => item.id === id)
     if (!mistake || !refused.includes(id)) return
@@ -328,6 +330,7 @@ function Editor({
           changes,
           changesOf(draftOf(latest, owner), languages),
           languages,
+          followsSite,
           locale,
         ),
         // The comparison names the edits that it shows, not the ones before.
