@@ -59,6 +59,11 @@ const TEXT = {
       secretHelp:
         'The receiver uses it to check that a request is genuine. At least 32 characters. Nobody can read it again once it is saved.',
       secretKept: 'Leave empty to keep the one it has',
+      secretLost: {
+        placeholder: 'The one that the receiver has',
+        text: 'The stored one cannot be used, so this webhook has stopped. Enter the one that the receiver has, or generate another one and change it there as well.',
+        title: 'Enter the signing secret again',
+      },
       seconds: 'seconds (1–30)',
       showSecret: 'Show the secret',
       timeout: 'Time limit',
@@ -133,6 +138,7 @@ const TEXT = {
     sendAgainFailed: 'Could not send it again. Try again.',
     sendGone: 'What it would send is no longer there.',
     sendNotChosen: 'Choose this event to send it again.',
+    sendNoSecret: 'Enter the signing secret again before you send it.',
     sendOff: 'Turn the webhook on to send it again.',
     show: (name: string) => `Show the deliveries of ${name}`,
     title: 'Webhooks',
@@ -183,6 +189,11 @@ const TEXT = {
       secretHelp:
         '받는 쪽에서 요청이 맞는지 확인할 때 씁니다. 32자 이상. 저장하면 다시 볼 수 없습니다.',
       secretKept: '비워 두면 지금 값을 그대로 씁니다',
+      secretLost: {
+        placeholder: '받는 쪽에 등록한 값',
+        text: '저장된 값을 쓸 수 없어 이 웹훅은 멈춰 있습니다. 받는 쪽에 등록한 값과 같은 값을 넣거나, [만들기]로 새로 만들고 받는 쪽도 바꾸세요.',
+        title: '서명 비밀값을 다시 넣어 주세요',
+      },
       seconds: '초 (1~30)',
       showSecret: '서명 비밀값 보기',
       timeout: '제한 시간',
@@ -246,6 +257,7 @@ const TEXT = {
     sendAgainFailed: '다시 보내지 못했습니다. 다시 시도해 주세요.',
     sendGone: '보낼 내용이 남아 있지 않아 다시 보낼 수 없습니다.',
     sendNotChosen: '이 이벤트를 고른 뒤 다시 보내세요.',
+    sendNoSecret: '서명 비밀값을 다시 넣은 뒤 보내세요.',
     sendOff: '웹훅을 켠 뒤 다시 보내세요.',
     show: (name: string) => `${name} 전송 이력 보기`,
     title: '웹훅',

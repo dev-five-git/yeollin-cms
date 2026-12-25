@@ -1,4 +1,4 @@
-import { queryOptions } from '@tanstack/react-query'
+import { keepPreviousData, queryOptions } from '@tanstack/react-query'
 
 import { requestTo } from '@/components/entry/request'
 import type { ContentEntry, LanguageState } from '@/lib/content'
@@ -114,3 +114,68 @@ export const templatesQuery = queryOptions({
   queryFn: () => request<MailTemplates>(''),
   queryKey: [...mailKey, 'templates'],
 })
+
+/** `sent` only says that the server has taken it, not that it has arrived. */
+export type MailStatus = 'failed' | 'sending' | 'sent'
+
+/** Why nobody can send a mail again. */
+export type NotAgain = 'expired' | 'tooLate'
+
+export interface SentMail {
+  attempts: number
+  createdAt: string
+  id: string
+  notAgain: NotAgain | null
+  /** Why the last attempt failed. */
+  reason: Reason | null
+  /** Only in part, such as sk***@example.com. */
+  recipient: string
+  status: MailStatus
+  /** Nothing if its plugin is not in the application anymore. */
+  template: Record<Locale, string> | null
+}
+
+export interface MailHistory {
+  /** Whether there is any mail at all, whatever the conditions are. */
+  any: boolean
+  isSetUp: boolean
+  mails: SentMail[]
+  needsPassword: boolean
+  page: number
+  pageSize: number
+  total: number
+}
+
+export interface HistoryConditions {
+  days: number
+  page: number
+  pageSize: number
+  /** The whole address, or empty for everyone. */
+  recipient: string
+  status: '' | MailStatus
+}
+
+export const historyKey = [...mailKey, 'history']
+
+/** How often to look at mails that are on their way. */
+const LOOK_AGAIN = 5_000
+
+/** The conditions are in the body, so that nobody's address ends up in a log. */
+export const historyQuery = ({
+  recipient,
+  status,
+  ...conditions
+}: HistoryConditions) =>
+  queryOptions({
+    placeholderData: keepPreviousData,
+    queryFn: () =>
+      request<MailHistory>('/messages/search', 'POST', {
+        ...conditions,
+        ...(recipient && { recipient }),
+        ...(status && { status }),
+      }),
+    queryKey: [...historyKey, conditions, recipient, status],
+    refetchInterval: ({ state }) =>
+      state.data?.mails.some((mail) => mail.status === 'sending') && LOOK_AGAIN,
+    staleTime: 0,
+  })

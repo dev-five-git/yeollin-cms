@@ -1,3 +1,5 @@
+import { isEmail } from '@/lib/email'
+
 import type { FieldKind, Form, FormChanges, FormField } from './api'
 
 /** Kinds that people can add, in the order of the menu. */
@@ -16,6 +18,7 @@ export const NEW_KINDS = [
 
 /** What the server takes. */
 export const MOST = {
+  addresses: 10,
   description: 500,
   details: 5000,
   fields: 20,
@@ -45,6 +48,8 @@ export interface FormDraft {
   /** Shown after sending, by language. */
   messages: Record<string, string>
   name: string
+  /** One address in each line. */
+  notify: string
 }
 
 export const draftOf = (form: Form, owner: string): FormDraft => ({
@@ -57,6 +62,7 @@ export const draftOf = (form: Form, owner: string): FormDraft => ({
     [owner]: form.successMessage,
   },
   name: form.name,
+  notify: form.notify.join('\n'),
 })
 
 export const newDraft = (owner: string, message: string): FormDraft => ({
@@ -66,6 +72,7 @@ export const newDraft = (owner: string, message: string): FormDraft => ({
   limit: '100',
   messages: { [owner]: message },
   name: '',
+  notify: '',
 })
 
 /** What a kind needs that the field does not have yet. */
@@ -114,6 +121,19 @@ const clean = (field: FormField): FormField => ({
   required: field.required,
 })
 
+/** The addresses that someone has written, each of them once. */
+export const addressesIn = (notify: string) => {
+  // People also paste them with commas in between.
+  const written = notify.split(/[\n,;]/).map((address) => address.trim())
+  return written.filter(
+    (address, at) =>
+      address &&
+      written.findIndex(
+        (other) => other.toLowerCase() === address.toLowerCase(),
+      ) === at,
+  )
+}
+
 export const changesOf = (
   draft: FormDraft,
   languages: string[],
@@ -129,6 +149,7 @@ export const changesOf = (
     fields: draft.fields.map(clean),
     maxSubmissionsPerHour: Number(draft.limit.trim()),
     name: draft.name.trim(),
+    notify: addressesIn(draft.notify),
     successMessage: draft.messages[owner]?.trim() ?? '',
     successMessageTranslations: Object.fromEntries(messages),
   }
@@ -199,6 +220,7 @@ export const withoutConsent = (fields: FormField[]) =>
         .map(({ label }) => label.trim())
 
 export type Reason =
+  | 'address'
   | 'consentMissing'
   | 'detailsMissing'
   | 'labelMissing'
@@ -209,6 +231,7 @@ export type Reason =
   | 'noFields'
   | 'optionMissing'
   | 'optionTwice'
+  | 'tooManyAddresses'
 
 export interface Mistake {
   /** Id of the field of the form that it is in. */
@@ -216,11 +239,13 @@ export interface Mistake {
   /** Id of the control on the page. */
   id: string
   reason: Reason
+  /** What someone has written there, if there may be more than that. */
+  value?: string
 }
 
 /** Everything that the server would refuse, from the top of the page down. */
 export function mistakesIn(
-  { fields, limit, messages, name }: FormDraft,
+  { fields, limit, messages, name, notify }: FormDraft,
   owner: string,
   taken: string,
 ): Mistake[] {
@@ -251,6 +276,12 @@ export function mistakesIn(
   }
   if (!messages[owner]?.trim()) {
     found.push({ id: 'form-message', reason: 'messageMissing' })
+  }
+  const addresses = addressesIn(notify)
+  const wrong = addresses.find((address) => !isEmail(address))
+  if (wrong) found.push({ id: 'form-notify', reason: 'address', value: wrong })
+  else if (addresses.length > MOST.addresses) {
+    found.push({ id: 'form-notify', reason: 'tooManyAddresses' })
   }
   const count = Number(limit.trim())
   if (!/^\d+$/.test(limit.trim()) || count < 1 || count > MOST.limit) {

@@ -35,6 +35,8 @@ export interface Webhook {
   id: string
   latestDelivery: Delivery | null
   name: string
+  /** Nothing is sent until someone enters the secret again. */
+  needsSecret: boolean
 }
 
 export interface DeliveryConditions {

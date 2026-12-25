@@ -38,6 +38,7 @@ export const AUDIT_ACTIONS = {
     'passwordReset',
     'otpReset',
     'otpDisabled',
+    'sent',
     'settingsChanged',
     'recovered',
   ],

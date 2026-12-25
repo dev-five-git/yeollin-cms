@@ -9,6 +9,7 @@ const RARE: readonly AuditAction[] = [
   'approved',
   'rejected',
   'editsDropped',
+  'sent',
 ]
 
 /** What the filter offers for a kind, without what cannot happen in this build. */

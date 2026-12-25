@@ -6,7 +6,7 @@ import { DotsThreeVerticalIcon } from '@phosphor-icons/react/dist/ssr/DotsThreeV
 import { useQuery } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 
-import { ActionSheet } from '@/components/common/ActionSheet'
+import { ActionMenu } from '@/components/common/ActionMenu'
 import { Alert } from '@/components/common/Alert'
 import { BottomBar } from '@/components/common/BottomBar'
 import { Button } from '@/components/common/Button'
@@ -90,7 +90,6 @@ export function TemplateEditor({
   const [errors, setErrors] = useState<Errors>({})
   const [busy, setBusy] = useState(false)
   const [asking, setAsking] = useState<'first' | 'test'>()
-  const [menuOpen, setMenuOpen] = useState(false)
   const [conflict, setConflict] = useState<Conflict>()
   const sending = useRef(false)
   const subject = useRef<HTMLInputElement>(null)
@@ -366,43 +365,61 @@ export function TemplateEditor({
           <Text
             as="h2"
             color="$title"
-            flex="1"
+            flex="1 1 auto"
             m="0"
-            minW={['0', '160px']}
+            minW="0"
             typography="h3"
             wordBreak="keep-all"
           >
             {saved.name[locale]}
           </Text>
-          <Flex display={['none', 'flex']} flexWrap="wrap" gap="12px">
+          <Flex flexWrap="wrap" gap="12px">
             {firstDraft && (
-              <Button
-                disabled={isFirst}
-                onClick={() => setAsking('first')}
-                variant="secondary"
-              >
-                {text.first.label}
-              </Button>
+              <>
+                <Box display={['none', null, null, 'block']}>
+                  <Button
+                    disabled={isFirst}
+                    onClick={() => setAsking('first')}
+                    variant="secondary"
+                  >
+                    {text.first.label}
+                  </Button>
+                </Box>
+                <Box
+                  display={['block', null, null, 'none']}
+                  selectors={{ '& > button': { px: ['13px', '9px'] } }}
+                >
+                  <ActionMenu
+                    actions={[
+                      {
+                        disabled: isFirst,
+                        icon: <ArrowCounterClockwiseIcon size={20} />,
+                        label: text.first.label,
+                        onSelect: () => setAsking('first'),
+                      },
+                    ]}
+                    id="template-more"
+                    label={text.more}
+                    width={220}
+                  >
+                    {(trigger) => (
+                      <Button
+                        {...trigger}
+                        aria-label={text.more}
+                        variant="secondary"
+                      >
+                        <DotsThreeVerticalIcon aria-hidden="true" size={20} />
+                      </Button>
+                    )}
+                  </ActionMenu>
+                </Box>
+              </>
             )}
-            {testButton}
-            {saveButton}
+            <Flex display={['none', 'flex']} gap="12px">
+              {testButton}
+              {saveButton}
+            </Flex>
           </Flex>
-          {firstDraft && (
-            <Box
-              display={['block', 'none']}
-              flexShrink={0}
-              selectors={{ '& > button': { px: '13px' } }}
-            >
-              <Button
-                aria-haspopup="dialog"
-                aria-label={text.more}
-                onClick={() => setMenuOpen(true)}
-                variant="secondary"
-              >
-                <DotsThreeVerticalIcon aria-hidden="true" size={20} />
-              </Button>
-            </Box>
-          )}
         </Flex>
         <Text color="$caption" typography="caption" wordBreak="keep-all">
           {saved.note[locale]}
@@ -511,19 +528,6 @@ export function TemplateEditor({
         {saveButton}
       </BottomBar>
 
-      <ActionSheet
-        actions={[
-          {
-            disabled: isFirst,
-            icon: <ArrowCounterClockwiseIcon size={16} />,
-            label: text.first.label,
-            onSelect: () => setAsking('first'),
-          },
-        ]}
-        label={text.more}
-        onClose={() => setMenuOpen(false)}
-        open={menuOpen}
-      />
       {asking === 'first' && firstDraft && (
         <Question
           cancel={text.cancel}

@@ -124,7 +124,7 @@ collected automatically.
 | `names` | no | expression list | Tables with names that people write in each language, such as `NameTable::of::<categories::Entity>()`. Each has a text column `id` and a JSON column `names`. When the default language changes, rows without a name in the new one take over the one they had. Things in the trash do not: keep the default language with them, and call `names::take_over` when they come back. |
 | `jobs` | no | expression list | Work that goes on while the server runs. See [Jobs](#jobs). |
 | `mails` | no | expression list | Kinds of mail that the plugin sends. See [Mails](#mails). |
-| `takes_mail` | no | function | Send the mails of all plugins. For the `mail` plugin, or one that takes its place. |
+| `takes_mail` | no | `MailCarrier` | Send the mails of all plugins, and tell whether they can go out. For the `mail` plugin, or one that takes its place. |
 | `commands` | no | expression list | Register tasks an operator runs on the server. See [Server commands](#server-commands). |
 | `public_api_routes` | no | string-literal list | Exact, fixed suffixes below this plugin's API namespace that do not require authentication. |
 | `runtime_storage` | no | bool literal | Require the host to configure a writable `RuntimeStorage` extension. |
@@ -963,7 +963,8 @@ pub async fn answer(Extension(mailer): Extension<Mailer>, /* … */) -> /* … *
 ```
 
 - An application may have no plugin that sends mails. `send` does nothing then, and
-  `Mailer::is_there` tells. In the admin, `sends_mail` of a plugin does.
+  `Mailer::is_there` tells. In the admin, `GET /api/mail-state` does, and also
+  whether someone still has to connect a server.
 - Set `until` for a mail with a link that ends. It is not tried after that, nobody can send it
   again by hand, and the link is forgotten as soon as the mail is sent or has failed.
 - `MailText::AdminPage` is a page of the admin, such as `/tickets?edit=1`.

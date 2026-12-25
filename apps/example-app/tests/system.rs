@@ -7738,7 +7738,11 @@ async fn assembled_system_sends_mails_of_plugins() {
     assert_eq!(widget["number"]["value"].as_f64(), failed["total"].as_f64(), "{widget}");
 
     // The activity log knows who did it, but neither the password nor a whole address.
-    let log = done(Method::GET, "/api/audit-log?pageSize=100", Value::Null).await.to_string();
+    let log = done(Method::GET, "/api/audit-log?pageSize=100", Value::Null).await;
+    for record in log["records"].as_array().expect("records") {
+        assert!(!record["action"].is_null(), "nobody can look for {record} by what was done");
+    }
+    let log = log.to_string();
     for event in ["mail.settings_changed", "mail.template_changed", "mail.tested", "mail.sent_again"] {
         assert!(log.contains(event), "{event} is not in {log}");
     }
@@ -7847,6 +7851,9 @@ async fn assembled_system_stores_secrets_encrypted() {
             assert!(!found, "{} has a secret", path.display());
         }
     }
+    // Everyone may know whether mails go out, to choose who gets one.
+    let (code, state) = send(&server, Method::GET, "/api/mail-state", Value::Null).await;
+    assert_eq!((code, &state["state"]), (200, &"ready".into()));
     // The same secret again is no change.
     let path = format!("/api/webhooks/{}", webhook["id"].as_str().unwrap());
     let same = json!({ "secret": SIGNING_SECRET });
@@ -7883,6 +7890,8 @@ async fn assembled_system_stores_secrets_encrypted() {
     assert_eq!((code, &answer["code"]), (400, &"PASSWORD_REQUIRED".into()));
     let (_, templates) = send(&server, Method::GET, "/api/mail", Value::Null).await;
     assert_eq!((&templates["isSetUp"], &templates["needsPassword"]), (&true.into(), &true.into()));
+    let (_, state) = send(&server, Method::GET, "/api/mail-state", Value::Null).await;
+    assert_eq!(state["state"], "needsPassword");
     let again = format!("/api/mail/messages/{}/send", later["id"].as_str().unwrap());
     let (code, answer) = send(&server, Method::POST, &again, Value::Null).await;
     assert_eq!((code, &answer["code"]), (409, &"NO_PASSWORD".into()));

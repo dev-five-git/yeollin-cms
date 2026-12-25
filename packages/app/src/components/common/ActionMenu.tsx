@@ -99,11 +99,19 @@ export function ActionMenu({
       const target = event.target as Element
       if (!menu.current?.contains(target) && !target.closest(`#${id}`)) close()
     }
+    // Nothing in the menu has the focus if nobody can choose any of it.
+    const leave = ({ key }: globalThis.KeyboardEvent) => {
+      if (key === 'Escape' && !menu.current?.contains(document.activeElement)) {
+        close()
+      }
+    }
+    document.addEventListener('keydown', leave)
     document.addEventListener('pointerdown', dismiss)
     // It does not move with the page.
     window.addEventListener('scroll', close, true)
     window.addEventListener('resize', close)
     return () => {
+      document.removeEventListener('keydown', leave)
       document.removeEventListener('pointerdown', dismiss)
       window.removeEventListener('scroll', close, true)
       window.removeEventListener('resize', close)

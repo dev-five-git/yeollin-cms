@@ -8,9 +8,10 @@
 use std::{future::Future, pin::Pin, sync::Arc};
 
 use chrono::{DateTime, Utc};
-use sea_orm::DatabaseTransaction;
+use sea_orm::{DatabaseConnection, DatabaseTransaction};
 use serde::{Deserialize, Serialize};
-use yeollin_core::RichText;
+use vespera::Schema;
+use yeollin_core::{RichText, Seal};
 
 use crate::{PluginError, WidgetText};
 
@@ -206,13 +207,38 @@ pub type TakeMail = for<'a> fn(
 )
     -> Pin<Box<dyn Future<Output = Result<(), PluginError>> + Send + 'a>>;
 
+/// Whether mails can go out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub enum MailState {
+    Ready,
+    /// Nobody has set up a server yet.
+    NotSetUp,
+    /// Someone has to enter the password of the server again.
+    NeedsPassword,
+}
+
+/// Tells whether mails can go out now. They are taken in any case.
+pub type TellMailState = for<'a> fn(
+    &'a DatabaseConnection,
+    &'a Seal,
+)
+    -> Pin<Box<dyn Future<Output = Result<MailState, PluginError>> + Send + 'a>>;
+
+/// What the plugin that sends the mails of all others does for them.
+#[derive(Clone, Copy)]
+pub struct MailCarrier {
+    pub take: TakeMail,
+    pub state: TellMailState,
+}
+
 /// Where plugins hand in their mails.
 #[derive(Clone, Copy, Default)]
-pub struct Mailer(Option<TakeMail>);
+pub struct Mailer(Option<MailCarrier>);
 
 impl Mailer {
-    pub fn new(take: Option<TakeMail>) -> Self {
-        Self(take)
+    pub fn new(carrier: Option<MailCarrier>) -> Self {
+        Self(carrier)
     }
 
     /// Whether the application has a plugin that sends mails.
@@ -223,8 +249,20 @@ impl Mailer {
     /// Have a mail sent if the transaction succeeds. Does nothing if nobody sends mails.
     pub async fn send(&self, db: &DatabaseTransaction, mail: Mail) -> Result<(), PluginError> {
         match self.0 {
-            Some(take) => take(db, mail).await,
+            Some(carrier) => (carrier.take)(db, mail).await,
             None => Ok(()),
+        }
+    }
+
+    /// Nothing if nobody sends mails.
+    pub async fn state(
+        &self,
+        db: &DatabaseConnection,
+        seal: &Seal,
+    ) -> Result<Option<MailState>, PluginError> {
+        match self.0 {
+            Some(carrier) => (carrier.state)(db, seal).await.map(Some),
+            None => Ok(None),
         }
     }
 }

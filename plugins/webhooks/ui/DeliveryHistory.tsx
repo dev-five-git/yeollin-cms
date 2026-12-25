@@ -9,6 +9,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 
 import { Button } from '@/components/common/Button'
+import { CannotSendAgain } from '@/components/common/CannotSendAgain'
 import { SelectField } from '@/components/common/SelectField'
 import { listText } from '@/components/list/list-text'
 import { ListMessage } from '@/components/list/ListMessage'
@@ -27,7 +28,6 @@ import {
   WebhookError,
   webhookKey,
 } from './api'
-import { CannotSendAgain } from './CannotSendAgain'
 import { DeliveryRows } from './DeliveryRows'
 import { eventName } from './webhook-events'
 import type { WebhooksText } from './webhooks-text'
@@ -102,9 +102,11 @@ export function DeliveryHistory({
     // It would only stop again.
     const reason = !selected.enabled
       ? text.sendOff
-      : selected.eventNames.includes(delivery.eventName)
-        ? undefined
-        : text.sendNotChosen
+      : !selected.eventNames.includes(delivery.eventName)
+        ? text.sendNotChosen
+        : selected.needsSecret
+          ? text.sendNoSecret
+          : undefined
     if (reason) {
       return <CannotSendAgain reason={reason}>{text.sendAgain}</CannotSendAgain>
     }

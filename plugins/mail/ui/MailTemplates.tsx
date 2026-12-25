@@ -63,7 +63,13 @@ export function MailTemplates() {
         <Grid
           alignItems="start"
           gap="24px"
-          gridTemplateColumns={['minmax(0, 1fr)', null, '280px minmax(0, 1fr)']}
+          // The narrower list leaves room for the name and the buttons in one row.
+          gridTemplateColumns={[
+            'minmax(0, 1fr)',
+            '240px minmax(0, 1fr)',
+            null,
+            '280px minmax(0, 1fr)',
+          ]}
         >
           <Box display={[opened ? 'none' : 'block', 'block']}>
             <TemplateList

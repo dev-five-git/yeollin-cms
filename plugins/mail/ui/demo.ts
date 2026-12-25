@@ -3,6 +3,7 @@ import { isEmail } from '@/lib/email'
 import type { PluginDemo } from '@/lib/plugin-parts'
 
 import type { MailServer, MailValues, TestResult } from './api'
+import { demoHistory } from './demo-history'
 import { demoTemplates } from './demo-templates'
 
 type Changes = Partial<MailValues & { password: string }>
@@ -24,10 +25,12 @@ export const demo: PluginDemo = (demoServer) => {
     username: 'no-reply@example.com',
   }
 
-  const templates = demoTemplates(demoServer, () => ({
+  const status = () => ({
     isSetUp: server.isSetUp,
     needsPassword: server.username !== '' && !server.hasPassword,
-  }))
+  })
+  const templates = demoTemplates(demoServer, status)
+  const history = demoHistory(demoServer, status)
 
   /** The settings after a change, or nothing if they still need the password. */
   const changed = ({ password, ...changes }: Changes): MailServer | null => {
@@ -41,6 +44,16 @@ export const demo: PluginDemo = (demoServer) => {
   return {
     answer: (request) => {
       const { body, method, path } = request
+      if (path === '/api/mail-state') {
+        const { isSetUp, needsPassword } = status()
+        return json({
+          state: needsPassword
+            ? 'needsPassword'
+            : isSetUp
+              ? 'ready'
+              : 'notSetUp',
+        })
+      }
       if (path === '/api/mail/settings') {
         if (method === 'PATCH') {
           const next = changed(body)
@@ -63,8 +76,48 @@ export const demo: PluginDemo = (demoServer) => {
         }
         return json(result)
       }
-      return templates.answer(request)
+      return history.answer(request) ?? templates.answer(request)
     },
     changeDefaultLanguage: templates.changeDefaultLanguage,
+    records: [
+      {
+        action: 'settingsChanged',
+        actor: 'admin',
+        hours: 20,
+        kind: 'change',
+        name: 'mail.settings_changed',
+        payload: {
+          changes: [
+            { after: 'tls', before: 'startTls', key: 'security' },
+            { after: 465, before: 587, key: 'port' },
+            { after: null, before: null, key: 'password' },
+          ],
+        },
+      },
+      {
+        action: 'sent',
+        actor: 'admin',
+        hours: 21,
+        kind: 'change',
+        name: 'mail.tested',
+        payload: {
+          reason: 'login',
+          recipient: 'ha***@example.com',
+          title: null,
+        },
+      },
+    ],
+    widgets: [
+      {
+        data: () => ({
+          note: { en: 'Last 7 days', ko: '최근 7일' },
+          value: history.failed(7),
+        }),
+        id: 'mail.failed-mails',
+        path: '/mail/history?status=failed&days=7',
+        title: { en: 'Mails not sent', ko: '보내지 못한 메일' },
+        unit: { en: 'mails', ko: '건' },
+      },
+    ],
   }
 }

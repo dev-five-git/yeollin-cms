@@ -15,7 +15,7 @@ mod widgets;
 mod words;
 
 use sea_orm::DatabaseConnection;
-use yeollin_plugin::PluginJob;
+use yeollin_plugin::{MailCarrier, PluginJob};
 
 pub(crate) const PLUGIN_NAME: &str = "mail";
 
@@ -29,7 +29,7 @@ yeollin_plugin::yeollin_plugin! {
     own_content: [template::content()],
     on_init: initialize,
     personal_data: true,
-    takes_mail: message::take,
+    takes_mail: MailCarrier { take: message::take, state: server::state },
     jobs: [PluginJob::new("waiting mails", deliver::PAUSE, deliver::run)],
     widgets: [widgets::failed_mails()],
 }

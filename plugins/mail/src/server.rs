@@ -1,10 +1,14 @@
 //! The server that sends the mails, and who they are from.
 
+use std::{future::Future, pin::Pin};
+
 use reqwest::Url;
-use sea_orm::{ActiveModelTrait, ConnectionTrait, EntityTrait, IntoActiveModel};
+use sea_orm::{
+    ActiveModelTrait, ConnectionTrait, DatabaseConnection, EntityTrait, IntoActiveModel,
+};
 use serde::{Deserialize, Serialize};
 use vespera::Schema;
-use yeollin_plugin::{yeollin_core::is_email, PluginError, PluginResult, Seal};
+use yeollin_plugin::{yeollin_core::is_email, MailState, PluginError, PluginResult, Seal};
 
 use crate::models::servers;
 
@@ -83,6 +87,20 @@ pub(crate) async fn saved(
 /// than when it was saved.
 pub(crate) fn needs_password(server: &servers::Model) -> bool {
     !server.username.is_empty() && server.password.is_empty()
+}
+
+/// For the plugins that send something, whoever is using them.
+pub(crate) fn state<'a>(
+    db: &'a DatabaseConnection,
+    seal: &'a Seal,
+) -> Pin<Box<dyn Future<Output = PluginResult<MailState>> + Send + 'a>> {
+    Box::pin(async move {
+        Ok(match saved(db, seal).await? {
+            None => MailState::NotSetUp,
+            Some(server) if needs_password(&server) => MailState::NeedsPassword,
+            Some(_) => MailState::Ready,
+        })
+    })
 }
 
 /// The settings after a change, which may not be saved yet.
