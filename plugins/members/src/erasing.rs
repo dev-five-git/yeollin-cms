@@ -30,9 +30,9 @@ async fn erase_due(events: &EventBus, mailer: Mailer) -> PluginResult<()> {
         .all(db)
         .await?;
     for member in due {
-        let transaction = events.begin().await?;
+        let mut transaction = events.begin().await?;
         // An administrator may have been faster.
-        if erase_one(transaction.connection(), mailer, &member.id).await? {
+        if erase_one(&mut transaction, mailer, &member.id).await? {
             // One entry for the night.
             disposal(DisposalReason::Expired, None)
                 .record_since(transaction.connection(), clock.now)

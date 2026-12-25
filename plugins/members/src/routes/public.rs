@@ -655,7 +655,7 @@ pub async fn leave_site(
     let traces = Traces::of(db, &Digester::of_site(db).await?, &member, &leaving).await?;
 
     let mut transaction = events.begin().await?;
-    leave(transaction.connection(), mailer, &member, leaving, traces, None).await?;
+    leave(&mut transaction, mailer, &member, leaving, traces, None).await?;
     if !still_connected.is_empty() {
         let still_connected = still_connected.clone();
         transaction.emit(&StillConnected { member_id: member.id, still_connected }).await?;
