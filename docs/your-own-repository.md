@@ -53,6 +53,20 @@ framework in `Cargo.lock`:
 cargo install --locked --git https://github.com/dev-five-git/yeollin-cms --rev <commit> yeollin-cli
 ```
 
+## Build the same admin again
+
+`Cargo.lock` does not know the JavaScript packages of the screens. `yeollin build` and
+`yeollin dev` write their versions to `apps/admin/yeollin.lock`. Commit it, and use it as it is
+where nobody looks at the result first:
+
+```bash
+yeollin build --locked
+```
+
+This fails if the file is missing, or if the framework or a plugin needs a package that it does
+not have. Build once without `--locked` then, and commit the change. To take the latest versions
+that fit, delete the file and build.
+
 ## Add plugins
 
 ```bash

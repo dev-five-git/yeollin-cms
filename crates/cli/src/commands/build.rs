@@ -11,6 +11,7 @@ use tokio::{fs, process::Command};
 use tracing::info;
 
 use super::bun_command;
+use super::install::install_frontend;
 use super::prebuild::{
     copy_dir_contents_parallel, detect_crate_dir, detect_current_app, export_metadata,
     find_binary_path, frontend_of_plugins, run_prebuild,
@@ -33,6 +34,10 @@ pub struct BuildArgs {
     /// Skip backend build
     #[arg(long)]
     pub skip_backend: bool,
+
+    /// Install exactly the packages of `yeollin.lock`, or fail. For deployments and CI
+    #[arg(long)]
+    pub locked: bool,
 }
 
 pub async fn run(args: BuildArgs) -> Result<()> {
@@ -100,19 +105,7 @@ pub async fn run(args: BuildArgs) -> Result<()> {
 
     // 4. Install dependencies and build frontend
     if !args.skip_frontend && frontend.is_some() {
-        info!("Installing frontend dependencies...");
-        let install_status = bun_command()
-            .current_dir(&yeollin_app_dir)
-            .args(["install"])
-            .stdout(Stdio::inherit())
-            .stderr(Stdio::inherit())
-            .status()
-            .await
-            .context("Failed to run bun install")?;
-
-        if !install_status.success() {
-            anyhow::bail!("bun install failed");
-        }
+        install_frontend(&current_dir, &yeollin_app_dir, args.locked).await?;
 
         info!("Building frontend (vinext static export)...");
         let status = bun_command()
