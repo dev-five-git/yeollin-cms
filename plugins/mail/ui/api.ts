@@ -117,8 +117,9 @@ export const templatesQuery = queryOptions({
   queryKey: [...mailKey, 'templates'],
 })
 
-/** `sent` only says that the server has taken it, not that it has arrived. */
-export type MailStatus = 'failed' | 'sending' | 'sent'
+/** `sent` only says that the server has taken it, not that it has arrived. `replaced` has
+ * failed, and its plugin has sent another one instead. */
+export type MailStatus = 'failed' | 'replaced' | 'sending' | 'sent'
 
 /** Why nobody can send a mail again. */
 export type NotAgain = 'expired' | 'tooLate'
@@ -126,6 +127,8 @@ export type NotAgain = 'expired' | 'tooLate'
 export interface SentMail {
   attempts: number
   createdAt: string
+  /** Where people send it again, or have done so. It goes before `notAgain`. */
+  elsewhere: { page: string; text: Record<Locale, string> } | null
   id: string
   notAgain: NotAgain | null
   /** Why the last attempt failed. */

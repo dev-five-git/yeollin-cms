@@ -93,6 +93,7 @@ export const demo: PluginDemo = (server) => {
             }
           : null,
         from: kind.from,
+        intake: kind.intake ?? null,
         kind: kind.name,
         months: kind.months,
         title: kind.title,

@@ -7,14 +7,13 @@
 use chrono::{DateTime, Duration, FixedOffset, NaiveDate, Utc};
 use sea_orm::{
     sea_query::{Expr, OnConflict},
-    ColumnTrait, Condition, ConnectionTrait, DatabaseTransaction, EntityTrait, QueryFilter,
-    QueryOrder, Set,
+    ColumnTrait, Condition, ConnectionTrait, EntityTrait, QueryFilter, QueryOrder, Set,
 };
 use serde::{Deserialize, Serialize};
 use site::Clock;
 use yeollin_plugin::{
-    yeollin_core::{period_of, random_id, Disposal, DisposalReason, Erasure, Period},
-    Mailer, PluginError, PluginResult,
+    yeollin_core::{period_of, random_id, Disposal, DisposalReason, Erasure, EventTransaction, Period},
+    Event, Mailer, PluginError, PluginResult,
 };
 
 use crate::{
@@ -142,13 +141,14 @@ impl Traces {
 ///
 /// `by` is the administrator, or nobody if the person did it.
 pub(crate) async fn leave(
-    db: &DatabaseTransaction,
+    transaction: &mut EventTransaction,
     mailer: Mailer,
     member: &accounts::Model,
     leaving: Leaving,
     traces: Traces,
     by: Option<(&str, &str)>,
 ) -> PluginResult<()> {
+    let db = transaction.connection();
     let own = accounts::Entity::find_by_id(&member.id).filter(accounts::Column::LeftAt.is_null());
     if own.one(db).await?.is_none() {
         // Someone else was faster.
@@ -180,7 +180,8 @@ pub(crate) async fn leave(
     }
 
     let Some(erase_at) = leaving.erase_at else {
-        erase(db, mailer, &member.id, leaving).await?;
+        erase(transaction, mailer, &member.id, leaving).await?;
+        let db = transaction.connection();
         let disposal = disposal(DisposalReason::Left, by.map(|(who, _)| who.to_string()));
         return if by.is_some() {
             Ok(disposal.record(db).await?)
@@ -252,13 +253,26 @@ pub(crate) async fn sign_out(db: &impl ConnectionTrait, member_id: &str) -> Plug
     Ok(())
 }
 
+/// Someone is gone. Plugins that know members by their ID forget it with an inline
+/// subscriber, which is part of the same transaction.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MemberErased<'a> {
+    member_id: &'a str,
+}
+
+impl Event for MemberErased<'_> {
+    const NAME: &'static str = "members.erased";
+}
+
 /// Delete everything that is known about someone, and every mail to the person.
 pub(crate) async fn erase(
-    db: &DatabaseTransaction,
+    transaction: &mut EventTransaction,
     mailer: Mailer,
     member_id: &str,
     leaving: Leaving,
 ) -> PluginResult<()> {
+    let db = transaction.connection();
     macro_rules! forget {
         ($($table:ident),*) => {
             $($table::Entity::delete_many()
@@ -270,7 +284,9 @@ pub(crate) async fn erase(
     forget!(consents, logins, notes, resets, restrictions, sessions);
     mailer.forget(db, member_id).await?;
     accounts::Entity::delete_by_id(member_id).exec(db).await?;
-    remember(db, member_id, Leaving { erase_at: None, ..leaving }).await
+    remember(db, member_id, Leaving { erase_at: None, ..leaving }).await?;
+    transaction.emit(&MemberErased { member_id }).await?;
+    Ok(())
 }
 
 async fn remember(
@@ -286,9 +302,12 @@ async fn remember(
 mod tests {
     use rstest::rstest;
     use sea_orm::{
-        Database, DatabaseConnection, DbBackend, PaginatorTrait, Statement, TransactionTrait,
+        Database, DatabaseConnection, DbBackend, PaginatorTrait, Statement,
     };
-    use yeollin_plugin::yeollin_core::{disposals, migrate_core, set_period};
+    use yeollin_plugin::{
+        yeollin_core::{disposals, migrate_core, set_period},
+        EventBus, SubscriberRegistration,
+    };
 
     use super::*;
 
@@ -376,8 +395,8 @@ mod tests {
         let digester = Digester::of_site(db).await.unwrap();
         let leaving = Leaving::now(db, member).await.unwrap();
         let traces = Traces::of(db, &digester, member, &leaving).await.unwrap();
-        let transaction = db.begin().await.unwrap();
-        leave(&transaction, Mailer::default(), member, leaving, traces, by).await.unwrap();
+        let mut transaction = EventBus::new(db.clone(), []).unwrap().begin().await.unwrap();
+        leave(&mut transaction, Mailer::default(), member, leaving, traces, by).await.unwrap();
         transaction.commit().await.unwrap();
         leaving
     }
@@ -409,6 +428,35 @@ mod tests {
         assert_eq!(kept.len(), 1);
         assert!(!kept[0].digest.contains("one"));
         assert_eq!(barred::Entity::find().count(&db).await.unwrap(), 0, "they can come back");
+    }
+
+    /// Others that know members by their ID, such as one whose rows only lose it.
+    #[rstest]
+    #[case::hears_of_it("one", true)]
+    #[case::fails("other", false)]
+    #[tokio::test]
+    async fn plugins_forget_someone_together_with_this_one(
+        #[case] known: &'static str,
+        #[case] is_gone: bool,
+    ) {
+        let db = site().await;
+        let one = join(&db, "one").await;
+        let forgets = SubscriberRegistration::inline("forget", ["members.erased"], move |event, _| {
+            Box::pin(async move {
+                anyhow::ensure!(event.payload == serde_json::json!({ "memberId": known }));
+                Ok(())
+            })
+        });
+        let events = EventBus::new(db.clone(), [forgets.for_plugin("test")]).unwrap();
+        let digester = Digester::of_site(&db).await.unwrap();
+        let leaving = Leaving::now(&db, &one).await.unwrap();
+        let traces = Traces::of(&db, &digester, &one, &leaving).await.unwrap();
+        let mut transaction = events.begin().await.unwrap();
+        let left = leave(&mut transaction, Mailer::default(), &one, leaving, traces, None).await;
+        assert_eq!(left.is_ok(), is_gone);
+        assert_eq!(transaction.commit().await.is_ok(), is_gone);
+        let found = accounts::Entity::find_by_id("one").one(&db).await.unwrap();
+        assert_eq!(found.is_none(), is_gone, "all of them forget someone, or nobody does");
     }
 
     #[tokio::test]
@@ -511,8 +559,8 @@ mod tests {
         let leaving = go(&db, &one).await;
         let digester = Digester::of_site(&db).await.unwrap();
         let traces = Traces::of(&db, &digester, &one, &leaving).await.unwrap();
-        let transaction = db.begin().await.unwrap();
-        let again = leave(&transaction, Mailer::default(), &one, leaving, traces, None).await;
+        let mut transaction = EventBus::new(db.clone(), []).unwrap().begin().await.unwrap();
+        let again = leave(&mut transaction, Mailer::default(), &one, leaving, traces, None).await;
         assert!(again.is_err());
     }
 }

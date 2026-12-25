@@ -28,6 +28,20 @@ pub async fn requested_as<F: Future>(number: String, answer: F) -> F::Output {
     REQUEST_NUMBER.scope(number, answer).await
 }
 
+/// Let work that a handler spawns be part of the same request.
+///
+/// A new task knows nothing of the request, so what it makes would not be found when the
+/// request comes again.
+pub fn in_same_request<F: Future>(work: F) -> impl Future<Output = F::Output> {
+    let number = REQUEST_NUMBER.try_with(Clone::clone).ok();
+    async move {
+        match number {
+            Some(number) => REQUEST_NUMBER.scope(number, work).await,
+            None => work.await,
+        }
+    }
+}
+
 /// Something that the same request has made before.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Made {

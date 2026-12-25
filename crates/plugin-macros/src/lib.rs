@@ -703,6 +703,7 @@ struct PluginDef {
     mails: Vec<Expr>,
     /// Function of the plugin that sends the mails of all plugins.
     takes_mail: Option<Expr>,
+    knows_visitors: Option<Expr>,
     restores_trash: bool,
     chooses_periods: bool,
     serves_images: bool,
@@ -745,6 +746,7 @@ impl Parse for PluginDef {
         let mut names = vec![];
         let mut mails = vec![];
         let mut takes_mail = None;
+        let mut knows_visitors = None;
         let mut restores_trash = false;
         let mut chooses_periods = false;
         let mut serves_images = false;
@@ -902,6 +904,9 @@ impl Parse for PluginDef {
                 "takes_mail" => {
                     takes_mail = Some(input.parse()?);
                 }
+                "knows_visitors" => {
+                    knows_visitors = Some(input.parse()?);
+                }
                 "chooses_periods" => {
                     let val: LitBool = input.parse()?;
                     chooses_periods = val.value();
@@ -992,6 +997,7 @@ impl Parse for PluginDef {
             names,
             mails,
             takes_mail,
+            knows_visitors,
             restores_trash,
             chooses_periods,
             serves_images,
@@ -1427,6 +1433,9 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
     let takes_mail_setter = def.takes_mail.as_ref().map(|take| {
         quote! { .takes_mail(#take) }
     });
+    let knows_visitors_setter = def.knows_visitors.as_ref().map(|find| {
+        quote! { .knows_visitors(#find) }
+    });
     let own_content_setters = def.own_content.iter().map(|content| {
         quote! { .own_content(#content) }
     });
@@ -1492,6 +1501,7 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
                 #(#name_setters)*
                 #(#mail_setters)*
                 #takes_mail_setter
+                #knows_visitors_setter
                 #restores_trash_setter
                 #chooses_periods_setter
                 #serves_images_setter

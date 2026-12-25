@@ -1,0 +1,291 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/migration.schema.json",
+  "actions": [
+    {
+      "columns": [
+        {
+          "name": "id",
+          "nullable": false,
+          "primary_key": true,
+          "type": "text"
+        },
+        {
+          "comment": "Counts all inquiries of the site from 1. Never used again",
+          "name": "number",
+          "nullable": false,
+          "type": "integer",
+          "unique": true
+        },
+        {
+          "name": "name",
+          "nullable": false,
+          "type": "text"
+        },
+        {
+          "name": "email",
+          "nullable": false,
+          "type": "text"
+        },
+        {
+          "name": "title",
+          "nullable": false,
+          "type": "text"
+        },
+        {
+          "comment": "Every character as it was sent",
+          "name": "body",
+          "nullable": false,
+          "type": "text"
+        },
+        {
+          "comment": "Language of the person, in which the answer goes out",
+          "name": "locale",
+          "nullable": true,
+          "type": "text"
+        },
+        {
+          "comment": "Of whoever was signed in. Null once the member is erased",
+          "index": true,
+          "name": "member_id",
+          "nullable": true,
+          "type": "text"
+        },
+        {
+          "comment": "What the person agreed to, in the words of that time",
+          "name": "consent",
+          "nullable": false,
+          "type": "text"
+        },
+        {
+          "comment": "The long text that came with it",
+          "name": "consent_details",
+          "nullable": false,
+          "type": "text"
+        },
+        {
+          "comment": "received, working, or done",
+          "index": true,
+          "name": "state",
+          "nullable": false,
+          "type": "text"
+        },
+        {
+          "comment": "Username of the administrator who looks after it",
+          "index": true,
+          "name": "assignee",
+          "nullable": true,
+          "type": "text"
+        },
+        {
+          "comment": "An answer that nobody has sent yet",
+          "name": "draft",
+          "nullable": true,
+          "type": "text"
+        },
+        {
+          "name": "draft_by",
+          "nullable": true,
+          "type": "text"
+        },
+        {
+          "name": "draft_at",
+          "nullable": true,
+          "type": "timestamptz"
+        },
+        {
+          "comment": "Counts every change of the draft, also when it goes",
+          "default": 0,
+          "name": "draft_revision",
+          "nullable": false,
+          "type": "integer"
+        },
+        {
+          "comment": "How long it stays once it is done, as the person was told. Null until the site has a period",
+          "name": "keeps_months",
+          "nullable": true,
+          "type": "integer"
+        },
+        {
+          "name": "done_at",
+          "nullable": true,
+          "type": "timestamptz"
+        },
+        {
+          "comment": "Night on which it is erased. Only of those that are done",
+          "index": true,
+          "name": "erase_at",
+          "nullable": true,
+          "type": "timestamptz"
+        },
+        {
+          "default": "NOW()",
+          "index": true,
+          "name": "created_at",
+          "nullable": false,
+          "type": "timestamptz"
+        }
+      ],
+      "constraints": [],
+      "table": "entries",
+      "type": "create_table"
+    },
+    {
+      "columns": [
+        {
+          "comment": "Also the key in the storage",
+          "name": "id",
+          "nullable": false,
+          "primary_key": true,
+          "type": "text"
+        },
+        {
+          "index": true,
+          "name": "entry_id",
+          "nullable": false,
+          "type": "text"
+        },
+        {
+          "name": "name",
+          "nullable": false,
+          "type": "text"
+        },
+        {
+          "name": "mime_type",
+          "nullable": false,
+          "type": "text"
+        },
+        {
+          "name": "size_bytes",
+          "nullable": false,
+          "type": "big_int"
+        },
+        {
+          "default": "NOW()",
+          "index": true,
+          "name": "created_at",
+          "nullable": false,
+          "type": "timestamptz"
+        }
+      ],
+      "constraints": [],
+      "table": "files",
+      "type": "create_table"
+    },
+    {
+      "columns": [
+        {
+          "name": "id",
+          "nullable": false,
+          "primary_key": {
+            "auto_increment": true
+          },
+          "type": "big_int"
+        },
+        {
+          "index": true,
+          "name": "entry_id",
+          "nullable": false,
+          "type": "text"
+        },
+        {
+          "name": "author",
+          "nullable": false,
+          "type": "text"
+        },
+        {
+          "name": "text",
+          "nullable": false,
+          "type": "text"
+        },
+        {
+          "default": "NOW()",
+          "name": "created_at",
+          "nullable": false,
+          "type": "timestamptz"
+        },
+        {
+          "name": "edited_at",
+          "nullable": true,
+          "type": "timestamptz"
+        }
+      ],
+      "constraints": [],
+      "table": "notes",
+      "type": "create_table"
+    },
+    {
+      "columns": [
+        {
+          "name": "id",
+          "nullable": false,
+          "primary_key": true,
+          "type": "text"
+        },
+        {
+          "name": "last",
+          "nullable": false,
+          "type": "integer"
+        }
+      ],
+      "constraints": [],
+      "table": "numbers",
+      "type": "create_table"
+    },
+    {
+      "columns": [
+        {
+          "name": "id",
+          "nullable": false,
+          "primary_key": true,
+          "type": "text"
+        },
+        {
+          "index": true,
+          "name": "entry_id",
+          "nullable": false,
+          "type": "text"
+        },
+        {
+          "name": "body",
+          "nullable": false,
+          "type": "text"
+        },
+        {
+          "name": "author",
+          "nullable": false,
+          "type": "text"
+        },
+        {
+          "comment": "sending, sent, or failed",
+          "name": "state",
+          "nullable": false,
+          "type": "text"
+        },
+        {
+          "comment": "Why the mail could not be sent, as the history of mails has it",
+          "name": "failure",
+          "nullable": true,
+          "type": "text"
+        },
+        {
+          "default": "NOW()",
+          "name": "created_at",
+          "nullable": false,
+          "type": "timestamptz"
+        },
+        {
+          "name": "sent_at",
+          "nullable": true,
+          "type": "timestamptz"
+        }
+      ],
+      "constraints": [],
+      "table": "replies",
+      "type": "create_table"
+    }
+  ],
+  "comment": "create inquiries",
+  "created_at": "2026-12-25T23:14:08Z",
+  "id": "ea94e9a0-282d-49ce-be47-7c14d7b6878f",
+  "version": 1
+}

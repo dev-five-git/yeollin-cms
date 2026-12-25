@@ -1,7 +1,7 @@
 //! What webhooks tell other services.
 //!
 //! Events inside the CMS carry account names, drafts, and records of who read
-//! personal data. None of them is passed on as it is: only seven things are told
+//! personal data. None of them is passed on as it is: only eight things are told
 //! outside, and only with the values that this file names.
 
 use serde::{Deserialize, Serialize};
@@ -16,23 +16,25 @@ use yeollin_plugin::{
 };
 
 const FORM_SUBMITTED_EVENT: &str = "forms.submitted";
+const INQUIRY_RECEIVED_EVENT: &str = "inquiries.received";
 const MEDIA_UPLOADED_EVENT: &str = "media.uploaded";
 const MEDIA_DELETED_EVENT: &str = "media.deleted";
 const MEDIA_RESTORED_EVENT: &str = "media.restored";
 
 /// Everything that an endpoint can ask for.
-pub(crate) const EVENT_NAMES: [&str; 7] = [
+pub(crate) const EVENT_NAMES: [&str; 8] = [
     CONTENT_DELETED_EVENT,
     CONTENT_PUBLISHED_EVENT,
     CONTENT_UNPUBLISHED_EVENT,
     CONTENT_UPDATED_EVENT,
     FORM_SUBMITTED_EVENT,
+    INQUIRY_RECEIVED_EVENT,
     MEDIA_DELETED_EVENT,
     MEDIA_UPLOADED_EVENT,
 ];
 
 /// The events inside the CMS that lead to one of them.
-pub(crate) const SOURCES: [&str; 11] = [
+pub(crate) const SOURCES: [&str; 12] = [
     CONTENT_DELETED_EVENT,
     CONTENT_LANGUAGES_CHANGED_EVENT,
     CONTENT_PUBLISHED_EVENT,
@@ -41,6 +43,7 @@ pub(crate) const SOURCES: [&str; 11] = [
     CONTENT_UNPUBLISHED_EVENT,
     CONTENT_UPDATED_EVENT,
     FORM_SUBMITTED_EVENT,
+    INQUIRY_RECEIVED_EVENT,
     MEDIA_DELETED_EVENT,
     MEDIA_RESTORED_EVENT,
     MEDIA_UPLOADED_EVENT,
@@ -80,6 +83,9 @@ impl Message {
             FORM_SUBMITTED_EVENT => {
                 Some((FORM_SUBMITTED_EVENT, to_value(from_value::<FormSubmitted>(payload)?)?))
             }
+            INQUIRY_RECEIVED_EVENT => {
+                Some((INQUIRY_RECEIVED_EVENT, to_value(from_value::<InquiryReceived>(payload)?)?))
+            }
             MEDIA_UPLOADED_EVENT | MEDIA_RESTORED_EVENT => {
                 Some((MEDIA_UPLOADED_EVENT, to_value(from_value::<MediaUploaded>(payload)?)?))
             }
@@ -113,6 +119,12 @@ struct OfTranslation {
 #[serde(rename_all = "camelCase")]
 struct FormSubmitted {
     form_name: String,
+    number: i32,
+}
+
+/// Neither who asks nor what.
+#[derive(Serialize, Deserialize)]
+struct InquiryReceived {
     number: i32,
 }
 
@@ -290,6 +302,8 @@ mod tests {
     #[case::translation_in_progress("content.translation_saved", translation(None), None)]
     #[case::old_slugs("content.old_slugs_changed", json!({ "actor": "haneul", "slug": "about" }), None)]
     #[case::form("forms.submitted", json!({ "formId": "f", "submissionId": "s", "formName": "문의", "number": 3 }), Some(("forms.submitted", json!({ "formName": "문의", "number": 3 }))))]
+    #[case::inquiry("inquiries.received", json!({ "inquiryId": "i", "number": 812 }), Some(("inquiries.received", json!({ "number": 812 }))))]
+    #[case::inquiry_read("inquiries.viewed", json!({ "actor": "haneul", "number": 812 }), None)]
     #[case::uploaded("media.uploaded", file(Some("haneul")), Some(("media.uploaded", file(None))))]
     #[case::file_restored("media.restored", file(Some("haneul")), Some(("media.uploaded", file(None))))]
     #[case::restored_as_a_draft("content.restored", change("draft"), None)]

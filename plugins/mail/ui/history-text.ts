@@ -66,6 +66,7 @@ const TEXT = {
     result: 'Result',
     results: {
       failed: 'Failed',
+      replaced: 'Sent again',
       sending: 'Sending',
       sent: 'Sent',
     } satisfies Record<MailStatus, string>,
@@ -133,7 +134,12 @@ const TEXT = {
       unreachable: '메일 서버에 연결하지 못함',
     },
     result: '결과',
-    results: { failed: '실패', sending: '보내는 중', sent: '보냄' },
+    results: {
+      failed: '실패',
+      replaced: '다시 보냄',
+      sending: '보내는 중',
+      sent: '보냄',
+    },
     search: '받는 주소 전체로 검색',
     total: (count: number) => `총 ${count}건`,
     trying: (attempt: number) => `다시 시도하는 중 · ${attempt}번째`,

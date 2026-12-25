@@ -6,12 +6,11 @@ mod mails;
 pub mod models;
 pub mod routes;
 mod submit;
-mod uploads;
 mod widgets;
 
 pub(crate) const PLUGIN_NAME: &str = "forms";
 
-use yeollin_plugin::PluginJob;
+use yeollin_plugin::{uploads, PluginJob};
 
 yeollin_plugin::yeollin_plugin! {
     name: "forms",

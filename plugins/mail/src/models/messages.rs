@@ -14,6 +14,8 @@ pub struct Model {
     /// Random ID of the recipient at the plugin that sent it. Null for administrators
     #[sea_orm(indexed)]
     pub person: Option<String>,
+    /// Random ID of what it tells, at the plugin that sent it
+    pub about: Option<String>,
     /// Language of the recipient, if it is known
     pub locale: Option<String>,
     /// What stands in the template. Null once nobody can send it anymore

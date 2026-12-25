@@ -41,6 +41,7 @@ site = { path = "../../plugins/site" }
 policies = { path = "../../plugins/policies" }
 mail = { path = "../../plugins/mail" }
 members = { path = "../../plugins/members" }
+inquiries = { path = "../../plugins/inquiries" }
 dashboard = { path = "../../plugins/dashboard" }
 
 [dev-dependencies]

@@ -25,6 +25,9 @@ import {
 } from './api'
 import { type DisposalText, periodName } from './disposal-text'
 
+const counted = (text: string, count: number) =>
+  text.replace('{count}', count.toLocaleString())
+
 /** The numbers have to be there before it can be saved. */
 type Busy = 'checking' | 'saving' | undefined
 
@@ -37,7 +40,8 @@ interface PeriodsDialogProps {
   text: DisposalText
 }
 
-/** For how long each kind of data stays. Figma: 23:56612, 292:161156, and 305:183937. */
+/** For how long each kind of data stays. Figma: 23:56612, 292:161156, 305:183937,
+ * and 313:187452. */
 export function PeriodsDialog(props: PeriodsDialogProps) {
   const [busy, setBusy] = useState<Busy>()
   return (
@@ -82,7 +86,7 @@ function PeriodsForm({
 
   /** What to know before it is saved, as far as the numbers are there. */
   const warningsOf = (found: (Outlook | undefined)[]) =>
-    turned.flatMap(({ endless, kind, months, title }, index) => {
+    turned.flatMap(({ endless, intake, kind, months, title }, index) => {
       const outlook = found[index]
       if (!outlook) return []
       const name = title[locale]
@@ -91,23 +95,30 @@ function PeriodsForm({
         return {
           description: endless?.[locale],
           kind,
-          title: words.off(name, outlook.planned),
+          title: intake
+            ? counted(intake.off[locale], outlook.planned)
+            : words.off(name, outlook.planned),
         }
       }
+      const overdue = intake
+        ? counted(intake.firstOverdue[locale], outlook.overdue)
+        : words.first.overdue(name, outlook.overdue)
       return {
         description: [
-          outlook.overdue > 0 && words.first.overdue(name, outlook.overdue),
-          words.first.stays,
+          outlook.overdue > 0 && overdue,
+          intake ? intake.firstNote[locale] : words.first.stays,
         ]
           .filter(Boolean)
           .join(' '),
         kind,
-        title: words.first.title(name),
+        title: intake ? intake.first[locale] : words.first.title(name),
       }
     })
   const warnings = warningsOf(outlooks.map(({ data }) => data))
+  /** Those that get another period. */
+  const moved = changed.filter((period) => !turned.includes(period))
   const showsPlanned =
-    planned > 0 && (turned.length === 0 || changed.length > turned.length)
+    planned > 0 && (changed.length === 0 || moved.some(({ intake }) => !intake))
 
   const save = async () => {
     if (busy) return
@@ -200,6 +211,17 @@ function PeriodsForm({
         {warnings.map(({ kind, ...warning }) => (
           <Alert key={kind} {...warning} tone="warning" />
         ))}
+        {moved.map(
+          ({ intake, kind }) =>
+            intake && (
+              <Alert
+                key={kind}
+                description={intake.changedNote[locale]}
+                title={intake.changed[locale]}
+                tone="info"
+              />
+            ),
+        )}
         {showsPlanned && (
           <Alert
             description={words.planned.text}

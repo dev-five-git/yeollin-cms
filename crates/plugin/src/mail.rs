@@ -8,7 +8,7 @@
 use std::{future::Future, pin::Pin, sync::Arc};
 
 use chrono::{DateTime, Utc};
-use sea_orm::{DatabaseConnection, DatabaseTransaction};
+use sea_orm::{DatabaseConnection, DatabaseTransaction, TransactionTrait};
 use serde::{Deserialize, Serialize};
 use vespera::Schema;
 use yeollin_core::{RichText, Seal};
@@ -89,6 +89,20 @@ pub struct MailTemplate {
     ko: FirstWords,
     values: Vec<MailValue>,
     in_default_language: bool,
+    hears: Option<HearOfMail>,
+    again_at: Option<AgainAt>,
+}
+
+/// Where a plugin lets people send its mails again, such as with another text. It hands in a
+/// new one with the same `about` then.
+#[derive(Clone, Debug)]
+pub struct AgainAt {
+    /// A page of the admin. The `person` of the mail follows, as in `/forms?id=`.
+    pub page: &'static str,
+    /// What the history of mails says of one that failed, and that another has replaced.
+    pub replaced: WidgetText,
+    /// What it says once the text is gone there, but not at the plugin.
+    pub possible: WidgetText,
 }
 
 impl MailTemplate {
@@ -109,7 +123,28 @@ impl MailTemplate {
             ko,
             values: vec![],
             in_default_language: false,
+            hears: None,
+            again_at: None,
         }
+    }
+
+    /// Let the history of mails lead to where people send these again.
+    #[must_use]
+    pub fn sent_again_at(mut self, place: AgainAt) -> Self {
+        self.again_at = Some(place);
+        self
+    }
+
+    /// See [`Self::sent_again_at()`].
+    pub fn again_at(&self) -> Option<&AgainAt> {
+        self.again_at.as_ref()
+    }
+
+    /// Hear what becomes of each of these mails that has an `about`.
+    #[must_use]
+    pub fn heard_by(mut self, hears: HearOfMail) -> Self {
+        self.hears = Some(hears);
+        self
     }
 
     /// Always send it in the default language of the site, such as to administrators, whose
@@ -184,7 +219,52 @@ impl MailTemplates {
     pub fn get(&self, name: &str) -> Option<&MailTemplate> {
         self.iter().find(|template| template.name == name)
     }
+
+    /// Tell the plugin that handed in a mail what became of it. Does nothing if it does not
+    /// want to know, or is not in the application anymore.
+    ///
+    /// A plugin that fails changes nothing of its own, and only the log has it. Whoever sends
+    /// mails has to remember that one is gone, or it would go out again and again.
+    pub async fn tell(
+        &self,
+        db: &DatabaseTransaction,
+        template: &str,
+        about: Option<&str>,
+        outcome: MailOutcome,
+    ) -> Result<(), PluginError> {
+        let hears = self.get(template).and_then(|template| template.hears);
+        let (Some(hears), Some(about)) = (hears, about) else { return Ok(()) };
+        let own = db.begin().await?;
+        match hears(&own, about, outcome).await {
+            Ok(()) => own.commit().await?,
+            Err(error) => {
+                tracing::error!(?error, template, ?outcome, "A plugin did not hear of its mail");
+                own.rollback().await?;
+            }
+        }
+        Ok(())
+    }
 }
+
+/// What became of a mail.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MailOutcome {
+    /// The server has taken it. Whether it arrived is not known.
+    Sent,
+    /// Nobody tries it again, unless an administrator asks for that. With the reason, as the
+    /// history of mails has it, such as `noAnswer`.
+    Failed(&'static str),
+    /// It had failed, and an administrator sends it again.
+    Again,
+}
+
+/// Hears of a mail by its `about`, in the transaction that writes down what became of it.
+pub type HearOfMail = for<'a> fn(
+    &'a DatabaseTransaction,
+    &'a str,
+    MailOutcome,
+)
+    -> Pin<Box<dyn Future<Output = Result<(), PluginError>> + Send + 'a>>;
 
 /// What stands for a value in one mail.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -216,6 +296,8 @@ pub struct Mail {
     /// Random ID of the person at the plugin that sends it, for [`Mailer::forget`]. Not for
     /// mails to administrators.
     pub person: Option<String>,
+    /// Random ID of what it tells, for [`MailTemplate::heard_by`].
+    pub about: Option<String>,
 }
 
 /// Takes a mail as part of a transaction, and sends it once that is done.

@@ -27,7 +27,7 @@ use yeollin_core::{
 };
 use yeollin_plugin::{
     AdminPages, ClientIp, CommandContext, DisposalKinds, JobContext, MailTemplates, Mailer, NameTables, PluginCommand, PluginJob, PluginMetadata, RedirectResolver, ShortcutRegistry, Trash, TrashKind,
-    TrashKinds, TrustedProxies, WidgetRegistry, WidgetText,
+    TrashKinds, TrustedProxies, Visitors, WidgetRegistry, WidgetText,
 };
 
 /// Shared menus for Extension layer
@@ -553,6 +553,7 @@ impl YeollinAppBuilder {
         let mut disposal_kinds = vec![];
         let mut mail_templates = vec![];
         let mut takes_mail = None;
+        let mut knows_visitors = None;
         let mut name_tables = vec![];
         let mut images = Images::Missing;
         let mut shapes = vec![];
@@ -734,6 +735,14 @@ impl YeollinAppBuilder {
                 );
             }
 
+            if let Some(find) = plugin.knows_visitors {
+                assert!(
+                    knows_visitors.replace(find).is_none(),
+                    "plugin `{}` would sign visitors in as well; only one plugin may do that",
+                    plugin.name
+                );
+            }
+
             jobs.extend(plugin.jobs.into_iter().map(|job| (plugin.name, job)));
             commands.extend(
                 plugin
@@ -855,6 +864,7 @@ impl YeollinAppBuilder {
             .layer(Extension(NameTables::new(name_tables)))
             .layer(Extension(mail_templates.clone()))
             .layer(Extension(mailer))
+            .layer(Extension(Visitors::new(knows_visitors)))
             .layer(Extension(trash))
             .layer(Extension(images))
             .layer(Extension(seal.clone()))
