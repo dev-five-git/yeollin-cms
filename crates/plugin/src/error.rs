@@ -5,6 +5,8 @@
 //! same name, which vespera now rejects at build time — and before it rejected
 //! them, one silently overwrote the other.
 
+use std::collections::BTreeMap;
+
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use serde::Serialize;
@@ -69,6 +71,10 @@ pub struct ErrorBody {
     /// JSON names of the texts that are still empty, with the code `INCOMPLETE`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub missing: Option<Vec<String>>,
+    /// Fields with the reason why they cannot stay as they are, such as `tooShort`, with
+    /// the code `INVALID_FIELDS`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub problems: Option<BTreeMap<String, String>>,
     /// Edits that the caller had not seen, with the code `EDIT_CONFLICT`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub conflicts: Option<Vec<EditConflict>>,
@@ -105,6 +111,7 @@ struct ErrorDetails {
     moved_to: Option<String>,
     used_by: Option<String>,
     missing: Option<Vec<String>>,
+    problems: Option<BTreeMap<String, String>>,
     conflicts: Option<Vec<EditConflict>>,
     deleted_by: Option<String>,
     deleted_at: Option<String>,
@@ -161,6 +168,15 @@ impl PluginError {
         let mut error = Self::new(StatusCode::GONE, "DELETED", "This content was deleted");
         error.details.deleted_by = Some(by);
         error.details.deleted_at = Some(at);
+        error
+    }
+
+    /// Everything that is wrong with what someone entered, by field.
+    pub fn invalid_fields<'a>(problems: impl IntoIterator<Item = (&'a str, &'a str)>) -> Self {
+        let own = |(field, problem): (&str, &str)| (field.to_string(), problem.to_string());
+        let mut error = Self::bad_request("Some fields cannot stay as they are")
+            .with_code("INVALID_FIELDS");
+        error.details.problems = Some(problems.into_iter().map(own).collect());
         error
     }
 
@@ -265,6 +281,7 @@ impl IntoResponse for PluginError {
                 moved_to: self.details.moved_to,
                 used_by: self.details.used_by,
                 missing: self.details.missing,
+                problems: self.details.problems,
                 conflicts: self.details.conflicts,
                 deleted_by: self.details.deleted_by,
                 deleted_at: self.details.deleted_at,
