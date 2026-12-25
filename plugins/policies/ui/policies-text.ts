@@ -76,8 +76,7 @@ const TEXT = {
       name: 'Name',
       nameIn: (language: string) => `Name (${language})`,
       rename: 'Rename',
-      renameNote:
-        'Only the name changes. Versions in force stay as they are.',
+      renameNote: 'Only the name changes. Versions in force stay as they are.',
       slug: 'Slug',
       slugFormat: 'Use small letters, digits, and hyphens (-) only.',
       slugHelp:
