@@ -54,6 +54,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Added
 
+- `Erasure::remember` for plugins that erase personal data. The server lists what is gone in `erasures.jsonl` in the runtime storage, beside the database, so that it can stay gone after someone restores a backup.
 - An application can live in a repository of its own and take the framework and its plugins from git. `yeollin plugin add <name>` adds a plugin of the framework from the same place as `yeollin-app`, `yeollin plugin doctor` knows such plugins, and `yeollin init` finds the types of the project it runs in. See [Your own repository](docs/your-own-repository.md).
 - `yeollin dev` passes on what you save in `ui/` and `app/` of a plugin. Only the pages of the application itself did so before.
 - `adminOnly` in `route.meta.json` hides one entry of the menu from standard administrators and refuses them on its pages, in a section that they otherwise use. The *Mails* pages have it.

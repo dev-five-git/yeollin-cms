@@ -9,7 +9,10 @@ use std::{
     sync::Arc,
 };
 
-use tokio::{fs, io};
+use tokio::{
+    fs,
+    io::{self, AsyncWriteExt},
+};
 
 /// A cloneable handle to the application's writable storage root.
 #[derive(Clone, Debug)]
@@ -124,6 +127,36 @@ impl RuntimeStorage {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
             Err(error) => Err(error.into()),
         }
+    }
+
+    /// Add lines to the list `<root>/<name>.jsonl`. They are on the disk once this is done.
+    pub async fn append_lines(&self, name: &str, lines: &[String]) -> Result<(), StorageError> {
+        let path = self.list_path(name)?;
+        let mut file = fs::OpenOptions::new().create(true).append(true).open(path).await?;
+        // Each begins with a new line, so that one which was cut off before stays alone.
+        let text: String = lines.iter().map(|line| format!("\n{line}")).collect();
+        file.write_all(text.as_bytes()).await?;
+        file.sync_all().await?;
+        Ok(())
+    }
+
+    /// Every line of a list. None if nobody has added any yet.
+    pub async fn read_lines(&self, name: &str) -> Result<Vec<String>, StorageError> {
+        match fs::read(self.list_path(name)?).await {
+            // A line that was cut off may end in the middle of a letter.
+            Ok(bytes) => Ok(String::from_utf8_lossy(&bytes)
+                .lines()
+                .filter(|line| !line.is_empty())
+                .map(str::to_string)
+                .collect()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(vec![]),
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    fn list_path(&self, name: &str) -> Result<PathBuf, StorageError> {
+        validate_segment("list", name, 1)?;
+        Ok(self.root().join(format!("{name}.jsonl")))
     }
 }
 

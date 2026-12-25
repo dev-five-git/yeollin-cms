@@ -390,6 +390,11 @@ Back up the storage root together with SQLite: the database is the index and the
 directory holds the bytes, so restoring only one produces missing metadata or
 orphaned objects.
 
+`erasures.jsonl` in the storage root is the exception. It lists what must stay gone, such as
+members who have left, by random IDs and without personal data. A backup still has those
+records, so **keep the current file when you restore an older backup** instead of the one
+from the backup.
+
 ## Run behind TLS
 
 The binary speaks plain HTTP. Terminate TLS in front of it with a reverse proxy

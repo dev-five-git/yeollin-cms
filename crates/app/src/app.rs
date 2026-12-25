@@ -21,7 +21,7 @@ use std::{path::PathBuf, sync::Arc};
 use vespera::Schema;
 use yeollin_auth::{auth_middleware, AuthConfig, AuthState, SessionUnavailable};
 use yeollin_core::{
-    build_menu, compile_route_manifest, start_trash_expiry, ContentCollections, EventBus, ExportEnvelope, Images, MenuConfig, PluginInfo,
+    build_menu, compile_route_manifest, start_erasure_list, start_trash_expiry, ContentCollections, EventBus, ExportEnvelope, Images, MenuConfig, PluginInfo,
     MenuGroup, RouteAccess, RouteEntry, RouteSource, RuntimeStorage, Seal, SettingsRegistration, SettingsStore,
     SubscriberRegistration, EXPORT_ENV_VAR, EXPORT_SCHEMA_VERSION,
 };
@@ -228,6 +228,9 @@ impl YeollinApp {
         if let Some(events) = event_bus {
             tasks.push(events.start_drainer());
             tasks.push(start_trash_expiry(events.clone(), self.runtime_storage.clone()));
+            if let Some(storage) = &self.runtime_storage {
+                tasks.push(start_erasure_list(events.database().clone(), storage.clone()));
+            }
             let context = JobContext {
                 db: events.database().clone(),
                 events,
