@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use site::Clock;
 use vespera::Schema;
 use yeollin_plugin::{
-    yeollin_core::Images, Authorize, CurrentUser, EventBus, ExportReason, PluginError,
+    yeollin_core::Images, Authorize, CurrentUser, EventBus, ExportReason, Mailer, PluginError,
     PluginResult,
 };
 
@@ -20,9 +20,9 @@ use crate::{
     audit::{MemberViewed, MembersExported, MembershipEnded},
     consent::{all_documents, Said},
     digest::Digester,
-    finding::{find_member, last_day, rows, MemberConditions, MemberRow, MemberStatus},
+    finding::{find_member, rows, MemberConditions, MemberRow},
     joining::problem,
-    leaving::{leave, Leaving, Traces},
+    leaving::{last_day, leave, Leaving, Traces},
     models::{accounts, consents, kinds, logins, notes, restrictions},
     rules,
     settings::{MemberSettings, Usernames},
@@ -195,7 +195,9 @@ pub struct MemberDetail {
     pub member: MemberRow,
     pub kind: MemberKind,
     /// When the person said to be 14 or older. Nothing if nobody has asked yet.
-    pub adult_at: Option<String>,
+    pub age_checked_at: Option<String>,
+    /// Whether an administrator entered the person, who did not join alone.
+    pub registered: bool,
     pub logins: Vec<MemberLogin>,
     /// The latest first.
     pub consents: Vec<MemberConsent>,
@@ -284,6 +286,15 @@ pub async fn export_members(
     let db = events.database();
     let clock = Clock::read(db).await?;
     let conditions = request.conditions.unwrap_or_default();
+    let kinds = all_kinds(db).await?;
+    let kind = match &conditions.kind_id {
+        Some(id) => {
+            let own = kinds.iter().find(|kind| kind.id == *id);
+            let unknown = || PluginError::not_found("Kind not found").with_code("UNKNOWN_KIND");
+            Some(own.ok_or_else(unknown)?.name.clone())
+        }
+        None => None,
+    };
     let members = rows(db, &clock, conditions.find(&clock)?.all(db).await?).await?;
 
     let mut transaction = events.begin().await?;
@@ -294,6 +305,8 @@ pub async fn export_members(
             reason_detail,
             searched: conditions.is_search(),
             status: conditions.status,
+            login: conditions.login,
+            kind,
             from: conditions.from,
             to: conditions.to,
             count: members.len(),
@@ -303,7 +316,7 @@ pub async fn export_members(
     Ok(Json(ExportMembersResponse {
         members,
         usernames: MemberSettings::read(db).await?.usernames,
-        kinds: all_kinds(db).await?,
+        kinds,
     }))
 }
 
@@ -422,12 +435,14 @@ pub async fn get_member(
         by: member.left_by.clone(),
         reason: member.left_reason.clone(),
     });
-    let adult_at = member.adult_at.map(|time| time.to_rfc3339());
+    let age_checked_at = member.age_checked_at.map(|time| time.to_rfc3339());
+    let registered = member.registered_by.is_some();
     let member = rows(db, &clock, vec![member]).await?.pop().ok_or_else(PluginError::internal)?;
     Ok(Json(MemberDetail {
         member,
         kind: kind.ok_or_else(PluginError::internal)?,
-        adult_at,
+        age_checked_at,
+        registered,
         logins: logins
             .into_iter()
             .map(|own| MemberLogin {
@@ -450,6 +465,7 @@ pub async fn get_member(
 #[vespera::route(post, path = "/{id}/leave", tags = ["members"])]
 pub async fn end_membership(
     Extension(events): Extension<EventBus>,
+    Extension(mailer): Extension<Mailer>,
     Extension(current): Extension<CurrentUser>,
     Path(id): Path<String>,
     Json(request): Json<EndMembershipRequest>,
@@ -469,7 +485,7 @@ pub async fn end_membership(
 
     let mut transaction = events.begin().await?;
     let by = Some((current.sub.as_str(), reason.as_str()));
-    leave(transaction.connection(), &member, leaving, traces, by).await?;
+    leave(transaction.connection(), mailer, &member, leaving, traces, by).await?;
     transaction
         .emit(&MembershipEnded { actor: current.sub.clone(), member_id: id, reason, erase_on })
         .await?;

@@ -71,5 +71,5 @@ async fn initialize(db: DatabaseConnection) -> anyhow::Result<()> {
 }
 
 pub use consent::{Answer, Asks};
-pub use finding::{MemberConditions, MemberRow, MemberStatus};
+pub use finding::{LoginKind, MemberConditions, MemberRow, MemberStatus};
 pub use settings::{MemberSettings, Usernames};

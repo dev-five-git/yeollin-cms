@@ -7,7 +7,7 @@ use chrono::NaiveDate;
 use serde::Serialize;
 use yeollin_plugin::{AuditKind, Event, ExportReason, SettingChange};
 
-use crate::finding::MemberStatus;
+use crate::finding::{LoginKind, MemberStatus};
 
 macro_rules! about_a_member {
     ($event:ident, $name:literal, $kind:ident) => {
@@ -77,6 +77,10 @@ pub(crate) struct MembersExported {
     pub(crate) reason: ExportReason,
     pub(crate) reason_detail: Option<String>,
     pub(crate) status: Option<MemberStatus>,
+    pub(crate) login: Option<LoginKind>,
+    /// Name of the kind of members.
+    pub(crate) kind: Option<String>,
+    /// First and last day on which they joined.
     pub(crate) from: Option<NaiveDate>,
     pub(crate) to: Option<NaiveDate>,
     /// Whether a search narrowed the members. The text itself is not kept, as people search

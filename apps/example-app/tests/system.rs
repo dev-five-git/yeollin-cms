@@ -8291,7 +8291,7 @@ async fn assembled_system_lets_administrators_look_after_members() {
     let join = async |username: &str, name: &str, phone: &str| {
         let person = json!({
             "username": username, "name": name, "email": format!("{username}@example.com"),
-            "phone": phone, "password": "blue-door 27", "isAdult": true,
+            "phone": phone, "password": "blue-door 27", "isFourteenOrOlder": true,
         });
         post("/public/join", "", person).await
     };
@@ -8341,7 +8341,7 @@ async fn assembled_system_lets_administrators_look_after_members() {
     let (code, detail) = open(&helper, &sky).await;
     assert_eq!((code, &detail["member"]["email"]), (200, &"sky1@example.com".into()));
     assert_eq!((&detail["leaving"], &detail["hasKinds"]), (&Value::Null, &false.into()));
-    assert!(detail["adultAt"].is_string());
+    assert_eq!((detail["ageCheckedAt"].is_string(), &detail["registered"]), (true, &false.into()));
     let now = json!({ "eraseOn": null, "barredUntil": null });
     assert_eq!(open(&admin, &sky).await.1["leaving"], now);
     assert_eq!(open(&helper, "nobody").await.0, 404);
@@ -8370,7 +8370,8 @@ async fn assembled_system_lets_administrators_look_after_members() {
         post("/public/sign-in", "", json!({ "username": username, "password": "blue-door 27" })).await.1
     };
     let refused = enter("sky1").await;
-    assert_eq!((&refused["token"], &refused["restriction"]["reason"]), (&Value::Null, &"광고".into()));
+    let notice = json!({ "reason": "광고", "until": "2999-01-31" });
+    assert_eq!((&refused["token"], &refused["restriction"]), (&Value::Null, &notice));
     assert_eq!(search(&helper, json!({ "status": "restricted" })).await["total"], 3);
     assert_eq!(search(&helper, json!({ "status": "active" })).await["total"], 0);
     let (_, detail) = open(&helper, &sky).await;
@@ -8379,6 +8380,8 @@ async fn assembled_system_lets_administrators_look_after_members() {
     let lift = json!({ "memberId": sky });
     assert_eq!(post("/restrictions/lift", &helper, lift.clone()).await.0, 200);
     assert_eq!(post("/restrictions/lift", &helper, lift).await.1["code"], "NOT_RESTRICTED");
+    let before = send(Method::GET, "/api/members/public/me", &tokens[0], Value::Null).await.0;
+    assert_eq!(before, 401, "a session from before does not come back");
     assert!(enter("sky1").await["token"].is_string());
     let (_, detail) = open(&helper, &sky).await;
     let restriction = &detail["restrictions"][0];
@@ -8401,12 +8404,14 @@ async fn assembled_system_lets_administrators_look_after_members() {
 
     // Files have everything, once the reason is on record. The text of a search is not.
     assert_ne!(post("/accounts/export", &helper, json!({})).await.0, 200);
-    let export = json!({ "conditions": { "search": "sky1" }, "reason": "work" });
+    let conditions = json!({ "search": "sky1", "login": "password", "kindId": found["kinds"][0]["id"] });
+    let export = json!({ "conditions": conditions, "reason": "work" });
     let (code, file) = post("/accounts/export", &helper, export).await;
     assert_eq!((code, &file["members"][0]["phone"]), (200, &"01012345678".into()));
     let exports = logged("members.exported").await;
     let payload = &exports[0]["payload"];
     assert_eq!((&payload["searched"], &payload["count"]), (&true.into(), &1.into()));
+    assert_eq!((&payload["login"], &payload["kind"]), (&"password".into(), &"일반".into()));
     assert!(!exports.to_string().contains("sky1"));
 
     // Only administrators end a membership, as nobody can take that back.
@@ -8420,7 +8425,7 @@ async fn assembled_system_lets_administrators_look_after_members() {
     let ended = logged("members.ended").await;
     assert_eq!(ended[0]["payload"]["reason"], "본인 요청");
     assert_eq!(join("sky2", "김하늘", "").await.0, 200);
-    let again = json!({ "username": "sky3", "name": "김하늘", "email": "sky1@example.com", "password": "blue-door 27", "isAdult": true });
+    let again = json!({ "username": "sky3", "name": "김하늘", "email": "sky1@example.com", "password": "blue-door 27", "isFourteenOrOlder": true });
     assert_eq!(post("/public/join", "", again).await.0, 200, "the address is free again");
 
     // Whoever is kept out does not come back by leaving. A year is the longest.
@@ -8429,6 +8434,6 @@ async fn assembled_system_lets_administrators_look_after_members() {
     let days = (until - chrono::Utc::now().date_naive()).num_days();
     assert!((363..=366).contains(&days), "{days}");
     assert_eq!(leave(&admin, &snow, "본인 요청").await.0, 200);
-    let again = json!({ "username": "snow2", "name": "남궁눈", "email": "snow@example.com", "password": "blue-door 27", "isAdult": true });
+    let again = json!({ "username": "snow2", "name": "남궁눈", "email": "snow@example.com", "password": "blue-door 27", "isFourteenOrOlder": true });
     assert_eq!(post("/public/join", "", again).await.1["problems"], json!({ "email": "taken" }));
 }

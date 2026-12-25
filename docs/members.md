@@ -48,7 +48,7 @@ membership.
 | Request | Purpose |
 |---------|---------|
 | `POST /accounts/search` | Find members. The conditions are in the body, so that names and emails do not end up in logs. |
-| `GET /accounts/{id}` | Everything about someone. The activity log keeps who looked. |
+| `GET /accounts/{id}` | Everything about someone. The activity log keeps who looked. `UNKNOWN_MEMBER` may also mean someone who is erased. |
 | `POST /accounts/export` | Everyone who fits the conditions, with a reason for the activity log. |
 | `POST /accounts/{id}/leave` | End a membership, with a reason for the activity log. |
 | `POST /restrictions`, `POST /restrictions/lift` | Keep up to 100 members from signing in until a day or without an end, and let one in again. |

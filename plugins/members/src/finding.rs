@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use chrono::{DateTime, Duration, FixedOffset, NaiveDate};
+use chrono::{DateTime, FixedOffset, NaiveDate};
 use sea_orm::{
     sea_query::{Expr, Query, SelectStatement},
     ColumnTrait, Condition, ConnectionTrait, EntityTrait, QueryFilter, QueryOrder, Select,
@@ -30,6 +30,31 @@ pub enum MemberStatus {
     Left,
 }
 
+/// How someone signs in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub enum LoginKind {
+    /// With a username or the email, and a password.
+    Password,
+    Kakao,
+    Naver,
+    Google,
+    Apple,
+}
+
+impl LoginKind {
+    /// As the logins have it. A password is none of them.
+    const fn provider(self) -> Option<&'static str> {
+        match self {
+            Self::Password => None,
+            Self::Kakao => Some("kakao"),
+            Self::Naver => Some("naver"),
+            Self::Google => Some("google"),
+            Self::Apple => Some("apple"),
+        }
+    }
+}
+
 /// Who is looked for. What is left out does not matter.
 #[derive(Clone, Debug, Default, Deserialize, Schema)]
 #[serde(rename_all = "camelCase")]
@@ -39,8 +64,7 @@ pub struct MemberConditions {
     pub search: Option<String>,
     /// Everyone who is a member now when left out.
     pub status: Option<MemberStatus>,
-    /// `password`, or a service such as `kakao`.
-    pub login: Option<String>,
+    pub login: Option<LoginKind>,
     /// ID of the kind.
     pub kind_id: Option<String>,
     /// First day on which they joined.
@@ -63,7 +87,7 @@ fn restricted_at(now: DateTime<FixedOffset>) -> SelectStatement {
         .to_owned()
 }
 
-fn signs_in_with(login: &str) -> Condition {
+fn signs_in_with(login: LoginKind) -> Condition {
     let with = |provider: Option<&str>| {
         let mut own = Query::select();
         own.column(logins::Column::MemberId).from(logins::Entity);
@@ -72,13 +96,15 @@ fn signs_in_with(login: &str) -> Condition {
         }
         own
     };
-    match login {
+    match login.provider() {
         // Also those who have not chosen their password yet.
-        "password" => Condition::any()
+        None => Condition::any()
             .add(accounts::Column::Username.is_not_null())
             .add(accounts::Column::PasswordHash.is_not_null())
             .add(accounts::Column::Id.not_in_subquery(with(None))),
-        provider => Condition::all().add(accounts::Column::Id.in_subquery(with(Some(provider)))),
+        Some(provider) => {
+            Condition::all().add(accounts::Column::Id.in_subquery(with(Some(provider))))
+        }
     }
 }
 
@@ -124,7 +150,7 @@ impl MemberConditions {
         let after = self.to.map(|day| day.succ_opt().unwrap_or(day));
         let conditions = status
             .add_option((!text.is_empty()).then(|| called(text)))
-            .add_option(self.login.as_deref().map(signs_in_with))
+            .add_option(self.login.map(signs_in_with))
             .add_option(self.kind_id.as_deref().map(|id| accounts::Column::KindId.eq(id)))
             .add_option(self.from.map(|day| accounts::Column::JoinedAt.gte(start(day))))
             .add_option(after.map(|day| accounts::Column::JoinedAt.lt(start(day))));
@@ -137,11 +163,6 @@ impl MemberConditions {
             .order_by_desc(latest)
             .order_by_asc(accounts::Column::Id))
     }
-}
-
-/// The last day before that moment, which is the first of the day after.
-pub(crate) fn last_day(clock: &Clock, end: DateTime<FixedOffset>) -> NaiveDate {
-    clock.day_of(end.to_utc() - Duration::seconds(1))
 }
 
 /// A member in a list.
@@ -254,6 +275,7 @@ pub(crate) async fn find_member(
 
 #[cfg(test)]
 mod tests {
+    use chrono::Duration;
     use rstest::rstest;
     use sea_orm::{Database, DatabaseConnection, Set};
     use yeollin_plugin::yeollin_core::migrate_core;
@@ -324,8 +346,8 @@ mod tests {
 
     #[rstest]
     #[case::left(MemberConditions { status: Some(MemberStatus::Left), ..Default::default() }, &["gone"])]
-    #[case::with_a_password(MemberConditions { login: Some("password".to_string()), ..Default::default() }, &["sky", "rain"])]
-    #[case::with_a_service(MemberConditions { login: Some("kakao".to_string()), ..Default::default() }, &["snow"])]
+    #[case::with_a_password(MemberConditions { login: Some(LoginKind::Password), ..Default::default() }, &["sky", "rain"])]
+    #[case::with_a_service(MemberConditions { login: Some(LoginKind::Kakao), ..Default::default() }, &["snow"])]
     #[case::of_a_kind(MemberConditions { kind_id: Some("group".to_string()), ..Default::default() }, &["rain"])]
     #[tokio::test]
     async fn people_are_narrowed_down(#[case] who: MemberConditions, #[case] expected: &[&str]) {
