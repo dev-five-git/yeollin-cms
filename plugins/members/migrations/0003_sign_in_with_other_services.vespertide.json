@@ -1,0 +1,74 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/migration.schema.json",
+  "actions": [
+    {
+      "columns": [
+        {
+          "comment": "kakao, naver, google, or apple",
+          "name": "service",
+          "nullable": false,
+          "primary_key": true,
+          "type": "text"
+        },
+        {
+          "name": "client_id",
+          "nullable": false,
+          "type": "text"
+        },
+        {
+          "comment": "Only for Apple",
+          "name": "team_id",
+          "nullable": true,
+          "type": "text"
+        },
+        {
+          "comment": "Only for Apple",
+          "name": "key_id",
+          "nullable": true,
+          "type": "text"
+        },
+        {
+          "comment": "Encrypted. The private key for Apple",
+          "name": "secret",
+          "nullable": false,
+          "type": "text"
+        },
+        {
+          "comment": "Address of this server, as the service knows it",
+          "name": "origin",
+          "nullable": false,
+          "type": "text"
+        },
+        {
+          "default": "NOW()",
+          "name": "saved_at",
+          "nullable": false,
+          "type": "timestamptz"
+        },
+        {
+          "name": "saved_by",
+          "nullable": false,
+          "type": "text"
+        }
+      ],
+      "constraints": [],
+      "table": "services",
+      "type": "create_table"
+    },
+    {
+      "column": {
+        "comment": "Encrypted. Only to end the connection at the service",
+        "name": "refresh_token",
+        "nullable": true,
+        "type": "text"
+      },
+      "fill_with": null,
+      "table": "logins",
+      "type": "add_column"
+    }
+  ],
+  "comment": "sign in with other services",
+  "created_at": "2026-12-25T08:18:14Z",
+  "id": "7aaf1cfd-206b-4e29-b079-75354716babf",
+  "version": 3
+}

@@ -13,11 +13,12 @@ use site::Clock;
 use vespera::Schema;
 use yeollin_plugin::{
     yeollin_core::Images, Authorize, CurrentUser, EventBus, ExportReason, Mailer, PluginError,
-    PluginResult,
+    PluginResult, Seal,
 };
 
 use crate::{
     audit::{MemberViewed, MembersExported, MembershipEnded},
+    connections::Connections,
     consent::{all_documents, Said},
     digest::Digester,
     finding::{find_member, rows, MemberConditions, MemberRow},
@@ -26,6 +27,7 @@ use crate::{
     models::{accounts, consents, kinds, logins, notes, restrictions},
     rules,
     settings::{MemberSettings, Usernames},
+    social::Service,
 };
 
 const DEFAULT_PAGE_SIZE: u64 = 20;
@@ -227,6 +229,9 @@ pub struct EndMembershipRequest {
 pub struct EndMembershipResponse {
     /// Day on which everything about the person is deleted. Nothing if it is already.
     pub erase_on: Option<NaiveDate>,
+    /// Services that did not end the connection. The person can do that in the settings of the
+    /// account there.
+    pub still_connected: Vec<Service>,
 }
 
 async fn all_kinds(db: &impl ConnectionTrait) -> PluginResult<Vec<MemberKind>> {
@@ -461,6 +466,7 @@ pub async fn get_member(
 pub async fn end_membership(
     Extension(events): Extension<EventBus>,
     Extension(mailer): Extension<Mailer>,
+    Extension(seal): Extension<Seal>,
     Extension(current): Extension<CurrentUser>,
     Path(id): Path<String>,
     Json(request): Json<EndMembershipRequest>,
@@ -477,13 +483,20 @@ pub async fn end_membership(
     let leaving = Leaving::now(db, &member, None).await?;
     let traces = Traces::of(db, &Digester::of_site(db).await?, &member, &leaving).await?;
     let erase_on = leaving.erase_at.map(|time| clock.day_of(time.to_utc()));
+    let still_connected = Connections::of(db, &seal, &id, None).await?.end().await;
 
     let mut transaction = events.begin().await?;
     let by = Some((current.sub.as_str(), reason.as_str()));
     leave(transaction.connection(), mailer, &member, leaving, traces, by).await?;
     transaction
-        .emit(&MembershipEnded { actor: current.sub.clone(), member_id: id, reason, erase_on })
+        .emit(&MembershipEnded {
+            actor: current.sub.clone(),
+            member_id: id,
+            reason,
+            erase_on,
+            still_connected: still_connected.clone(),
+        })
         .await?;
     transaction.commit().await?;
-    Ok(Json(EndMembershipResponse { erase_on }))
+    Ok(Json(EndMembershipResponse { erase_on, still_connected }))
 }

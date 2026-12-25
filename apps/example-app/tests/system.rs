@@ -8454,7 +8454,7 @@ async fn assembled_system_lets_administrators_look_after_members() {
     };
     assert_eq!(leave(&helper, &sky, "본인 요청").await.0, 403);
     assert_eq!(leave(&admin, &sky, "").await.1["problems"], json!({ "reason": "missing" }));
-    assert_eq!(leave(&admin, &sky, "본인 요청").await, (200, json!({ "eraseOn": null })));
+    assert_eq!(leave(&admin, &sky, "본인 요청").await, (200, json!({ "eraseOn": null, "stillConnected": [] })));
     assert_eq!(open(&admin, &sky).await.0, 404);
     let ended = logged("members.ended").await;
     assert_eq!(ended[0]["payload"]["reason"], "본인 요청");

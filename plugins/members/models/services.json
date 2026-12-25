@@ -1,0 +1,54 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/model.schema.json",
+  "name": "services",
+  "description": "The site at other services that members sign in with",
+  "columns": [
+    {
+      "name": "service",
+      "type": "text",
+      "nullable": false,
+      "primary_key": true,
+      "comment": "kakao, naver, google, or apple"
+    },
+    {
+      "name": "client_id",
+      "type": "text",
+      "nullable": false
+    },
+    {
+      "name": "team_id",
+      "type": "text",
+      "nullable": true,
+      "comment": "Only for Apple"
+    },
+    {
+      "name": "key_id",
+      "type": "text",
+      "nullable": true,
+      "comment": "Only for Apple"
+    },
+    {
+      "name": "secret",
+      "type": "text",
+      "nullable": false,
+      "comment": "Encrypted. The private key for Apple"
+    },
+    {
+      "name": "origin",
+      "type": "text",
+      "nullable": false,
+      "comment": "Address of this server, as the service knows it"
+    },
+    {
+      "name": "saved_at",
+      "type": "timestamptz",
+      "nullable": false,
+      "default": "NOW()"
+    },
+    {
+      "name": "saved_by",
+      "type": "text",
+      "nullable": false
+    }
+  ]
+}

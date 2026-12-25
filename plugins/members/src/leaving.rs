@@ -186,6 +186,7 @@ pub(crate) async fn leave(
     }
     logins::Entity::update_many()
         .col_expr(logins::Column::SubjectKey, Expr::value(None::<String>))
+        .col_expr(logins::Column::RefreshToken, Expr::value(None::<String>))
         .filter(logins::Column::MemberId.eq(&member.id))
         .exec(db)
         .await?;

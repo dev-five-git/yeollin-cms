@@ -15,6 +15,8 @@ pub struct Model {
     pub subject_key: Option<String>,
     #[sea_orm(default_value = "NOW()")]
     pub connected_at: DateTimeWithTimeZone,
+    /// Encrypted. Only to end the connection at the service
+    pub refresh_token: Option<String>,
 }
 
 // Index definitions (SeaORM uses Statement builders externally)

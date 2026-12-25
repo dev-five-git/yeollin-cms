@@ -1,17 +1,18 @@
 //! Another password: with the one before, or with a link in a mail.
 
 use chrono::{Duration, Utc};
-use sea_orm::{ColumnTrait, ConnectionTrait, DatabaseTransaction, EntityTrait, PaginatorTrait, QueryFilter, Set};
+use sea_orm::{ColumnTrait, ConnectionTrait, DatabaseTransaction, EntityTrait, PaginatorTrait, QueryFilter, QueryOrder, Set};
 use yeollin_auth::hash_password;
 use yeollin_plugin::{Mail, MailText, Mailer, PluginError, PluginResult};
 
 use crate::{
     leaving::sign_out,
     mails,
-    models::{accounts, resets},
+    models::{accounts, logins, resets},
     rules::email_key,
     session::{hash_of, new_token},
     settings::MemberSettings,
+    social::Service,
 };
 
 const USEFUL: Duration = Duration::minutes(30);
@@ -37,7 +38,19 @@ pub(crate) async fn send_link(
     let Some(member) = accounts::Entity::find().filter(own).one(db).await? else {
         return Ok(());
     };
-    let Some(address) = member.email.filter(|_| !settings.reset_url.is_empty()) else {
+    let logins = logins::Entity::find()
+        .filter(logins::Column::MemberId.eq(&member.id))
+        .order_by_asc(logins::Column::Id)
+        .all(db)
+        .await?;
+    // Whoever only signs in with a service would get a password that nobody asks for.
+    let services: Vec<_> = logins
+        .iter()
+        .filter(|_| member.password_hash.is_none())
+        .filter_map(|login| Service::named(&login.provider))
+        .collect();
+    let has_page = !services.is_empty() || !settings.reset_url.is_empty();
+    let Some(address) = member.email.filter(|_| has_page) else {
         return Ok(());
     };
     let now = Utc::now();
@@ -56,24 +69,38 @@ pub(crate) async fn send_link(
         token_hash: Set(hash_of(&token)),
         created_at: Set(now.into()),
         expires_at: Set(until.into()),
+        // Only counts, as nobody gets this link.
+        used_at: Set((!services.is_empty()).then(|| now.into())),
         ..Default::default()
     })
     .exec_without_returning(db)
     .await?;
-    let joint = if settings.reset_url.contains('?') { '&' } else { '?' };
     let locale = language.or(member.language);
     let korean = locale.as_deref().is_none_or(|code| code.starts_with("ko"));
     let nameless = if korean { "회원" } else { "member" };
-    let mail = Mail {
-        template: mails::RESET,
-        to: address,
-        locale,
-        values: vec![
-            (mails::NAME, MailText::Plain(member.name.unwrap_or_else(|| nameless.to_string()))),
-            (mails::LINK, MailText::Link(format!("{}{joint}token={token}", settings.reset_url))),
-        ],
-        until: Some(until),
-        person: Some(member.id),
+    let name = MailText::Plain(member.name.unwrap_or_else(|| nameless.to_string()));
+    let mail = if services.is_empty() {
+        let joint = if settings.reset_url.contains('?') { '&' } else { '?' };
+        let link = format!("{}{joint}token={token}", settings.reset_url);
+        Mail {
+            template: mails::RESET,
+            to: address,
+            locale,
+            values: vec![(mails::NAME, name), (mails::LINK, MailText::Link(link))],
+            until: Some(until),
+            person: Some(member.id),
+        }
+    } else {
+        let titles = services.into_iter().map(Service::title);
+        let titles: Vec<_> = titles.map(|own| if korean { own.ko } else { own.en }).collect();
+        Mail {
+            template: mails::SOCIAL,
+            to: address,
+            locale,
+            values: vec![(mails::NAME, name), (mails::SERVICES, MailText::Plain(titles.join(", ")))],
+            until: None,
+            person: Some(member.id),
+        }
     };
     mailer.send(db, mail).await
 }

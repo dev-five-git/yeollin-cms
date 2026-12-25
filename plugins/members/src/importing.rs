@@ -22,8 +22,9 @@ use yeollin_plugin::{yeollin_core::random_id, EventBus, JobContext, PluginError,
 use crate::{
     audit::MembersRegistered,
     digest::{Digester, Of},
+    joining::default_kind,
     leaving::let_back,
-    models::{accounts, barred, kinds, retired_usernames},
+    models::{accounts, barred, retired_usernames},
     rules::{self, email_key, Problem},
     settings::{MemberSettings, Usernames},
 };
@@ -524,11 +525,7 @@ async fn is_still_right(db: &DatabaseTransaction, findings: &Findings) -> Plugin
 }
 
 async fn insert(db: &DatabaseTransaction, findings: &Findings, by: &str) -> PluginResult<()> {
-    let kind = kinds::Entity::find()
-        .filter(kinds::Column::IsDefault.eq(true))
-        .one(db)
-        .await?
-        .ok_or_else(PluginError::internal)?;
+    let kind = default_kind(db).await?;
     let now = Utc::now().fixed_offset();
     for some in findings.people.chunks(NEW_AT_ONCE) {
         let members = some.iter().map(|own| accounts::ActiveModel {
@@ -561,6 +558,7 @@ mod tests {
     use yeollin_plugin::yeollin_core::migrate_core;
 
     use super::*;
+    use crate::models::kinds;
 
     async fn site() -> DatabaseConnection {
         let db = Database::connect("sqlite::memory:").await.unwrap();

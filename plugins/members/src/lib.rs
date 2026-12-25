@@ -4,6 +4,7 @@
 //! is where administrators look after them. Administrators are no members.
 
 mod audit;
+mod connections;
 mod consent;
 mod digest;
 mod erasing;
@@ -16,8 +17,11 @@ pub mod models;
 mod password;
 pub mod routes;
 mod rules;
+mod services;
 mod session;
 mod settings;
+mod social;
+mod visits;
 
 use sea_orm::{DatabaseConnection, EntityTrait, PaginatorTrait, Set};
 use yeollin_plugin::{yeollin_core::random_id, PluginJob};
@@ -45,15 +49,23 @@ yeollin_plugin::yeollin_plugin! {
         "/public/leave",
         "/public/forgot",
         "/public/reset",
+        "/public/social/start",
+        "/public/social/finish",
+        "/public/social/disconnect",
+        "/oauth/kakao",
+        "/oauth/naver",
+        "/oauth/google",
+        "/oauth/apple",
     ],
     on_init: initialize,
     runtime_storage: true,
     personal_data: true,
     needs: ["mail", "policies"],
-    mails: [mails::reset()],
+    mails: [mails::reset(), mails::social()],
     jobs: [
         PluginJob::new("erase members who left", erasing::PAUSE, erasing::run),
         PluginJob::new("forget files of new members", importing::PAUSE, importing::tidy),
+        PluginJob::new("forget people who did not join", importing::PAUSE, visits::tidy),
     ],
 }
 
@@ -78,3 +90,4 @@ pub use consent::{Answer, Asks};
 pub use finding::{LoginKind, MemberConditions, MemberRow, MemberStatus};
 pub use importing::ImportRow;
 pub use settings::{MemberSettings, Usernames};
+pub use social::Service;

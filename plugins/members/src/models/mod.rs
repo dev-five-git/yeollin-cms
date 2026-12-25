@@ -10,4 +10,5 @@ pub mod resets;
 pub mod restrictions;
 pub mod retired_usernames;
 pub mod salts;
+pub mod services;
 pub mod sessions;
