@@ -25,6 +25,8 @@ pub(crate) enum Problem {
     Obvious,
     /// It is the username or the email.
     SameAsAccount,
+    /// Someone else has it.
+    Taken,
 }
 
 /// As it is compared and stored. Older sites may have had capital letters.

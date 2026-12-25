@@ -21,6 +21,11 @@ pub struct Model {
     /// Digits only
     pub phone: Option<String>,
     pub password_hash: Option<String>,
+    /// Wrong passwords since the last right one
+    #[sea_orm(default_value = 0)]
+    pub failures: i32,
+    /// Nobody can sign in with a password before
+    pub locked_until: Option<DateTimeWithTimeZone>,
     #[sea_orm(indexed)]
     pub kind_id: String,
     /// That mails to the person are in

@@ -52,6 +52,19 @@
           "type": "text"
         },
         {
+          "comment": "Wrong passwords since the last right one",
+          "default": 0,
+          "name": "failures",
+          "nullable": false,
+          "type": "integer"
+        },
+        {
+          "comment": "Nobody can sign in with a password before",
+          "name": "locked_until",
+          "nullable": true,
+          "type": "timestamptz"
+        },
+        {
           "index": true,
           "name": "kind_id",
           "nullable": false,
@@ -485,7 +498,7 @@
     }
   ],
   "comment": "create members",
-  "created_at": "2026-12-25T06:49:59Z",
-  "id": "73612475-b5a4-4b2b-840a-137099d46092",
+  "created_at": "2026-12-25T06:58:21Z",
+  "id": "6f162f68-51dc-46c0-a227-9b6ebdbed58c",
   "version": 1
 }

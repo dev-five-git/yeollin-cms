@@ -52,6 +52,19 @@
       "nullable": true
     },
     {
+      "name": "failures",
+      "type": "integer",
+      "nullable": false,
+      "default": 0,
+      "comment": "Wrong passwords since the last right one"
+    },
+    {
+      "name": "locked_until",
+      "type": "timestamptz",
+      "nullable": true,
+      "comment": "Nobody can sign in with a password before"
+    },
+    {
       "name": "kind_id",
       "type": "text",
       "nullable": false,
