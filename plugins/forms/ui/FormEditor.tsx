@@ -269,7 +269,14 @@ function Editor({
             const known = (part: string) =>
               seen.find((item) => item.part === part)?.edit ??
               (isMine(part) ? now.edits[part] : undefined)
-            const base = parts.map((part) => [part, known(part)?.revision ?? 0])
+            // Also what is empty again, as in a new form.
+            const touched = new Set(
+              sent.flatMap((one) => changedParts(one, changes, languages)),
+            )
+            const base = [...touched].map((part) => [
+              part,
+              known(part)?.revision ?? 0,
+            ])
             return updateForm(id, since, Object.fromEntries(base))
           },
         })

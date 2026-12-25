@@ -239,10 +239,11 @@ export function MemberSettings() {
         })
       }
       if (inUse) setKindEdits({ ...kindEdits, deleted: [] })
-      const { failed, inUse: used, most } = text.kinds
+      const words = text.kinds
       // Someone else may have added some as well.
       const tooMany = code === 'TOO_MANY_KINDS'
-      showToast(inUse ? used : tooMany ? most : failed, 'error')
+      const problem = inUse ? words.inUse : tooMany ? words.most : words.refused
+      showToast(refused ? problem : words.failed, 'error')
       return false
     }
   }

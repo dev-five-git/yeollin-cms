@@ -62,7 +62,9 @@ const TEXT = {
       delete: 'Delete',
       down: 'Move down',
       edit: 'Edit',
-      failed: 'Could not save the kinds. Check that no two have the same name.',
+      failed: 'Could not save the kinds. Try again.',
+      refused:
+        'Could not save the kinds. Check that no two have the same name.',
       help: 'The list and the page of a member show the kind. With only one, they leave it out.',
       inUse: 'Could not save, as there are members of a kind that you deleted.',
       keep: {
@@ -284,7 +286,8 @@ const TEXT = {
       delete: '삭제',
       down: '아래로 옮기기',
       edit: '수정',
-      failed: '유형을 저장하지 못했습니다. 이름이 겹치지 않는지 확인하세요.',
+      failed: '유형을 저장하지 못했습니다. 다시 시도해 주세요.',
+      refused: '유형을 저장하지 못했습니다. 이름이 겹치지 않는지 확인하세요.',
       help: '회원 목록과 상세에 보이는 유형입니다. 유형이 1개뿐이면 회원 화면에서 유형 칸과 필터를 숨깁니다.',
       inUse: '지우려던 유형에 회원이 있어 저장하지 못했습니다.',
       keep: {
