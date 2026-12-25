@@ -1,0 +1,81 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/migration.schema.json",
+  "actions": [
+    {
+      "columns": [
+        {
+          "name": "id",
+          "nullable": false,
+          "primary_key": true,
+          "type": "text"
+        },
+        {
+          "comment": "By language",
+          "name": "names",
+          "nullable": false,
+          "type": "json"
+        },
+        {
+          "comment": "Order of the categories",
+          "default": 0,
+          "index": true,
+          "name": "place",
+          "nullable": false,
+          "type": "integer"
+        }
+      ],
+      "constraints": [],
+      "table": "question_categories",
+      "type": "create_table"
+    },
+    {
+      "columns": [
+        {
+          "comment": "The content entry with the question and its answer",
+          "name": "entry_id",
+          "nullable": false,
+          "primary_key": true,
+          "type": "text"
+        },
+        {
+          "comment": "Null for questions without a category",
+          "index": true,
+          "name": "category_id",
+          "nullable": true,
+          "type": "text"
+        },
+        {
+          "comment": "Order in the category",
+          "default": 0,
+          "name": "place",
+          "nullable": false,
+          "type": "integer"
+        },
+        {
+          "comment": "Goes up when someone chooses another category",
+          "default": 0,
+          "name": "options_edit",
+          "nullable": false,
+          "type": "integer"
+        },
+        {
+          "name": "options_edited_at",
+          "nullable": true,
+          "type": "timestamptz"
+        },
+        {
+          "name": "options_edited_by",
+          "nullable": true,
+          "type": "text"
+        }
+      ],
+      "constraints": [],
+      "table": "questions",
+      "type": "create_table"
+    }
+  ],
+  "comment": "create_faq",
+  "created_at": "2026-12-24T23:37:25Z",
+  "id": "da49596e-f3d0-4ac4-a223-8dc29eed6616",
+  "version": 1
+}

@@ -31,6 +31,8 @@ pub mod format;
 mod frontend;
 mod job;
 mod metadata;
+/// Names that people write in each language of the site, such as those of categories.
+pub mod names;
 mod order;
 mod period;
 mod settings_change;

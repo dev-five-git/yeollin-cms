@@ -1465,6 +1465,7 @@ dependencies = [
  "data-encoding",
  "example-memo-plugin",
  "example-plugin",
+ "faq",
  "forms",
  "hmac",
  "include_dir",
@@ -1510,6 +1511,22 @@ dependencies = [
  "serde",
  "serde_json",
  "vespera",
+ "yeollin-plugin",
+]
+
+[[package]]
+name = "faq"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "chrono",
+ "rstest",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "vespera",
+ "vespertide",
  "yeollin-plugin",
 ]
 

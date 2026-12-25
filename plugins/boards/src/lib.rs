@@ -6,7 +6,6 @@ mod audit;
 mod board;
 mod edits;
 pub mod models;
-mod names;
 mod options;
 mod post;
 mod post_response;
@@ -17,7 +16,7 @@ mod visibility;
 mod widgets;
 
 use sea_orm::DatabaseConnection;
-use yeollin_plugin::{yeollin_core::content_index, PluginJob};
+use yeollin_plugin::{names, yeollin_core::content_index, PluginJob};
 
 pub(crate) const PLUGIN_NAME: &str = "boards";
 /// The largest file that a board can take, and what surrounds it.

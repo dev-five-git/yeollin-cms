@@ -1,0 +1,45 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/model.schema.json",
+  "name": "questions",
+  "description": "What a question has besides its content",
+  "columns": [
+    {
+      "name": "entry_id",
+      "type": "text",
+      "nullable": false,
+      "primary_key": true,
+      "comment": "The content entry with the question and its answer"
+    },
+    {
+      "name": "category_id",
+      "type": "text",
+      "nullable": true,
+      "index": true,
+      "comment": "Null for questions without a category"
+    },
+    {
+      "name": "place",
+      "type": "integer",
+      "nullable": false,
+      "default": 0,
+      "comment": "Order in the category"
+    },
+    {
+      "name": "options_edit",
+      "type": "integer",
+      "nullable": false,
+      "default": 0,
+      "comment": "Goes up when someone chooses another category"
+    },
+    {
+      "name": "options_edited_at",
+      "type": "timestamptz",
+      "nullable": true
+    },
+    {
+      "name": "options_edited_by",
+      "type": "text",
+      "nullable": true
+    }
+  ]
+}

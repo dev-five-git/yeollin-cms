@@ -31,6 +31,7 @@ content = { path = "../../plugins/content" }
 webhooks = { path = "../../plugins/webhooks" }
 search = { path = "../../plugins/search" }
 forms = { path = "../../plugins/forms" }
+faq = { path = "../../plugins/faq" }
 banners = { path = "../../plugins/banners" }
 popups = { path = "../../plugins/popups" }
 boards = { path = "../../plugins/boards" }

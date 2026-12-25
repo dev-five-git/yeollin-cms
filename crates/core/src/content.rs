@@ -493,6 +493,13 @@ pub async fn has_content(db: &impl ConnectionTrait) -> Result<bool, sea_orm::DbE
     Ok(stored || count_content_in_trash(db).await? > 0)
 }
 
+/// Whether an entry is published, for the state of [`OwnContent`](crate::OwnContent) that
+/// visitors see for as long as it is.
+pub async fn is_published(db: &impl ConnectionTrait, id: &str) -> Result<bool, sea_orm::DbErr> {
+    let entry = content_entries::Entity::find_by_id(id).one(db).await?;
+    Ok(entry.is_some_and(|entry| entry.status == ContentStatus::Published.as_str()))
+}
+
 /// Shared CRUD implementation used by concrete generated collection handlers.
 #[derive(Clone)]
 pub struct ContentRepository<T> {

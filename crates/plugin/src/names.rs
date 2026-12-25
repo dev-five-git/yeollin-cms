@@ -3,25 +3,28 @@
 use std::collections::BTreeMap;
 
 use serde_json::Value;
-use yeollin_plugin::{yeollin_core::ContentLanguages, PluginError, PluginResult};
+use yeollin_core::ContentLanguages;
+
+use crate::{PluginError, PluginResult};
 
 const MAX_LETTERS: usize = 100;
 
 /// By the code of the language.
-pub(crate) type Names = BTreeMap<String, String>;
+pub type Names = BTreeMap<String, String>;
 
-pub(crate) fn read(stored: &Value) -> PluginResult<Names> {
+pub fn read(stored: &Value) -> PluginResult<Names> {
     serde_json::from_value(stored.clone()).map_err(unreadable)
 }
 
-pub(crate) fn unreadable(error: impl std::fmt::Display) -> PluginError {
-    tracing::error!(%error, "a board cannot be read or written");
+/// For everything that a plugin stores as JSON.
+pub fn unreadable(error: impl std::fmt::Display) -> PluginError {
+    tracing::error!(%error, "something stored cannot be read or written");
     PluginError::internal()
 }
 
 /// `names` with what someone wrote. An empty name is removed, which the default
 /// language cannot do without.
-pub(crate) fn change(
+pub fn change(
     mut names: Names,
     changes: Names,
     languages: &ContentLanguages,
@@ -56,17 +59,27 @@ pub(crate) fn change(
 }
 
 /// The name for administrators. The site may have another default language by now.
-pub(crate) fn shown<'a>(names: &'a Names, languages: &ContentLanguages) -> &'a str {
+pub fn shown<'a>(names: &'a Names, languages: &ContentLanguages) -> &'a str {
     names
         .get(&languages.default)
         .or_else(|| names.values().next())
         .map_or("", String::as_str)
 }
 
+/// The name for visitors. The default language stands in for a missing one.
+pub fn shown_in<'a>(
+    names: &'a Names,
+    languages: &ContentLanguages,
+    locale: Option<&str>,
+) -> &'a str {
+    let own = locale.and_then(|locale| names.get(locale));
+    own.map_or_else(|| shown(names, languages), String::as_str)
+}
+
 #[cfg(test)]
 mod tests {
     use rstest::rstest;
-    use yeollin_plugin::yeollin_core::ContentLanguage;
+    use yeollin_core::ContentLanguage;
 
     use super::*;
 
@@ -113,5 +126,14 @@ mod tests {
     #[case(&[] as &[_], "")]
     fn shows_a_name(#[case] pairs: &[(&str, &str)], #[case] expected: &str) {
         assert_eq!(shown(&names(pairs), &languages()), expected);
+    }
+
+    #[rstest]
+    #[case::default(None, "공지")]
+    #[case::other(Some("en"), "Notices")]
+    #[case::missing(Some("ja"), "공지")]
+    fn shows_a_name_to_visitors(#[case] locale: Option<&str>, #[case] expected: &str) {
+        let names = names(&[("en", "Notices"), ("ko", "공지")]);
+        assert_eq!(shown_in(&names, &languages(), locale), expected);
     }
 }

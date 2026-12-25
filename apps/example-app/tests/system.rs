@@ -6189,6 +6189,263 @@ async fn assembled_system_tells_webhooks_where_banners_went() {
 }
 
 #[tokio::test]
+async fn assembled_system_answers_frequent_questions() {
+    use reqwest::Method;
+    use serde_json::json;
+
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let (admin, _) = sign_in(&client, &server, ADMIN).await;
+    add_user(&client, &server, &admin, "member").await;
+    let (member, _) = sign_in(&client, &server, "member").await;
+    let send = async |method: Method, path: &str, token: &str, body: Value| {
+        let request = client.request(method, server.url(path)).bearer_auth(token).json(&body);
+        let response = request.send().await.unwrap();
+        (response.status().as_u16(), response.json::<Value>().await.unwrap_or_default())
+    };
+    let done = async |method: Method, path: &str, token: &str, body: Value| {
+        let (code, answer) = send(method, path, token, body).await;
+        assert_eq!(code, 200, "{path}: {answer}");
+        answer
+    };
+    let refused = async |method: Method, path: &str, token: &str, body: Value| {
+        let (code, answer) = send(method, path, token, body).await;
+        (code, answer["code"].as_str().unwrap_or_default().to_string())
+    };
+    // Without an account.
+    let ask = async |query: &str| {
+        let path = format!("/api/faq/public{query}");
+        let response = client.get(server.url(&path)).send().await.unwrap();
+        assert_eq!(response.status(), 200, "{query}");
+        response.json::<Value>().await.unwrap()
+    };
+    let all = |answer: &Value, key: &str| {
+        let questions = answer["questions"].as_array().unwrap().iter();
+        questions.map(|question| question[key].clone()).collect::<Vec<_>>()
+    };
+    let english = json!({ "languages": [{ "code": "en", "public": true }] });
+    done(Method::PATCH, "/api/site/settings", &admin, english).await;
+    assert_eq!(ask("").await, json!({ "categories": [], "questions": [] }));
+
+    // Only administrators change the categories.
+    let categories = "/api/faq/categories";
+    let names = json!({ "names": { "ko": "이용 안내", "en": "Visiting" } });
+    assert_eq!(send(Method::POST, categories, &member, names.clone()).await.0, 403);
+    let visiting = done(Method::POST, categories, &admin, names.clone()).await["id"].clone();
+    let members = json!({ "names": { "ko": "회원" } });
+    let members = done(Method::POST, categories, &admin, members).await["id"].clone();
+    for (names, expected) in [
+        (names, (409, "DUPLICATE_CATEGORY")),
+        (json!({ "names": { "en": "Tickets" } }), (400, "NAME_REQUIRED")),
+    ] {
+        let (code, reason) = refused(Method::POST, categories, &admin, names).await;
+        assert_eq!((code, reason.as_str()), expected);
+    }
+    let at_members = format!("{categories}/{}", members.as_str().unwrap());
+    let at_visiting = format!("{categories}/{}", visiting.as_str().unwrap());
+
+    // Only a private question can be without an answer.
+    let faq = "/api/faq";
+    let answer = |words: &str| json!({ "answer": { "html": format!("<p>{words}</p>") } });
+    for (question, expected) in [
+        (json!({ "title": " ", "public": false }), (400, "INCOMPLETE")),
+        (json!({ "title": "환불", "public": true }), (400, "INCOMPLETE")),
+        (json!({ "title": "환불", "public": false, "categoryId": "gone" }), (404, "UNKNOWN_CATEGORY")),
+    ] {
+        let (code, reason) = refused(Method::POST, faq, &member, question.clone()).await;
+        assert_eq!((code, reason.as_str()), expected, "{question}");
+    }
+    let mut made = vec![];
+    for (title, category, public) in [
+        ("기타", json!(""), true),
+        ("관람료", visiting.clone(), true),
+        ("환불", members.clone(), false),
+        ("주차", visiting.clone(), true),
+    ] {
+        let fields = if public { answer(title) } else { json!({}) };
+        let question = json!({ "title": title, "fields": fields, "categoryId": category, "public": public });
+        let question = done(Method::POST, faq, &member, question).await;
+        assert_eq!(question["public"], public);
+        made.push((question["id"].clone(), format!("{faq}/{}", question["id"].as_str().unwrap())));
+    }
+    let [_, (fee, at_fee), (_, at_refund), (parking, at_parking)] = &made[..] else { unreachable!() };
+
+    // Visitors get them by category. Those without one come last.
+    let shown = ask("").await;
+    assert_eq!(all(&shown, "question"), ["관람료", "주차", "기타"]);
+    assert_eq!(
+        shown["categories"],
+        json!([{ "id": visiting, "name": "이용 안내" }, { "id": members, "name": "회원" }])
+    );
+    assert_eq!(
+        shown["questions"][0],
+        json!({
+            "id": fee, "categoryId": visiting, "question": "관람료",
+            "answer": { "html": "<p>관람료</p>" }, "locale": "ko", "translated": true,
+        })
+    );
+    assert_eq!(shown["questions"][2]["categoryId"], Value::Null);
+    let list = async |query: &str| done(Method::GET, &format!("{faq}{query}"), &member, Value::Null).await;
+    let listed = list("").await;
+    assert_eq!(all(&listed, "title"), ["관람료", "주차", "환불", "기타"]);
+    assert_eq!(all(&listed, "place"), [1, 2, 1, 1]);
+    let counted = |category: usize| listed["categories"][category]["questions"].clone();
+    assert_eq!((counted(0), counted(1), &listed["uncategorized"]), (2.into(), 1.into(), &1.into()));
+    let of_visiting = format!("?category={}", visiting.as_str().unwrap());
+    let narrowed: [(&str, &[&str]); 4] = [
+        (&of_visiting, &["관람료", "주차"]),
+        ("?category=none", &["기타"]),
+        ("?search=주", &["주차"]),
+        ("?incomplete=en&pageSize=3&page=2", &["기타"]),
+    ];
+    for (query, titles) in narrowed {
+        assert_eq!(all(&list(query).await, "title"), titles, "{query}");
+    }
+    assert_eq!(all(&list("?search=주차").await, "place"), [2], "as without the search");
+    let gone = refused(Method::GET, "/api/faq?category=gone", &member, Value::Null).await;
+    assert_eq!(gone, (404, "UNKNOWN_CATEGORY".into()));
+
+    // The order of the questions, and the one of the categories.
+    let up = json!({ "up": true });
+    for (at, moved) in [(at_fee, false), (at_parking, true)] {
+        let answer = done(Method::POST, &format!("{at}/move"), &member, up.clone()).await;
+        assert_eq!(answer["moved"], moved);
+    }
+    assert_eq!(all(&ask("").await, "question"), ["주차", "관람료", "기타"]);
+    let public = json!({ "public": true });
+    let unanswered = refused(Method::PUT, at_refund, &member, public).await;
+    assert_eq!(unanswered, (400, "INCOMPLETE".into()));
+    let answered = json!({ "public": true, "fields": answer("환불") });
+    assert_eq!(done(Method::PUT, at_refund, &member, answered).await["public"], true);
+    let move_members = format!("{at_members}/move");
+    assert_eq!(send(Method::POST, &move_members, &member, up.clone()).await.0, 403);
+    done(Method::POST, &move_members, &admin, up).await;
+    assert_eq!(all(&ask("").await, "question"), ["환불", "주차", "관람료", "기타"]);
+
+    // One that goes to another category comes last there.
+    let elsewhere = json!({ "categoryId": members });
+    let moved = done(Method::PUT, at_parking, &member, elsewhere).await;
+    assert_eq!((&moved["categoryId"], &moved["place"]), (&members, &2.into()));
+    let stale = json!({ "categoryId": "", "base": { "options": 0 } });
+    let stale = refused(Method::PUT, at_parking, &member, stale).await;
+    assert_eq!(stale, (409, "EDIT_CONFLICT".into()));
+
+    // Whoever hides a question can take its answer away as well.
+    let blank = json!({ "fields": {} });
+    let blank = refused(Method::PUT, at_fee, &member, blank).await;
+    assert_eq!(blank, (400, "INCOMPLETE".into()));
+    let hidden = json!({ "public": false, "fields": {} });
+    assert_eq!(done(Method::PUT, at_fee, &member, hidden).await["public"], false);
+    assert_eq!(all(&ask("").await, "question"), ["환불", "주차", "기타"]);
+
+    // Languages share the category, which outdates no translation.
+    let translated = format!("{at_parking}/translations/en");
+    let mut translation = json!({ "title": "Parking", "fields": answer("Parking"), "complete": false });
+    done(Method::PUT, &translated, &member, translation.clone()).await;
+    assert_eq!(all(&ask("?locale=en").await, "question"), ["환불", "주차", "기타"]);
+    translation["complete"] = true.into();
+    done(Method::PUT, &translated, &member, translation).await;
+    let shown = ask("?locale=en").await;
+    assert_eq!(all(&shown, "question"), ["환불", "Parking", "기타"]);
+    assert_eq!(all(&shown, "translated"), [false, true, false]);
+    let names = [&shown["categories"][0]["name"], &shown["categories"][1]["name"]];
+    assert_eq!(names, ["회원", "Visiting"], "the default language stands in");
+    let state = |question: &Value| question["languages"][1]["state"].clone();
+    let back = json!({ "categoryId": visiting });
+    let back = done(Method::PUT, at_parking, &member, back).await;
+    assert_eq!((state(&back), &back["place"]), ("complete".into(), &2.into()));
+    let renamed = json!({ "title": "주차장" });
+    let renamed = done(Method::PUT, at_parking, &member, renamed).await;
+    assert_eq!(state(&renamed), "outdated");
+    let empty = json!({ "missingTranslation": "empty" });
+    done(Method::PATCH, "/api/site/settings", &admin, empty).await;
+    assert_eq!(all(&ask("?locale=en").await, "question"), ["Parking"]);
+
+    // Questions stay when their category goes.
+    assert_eq!(send(Method::DELETE, &at_members, &member, Value::Null).await.0, 403);
+    let deleted = done(Method::DELETE, &at_members, &admin, Value::Null).await;
+    assert_eq!(deleted["questions"], 1);
+    assert_eq!(all(&ask("").await, "question"), ["주차장", "기타", "환불"]);
+
+    // From the trash, a question comes back private, and without a category that is gone.
+    let restored = async || {
+        let back = json!({ "ids": [parking] });
+        let answer = done(Method::POST, "/api/trash/restore", &admin, back).await;
+        assert_eq!(answer["restored"], json!([parking]));
+        done(Method::GET, at_parking, &member, Value::Null).await
+    };
+    done(Method::DELETE, at_parking, &member, Value::Null).await;
+    assert_eq!(all(&ask("").await, "question"), ["기타", "환불"]);
+    let question = restored().await;
+    assert_eq!((&question["public"], &question["categoryId"]), (&false.into(), &visiting));
+    assert_eq!(question["place"], 2, "below the others");
+    assert_eq!(all(&ask("").await, "question"), ["기타", "환불"]);
+    done(Method::DELETE, at_parking, &member, Value::Null).await;
+    done(Method::DELETE, &at_visiting, &admin, Value::Null).await;
+    assert_eq!(restored().await["categoryId"], Value::Null);
+    assert_eq!(all(&list("").await, "title"), ["기타", "환불", "관람료", "주차장"]);
+    let found = done(Method::GET, "/api/search?q=환불", &member, Value::Null).await;
+    assert_eq!(found["total"], 1, "{found}");
+}
+
+#[tokio::test]
+async fn assembled_system_tells_webhooks_of_public_questions() {
+    use reqwest::Method;
+    use serde_json::json;
+
+    let mut receiver = start_webhook_receiver().await;
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let (admin, _) = sign_in(&client, &server, ADMIN).await;
+    let done = async |method: Method, path: &str, body: Value| {
+        let request = client.request(method, server.url(path)).bearer_auth(&admin).json(&body);
+        let response = request.send().await.unwrap();
+        let (code, answer) = (response.status().as_u16(), response.json::<Value>().await.unwrap());
+        assert_eq!(code, 200, "{path}: {answer}");
+        answer
+    };
+    let answer = |words: &str| json!({ "answer": { "html": format!("<p>{words}</p>") } });
+    let mut questions = vec![];
+    for (title, public) in [("관람료", true), ("주차", false)] {
+        let question = json!({ "title": title, "fields": answer(title), "public": public });
+        let question = done(Method::POST, "/api/faq", question).await;
+        questions.push(format!("/api/faq/{}", question["id"].as_str().unwrap()));
+    }
+    let parking = &questions[1];
+    let webhook = json!({
+        "name": "사이트", "url": receiver.url, "secret": "0123456789abcdef0123456789abcdef",
+        "eventNames": ["content.deleted", "content.published", "content.unpublished", "content.updated"],
+        "allowPrivateNetworks": true,
+    });
+    done(Method::POST, "/api/webhooks", webhook).await;
+    let mut told = async || {
+        let message = tokio::time::timeout(Duration::from_secs(5), receiver.captured.recv());
+        let message = message.await.expect("a webhook in time").unwrap();
+        let message: Value = serde_json::from_slice(&message.body).unwrap();
+        let content = message["payload"]["content"].clone();
+        assert_eq!((&content["collection"], content.get("slug")), (&"faq".into(), None));
+        (message["name"].as_str().unwrap().to_string(), content)
+    };
+
+    // One save is one message, and nobody outside gets what someone wrote while hiding it.
+    let title = "주차할 수 있나요?";
+    done(Method::PUT, parking, json!({ "title": "주차 안내", "fields": answer("준비 중") })).await;
+    done(Method::PUT, parking, json!({ "title": title, "fields": answer("지하"), "public": true })).await;
+    let (name, content) = told().await;
+    assert_eq!((name.as_str(), &content["title"]), ("content.published", &title.into()));
+    assert_eq!(content["fields"], answer("지하"));
+    done(Method::POST, &format!("{parking}/move"), json!({ "up": true })).await;
+    assert_eq!(told().await.0, "content.updated");
+    done(Method::PUT, parking, json!({ "public": false, "fields": answer("공사 중") })).await;
+    let (name, content) = told().await;
+    assert_eq!((name.as_str(), content.get("fields")), ("content.unpublished", None));
+    done(Method::PUT, parking, json!({ "public": true })).await;
+    assert_eq!(told().await.0, "content.published", "and nothing in between");
+    done(Method::DELETE, parking, Value::Null).await;
+    assert_eq!(told().await.0, "content.deleted");
+}
+
+#[tokio::test]
 async fn assembled_system_keeps_deleted_things_in_the_trash() {
     use reqwest::{multipart, Method};
 
@@ -6257,7 +6514,7 @@ async fn assembled_system_keeps_deleted_things_in_the_trash() {
     let newest = &listed["items"][0];
     assert_eq!((&newest["name"], &newest["deletedBy"]), (&"logo.png".into(), &"haneul".into()));
     let kinds: Vec<_> = listed["kinds"].as_array().unwrap().iter().map(|kind| &kind["name"]).collect();
-    assert_eq!(kinds, ["content.pages", "boards", "content.posts", "content.banners", "content.popups", "media"]);
+    assert_eq!(kinds, ["content.pages", "content.faq", "boards", "content.posts", "content.banners", "content.popups", "media"]);
     for (query, name) in [("kind=content.pages", "소개"), ("search=LOGO", "logo.png"), ("order=asc", "소개")] {
         let (_, found) = send(Method::GET, &format!("{trash}?{query}"), &admin, Value::Null).await;
         assert_eq!(found["items"][0]["name"], name, "{query}");
