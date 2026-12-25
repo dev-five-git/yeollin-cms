@@ -6,15 +6,17 @@ use axum::{
     http::{header::AUTHORIZATION, HeaderMap},
     Extension, Json,
 };
+use chrono::NaiveDate;
 use sea_orm::{ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, QueryOrder, Set};
 use serde::{Deserialize, Serialize};
+use site::Clock;
 use vespera::Schema;
 use yeollin_plugin::{EventBus, Mailer, PluginError, PluginResult};
 
 use crate::{
     digest::{Digester, Of},
     joining::{Entered, Prepared, Problems},
-    leaving::{barred_until, leave, Leaving, Traces},
+    leaving::{barred_until, last_day, leave, Leaving, Traces},
     models::{accounts, kinds, logins, sessions},
     password,
     rules::{self, email_key, Problem, MIN_PASSWORD_CHARS},
@@ -43,7 +45,7 @@ pub struct JoinRequest {
     pub phone: Option<String>,
     pub password: Option<String>,
     /// The person has said to be 14 or older. Nobody can join without it.
-    pub is_adult: Option<bool>,
+    pub is_fourteen_or_older: Option<bool>,
     /// Language of mails to the person.
     pub locale: Option<String>,
     /// To stay signed in for 30 days after the last visit instead of 12 hours.
@@ -64,8 +66,9 @@ pub struct SignInRequest {
 #[serde(rename_all = "camelCase")]
 pub struct RestrictionNotice {
     pub reason: String,
+    /// Last day on which the person cannot sign in, as the clocks of the site count days.
     /// Nothing without an end.
-    pub ends_at: Option<String>,
+    pub until: Option<NaiveDate>,
 }
 
 /// Either a session or a restriction.
@@ -232,7 +235,7 @@ pub async fn join_site(
         email: request.email.unwrap_or_default(),
         phone: request.phone.unwrap_or_default(),
         password: request.password.unwrap_or_default(),
-        is_adult: request.is_adult.unwrap_or_default(),
+        is_fourteen_or_older: request.is_fourteen_or_older.unwrap_or_default(),
         language: request.locale,
     }
     .check()
@@ -267,10 +270,11 @@ pub async fn sign_in_member(
     let password = request.password.unwrap_or_default();
     match session::check_password(db, member.as_ref(), &password).await? {
         Err(Refused::Restricted(own)) => {
+            let clock = Clock::read(db).await?;
             return Ok(Json(SignedInResponse {
                 restriction: Some(RestrictionNotice {
                     reason: own.reason,
-                    ends_at: own.ends_at.map(|end| end.to_rfc3339()),
+                    until: own.ends_at.map(|end| last_day(&clock, end)),
                 }),
                 ..Default::default()
             }));
@@ -413,6 +417,7 @@ pub async fn change_member_email(
         .filter(accounts::Column::Id.eq(&member.id))
         .exec(transaction.connection())
         .await?;
+    password::end_links(transaction.connection(), &member.id).await?;
     transaction.commit().await?;
     member.email = Some(email);
     Ok(Json(shown(db, member).await?))
@@ -449,6 +454,7 @@ pub async fn change_member_password(
 #[vespera::route(post, path = "/leave", tags = ["members"])]
 pub async fn leave_site(
     Extension(events): Extension<EventBus>,
+    Extension(mailer): Extension<Mailer>,
     headers: HeaderMap,
     Json(request): Json<LeaveRequest>,
 ) -> Result<Json<DoneResponse>, PluginError> {
@@ -459,7 +465,7 @@ pub async fn leave_site(
     let traces = Traces::of(db, &Digester::of_site(db).await?, &member, &leaving).await?;
 
     let transaction = events.begin().await?;
-    leave(transaction.connection(), &member, leaving, traces, None).await?;
+    leave(transaction.connection(), mailer, &member, leaving, traces, None).await?;
     transaction.commit().await?;
     Ok(done())
 }

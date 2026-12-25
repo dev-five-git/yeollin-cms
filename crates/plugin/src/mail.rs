@@ -213,12 +213,22 @@ pub struct Mail {
     /// When it is of no use anymore, such as with a link that works for half an hour. Nobody
     /// can send such a mail again by hand.
     pub until: Option<DateTime<Utc>>,
+    /// Random ID of the person at the plugin that sends it, for [`Mailer::forget`]. Not for
+    /// mails to administrators.
+    pub person: Option<String>,
 }
 
 /// Takes a mail as part of a transaction, and sends it once that is done.
 pub type TakeMail = for<'a> fn(
     &'a DatabaseTransaction,
     Mail,
+)
+    -> Pin<Box<dyn Future<Output = Result<(), PluginError>> + Send + 'a>>;
+
+/// Forgets every mail to someone, by the `person` of the mails.
+pub type ForgetMails = for<'a> fn(
+    &'a DatabaseTransaction,
+    &'a str,
 )
     -> Pin<Box<dyn Future<Output = Result<(), PluginError>> + Send + 'a>>;
 
@@ -244,6 +254,7 @@ pub type TellMailState = for<'a> fn(
 #[derive(Clone, Copy)]
 pub struct MailCarrier {
     pub take: TakeMail,
+    pub forget: ForgetMails,
     pub state: TellMailState,
 }
 
@@ -265,6 +276,15 @@ impl Mailer {
     pub async fn send(&self, db: &DatabaseTransaction, mail: Mail) -> Result<(), PluginError> {
         match self.0 {
             Some(carrier) => (carrier.take)(db, mail).await,
+            None => Ok(()),
+        }
+    }
+
+    /// Delete every mail to someone from the history, also those to an address that the person
+    /// had before, and those that still wait. For plugins that erase what they know.
+    pub async fn forget(&self, db: &DatabaseTransaction, person: &str) -> Result<(), PluginError> {
+        match self.0 {
+            Some(carrier) => (carrier.forget)(db, person).await,
             None => Ok(()),
         }
     }

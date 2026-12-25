@@ -154,6 +154,7 @@ pub(crate) async fn save(
                     (mails::LINK, MailText::AdminPage(page)),
                 ],
                 until: None,
+                person: None,
             };
             mailer.send(transaction.connection(), mail).await?;
         }

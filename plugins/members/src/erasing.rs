@@ -28,7 +28,7 @@ pub(crate) async fn run(context: JobContext) -> anyhow::Result<()> {
             let left_at = member.left_at.unwrap_or_else(|| clock.now.into());
             let transaction = context.db.begin().await?;
             let leaving = Leaving { left_at, erase_at: None, barred_until: None };
-            erase(&transaction, &member.id, leaving).await?;
+            erase(&transaction, context.mailer, &member.id, leaving).await?;
             transaction.commit().await?;
         }
         // These are of no use anymore, and say that someone was here.

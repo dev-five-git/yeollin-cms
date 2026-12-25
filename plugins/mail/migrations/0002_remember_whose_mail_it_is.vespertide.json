@@ -1,0 +1,30 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/migration.schema.json",
+  "actions": [
+    {
+      "column": {
+        "comment": "Random ID of the recipient at the plugin that sent it. Null for administrators",
+        "name": "person",
+        "nullable": true,
+        "type": "text"
+      },
+      "fill_with": null,
+      "table": "messages",
+      "type": "add_column"
+    },
+    {
+      "constraint": {
+        "columns": [
+          "person"
+        ],
+        "type": "index"
+      },
+      "table": "messages",
+      "type": "add_constraint"
+    }
+  ],
+  "comment": "remember whose mail it is",
+  "created_at": "2026-12-25T07:43:34Z",
+  "id": "dbd1d12f-7f9c-4d96-ba5c-c8066f7ad4e8",
+  "version": 2
+}

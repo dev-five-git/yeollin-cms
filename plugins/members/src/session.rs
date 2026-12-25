@@ -7,7 +7,10 @@ use std::sync::LazyLock;
 
 use chrono::{DateTime, Duration, FixedOffset, Utc};
 use data_encoding::HEXLOWER;
-use sea_orm::{ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, Set};
+use sea_orm::{
+    sea_query::{CaseStatement, Expr},
+    ColumnTrait, Condition, ConnectionTrait, EntityTrait, QueryFilter, Set,
+};
 use sha2::{Digest, Sha256};
 use yeollin_auth::{hash_password, verify_password};
 use yeollin_plugin::{PluginError, PluginResult};
@@ -54,18 +57,23 @@ pub(crate) enum Refused {
 ///
 /// Failures count for the member and not for an address: the server of a site may ask for
 /// all of its visitors.
+///
+/// Not for use in a transaction, which would hide an attempt from others until it is over.
 pub(crate) async fn check_password(
     db: &impl ConnectionTrait,
     member: Option<&accounts::Model>,
     password: &str,
 ) -> PluginResult<Result<(), Refused>> {
     let now = Utc::now().fixed_offset();
-    let locked = |own: &accounts::Model| own.locked_until.is_some_and(|until| until > now);
-    if member.is_some_and(locked) {
-        return Ok(Err(Refused::Locked));
+    let member = member.filter(|own| own.password_hash.is_some());
+    let mut left = 0;
+    if let Some(member) = member {
+        match take_attempt(db, &member.id, now).await? {
+            Some(attempts) => left = attempts,
+            None => return Ok(Err(Refused::Locked)),
+        }
     }
     let hash = member.and_then(|own| own.password_hash.clone());
-    let known = hash.is_some();
     let password = password.to_string();
     let right = tokio::task::spawn_blocking(move || {
         let hash = hash.or_else(|| NOBODYS.clone())?;
@@ -74,24 +82,57 @@ pub(crate) async fn check_password(
     .await
     .map_err(|_| PluginError::internal())?
     .unwrap_or(false);
-    let Some(member) = member.filter(|_| known) else {
+    let Some(member) = member else {
         return Ok(Err(Refused::Wrong));
     };
     if !right {
-        let failures = member.failures + 1;
-        let full = failures >= MAX_FAILURES;
-        change(db, &member.id, accounts::ActiveModel {
-            failures: Set(if full { 0 } else { failures }),
-            locked_until: Set(full.then(|| now + Duration::minutes(i64::from(LOCK_MINUTES)))),
-            ..Default::default()
-        })
-        .await?;
-        return Ok(Err(if full { Refused::Locked } else { Refused::Wrong }));
+        return Ok(Err(if left == 0 { Refused::Locked } else { Refused::Wrong }));
     }
+    change(db, &member.id, accounts::ActiveModel {
+        failures: Set(0),
+        locked_until: Set(None),
+        ..Default::default()
+    })
+    .await?;
     match restriction_of(db, &member.id, now).await? {
         Some(restriction) => Ok(Err(Refused::Restricted(restriction))),
         None => Ok(Ok(())),
     }
+}
+
+/// Spend one attempt before the password is checked, and tell how many are left. Nothing if
+/// there are none, and for as long as the lock lasts.
+///
+/// The database adds to what it has at that moment. Many guesses at once would otherwise all
+/// begin with the same number, and count as one.
+async fn take_attempt(
+    db: &impl ConnectionTrait,
+    member_id: &str,
+    now: DateTime<FixedOffset>,
+) -> PluginResult<Option<i32>> {
+    let failures = || Expr::col(accounts::Column::Failures);
+    // A lock that is over leaves its failures behind.
+    let count = CaseStatement::new()
+        .case(failures().gte(MAX_FAILURES), 1)
+        .finally(failures().add(1));
+    let lock = CaseStatement::new()
+        .case(failures().eq(MAX_FAILURES - 1), now + Duration::minutes(i64::from(LOCK_MINUTES)))
+        .finally(None::<DateTime<FixedOffset>>);
+    let open = Condition::any()
+        .add(accounts::Column::LockedUntil.is_null())
+        .add(accounts::Column::LockedUntil.lte(now));
+    let taken = accounts::Entity::update_many()
+        .col_expr(accounts::Column::Failures, count.into())
+        .col_expr(accounts::Column::LockedUntil, lock.into())
+        .filter(accounts::Column::Id.eq(member_id))
+        .filter(open)
+        .exec(db)
+        .await?;
+    if taken.rows_affected == 0 {
+        return Ok(None);
+    }
+    let own = accounts::Entity::find_by_id(member_id).one(db).await?;
+    Ok(own.map(|own| (MAX_FAILURES - own.failures).max(0)))
 }
 
 /// Let someone in. Answers the token, which nobody can read again.
@@ -176,15 +217,15 @@ async fn change(
 
 #[cfg(test)]
 mod tests {
-    use sea_orm::Database;
+    use sea_orm::{Database, DatabaseConnection};
     use yeollin_plugin::yeollin_core::migrate_core;
 
     use super::*;
 
     const PASSWORD: &str = "blue-door 27";
 
-    #[tokio::test]
-    async fn many_guesses_at_once_count_one_by_one() {
+    /// A site with one member.
+    async fn site() -> DatabaseConnection {
         let db = Database::connect("sqlite::memory:").await.unwrap();
         migrate_core(&db).await.unwrap();
         vespertide::vespertide_migration!(&db).await.unwrap();
@@ -198,20 +239,45 @@ mod tests {
         .exec_without_returning(&db)
         .await
         .unwrap();
-        let sky = accounts::Entity::find_by_id("sky").one(&db).await.unwrap().unwrap();
+        db
+    }
 
+    async fn sky(db: &DatabaseConnection) -> accounts::Model {
+        accounts::Entity::find_by_id("sky").one(db).await.unwrap().unwrap()
+    }
+
+    #[tokio::test]
+    async fn many_guesses_at_once_count_one_by_one() {
+        let db = site().await;
+        let member = sky(&db).await;
         let mut guesses = tokio::task::JoinSet::new();
         for number in 0..10 {
-            let (db, sky) = (db.clone(), sky.clone());
+            let (db, member) = (db.clone(), member.clone());
             guesses.spawn(async move {
-                check_password(&db, Some(&sky), &format!("guess {number}")).await.unwrap()
+                check_password(&db, Some(&member), &format!("guess {number}")).await.unwrap()
             });
         }
         let answers = guesses.join_all().await;
         let checked = answers.iter().filter(|own| matches!(own, Err(Refused::Wrong))).count();
         assert!(checked < 5, "{checked} guesses were told to be wrong");
-        let sky = accounts::Entity::find_by_id("sky").one(&db).await.unwrap().unwrap();
-        let answer = check_password(&db, Some(&sky), PASSWORD).await.unwrap();
+        let answer = check_password(&db, Some(&sky(&db).await), PASSWORD).await.unwrap();
         assert!(matches!(answer, Err(Refused::Locked)), "{answer:?}");
+    }
+
+    #[tokio::test]
+    async fn attempts_come_back_with_the_right_password_or_after_the_lock() {
+        let db = site().await;
+        let now = Utc::now().fixed_offset();
+        for left in [4, 3] {
+            assert_eq!(take_attempt(&db, "sky", now).await.unwrap(), Some(left));
+        }
+        assert!(check_password(&db, Some(&sky(&db).await), PASSWORD).await.unwrap().is_ok());
+        for left in [4, 3, 2, 1, 0] {
+            assert_eq!(take_attempt(&db, "sky", now).await.unwrap(), Some(left));
+        }
+        let minutes = |minutes: i64| now + Duration::minutes(minutes);
+        assert_eq!(take_attempt(&db, "sky", minutes(4)).await.unwrap(), None);
+        assert_eq!(take_attempt(&db, "sky", minutes(5)).await.unwrap(), Some(4));
+        assert_eq!(take_attempt(&db, "sky", minutes(5)).await.unwrap(), Some(3));
     }
 }

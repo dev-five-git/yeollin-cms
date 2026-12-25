@@ -52,7 +52,7 @@ pub(crate) async fn send_link(
     let token = new_token();
     let until = now + USEFUL;
     resets::Entity::insert(resets::ActiveModel {
-        member_id: Set(member.id),
+        member_id: Set(member.id.clone()),
         token_hash: Set(hash_of(&token)),
         created_at: Set(now.into()),
         expires_at: Set(until.into()),
@@ -73,6 +73,7 @@ pub(crate) async fn send_link(
             (mails::LINK, MailText::Link(format!("{}{joint}token={token}", settings.reset_url))),
         ],
         until: Some(until),
+        person: Some(member.id),
     };
     mailer.send(db, mail).await
 }
@@ -115,11 +116,18 @@ pub(crate) async fn change(
         .filter(accounts::Column::Id.eq(member_id))
         .exec(db)
         .await?;
+    end_links(db, member_id).await?;
+    sign_out(db, member_id).await
+}
+
+/// No link that was sent before works anymore. The one of an address that the person has
+/// given up may be read by someone else.
+pub(crate) async fn end_links(db: &impl ConnectionTrait, member_id: &str) -> PluginResult<()> {
     resets::Entity::update_many()
         .set(resets::ActiveModel { used_at: Set(Some(Utc::now().into())), ..Default::default() })
         .filter(resets::Column::MemberId.eq(member_id))
         .filter(resets::Column::UsedAt.is_null())
         .exec(db)
         .await?;
-    sign_out(db, member_id).await
+    Ok(())
 }

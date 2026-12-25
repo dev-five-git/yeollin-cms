@@ -4,15 +4,17 @@
 //! day on which the rest is erased, and a restored backup from before. No table has a key
 //! that deletes rows of others, so [`erase`] has to know every table with members.
 
-use chrono::{DateTime, Duration, FixedOffset, Utc};
+use chrono::{DateTime, Duration, FixedOffset, NaiveDate, Utc};
 use sea_orm::{
     sea_query::{Expr, OnConflict},
-    ColumnTrait, Condition, ConnectionTrait, EntityTrait, QueryFilter, QueryOrder, Set,
+    ColumnTrait, Condition, ConnectionTrait, DatabaseTransaction, EntityTrait, QueryFilter,
+    QueryOrder, Set,
 };
 use serde::{Deserialize, Serialize};
+use site::Clock;
 use yeollin_plugin::{
     yeollin_core::{random_id, Erasure},
-    PluginError, PluginResult,
+    Mailer, PluginError, PluginResult,
 };
 
 use crate::{
@@ -58,6 +60,12 @@ impl Leaving {
             }),
         })
     }
+}
+
+/// The last day before that moment, which is the first of the day after. People say until
+/// when something lasts, and not when the next day begins.
+pub(crate) fn last_day(clock: &Clock, end: DateTime<FixedOffset>) -> NaiveDate {
+    clock.day_of(end.to_utc() - Duration::seconds(1))
 }
 
 /// Why someone cannot sign in now, if there is a reason. The one that ends last counts.
@@ -122,7 +130,8 @@ impl Traces {
 ///
 /// `by` is the administrator, or nobody if the person did it.
 pub(crate) async fn leave(
-    db: &impl ConnectionTrait,
+    db: &DatabaseTransaction,
+    mailer: Mailer,
     member: &accounts::Model,
     leaving: Leaving,
     traces: Traces,
@@ -154,7 +163,7 @@ pub(crate) async fn leave(
     }
 
     let Some(erase_at) = leaving.erase_at else {
-        return erase(db, &member.id, leaving).await;
+        return erase(db, mailer, &member.id, leaving).await;
     };
     let left = accounts::Entity::update_many()
         .set(accounts::ActiveModel {
@@ -203,9 +212,10 @@ pub(crate) async fn sign_out(db: &impl ConnectionTrait, member_id: &str) -> Plug
     Ok(())
 }
 
-/// Delete everything that is known about someone.
+/// Delete everything that is known about someone, and every mail to the person.
 pub(crate) async fn erase(
-    db: &impl ConnectionTrait,
+    db: &DatabaseTransaction,
+    mailer: Mailer,
     member_id: &str,
     leaving: Leaving,
 ) -> PluginResult<()> {
@@ -218,6 +228,7 @@ pub(crate) async fn erase(
         };
     }
     forget!(consents, logins, notes, resets, restrictions, sessions);
+    mailer.forget(db, member_id).await?;
     accounts::Entity::delete_by_id(member_id).exec(db).await?;
     remember(db, member_id, Leaving { erase_at: None, ..leaving }).await
 }
@@ -234,7 +245,9 @@ async fn remember(
 #[cfg(test)]
 mod tests {
     use rstest::rstest;
-    use sea_orm::{Database, DatabaseConnection, DbBackend, PaginatorTrait, Statement};
+    use sea_orm::{
+        Database, DatabaseConnection, DbBackend, PaginatorTrait, Statement, TransactionTrait,
+    };
     use yeollin_plugin::yeollin_core::migrate_core;
 
     use super::*;
@@ -317,7 +330,10 @@ mod tests {
         let digester = Digester::of_site(db).await.unwrap();
         let leaving = Leaving::now(db, member, kept).await.unwrap();
         let traces = Traces::of(db, &digester, member, &leaving).await.unwrap();
-        leave(db, member, leaving, traces, Some(("admin", "asked for it"))).await.unwrap();
+        let transaction = db.begin().await.unwrap();
+        let by = Some(("admin", "asked for it"));
+        leave(&transaction, Mailer::default(), member, leaving, traces, by).await.unwrap();
+        transaction.commit().await.unwrap();
         leaving
     }
 
@@ -377,6 +393,14 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_restriction_lasts_until_the_end_of_its_last_day() {
+        let clock = Clock::read(&site().await).await.unwrap();
+        let day = clock.today();
+        let end = clock.start_of(day.succ_opt().unwrap());
+        assert_eq!(last_day(&clock, end.into()), day);
+    }
+
+    #[tokio::test]
     async fn nobody_leaves_twice() {
         let db = site().await;
         let one = join(&db, "one").await;
@@ -384,6 +408,8 @@ mod tests {
         let leaving = go(&db, &one, kept).await;
         let digester = Digester::of_site(&db).await.unwrap();
         let traces = Traces::of(&db, &digester, &one, &leaving).await.unwrap();
-        assert!(leave(&db, &one, leaving, traces, None).await.is_err());
+        let transaction = db.begin().await.unwrap();
+        let again = leave(&transaction, Mailer::default(), &one, leaving, traces, None).await;
+        assert!(again.is_err());
     }
 }
