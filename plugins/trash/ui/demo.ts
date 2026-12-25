@@ -66,6 +66,7 @@ export const demo: PluginDemo = (server) => {
               : null,
           id,
           name,
+          open: problem.open ?? null,
         })
       }
     })

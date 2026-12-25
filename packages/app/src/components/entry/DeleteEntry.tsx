@@ -16,6 +16,7 @@ export function DeleteEntry({
   onClose,
   onConfirm,
   shown,
+  shownFirst = false,
   text,
 }: {
   busy: boolean
@@ -24,6 +25,8 @@ export function DeleteEntry({
   onConfirm: () => void
   /** Whether the site shows it now. */
   shown: boolean
+  /** Whether that matters more than how to get it back. */
+  shownFirst?: boolean
   text: EntryText
 }) {
   const { warning } = useRestoreNote(useLocale())
@@ -39,7 +42,12 @@ export function DeleteEntry({
     >
       <NameList more={String} names={[name]} />
       <Text color="$text" typography="body" wordBreak="keep-all">
-        {shown ? `${warning} ${text.deleteShown}` : warning}
+        {(shownFirst
+          ? [shown && text.deleteShown, warning]
+          : [warning, shown && text.deleteShown]
+        )
+          .filter(Boolean)
+          .join(' ')}
       </Text>
     </Question>
   )

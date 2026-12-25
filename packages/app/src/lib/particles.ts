@@ -1,5 +1,7 @@
 /** Whether the last syllable of a Korean word ends in a consonant. */
 function endsInConsonant(word: string) {
+  // 영, 일, 삼, 육, 칠, 팔, and 십 or 백 after them
+  if (/\d$/.test(word)) return /[013678]$/.test(word)
   const code = word.charCodeAt(word.length - 1) - 0xac00
   return code >= 0 && code < 11_172 && code % 28 > 0
 }
@@ -7,6 +9,10 @@ function endsInConsonant(word: string) {
 /** 미디어를, 폼을 */
 export const asObject = (word: string) =>
   `${word}${endsInConsonant(word) ? '을' : '를'}`
+
+/** 이용약관은, v2는 */
+export const asTopic = (word: string) =>
+  `${word}${endsInConsonant(word) ? '은' : '는'}`
 
 /** 대시보드로, 첫 화면으로 */
 export const toward = (word: string) =>

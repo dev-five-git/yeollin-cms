@@ -46,6 +46,8 @@ export interface BlockedItem {
   id: string
   name: string
   note: Record<Locale, string>
+  /** What is in the way, and what to call going there. */
+  open: { href: string; label: Record<Locale, string> } | null
   /** What to do, in a few words. */
   title: Record<Locale, string>
 }

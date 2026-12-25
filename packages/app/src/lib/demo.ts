@@ -32,6 +32,8 @@ export interface TrashBlock {
   /** Another item that has to come back before, and what to call restoring it. */
   first: { id: string; label: Record<Locale, string> } | null
   note: Record<Locale, string>
+  /** What is in the way, and what to call going there. */
+  open?: { href: string; label: Record<Locale, string> }
   title: Record<Locale, string>
 }
 

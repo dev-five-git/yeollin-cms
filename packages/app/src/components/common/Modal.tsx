@@ -47,6 +47,7 @@ export function Modal({
   pairs = false,
   role,
   small = false,
+  table = false,
   title,
   wide = false,
 }: {
@@ -62,6 +63,8 @@ export function Modal({
   /** For a dialog that interrupts and needs an answer. */
   role?: 'alertdialog'
   small?: boolean
+  /** For the columns of a table. */
+  table?: boolean
   title: string
   /** Room for two columns. The whole screen on mobile. */
   wide?: boolean
@@ -72,7 +75,7 @@ export function Modal({
   const locale = useLocale()
   const close = () => setClosing(true)
   // Figma: 124:195685. Dialogs of more than 520px take all of a small screen.
-  const large = medium || pairs || wide
+  const large = medium || pairs || table || wide
 
   // Starts in the first field; on its own a dialog focuses the button that closes it.
   // Before it leaves the page, close it so focus returns to the button that opened it.
@@ -109,13 +112,15 @@ export function Modal({
       maxW={
         wide
           ? '880px'
-          : medium
-            ? '680px'
-            : pairs
-              ? '560px'
-              : small
-                ? '440px'
-                : '480px'
+          : table
+            ? '640px'
+            : medium
+              ? '680px'
+              : pairs
+                ? '560px'
+                : small
+                  ? '440px'
+                  : '480px'
       }
       onAnimationEnd={(event: React.AnimationEvent<HTMLDialogElement>) => {
         if (closing && event.target === event.currentTarget) onClose()

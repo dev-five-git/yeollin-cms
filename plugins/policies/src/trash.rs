@@ -172,6 +172,8 @@ fn restore_version<'a>(
 
 fn in_the_way(name: &str, next: &version_rows::Model) -> Blocked {
     let number = next.number;
+    // How the last digit ends when it is read: v3을, v4를.
+    let particle = if matches!(number % 10, 2 | 4 | 5 | 9) { "를" } else { "을" };
     Blocked {
         title: WidgetText::new("This version cannot be restored", "이 버전은 복원할 수 없습니다"),
         note: WidgetText::new(
@@ -179,7 +181,7 @@ fn in_the_way(name: &str, next: &version_rows::Model) -> Blocked {
                 "{name} already has a version that is not in force yet (v{number}). Delete v{number}, or wait until it is in force."
             ),
             format!(
-                "'{name}'에 시행 전인 버전(v{number})이 이미 있습니다. v{number}를 지우거나 시행된 뒤에 복원하세요."
+                "'{name}'에 시행 전인 버전(v{number})이 이미 있습니다. v{number}{particle} 지우거나 시행된 뒤에 복원하세요."
             ),
         ),
         first: None,
