@@ -2710,6 +2710,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "argon2",
+ "auth",
  "axum",
  "chrono",
  "data-encoding",

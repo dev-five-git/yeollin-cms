@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use site::SiteSettings;
 use vespera::Schema;
 use yeollin_plugin::{
+    masked_email,
     yeollin_core::{is_email, RichText},
     Authorize, CurrentUser, EventBus, MailTemplates, PluginError, Seal, SettingsStore,
 };
@@ -14,7 +15,6 @@ use super::checked;
 use crate::{
     audit::Tested,
     deliver::{examples, outgoing},
-    message::masked,
     server::{changed, saved, SaveMailSettingsRequest},
     smtp::{send, Reason},
     template::{find, MailFields, Words},
@@ -88,7 +88,7 @@ pub async fn send_test_mail(
     let failure = send(&server, &mail).await.err();
     let reason = failure.as_ref().map(|failure| failure.reason);
     let mut transaction = events.begin().await?;
-    let recipient = masked(&to);
+    let recipient = masked_email(&to);
     transaction.emit(&Tested { actor: current.sub, recipient, title, reason }).await?;
     transaction.commit().await?;
     Ok(Json(TestMailResponse {

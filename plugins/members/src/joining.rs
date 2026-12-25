@@ -45,6 +45,14 @@ pub(crate) struct Newcomer {
 /// Fields with the reason why they cannot stay as they are.
 pub(crate) type Problems = BTreeMap<&'static str, Problem>;
 
+pub(crate) fn refused(problems: Problems) -> PluginError {
+    PluginError::invalid_fields(problems.iter().map(|(field, problem)| (*field, problem.name())))
+}
+
+pub(crate) fn problem(field: &'static str, problem: Problem) -> PluginError {
+    refused(Problems::from([(field, problem)]))
+}
+
 impl Entered {
     /// Everything that is wrong at once, so that nobody corrects one field at a time.
     pub(crate) fn check(self) -> Result<Newcomer, Problems> {

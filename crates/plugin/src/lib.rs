@@ -31,6 +31,7 @@ pub mod format;
 mod frontend;
 mod job;
 mod mail;
+mod masked;
 mod metadata;
 mod name_tables;
 /// Names that people write in each language of the site, such as those of categories.
@@ -50,6 +51,7 @@ pub use export_reason::*;
 pub use frontend::*;
 pub use job::*;
 pub use mail::*;
+pub use masked::*;
 pub use metadata::*;
 pub use name_tables::*;
 pub use order::*;

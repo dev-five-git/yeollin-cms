@@ -16,6 +16,7 @@ their password, `policies` for what they agree to, and `audit_log` for who looke
 | `passwordSignUp` | Whether people can join with a password. |
 | `resetUrl` | Page of the site where people choose another password, with `https://`. Mails lead there with `token` in the query. |
 | `usernames` | `chosen`, or `email` to sign in with that. Nobody can change it once there are members. |
+| `maskList` | Whether the list of members hides parts of names, emails, and phone numbers. It does unless you turn it off. |
 
 ## What people agree to
 
@@ -38,6 +39,23 @@ here, below `/api/members/documents`, for administrators with the role `admin`:
   a new policy, and after an import.
 
 Every answer stays in the database with its version and time until the member is erased.
+
+## Looking after members
+
+Administrators and standard administrators do this below `/api/members`. Only administrators end a
+membership.
+
+| Request | Purpose |
+|---------|---------|
+| `POST /accounts/search` | Find members. The conditions are in the body, so that names and emails do not end up in logs. |
+| `GET /accounts/{id}` | Everything about someone. The activity log keeps who looked. `UNKNOWN_MEMBER` may also mean someone who is erased. |
+| `POST /accounts/export` | Everyone who fits the conditions, with a reason for the activity log. |
+| `POST /accounts/{id}/leave` | End a membership, with a reason for the activity log. |
+| `POST /restrictions`, `POST /restrictions/lift` | Keep up to 100 members from signing in until a day or without an end, and let one in again. |
+| `POST /notes`, `PATCH` and `DELETE /notes/{id}` | Notes for each other. Only the author changes one. |
+
+The activity log knows members by their ID, which says nothing once someone is erased. Keep names
+out of the reasons, too.
 
 ## The public API
 

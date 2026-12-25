@@ -20,7 +20,7 @@ use yeollin_plugin::{
 use crate::{
     consent::{all_documents, decide, store, Answer, Asks, Document, Said},
     digest::{Digester, Of},
-    joining::{Entered, Prepared, Problems},
+    joining::{problem, refused, Entered, Prepared, Problems},
     leaving::{barred_until, last_day, leave, Leaving, Traces},
     models::{accounts, kinds, logins, sessions},
     password,
@@ -211,14 +211,6 @@ pub struct DoneResponse {
 
 fn done() -> Json<DoneResponse> {
     Json(DoneResponse { done: true })
-}
-
-fn refused(problems: Problems) -> PluginError {
-    PluginError::invalid_fields(problems.iter().map(|(field, problem)| (*field, problem.name())))
-}
-
-fn problem(field: &'static str, problem: Problem) -> PluginError {
-    refused(Problems::from([(field, problem)]))
 }
 
 fn asked(document: &Document) -> Option<AskedDocument> {
