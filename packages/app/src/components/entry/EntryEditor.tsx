@@ -226,6 +226,13 @@ interface Translation<Written> {
   written: Written
 }
 
+/** What a request had that failed. The server may have saved all of it, or a part. */
+interface Unsure<Written, Shared> {
+  complete?: boolean
+  shared?: Partial<Shared>
+  written?: Written
+}
+
 const NOT_WRITTEN: Omit<ContentTranslation, 'fields'> = {
   complete: false,
   mediaChangedAt: null,
@@ -354,6 +361,8 @@ export function EntryEditor<
   const [deletion, setDeletion] = useState<ContentDeletion | null>(null)
   // A second press while the first request is on its way does nothing.
   const sending = useRef(false)
+  /** By language, until a request about it is answered. */
+  const unsure = useRef<Record<string, Unsure<Written, Shared>>>({})
 
   const changed = ({ complete, saved, written: mine }: Translation<Written>) =>
     complete !== saved.complete || !same(mine, writtenOf(saved))
@@ -562,6 +571,52 @@ export function EntryEditor<
       notice?.scrollIntoView({ block: 'center' })
     })
 
+  /** They were written with the text that is saved as `now`. */
+  const belongTo = (
+    now: Item,
+    which: (own: Translation<Written>) => boolean = () => true,
+  ) =>
+    setTranslations((current) =>
+      Object.fromEntries(
+        Object.entries(current).map(([code, own]) => [
+          code,
+          which(own)
+            ? {
+                ...own,
+                saved: { ...own.saved, sourceRevision: now.sourceRevision },
+              }
+            : own,
+        ]),
+      ),
+    )
+
+  /**
+   * What to compare with. After a request that failed, that is what the server has of it
+   * by now. Otherwise nobody could take back what it saved without telling this page.
+   */
+  const catchUp = async (before: Item) => {
+    const nothing = { content: before, options: before, shared: start }
+    const sent = unsure.current[owner]
+    if (!sent) return { ...nothing, current: before }
+    const current = await request<Item>(`/${before.id}`)
+    const now = kind.sharedOf(current)
+    const names = Object.keys(sent.shared ?? {}) as (keyof Shared)[]
+    const arrived = names.filter((name) => same(now[name], sent.shared?.[name]))
+    return {
+      // Without what it had, someone else may have changed it.
+      content:
+        sent.written && same(writtenOf(current), sent.written)
+          ? current
+          : before,
+      current,
+      options: arrived.length === names.length ? current : before,
+      shared: {
+        ...start,
+        ...Object.fromEntries(arrived.map((name) => [name, now[name]])),
+      },
+    }
+  }
+
   const save = async (
     seen: ContentConflict[] = [],
     after?: (saved: Item) => Promise<boolean>,
@@ -577,70 +632,100 @@ export function EntryEditor<
       (about === code &&
         seen.find((edit) => edit.part === part)?.edit.revision) ||
       own
-    const create = () =>
-      request<Item>('', 'POST', {
+    const create = () => {
+      unsure.current = { [owner]: { shared: values, written } }
+      return request<Item>('', 'POST', {
         ...kind.extra,
         ...values,
         ...kind.bodyOf(written),
       })
+    }
+    /** What to do if this page made it, and someone has deleted it since. */
+    const ifGone =
+      <T,>(then: () => T) =>
+      (cause: unknown) => {
+        const isGone =
+          cause instanceof ContentRequestError &&
+          [404, 410].includes(cause.status)
+        if (id === null && isGone) return then()
+        throw cause
+      }
     try {
       const before = item
-      let current = before
+      const known = before && (await catchUp(before).catch(ifGone(() => null)))
+      let current = known?.current
       const outdated = others.filter(
         (code) => stateOf[code] === 'complete' && !isFinished(code),
       )
-      if (!before) current = await create()
+      if (!before || !known) current = await create()
       else {
         const chosen = Object.fromEntries(
-          Object.entries(shared).filter(
-            ([name, value]) => value !== start[name as keyof Shared],
+          Object.entries(values).filter(
+            ([name, value]) => !same(value, known.shared[name as keyof Shared]),
           ),
-        )
-        const changes = {
-          ...chosen,
-          ...(!same(written, writtenOf(before)) && kind.bodyOf(written)),
-        }
+        ) as Partial<Shared>
+        const rewritten = !same(written, writtenOf(known.content))
+        const changes = { ...chosen, ...(rewritten && kind.bodyOf(written)) }
         if (Object.keys(changes).length > 0) {
+          unsure.current[owner] = {
+            shared: chosen,
+            written: rewritten ? written : undefined,
+          }
           current = await request<Item>(`/${before.id}`, 'PUT', {
             ...changes,
             base: {
-              content: revisionOf('content', before.contentEdit.revision),
-              options: revisionOf('options', before.optionsEdit.revision),
+              content: revisionOf(
+                'content',
+                known.content.contentEdit.revision,
+              ),
+              options: revisionOf(
+                'options',
+                known.options.optionsEdit.revision,
+              ),
             },
-          }).catch((cause: unknown) => {
-            const isGone =
-              cause instanceof ContentRequestError && cause.status === 404
-            // This page made it, and someone has deleted it since.
-            if (id === null && isGone) return create()
-            throw cause
-          })
+          }).catch(ifGone(create))
         }
       }
       if (!current) return
+      delete unsure.current[owner]
       show(current)
+      const { id: savedId, sourceRevision } = current
+      // The original that this person has just saved is not news to them, unless
+      // someone else has saved in between.
+      const isOwn = ({ saved }: Translation<Written>) =>
+        !before ||
+        !known ||
+        (saved.sourceRevision === before.sourceRevision &&
+          sourceRevision <= known.content.sourceRevision + 1)
+      // Also if saving one of them fails.
+      belongTo(current, isOwn)
 
       let changedAgain = false
-      for (const [other, mine] of Object.entries(translations)) {
-        if (!changed(mine) && !looked(other, mine)) continue
+      for (const [other, opened] of Object.entries(translations)) {
+        const address = `/${savedId}/translations/${other}`
         code = other
-        // The original that this person has just saved is not news to them, unless
-        // someone else has saved in between.
-        const own =
-          !before ||
-          (mine.saved.sourceRevision === before.sourceRevision &&
-            current.sourceRevision <= before.sourceRevision + 1)
-        const saved = await request<ContentTranslation>(
-          `/${current.id}/translations/${other}`,
-          'PUT',
-          {
-            ...kind.bodyOf(mine.written),
-            complete: mine.complete,
-            revision: revisionOf('content', mine.saved.revision),
-            sourceRevision: own
-              ? current.sourceRevision
-              : mine.saved.sourceRevision,
-          },
-        )
+        const sent = unsure.current[other]
+        const now = sent && (await request<ContentTranslation>(address))
+        const arrived =
+          now &&
+          now.complete === sent.complete &&
+          same(writtenOf(now), sent.written)
+        const mine = arrived ? { ...opened, saved: now } : opened
+        if (!changed(mine) && !looked(other, mine)) {
+          if (arrived) take(other, now)
+          continue
+        }
+        const { complete, written: text } = mine
+        unsure.current[other] = { complete, written: text }
+        const saved = await request<ContentTranslation>(address, 'PUT', {
+          ...kind.bodyOf(text),
+          complete,
+          revision: revisionOf('content', mine.saved.revision),
+          sourceRevision: isOwn(opened)
+            ? sourceRevision
+            : mine.saved.sourceRevision,
+        })
+        delete unsure.current[other]
         take(other, saved)
         if (saved.textChangedAt) {
           changedAgain = true
@@ -658,8 +743,12 @@ export function EntryEditor<
       } else if (await after(current)) onClose()
     } catch (thrown) {
       const inPart = thrown instanceof SavedInPart
-      // What is being written stays on the screen.
-      if (inPart) setItem(thrown.item as Item)
+      if (inPart) {
+        // What is being written stays on the screen.
+        const made = thrown.item as Item
+        setItem(made)
+        belongTo(made)
+      }
       if (!(await explain(inPart ? thrown.cause : thrown, code, after))) {
         showToast(words.failed, 'error')
       }
