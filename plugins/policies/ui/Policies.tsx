@@ -89,7 +89,9 @@ function PolicyList() {
     { kind: PolicyKind; what: 'delete' | 'rename' } | { what: 'add' } | null
   >(null)
   const [busy, setBusy] = useState(false)
-  const once = useMakeOnce<{ choice?: string; names: Names; slug: string }>()
+  const once = useMakeOnce<{ choice?: string; names: Names; slug: string }>(
+    policiesQuery.queryKey,
+  )
 
   const close = () => setAsking(null)
   const reload = async () => {

@@ -197,7 +197,7 @@ function Editor({
   /** The numbers have to be there before it can be saved. */
   const [saving, setSaving] = useState<'checking' | 'saving'>()
   const sending = useRef(false)
-  const once = useMakeOnce<FormChanges>()
+  const once = useMakeOnce<FormChanges>(formsQuery.queryKey)
   /** ID of a new one that the server has, although its answer got lost. */
   const made = useRef<string>(undefined)
 

@@ -22,6 +22,7 @@ import {
   type Webhook,
   type WebhookDraft,
   WebhookError,
+  webhookKey,
   webhookQuery,
 } from './api'
 import { SecretField } from './SecretField'
@@ -95,7 +96,7 @@ function WebhookForm({
     turningOn ? ['EVENTS_REQUIRED'] : [],
   )
   const [pending, setPending] = useState(false)
-  const once = useMakeOnce<WebhookDraft>()
+  const once = useMakeOnce<WebhookDraft>(webhookKey)
   const waiting = webhook !== undefined && !before
 
   const change = (changes: Partial<WebhookDraft>, ...solved: Problem[]) => {

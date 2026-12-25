@@ -16,6 +16,7 @@ import {
   type Redirect,
   type RedirectDraft,
   RedirectError,
+  redirectListKey,
 } from './api'
 import { type RedirectsText, refusalOf } from './redirects-text'
 
@@ -51,7 +52,7 @@ function RedirectForm({ onGone, onSaved, redirect, text }: Props) {
   )
   const [errors, setErrors] = useState<{ from?: string; to?: string }>({})
   const [pending, setPending] = useState(false)
-  const once = useMakeOnce<RedirectDraft>()
+  const once = useMakeOnce<RedirectDraft>(redirectListKey)
 
   const refuse = (found: typeof errors) => {
     setErrors(found)

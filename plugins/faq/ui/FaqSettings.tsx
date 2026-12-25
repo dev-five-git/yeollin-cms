@@ -54,7 +54,7 @@ export function FaqSettings() {
     { category: Category; what: 'change' | 'delete' } | { what: 'add' } | null
   >(null)
   const [busy, setBusy] = useState(false)
-  const once = useMakeOnce<{ names: Names }>()
+  const once = useMakeOnce<{ names: Names }>(faqKey)
 
   const categories = data?.categories
   const called = ({ names }: Category) => nameOf(names, locale, languages[0])

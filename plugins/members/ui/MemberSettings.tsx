@@ -232,6 +232,12 @@ export function MemberSettings() {
       // It is in the list again, and so is what others have changed. If nobody knows whether
       // the server has saved it, new kinds would be there twice.
       if (refused) await kinds.refetch()
+      else {
+        await client.invalidateQueries({
+          queryKey: kindsQuery.queryKey,
+          refetchType: 'none',
+        })
+      }
       if (inUse) setKindEdits({ ...kindEdits, deleted: [] })
       const { failed, inUse: used, most } = text.kinds
       // Someone else may have added some as well.

@@ -1,4 +1,7 @@
+import { type QueryKey, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+
+import { dismissError } from './toast'
 
 /** What a request that makes something is sent with. */
 export type RequestNumber = Record<'Idempotency-Key', string>
@@ -45,10 +48,19 @@ export class MakeOnce<Value extends object> {
   /** What the server may have, as nobody knows how these ended. */
   private unsure: Value[] = []
 
+  /** `onUnsure` is for the lists, which may have it as well. */
+  constructor(private readonly onUnsure: () => void) {}
+
   /** Whatever comes next is something else. */
   forget() {
     this.number = newNumber()
     this.unsure = []
+  }
+
+  private finish() {
+    this.forget()
+    // Of an answer that got lost before.
+    dismissError()
   }
 
   async make<Made>(value: Value, making: Making<Value, Made>): Promise<Made> {
@@ -56,7 +68,7 @@ export class MakeOnce<Value extends object> {
       const made = await making.create(value, {
         'Idempotency-Key': this.number,
       })
-      this.forget()
+      this.finish()
       return made
     } catch (cause) {
       if (cause instanceof AlreadyMade)
@@ -69,7 +81,9 @@ export class MakeOnce<Value extends object> {
   /** The server may have it, unless it has refused it. */
   private note(cause: unknown, value: Value) {
     const status = statusOf(cause)
-    if (status === 0 || status >= 500) this.unsure.push(value)
+    if (status !== 0 && status < 500) return
+    this.unsure.push(value)
+    this.onUnsure()
   }
 
   private async goOn<Made>(
@@ -87,7 +101,7 @@ export class MakeOnce<Value extends object> {
     }
     try {
       const made = await making.goOn(id, since, this.unsure)
-      this.forget()
+      this.finish()
       return made
     } catch (cause) {
       if (![404, 410].includes(statusOf(cause))) {
@@ -101,9 +115,17 @@ export class MakeOnce<Value extends object> {
   }
 }
 
-/** One for as long as the screen or the dialog is there. */
-export const useMakeOnce = <Value extends object>() =>
-  useState(() => new MakeOnce<Value>())[0]
+/** One for as long as the screen or the dialog is there. `lists` show what it makes. */
+export function useMakeOnce<Value extends object>(lists?: QueryKey) {
+  const client = useQueryClient()
+  const [once] = useState(
+    () =>
+      new MakeOnce<Value>(() => {
+        if (lists) void client.invalidateQueries({ queryKey: lists })
+      }),
+  )
+  return once
+}
 
 /** For editors, which go on by themselves. */
 class Numbers {

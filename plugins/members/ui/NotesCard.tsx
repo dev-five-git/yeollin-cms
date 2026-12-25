@@ -43,6 +43,7 @@ export function NotesCard({
   const [deleting, setDeleting] = useState<MemberNote>()
   const [missing, setMissing] = useState<string>()
   const [busy, setBusy] = useState(false)
+  // Asking for the member once more would be one more visit in the activity log.
   const once = useMakeOnce<{ memberId: string; text: string }>()
 
   /** Without asking for the member once more, which the activity log would keep. */

@@ -175,7 +175,7 @@ function Editor({
   const [removing, setRemoving] = useState<CategoryDraft | null>(null)
   const [saving, setSaving] = useState(false)
   const sending = useRef(false)
-  const once = useMakeOnce<BoardDraft>()
+  const once = useMakeOnce<BoardDraft>(boardsQuery.queryKey)
   const added = useRef(0)
 
   // Others go on to write posts in the meantime.

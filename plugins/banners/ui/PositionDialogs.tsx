@@ -12,7 +12,7 @@ import { isSlug } from '@/lib/content-draft'
 import { changedFields, useMakeOnce } from '@/lib/make-once'
 import { showToast } from '@/lib/toast'
 
-import { type Position, request } from './api'
+import { type Position, positionsQuery, request } from './api'
 import type { BannersText } from './banners-text'
 
 function Cancel({ children }: { children: string }) {
@@ -42,7 +42,9 @@ export function PositionDialog({
   const [slug, setSlug] = useState('')
   const [errors, setErrors] = useState<{ name?: string; slug?: string }>({})
   const [busy, setBusy] = useState(false)
-  const once = useMakeOnce<Pick<Position, 'name' | 'slug'>>()
+  const once = useMakeOnce<Pick<Position, 'name' | 'slug'>>(
+    positionsQuery.queryKey,
+  )
 
   const refuse = (found: { name?: string; slug?: string }) => {
     setErrors(found)
