@@ -10,6 +10,7 @@ path = "src/lib.rs"
 
 [dependencies]
 yeollin-plugin = { workspace = true }
+yeollin-auth = { workspace = true }
 site = { path = "../site" }
 vespera = { workspace = true }
 vespertide = { workspace = true }
