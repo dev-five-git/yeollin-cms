@@ -20,6 +20,8 @@ export interface MenuEntry {
   adminOnly?: boolean
   children?: MenuEntry[]
   group?: MenuGroup
+  /** Name of a Phosphor icon, for an entry without a group. */
+  icon?: string
   id: string
   label: string
   labelKo?: string
@@ -46,7 +48,8 @@ export interface MenuLink {
 export interface MenuSection {
   /** Hidden from standard users, who cannot use the pages behind it. */
   adminOnly?: boolean
-  icon: MenuIconName
+  /** One of the menu itself, or the name of a Phosphor icon from a plugin. */
+  icon: MenuIconName | (string & {})
   id: string
   label: MenuLabel
   links: MenuLink[]
@@ -130,7 +133,7 @@ export function buildMenu(menus: MenuEntry[]): Menu {
     .map((entry): MenuSection => {
       const links = linksOf(entry)
       return {
-        icon: 'other',
+        icon: entry.icon ?? 'other',
         id: entry.path,
         label: labelOf(entry),
         links,
