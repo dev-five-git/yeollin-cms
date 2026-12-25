@@ -5,13 +5,13 @@ use std::time::Duration;
 use chrono::Utc;
 use site::SiteSettings;
 use yeollin_plugin::{
-    names::unreadable, JobContext, MailTemplate, MailText, MailValue, PluginResult, SettingsStore,
+    JobContext, MailTemplate, MailText, MailValue, PluginError, PluginResult, SettingsStore,
 };
 
 use crate::{
     message::{clean, due, is_over, note},
     models::{messages, servers},
-    server::saved,
+    server::{needs_password, saved},
     smtp::{send, Failure, Outgoing, Reason},
     template::{repository, words_for, Words},
     words::{body, page, plain, subject, Filling},
@@ -27,7 +27,7 @@ pub(crate) async fn run(context: JobContext) -> anyhow::Result<()> {
 }
 
 async fn work(context: JobContext) -> PluginResult<()> {
-    let JobContext { db, images, mail_templates, .. } = context;
+    let JobContext { db, images, mail_templates, seal, .. } = context;
     clean(&db, Utc::now()).await?;
     let waiting = due(&db, Utc::now(), MOST).await?;
     if waiting.is_empty() {
@@ -35,11 +35,12 @@ async fn work(context: JobContext) -> PluginResult<()> {
     }
     let repository = repository(db.clone(), images);
     // Something that every mail has in common, such as a server that is off.
-    let mut common = None;
-    let server = saved(&db).await?;
-    if server.is_none() {
-        common = Some(lasting(Reason::NoSettings));
-    }
+    let server = saved(&db, &seal).await?;
+    let mut common = match &server {
+        None => Some(lasting(Reason::NoSettings)),
+        Some(server) if needs_password(server) => Some(lasting(Reason::NoPassword)),
+        Some(_) => None,
+    };
     for message in waiting {
         let now = Utc::now();
         if let Some(failure) = &common {
@@ -54,9 +55,12 @@ async fn work(context: JobContext) -> PluginResult<()> {
             Some(template) => {
                 let site = SettingsStore::read_persisted::<SiteSettings>(&db, "site").await?;
                 let words =
-                    words_for(&repository, &db, template, message.locale.as_deref()).await?;
-                let mail = filled(server, &site, &message, words)?;
-                send(server, &mail).await
+                    words_for(&repository, &db, template, message.locale.as_deref()).await;
+                match words.map_err(unwritten).and_then(|words| filled(server, &site, &message, words))
+                {
+                    Ok(mail) => send(server, &mail).await,
+                    Err(failure) => Err(failure),
+                }
             }
         };
         if let Err(failure) = &result {
@@ -80,14 +84,23 @@ fn lasting(reason: Reason) -> Failure {
     Failure { reason, lasting: true, reply: None }
 }
 
+/// The words cannot be read right now. Only this mail waits for them, not those behind it.
+fn unwritten(error: PluginError) -> Failure {
+    tracing::error!(?error, "The words of a mail cannot be read");
+    Failure { lasting: false, ..lasting(Reason::Failed) }
+}
+
+/// A mail whose values nobody can read has failed. The others go on without it.
 fn filled(
     server: &servers::Model,
     site: &SiteSettings,
     message: &messages::Model,
     words: Words,
-) -> PluginResult<Outgoing> {
+) -> Result<Outgoing, Failure> {
     let values = message.values.clone().unwrap_or_default();
-    let filling: Filling = serde_json::from_value(values).map_err(unreadable)?;
+    // Without what the error says, which has the values.
+    let filling: Filling =
+        serde_json::from_value(values).map_err(|_| lasting(Reason::Failed))?;
     Ok(outgoing(server, site, &message.recipient, words, filling))
 }
 

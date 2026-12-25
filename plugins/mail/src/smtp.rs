@@ -29,6 +29,8 @@ const MECHANISMS: [Mechanism; 2] = [Mechanism::Plain, Mechanism::Login];
 pub enum Reason {
     /// Nobody has set up a server yet.
     NoSettings,
+    /// Someone has to enter the password again, as the server has got another signing key.
+    NoPassword,
     /// It was waiting when someone restored a backup, and may have been sent before.
     Restored,
     /// There is no such server.
@@ -49,8 +51,9 @@ pub enum Reason {
 }
 
 impl Reason {
-    pub(crate) const ALL: [Self; 11] = [
+    pub(crate) const ALL: [Self; 12] = [
         Self::NoSettings,
+        Self::NoPassword,
         Self::Restored,
         Self::UnknownHost,
         Self::Unreachable,
@@ -66,6 +69,7 @@ impl Reason {
     pub(crate) const fn name(self) -> &'static str {
         match self {
             Self::NoSettings => "noSettings",
+            Self::NoPassword => "noPassword",
             Self::Restored => "restored",
             Self::UnknownHost => "unknownHost",
             Self::Unreachable => "unreachable",

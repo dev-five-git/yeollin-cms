@@ -21,7 +21,7 @@ use vespera::Schema;
 use yeollin_auth::{auth_middleware, AuthConfig, AuthState, SessionUnavailable};
 use yeollin_core::{
     build_menu, compile_route_manifest, start_trash_expiry, ContentCollections, EventBus, ExportEnvelope, Images, MenuConfig, PluginInfo,
-    MenuGroup, RouteAccess, RouteEntry, RouteSource, RuntimeStorage, SettingsRegistration, SettingsStore,
+    MenuGroup, RouteAccess, RouteEntry, RouteSource, RuntimeStorage, Seal, SettingsRegistration, SettingsStore,
     SubscriberRegistration, EXPORT_ENV_VAR, EXPORT_SCHEMA_VERSION,
 };
 use yeollin_plugin::{
@@ -102,6 +102,7 @@ pub struct YeollinApp {
     jobs: Vec<(&'static str, PluginJob)>,
     images: Images,
     mail_templates: MailTemplates,
+    seal: Seal,
 }
 
 impl YeollinApp {
@@ -171,7 +172,7 @@ impl YeollinApp {
                 self.router = self.router.layer(Extension(settings));
             }
 
-            let events = EventBus::new(db, self.subscriber_registrations)?;
+            let events = EventBus::new(db, self.subscriber_registrations)?.with_seal(self.seal.clone());
             self.router = self.router.layer(Extension(events.clone()));
             Some(events)
         } else {
@@ -232,6 +233,7 @@ impl YeollinApp {
                 images: self.images,
                 storage: self.runtime_storage.clone(),
                 mail_templates: self.mail_templates,
+                seal: self.seal,
             };
             let jobs = self.jobs.into_iter();
             tasks.extend(jobs.map(|(plugin, job)| job.start(plugin, context.clone())));
@@ -815,6 +817,8 @@ impl YeollinAppBuilder {
             false => Trash::Skipped,
         };
         let mail_templates = MailTemplates::new(mail_templates);
+        let signing_key = self.auth_config.as_ref().map(|config| config.jwt_secret.as_str());
+        let seal = signing_key.map(Seal::new).unwrap_or_default();
         let state = AppState::new(self.host, self.port);
         let shared_menus = SharedMenus(Arc::new(menus.clone()));
         let shared_plugins = SharedPlugins(Arc::new(plugins.clone()));
@@ -837,6 +841,7 @@ impl YeollinAppBuilder {
             .layer(Extension(Mailer::new(takes_mail)))
             .layer(Extension(trash))
             .layer(Extension(images))
+            .layer(Extension(seal.clone()))
             .layer(Extension(ContentCollections::new(shapes, images)))
             .layer(Extension(admin_pages.clone()));
 
@@ -967,6 +972,7 @@ impl YeollinAppBuilder {
             jobs,
             images,
             mail_templates,
+            seal,
         }
     }
 }

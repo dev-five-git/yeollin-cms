@@ -158,7 +158,16 @@ async fn start_in(workdir: Arc<TempDir>, environment: &[(&str, &str)]) -> Server
 }
 
 /// Stop a server, change its database, and start it again on the same files.
-async fn restart_after(mut server: Server, statements: &[&str]) -> Server {
+async fn restart_after(server: Server, statements: &[&str]) -> Server {
+    restart_with(server, statements, &[]).await
+}
+
+/// The same with another environment.
+async fn restart_with(
+    mut server: Server,
+    statements: &[&str],
+    environment: &[(&str, &str)],
+) -> Server {
     server.child.kill().await.expect("stop server");
     let database = Database::connect(server.writable_database_url())
         .await
@@ -167,7 +176,7 @@ async fn restart_after(mut server: Server, statements: &[&str]) -> Server {
         database.execute_unprepared(statement).await.unwrap();
     }
     database.close().await.unwrap();
-    start_in(server._workdir.clone(), &[]).await
+    start_in(server._workdir.clone(), environment).await
 }
 
 /// Start a server, or return `None` when it exits early, as it does when
@@ -7747,4 +7756,139 @@ async fn assembled_system_sends_mails_of_plugins() {
     });
     done(Method::PUT, "/api/mail/forms-received/translations/ja", ours).await;
     assert_eq!(send(Method::GET, "/api/search?q=visits", &admin, Value::Null).await.1["total"], 0);
+}
+
+/// A mail that waits since some seconds ago, as if a form had handed it in.
+fn waiting_mail(id: &str, values: &str, seconds: u32) -> String {
+    let time = |past: u32| format!("strftime('%Y-%m-%dT%H:%M:%f+00:00', 'now', '-{past} seconds')");
+    format!(
+        "INSERT INTO mail_messages \
+         (id, template, recipient, \"values\", status, attempts, next_attempt_at, created_at) \
+         VALUES ('{id}', 'forms-received', '{id}@example.com', '{values}', 'sending', 0, {}, {})",
+        time(seconds),
+        time(seconds),
+    )
+}
+
+#[tokio::test]
+async fn assembled_system_stores_secrets_encrypted() {
+    use reqwest::Method;
+    use serde_json::json;
+
+    const PASSWORD_FOR_MAILS: &str = "a-password-for-mails";
+    const SIGNING_SECRET: &str = "a-signing-secret-of-32-characters";
+    let server = start().await;
+    let mut receiver = start_webhook_receiver().await;
+    let client = reqwest::Client::new();
+    let send = async |server: &Server, method: Method, path: &str, body: Value| {
+        let (token, _) = sign_in(&client, server, ADMIN).await;
+        let request = client.request(method, server.url(path)).bearer_auth(token).json(&body);
+        let response = request.send().await.unwrap();
+        (response.status().as_u16(), response.json::<Value>().await.unwrap_or_default())
+    };
+    let stored = async |server: &Server| {
+        let db = Database::connect(server.writable_database_url()).await.unwrap();
+        let query = "SELECT password AS secret FROM mail_servers \
+                     UNION ALL SELECT secret FROM webhook_endpoints";
+        let query = Statement::from_string(DbBackend::Sqlite, query);
+        let rows = db.query_all_raw(query).await.unwrap();
+        db.close().await.unwrap();
+        rows.iter().map(|row| row.try_get("", "secret").unwrap()).collect::<Vec<String>>()
+    };
+    // A page that is published, and what the webhook gets for it.
+    let mut publish = async |server: &Server, slug: &str| {
+        let page = json!({ "title": slug, "slug": slug, "fields": { "excerpt": "", "body": "Text", "heroImage": null } });
+        let (code, page) = send(server, Method::POST, "/api/content/pages", page).await;
+        assert_eq!(code, 200, "{page}");
+        let path = format!("/api/content/pages/{}/publish", page["id"].as_str().unwrap());
+        assert_eq!(send(server, Method::POST, &path, Value::Null).await.0, 200);
+        tokio::time::timeout(Duration::from_secs(5), receiver.captured.recv()).await.ok().flatten()
+    };
+    let is_signed = |captured: Option<CapturedWebhook>| {
+        let captured = captured.expect("the webhook got nothing");
+        let expected = format!("sha256={}", webhook_signature(SIGNING_SECRET, &captured.body));
+        assert_eq!(captured.headers["x-yeollin-signature"], expected);
+    };
+    let history = async |server: &Server, id: &str| {
+        for _ in 0..60 {
+            let request = json!({ "recipient": format!("{id}@example.com") });
+            let (_, found) = send(server, Method::POST, "/api/mail/messages/search", request).await;
+            if found["mails"][0]["attempts"] == 1 {
+                return found["mails"][0].clone();
+            }
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+        panic!("the mail to {id} still waits");
+    };
+
+    // Nothing in the files of the server has a secret as it is.
+    let mail = json!({
+        "fromAddress": "no-reply@example.com", "adminUrl": "https://cms.example.com",
+        "host": "127.0.0.1", "port": 1, "security": "none",
+        "username": "sender", "password": PASSWORD_FOR_MAILS,
+    });
+    let settings = "/api/mail/settings";
+    assert_eq!(send(&server, Method::PATCH, settings, mail).await.0, 200);
+    let webhook = json!({
+        "name": "Site", "url": receiver.url, "secret": SIGNING_SECRET,
+        "eventNames": ["content.published"], "allowPrivateNetworks": true,
+    });
+    let (code, webhook) = send(&server, Method::POST, "/api/webhooks", webhook).await;
+    assert_eq!(code, 200, "{webhook}");
+    is_signed(publish(&server, "first").await);
+    let secrets = stored(&server).await;
+    assert_eq!(secrets.len(), 2);
+    assert!(secrets.iter().all(|secret| secret.starts_with("sealed:v1:")), "{secrets:?}");
+    for file in std::fs::read_dir(server._workdir.path()).unwrap() {
+        let path = file.unwrap().path();
+        let Ok(content) = std::fs::read(&path) else { continue };
+        for secret in [PASSWORD_FOR_MAILS, SIGNING_SECRET] {
+            let found = content.windows(secret.len()).any(|part| part == secret.as_bytes());
+            assert!(!found, "{} has a secret", path.display());
+        }
+    }
+    // The same secret again is no change.
+    let path = format!("/api/webhooks/{}", webhook["id"].as_str().unwrap());
+    let same = json!({ "secret": SIGNING_SECRET });
+    assert_eq!(send(&server, Method::PATCH, &path, same).await.0, 200);
+    assert_eq!(stored(&server).await, secrets);
+
+    // What an earlier version stored is encrypted with the upgrade and still works. A mail
+    // that nobody can read does not hold up the one behind it.
+    let server = restart_after(
+        server,
+        &[
+            &format!("UPDATE webhook_endpoints SET secret = '{SIGNING_SECRET}'"),
+            &waiting_mail("unreadable", r#"{"no":"list"}"#, 60),
+            &waiting_mail("behind", "[]", 30),
+        ],
+    )
+    .await;
+    let unreadable = history(&server, "unreadable").await;
+    assert_eq!((&unreadable["status"], &unreadable["reason"]), (&"failed".into(), &"failed".into()));
+    let behind = history(&server, "behind").await;
+    assert_eq!((&behind["status"], &behind["reason"]), (&"sending".into(), &"unreachable".into()));
+    let secrets = stored(&server).await;
+    assert!(secrets.iter().all(|secret| secret.starts_with("sealed:v1:")), "{secrets:?}");
+    is_signed(publish(&server, "second").await);
+
+    // With another key they have to be entered again, and nothing goes out without them.
+    let other = [("JWT_SECRET", "fedcba9876543210fedcba9876543210")];
+    let server = restart_with(server, &[&waiting_mail("later", "[]", 30)], &other).await;
+    let later = history(&server, "later").await;
+    assert_eq!((&later["status"], &later["reason"]), (&"failed".into(), &"noPassword".into()));
+    let (_, shown) = send(&server, Method::GET, settings, Value::Null).await;
+    assert_eq!((&shown["username"], &shown["hasPassword"]), (&"sender".into(), &false.into()));
+    let (code, answer) = send(&server, Method::PATCH, settings, json!({ "port": 2 })).await;
+    assert_eq!((code, &answer["code"]), (400, &"PASSWORD_REQUIRED".into()));
+    assert!(publish(&server, "third").await.is_none(), "sent without a signature");
+    let (_, list) = send(&server, Method::GET, "/api/webhooks", Value::Null).await;
+    assert_eq!(list["webhooks"][0]["latestDelivery"]["failure"], "secret_unreadable", "{list}");
+
+    let again = json!({ "password": PASSWORD_FOR_MAILS });
+    let (code, shown) = send(&server, Method::PATCH, settings, again).await;
+    assert_eq!((code, &shown["hasPassword"]), (200, &true.into()));
+    let again = json!({ "secret": SIGNING_SECRET });
+    assert_eq!(send(&server, Method::PATCH, &path, again).await.0, 200);
+    is_signed(publish(&server, "fourth").await);
 }

@@ -370,6 +370,13 @@ impl From<yeollin_core::ContentError> for PluginError {
     }
 }
 
+impl From<yeollin_core::SealError> for PluginError {
+    fn from(error: yeollin_core::SealError) -> Self {
+        tracing::error!(%error, "plugin secret error");
+        Self::internal()
+    }
+}
+
 impl From<yeollin_core::StorageError> for PluginError {
     fn from(error: yeollin_core::StorageError) -> Self {
         tracing::error!(%error, "plugin runtime storage error");

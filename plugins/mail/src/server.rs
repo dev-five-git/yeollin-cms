@@ -4,12 +4,14 @@ use reqwest::Url;
 use sea_orm::{ActiveModelTrait, ConnectionTrait, EntityTrait, IntoActiveModel};
 use serde::{Deserialize, Serialize};
 use vespera::Schema;
-use yeollin_plugin::{yeollin_core::is_email, PluginError, PluginResult};
+use yeollin_plugin::{yeollin_core::is_email, PluginError, PluginResult, Seal};
 
 use crate::models::servers;
 
 const ONLY: i32 = 1;
 const MAX_CHARS: usize = 254;
+/// What the seal of the password is for.
+const PASSWORD: &str = "mail/password";
 
 /// How the connection is encrypted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Schema)]
@@ -61,8 +63,30 @@ pub struct SaveMailSettingsRequest {
     pub password: Option<String>,
 }
 
-pub(crate) async fn saved(db: &impl ConnectionTrait) -> PluginResult<Option<servers::Model>> {
-    Ok(servers::Entity::find_by_id(ONLY).one(db).await?)
+pub(crate) async fn is_set_up(db: &impl ConnectionTrait) -> PluginResult<bool> {
+    Ok(servers::Entity::find_by_id(ONLY).one(db).await?.is_some())
+}
+
+/// The settings with the password itself. It is empty if nobody can read it anymore, see
+/// [`needs_password`].
+pub(crate) async fn saved(
+    db: &impl ConnectionTrait,
+    seal: &Seal,
+) -> PluginResult<Option<servers::Model>> {
+    let Some(mut server) = servers::Entity::find_by_id(ONLY).one(db).await? else {
+        return Ok(None);
+    };
+    server.password = seal.open(PASSWORD, &server.password).unwrap_or_else(|error| {
+        tracing::warn!(%error, "Someone has to enter the password for mails again");
+        String::new()
+    });
+    Ok(Some(server))
+}
+
+/// Whether someone has to enter the password again, as the server has another signing key
+/// than when it was saved.
+pub(crate) fn needs_password(server: &servers::Model) -> bool {
+    !server.username.is_empty() && server.password.is_empty()
 }
 
 /// The settings after a change, which may not be saved yet.
@@ -148,11 +172,14 @@ pub(crate) fn changed(
 
 pub(crate) async fn save(
     db: &impl ConnectionTrait,
+    seal: &Seal,
     is_new: bool,
-    server: servers::Model,
-) -> PluginResult<servers::Model> {
+    mut server: servers::Model,
+) -> PluginResult<()> {
+    server.password = seal.seal(PASSWORD, &server.password)?;
     let row = server.into_active_model().reset_all();
-    Ok(if is_new { row.insert(db).await? } else { row.update(db).await? })
+    if is_new { row.insert(db).await? } else { row.update(db).await? };
+    Ok(())
 }
 
 #[cfg(test)]

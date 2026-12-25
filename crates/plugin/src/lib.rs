@@ -74,7 +74,7 @@ pub use yeollin_core::{
     change_settings, count_content,
     ContentBase, ContentCollectionRegistration, ContentConflict, ContentEdit, ContentError, ContentFields, ContentPage, ContentPart, ContentPatch, FieldsToSave,
     ContentRecord, ContentRepository, ContentStatus, Discarded, AuditFilter, AuditKind, AuditRecord, Event, EventBus, EventEnvelope, EventError,
-    EventTransaction, InlineSubscriberFuture, NewContent, OwnContent, RuntimeStorage, SettingsError,
+    EventTransaction, InlineSubscriberFuture, NewContent, OwnContent, RuntimeStorage, Seal, SealError, SettingsError,
     SettingChange, SettingsChanged, SettingsRegistration, SettingsStore, StorageError, SubscriberMode, SubscriberRegistration, Trash,
     DEFAULT_CONTENT_PAGE_SIZE,
 };

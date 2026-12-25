@@ -41,7 +41,9 @@ Deployment notes:
 - A deployed binary is never given a secret automatically. `yeollin dev` mints an
   ephemeral secret for local sessions only; that path does not exist in
   production.
-- Rotating the secret invalidates every outstanding access token.
+- Rotating the secret invalidates every outstanding access token. It also disconnects
+  authenticator apps, and [secrets in the database](#secrets-in-the-database) have to be
+  entered again.
 - Keep it in your platform's secret store, not in a shell profile or an image
   layer.
 
@@ -129,6 +131,20 @@ set one while you test this.
 
 An administrator can reset the second step of another account from the **Users**
 page. The audit log records who did it.
+
+### Secrets in the database
+
+Some secrets are needed again as they are: the password of the [server for mails](mail.md) and
+the signing secrets of webhooks. The database has them encrypted with AES-256-GCM. The key is
+derived from `JWT_SECRET`, so a leaked database or backup is not enough to read them.
+
+**After changing `JWT_SECRET`, enter them again.** The same goes for a backup that is restored
+on a server with another one. Until then mails fail and webhooks stop, both with that reason in
+their history. Nothing is sent without a password or signature instead.
+
+Versions before this one stored the secrets of webhooks as they are. They are encrypted when the
+server starts for the first time after the upgrade. Older backups still have them readable, so
+change the secrets if someone else may have such a backup.
 
 ### Recovering a locked-out administrator
 
@@ -437,7 +453,8 @@ Treat it and any configured runtime storage root as the application state:
 - Copy it with a SQLite-aware method rather than a naive file copy of a live
   database, so you do not capture a torn write.
 - Store backups encrypted. They contain password hashes and refresh-token
-  hashes, and the password of the [server for mails](mail.md).
+  hashes. Do not keep `JWT_SECRET` beside them, as it opens the
+  [secrets in the database](#secrets-in-the-database).
 - Pin the working directory in your service definition. A relative path means a
   different launch directory silently creates a second, empty database.
 

@@ -9,6 +9,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Upgrading
 
+- **Changing `JWT_SECRET` now also means entering the password for mails and the signing secrets of webhooks again.** So does restoring a backup on a server with another one. Until then mails fail and webhooks stop, and their history says why. The first start after the upgrade encrypts the secrets of the webhooks that exist. Older backups still have them readable. A `JobContext` has `seal` now.
 - `restore` functions of a `TrashKind` take one `Restoring` with `item`, `actor`, and `slug` instead of three arguments, and answer `Restored::Done` instead of nothing.
 - `GET /api/search` looks in every language. `q` needs at least two letters. Results have `languages` instead of `subject`, `url`, and `relevance`, and `language` takes the place of `collection` among the conditions. Sign-in names of administrators, slugs, and references to files are no longer found. The first search after a start reads all content once. Plugins that called `list_content_snapshots` can use `content_texts`.
 - `webhookEvents` in `ui/activity.ts` of a plugin is a list now, in the order to choose from, with the words for each event: `name`, `short`, `when`, and `note`.
@@ -28,6 +29,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Security
 
+- **Secrets in the database are encrypted.** The password of the server for mails and the signing secrets of webhooks are stored with AES-256-GCM, with a key derived from `JWT_SECRET`. A leaked database or backup is not enough to read them anymore.
 - A failed delivery of a webhook no longer writes its address into the server log, the history, and the outbox. With the address of a messenger, anyone can post to the channel behind it.
 - `GET` and `PATCH /api/auth/security` limit the admin to a list of addresses and ranges, for signing in and for everyone who is signed in already. Public APIs stay open. `<app> auth allow-every-address` turns the limit off from the server without a restart and keeps the list. The same settings hold how many wrong passwords or codes lock signing in (3 to 10), for how long (5, 10, 30, or 60 minutes), and after how long without use people are signed out (10, 20, 30, or 60 minutes). They have a screen of their own, `/auth/security`, which also tells the address that the server sees you at and warns before you lock yourself out.
 - *Access security* can require two-step verification of everyone. People without it connect an app the next time they sign in and have no session until then; whoever is signed in already is not interrupted. `POST /api/auth/login` answers `401 OTP_SETUP_REQUIRED` with an `enrollment` and a `secret`, and takes the `enrollment` with the first `otpCode`. While it is required, nobody can turn off their own. `GET /api/auth/me` tells `otpRequired`.

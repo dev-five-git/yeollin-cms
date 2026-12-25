@@ -904,6 +904,28 @@ time. Look first and begin a transaction only if there is something to do. A fai
 to the log, and the job tries again after the pause. Do not decide in a job what visitors
 get to see: compute that from the time when they ask.
 
+## Secrets
+
+A secret that your plugin needs again as it is, such as the key of another service, must not be
+in the database for everyone to read. `Seal` encrypts it with a key that is not there either:
+
+```rust
+use yeollin_plugin::{PluginResult, Seal};
+
+fn stored(seal: &Seal, id: &str, key: &str) -> PluginResult<String> {
+    Ok(seal.seal(&format!("my-plugin/{id}/key"), key)?)
+}
+```
+
+- Handlers get it with `Extension(seal): Extension<Seal>`, jobs from their `JobContext`, and
+  subscribers with `SubscriberRegistration::deferred_with_seal`.
+- The first argument says what the secret is for. `open` needs the same one, so a secret that
+  someone copies to another row cannot be read there.
+- `open` fails once the server has another `JWT_SECRET`. Do nothing without the secret then, and
+  ask people to enter it again.
+- Never answer with a secret, and keep it out of events and logs. Hash passwords that people sign
+  in with instead, as nobody needs those again.
+
 ## Mails
 
 Declare a template for each kind of mail, with the words to begin with in English and Korean.
