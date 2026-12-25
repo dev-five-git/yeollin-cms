@@ -161,6 +161,25 @@ pub(crate) struct KindDeleted {
 
 about_a_name!(KindDeleted, "members.kind_deleted");
 
+/// An administrator registered people from a file. The members know who did.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct MembersRegistered {
+    pub(crate) actor: String,
+    pub(crate) count: usize,
+    /// How many of them had left while they were restricted, and could not join yet.
+    pub(crate) returning: usize,
+}
+
+impl Event for MembersRegistered {
+    const NAME: &'static str = "members.registered";
+    const AUDIT: bool = true;
+
+    fn actor(&self) -> Option<String> {
+        Some(self.actor.clone())
+    }
+}
+
 /// Someone changed what members are asked about a policy.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]

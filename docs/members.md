@@ -56,6 +56,23 @@ membership.
 | `POST /kinds/members` | Make up to 100 members of another kind. |
 | `POST /notes`, `PATCH` and `DELETE /notes/{id}` | Notes for each other. Only the author changes one. |
 
+### Many at once
+
+Members of an older site can come from a file. Send its rows to `POST /imports`, each with its
+`line`, `username`, `name`, `email`, and `phone`. It answers at once with an `id`, and
+`GET /imports/{id}` tells how far the check is and what is wrong with which line. Then
+`POST /imports/{id}/register` makes everyone whose row was right a member, or nobody if anything
+goes wrong.
+
+- The server keeps the rows in its memory only, for 30 minutes, and only for whoever sent them.
+  `DELETE` forgets them at once. `IMPORT_OVER` means that they are gone.
+- `outdated` after registering means that someone in the file has joined since the check. Nobody is
+  registered then. `POST /imports/{id}/check` checks the same rows again.
+- `returning` has the lines of people who left while they were restricted. Registering them lets them
+  back before the time is over, so make sure that you want to.
+- They get no mail. They choose a password with `POST /public/forgot`, and `pending` asks for their
+  consent and their age when they sign in for the first time.
+
 The activity log knows members by their ID, which says nothing once someone is erased. Keep names
 out of the reasons, too.
 

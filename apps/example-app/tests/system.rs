@@ -8471,3 +8471,139 @@ async fn assembled_system_lets_administrators_look_after_members() {
     let again = json!({ "username": "snow2", "name": "남궁눈", "email": "snow@example.com", "password": "blue-door 27", "isFourteenOrOlder": true });
     assert_eq!(post("/public/join", "", again).await.1["problems"], json!({ "email": "taken" }));
 }
+
+/// An administrator registers people from a file, all of them or nobody.
+#[tokio::test]
+async fn assembled_system_registers_members_from_a_file() {
+    use reqwest::Method;
+    use serde_json::json;
+
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let (admin, _) = sign_in(&client, &server, ADMIN).await;
+    add_user(&client, &server, &admin, "helper").await;
+    let (helper, _) = sign_in(&client, &server, "helper").await;
+    let send = async |method: Method, path: &str, token: &str, body: Value| {
+        let mut request = client.request(method, server.url(path)).json(&body);
+        if !token.is_empty() {
+            request = request.bearer_auth(token);
+        }
+        let response = request.send().await.unwrap();
+        (response.status().as_u16(), response.json::<Value>().await.unwrap_or_default())
+    };
+    let on = json!({ "passwordSignUp": true, "resetUrl": "https://www.example.com/reset" });
+    assert_eq!(send(Method::PATCH, "/api/members/settings", &admin, on).await.0, 200);
+    let join = async |username: &str| {
+        let person = json!({
+            "username": username, "name": "김하늘", "email": format!("{username}@example.com"),
+            "password": "blue-door 27", "isFourteenOrOlder": true,
+        });
+        send(Method::POST, "/api/members/public/join", "", person).await
+    };
+    let imports = "/api/members/imports";
+    let at = |id: &Value, more: &str| format!("{imports}/{}{more}", id.as_str().unwrap());
+    let row = |line: u32, username: &str| {
+        let email = format!("{username}@example.com");
+        json!({ "line": line, "username": username, "name": "이비", "email": email, "phone": "010-1234-5678" })
+    };
+    // It answers at once, and tells how far it is when someone asks.
+    let checked = async |id: &Value| {
+        for _ in 0..300 {
+            let (code, found) = send(Method::GET, &at(id, ""), &helper, Value::Null).await;
+            assert_eq!(code, 200, "{found}");
+            if found["status"] != "checking" {
+                assert_eq!(found["checked"], found["total"]);
+                return found;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+        panic!("the check does not end");
+    };
+    let upload = async |rows: Value| {
+        let (code, begun) = send(Method::POST, imports, &helper, json!({ "rows": rows })).await;
+        assert_eq!(code, 200, "{begun}");
+        checked(&begun["id"]).await
+    };
+    let register = async |id: &Value| {
+        send(Method::POST, &at(id, "/register"), &helper, Value::Null).await
+    };
+    let members = async || {
+        send(Method::POST, "/api/members/accounts/search", &helper, json!({})).await.1["total"].clone()
+    };
+
+    assert_eq!(send(Method::GET, imports, "", Value::Null).await.0, 401);
+    let (_, rules) = send(Method::GET, imports, &helper, Value::Null).await;
+    assert_eq!((&rules["usernames"], rules["mostRows"].is_u64()), (&"chosen".into(), true));
+    let nobody = send(Method::POST, imports, &helper, json!({ "rows": [] })).await;
+    assert_eq!(nobody.1["code"], "NOBODY");
+    let many: Vec<_> = (0..=rules["mostRows"].as_u64().unwrap()).map(|line| json!({ "line": line })).collect();
+    let many = send(Method::POST, imports, &helper, json!({ "rows": many })).await;
+    assert_eq!(many.1["code"], "TOO_MANY_ROWS");
+
+    // Rows that are wrong stay out, and the others can be registered.
+    assert_eq!(join("sky1004").await.0, 200);
+    let found = upload(json!([row(2, "rain"), row(3, "sky1004"), row(4, "snow")])).await;
+    assert_eq!((&found["status"], &found["people"]), (&"checked".into(), &2.into()));
+    let problems = json!([
+        { "line": 3, "field": "username", "problem": "taken", "sameAs": null, "repeats": null },
+        { "line": 3, "field": "email", "problem": "taken", "sameAs": null, "repeats": null },
+    ]);
+    assert_eq!(found["problems"], problems);
+    let someone = send(Method::GET, &at(&found["id"], ""), &admin, Value::Null).await;
+    assert_eq!(someone.1["code"], "IMPORT_OVER", "it has personal data, so only its owner sees it");
+    // Asking twice, also at the same time, registers everyone once.
+    let (first, second) = tokio::join!(register(&found["id"]), register(&found["id"]));
+    assert_eq!((first.0, second.0), (200, 200), "{first:?} {second:?}");
+    let (_, after) = register(&found["id"]).await;
+    assert_eq!((&after["status"], &after["people"]), (&"registered".into(), &2.into()));
+    assert_eq!(members().await, 3);
+    let kept = send(Method::GET, "/api/audit-log?eventName=members.registered", &admin, Value::Null).await.1;
+    assert_eq!((&kept["total"], &kept["events"][0]["payload"]["count"]), (&1.into(), &2.into()));
+
+    // Someone joins between the check and the end: nobody is registered before another check.
+    let found = upload(json!([row(2, "wind"), row(3, "cloud")])).await;
+    assert_eq!(join("wind").await.0, 200, "a file does not use up how many can join");
+    assert_eq!(register(&found["id"]).await.1["status"], "outdated");
+    assert_eq!(members().await, 4);
+    assert_eq!(send(Method::POST, &at(&found["id"], "/check"), &helper, Value::Null).await.0, 200);
+    let found = checked(&found["id"]).await;
+    assert_eq!((&found["people"], &found["problems"][0]["line"]), (&1.into(), &2.into()));
+    assert_eq!(register(&found["id"]).await.1["people"], 1);
+
+    // Closing the window forgets the people.
+    let found = upload(json!([row(2, "storm")])).await;
+    assert_eq!(send(Method::DELETE, &at(&found["id"], ""), &helper, Value::Null).await.0, 200);
+    assert_eq!(register(&found["id"]).await.1["code"], "IMPORT_OVER");
+    assert_eq!(members().await, 5);
+
+    // Whoever left while being restricted comes back, and the log tells that there was someone.
+    let find = json!({ "conditions": { "search": "cloud" } });
+    let (_, cloud) = send(Method::POST, "/api/members/accounts/search", &helper, find).await;
+    let cloud = cloud["members"][0]["id"].clone();
+    let restrict = json!({ "ids": [cloud], "reason": "광고", "endless": true });
+    assert_eq!(send(Method::POST, "/api/members/restrictions", &helper, restrict).await.0, 200);
+    let leave = format!("/api/members/accounts/{}/leave", cloud.as_str().unwrap());
+    assert_eq!(send(Method::POST, &leave, &admin, json!({ "reason": "본인 요청" })).await.0, 200);
+    let again = json!({ "line": 2, "username": "cloud2", "name": "이비", "email": "cloud@example.com" });
+    let found = upload(json!([again, row(3, "cloud"), row(4, "storm")])).await;
+    assert_eq!((&found["people"], &found["returning"]), (&1.into(), &json!([])));
+    let twice = json!({ "line": 2, "field": "email", "problem": "repeated", "sameAs": 3, "repeats": 1 });
+    assert_eq!(found["problems"][0], twice);
+    let found = upload(json!([again, row(4, "storm")])).await;
+    assert_eq!((&found["people"], &found["returning"]), (&2.into(), &json!([2])));
+    assert_eq!(register(&found["id"]).await.1["people"], 2);
+    let kept = send(Method::GET, "/api/audit-log?eventName=members.registered", &admin, Value::Null).await.1;
+    let last = &kept["events"][0]["payload"];
+    assert_eq!((&last["count"], &last["returning"]), (&2.into(), &1.into()));
+    assert!(!kept.to_string().contains("cloud"));
+
+    // Nobody has a password for them. They choose one with a link, and say their age then.
+    let person = json!({ "username": "rain", "password": "blue-door 27" });
+    assert_eq!(send(Method::POST, "/api/members/public/sign-in", "", person).await.1["code"], "WRONG_PASSWORD");
+    let find = json!({ "conditions": { "search": "rain" } });
+    let (_, rain) = send(Method::POST, "/api/members/accounts/search", &helper, find).await;
+    assert_eq!((&rain["members"][0]["password"], &rain["members"][0]["signedInAt"]), (&true.into(), &Value::Null));
+    let path = format!("/api/members/accounts/{}", rain["members"][0]["id"].as_str().unwrap());
+    let (_, rain) = send(Method::GET, &path, &helper, Value::Null).await;
+    assert_eq!((&rain["registered"], &rain["ageCheckedAt"]), (&true.into(), &Value::Null));
+}
