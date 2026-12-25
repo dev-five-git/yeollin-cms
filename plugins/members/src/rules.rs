@@ -8,6 +8,7 @@ pub(crate) const MIN_PASSWORD_CHARS: usize = 10;
 const MAX_PASSWORD_CHARS: usize = 128;
 const USERNAME_CHARS: std::ops::RangeInclusive<usize> = 4..=32;
 const MAX_NAME_CHARS: usize = 50;
+const MAX_SLUG_LEN: usize = 50;
 const MAX_EMAIL_LEN: usize = 254;
 const PHONE_DIGITS: std::ops::RangeInclusive<usize> = 8..=15;
 /// Rows of the keyboard that people type from one end to the other.
@@ -73,6 +74,22 @@ pub(crate) fn name(text: &str) -> Result<String, Problem> {
         length if length > MAX_NAME_CHARS => Err(Problem::TooLong),
         _ => Ok(name),
     }
+}
+
+/// What sites know a kind of members by. Nobody can change it later.
+pub(crate) fn slug(text: &str) -> Result<String, Problem> {
+    let slug = text.trim();
+    if slug.is_empty() {
+        return Err(Problem::Missing);
+    }
+    if slug.len() > MAX_SLUG_LEN {
+        return Err(Problem::TooLong);
+    }
+    let plain = |byte: u8| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-';
+    if !slug.bytes().all(plain) || slug.split('-').any(str::is_empty) {
+        return Err(Problem::Format);
+    }
+    Ok(slug.to_string())
 }
 
 /// Something that an administrator writes, in as many lines as it takes.
@@ -171,6 +188,18 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
+
+    #[rstest]
+    #[case::plain(" general ", Ok("general"))]
+    #[case::two_words("school-2", Ok("school-2"))]
+    #[case::missing("", Err(Problem::Missing))]
+    #[case::capital("General", Err(Problem::Format))]
+    #[case::underscore("my_kind", Err(Problem::Format))]
+    #[case::hyphen_at_the_end("kind-", Err(Problem::Format))]
+    #[case::two_hyphens("my--kind", Err(Problem::Format))]
+    fn slugs(#[case] text: &str, #[case] expected: Result<&str, Problem>) {
+        assert_eq!(slug(text), expected.map(str::to_string));
+    }
 
     #[rstest]
     #[case::plain(" spam ", Ok("spam"))]
