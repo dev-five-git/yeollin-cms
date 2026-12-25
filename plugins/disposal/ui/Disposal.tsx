@@ -102,7 +102,8 @@ export function Disposal() {
   return (
     <PageBody
       action={
-        periods.data && (
+        // An application may have no plugin with such data.
+        Boolean(periods.data?.length) && (
           <>
             <Box display={['none', 'block']} flexShrink={0}>
               <Button

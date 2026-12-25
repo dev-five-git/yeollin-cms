@@ -18,8 +18,18 @@ export const activity: PluginActivity = {
     const titles = payload.title as Record<Locale, string> | undefined
     const title = titles?.[locale] ?? string(payload.kind)
     if (name === 'disposal.period_changed') {
-      const { after, before } = payload
-      return configured(text.title, title, [{ after, before, key: 'months' }])
+      // As texts, since a number would stand there without its unit.
+      const nameOf = (months: unknown) => {
+        if (months === 0) return TEXT[locale].atOnce
+        return typeof months === 'number' ? text.months(months) : text.never
+      }
+      return configured(text.title, title, [
+        {
+          after: nameOf(payload.after),
+          before: nameOf(payload.before),
+          key: 'months',
+        },
+      ])
     }
     if (name !== 'disposal.erased') return undefined
     const reason = text.reasons[payload.reason as EraseReason]
@@ -28,16 +38,5 @@ export const activity: PluginActivity = {
       detail ? `${reason}: ${detail}` : reason,
     ])
   },
-  settings: (locale) => {
-    const text = disposalText(locale)
-    return {
-      months: {
-        label: TEXT[locale].months,
-        words: (value) => {
-          if (value === 0) return TEXT[locale].atOnce
-          return typeof value === 'number' ? text.months(value) : text.never
-        },
-      },
-    }
-  },
+  settings: (locale) => ({ months: { label: TEXT[locale].months } }),
 }
