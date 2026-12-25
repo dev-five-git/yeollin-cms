@@ -105,12 +105,7 @@ export interface DemoDisposalKind {
   from: Record<Locale, string>
   /** What to say of data that keeps the period of the day on which it came in. */
   intake?: Record<
-    | 'changed'
-    | 'changedNote'
-    | 'first'
-    | 'firstNote'
-    | 'firstOverdue'
-    | 'off',
+    'changed' | 'changedNote' | 'first' | 'firstNote' | 'firstOverdue' | 'off',
     Record<Locale, string>
   >
   list: () => DemoUpcoming[]

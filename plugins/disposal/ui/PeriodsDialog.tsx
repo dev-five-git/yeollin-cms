@@ -118,8 +118,7 @@ function PeriodsForm({
   /** Those that get another period. */
   const moved = changed.filter((period) => !turned.includes(period))
   const showsPlanned =
-    planned > 0 &&
-    (changed.length === 0 || moved.some(({ intake }) => !intake))
+    planned > 0 && (changed.length === 0 || moved.some(({ intake }) => !intake))
 
   const save = async () => {
     if (busy) return
