@@ -667,4 +667,57 @@ mod tests {
         let rows = [row(2, "rain", "이비", "rain@example.com")];
         assert!(check(&db, &rows, |_| false).await.unwrap().is_none());
     }
+
+    #[tokio::test]
+    #[ignore = "only to measure"]
+    async fn measure() {
+        println!("processors {:?}", std::thread::available_parallelism());
+        for (count, left) in [(1_000, false), (5_000, false), (10_000, false), (1_000, true)] {
+            let path = format!("/tmp/measure-{count}-{left}.db");
+            let db = Database::connect(format!("sqlite://{path}?mode=rwc")).await.unwrap();
+            migrate_core(&db).await.unwrap();
+            vespertide::vespertide_migration!(&db).await.unwrap();
+            kinds::Entity::insert(kinds::ActiveModel {
+                id: Set("general".to_string()),
+                slug: Set("general".to_string()),
+                name: Set("일반".to_string()),
+                place: Set(0),
+                is_default: Set(true),
+            })
+            .exec_without_returning(&db)
+            .await
+            .unwrap();
+            if left {
+                let until = Utc::now().fixed_offset() + chrono::Duration::days(1);
+                retired_usernames::Entity::insert(retired_usernames::ActiveModel {
+                    digest: Set("someone".to_string()),
+                    retired_at: Set(until),
+                })
+                .exec_without_returning(&db)
+                .await
+                .unwrap();
+                barred::Entity::insert(barred::ActiveModel {
+                    digest: Set("someone".to_string()),
+                    person: Set("someone".to_string()),
+                    until: Set(until),
+                })
+                .exec_without_returning(&db)
+                .await
+                .unwrap();
+            }
+            let rows: Vec<_> = (0..count)
+                .map(|line| ImportRow {
+                    phone: Some("010-1234-5678".to_string()),
+                    ..row(line, &format!("member{line}"), "김하늘", &format!("member{line}@example.com"))
+                })
+                .collect();
+            let begin = Instant::now();
+            let findings = checked(&db, &rows).await;
+            let check = begin.elapsed();
+            assert_eq!(findings.people(), rows.len());
+            let begin = Instant::now();
+            assert!(registered(&db, &findings).await);
+            println!("MEASURED rows {count} someone_left {left} check {check:?} register {:?}", begin.elapsed());
+        }
+    }
 }
