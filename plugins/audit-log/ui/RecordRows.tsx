@@ -97,7 +97,7 @@ export function RecordRows({
   }[kind]
 
   const rows = records?.map((record) => {
-    const { short, target } = describe(record, {
+    const { by, short, target } = describe(record, {
       locale,
       people,
       plugins,
@@ -116,7 +116,7 @@ export function RecordRows({
       name: record.actor && people[record.actor],
       record,
       time: momentAt(record.createdAt, timeZone),
-      who: whoDid({ ...record, kind }, people, locale),
+      who: whoDid({ ...record, kind }, people, locale, by),
     }
   })
 

@@ -7971,6 +7971,9 @@ async fn assembled_system_has_members() {
 
     let (code, joined) = site("/join", "", sky).await;
     assert_eq!(code, 200, "{joined}");
+    // The page stays as long as someone needs it, also if nobody else can join.
+    let off = json!({ "passwordSignUp": false, "resetUrl": "" });
+    assert_eq!(send(Method::PATCH, settings, &admin, off).await.1["code"], "RESET_URL_IN_USE");
     let first = joined["token"].as_str().unwrap().to_string();
     let (code, shown) = me(&first).await;
     assert_eq!((code, &shown["username"], &shown["kind"]), (200, &"sky1004".into(), &"general".into()));
@@ -8324,7 +8327,7 @@ async fn assembled_system_lets_administrators_look_after_members() {
     let sky = &found["members"][0];
     assert_eq!((&found["total"], &sky["email"], &sky["phone"]), (&1.into(), &"sk***@example.com".into(), &"010-****-5678".into()));
     assert_eq!((&sky["username"], &sky["status"], &sky["password"]), (&"sky1".into(), &"active".into(), &true.into()));
-    assert_eq!(found["kinds"][0]["slug"], "general");
+    assert_eq!((&found["kinds"][0]["slug"], &found["services"]), (&"general".into(), &false.into()));
     let sky = sky["id"].as_str().unwrap().to_string();
     let id_of = async |name: &str| {
         search(&helper, json!({ "search": name })).await["members"][0]["id"].as_str().unwrap().to_string()
@@ -8340,7 +8343,7 @@ async fn assembled_system_lets_administrators_look_after_members() {
     };
     let (code, detail) = open(&helper, &sky).await;
     assert_eq!((code, &detail["member"]["email"]), (200, &"sky1@example.com".into()));
-    assert_eq!((&detail["leaving"], &detail["hasKinds"]), (&Value::Null, &false.into()));
+    assert_eq!((&detail["leaving"], &detail["kinds"]), (&Value::Null, &found["kinds"]));
     assert_eq!((detail["ageCheckedAt"].is_string(), &detail["registered"]), (true, &false.into()));
     let now = json!({ "eraseOn": null, "barredUntil": null });
     assert_eq!(open(&admin, &sky).await.1["leaving"], now);
@@ -8429,7 +8432,8 @@ async fn assembled_system_lets_administrators_look_after_members() {
     let change = json!({ "ids": [sky, rain, "nobody"], "kindId": group });
     assert_eq!(post("/kinds/members", &helper, change).await.1, json!({ "changed": 2, "skipped": 1 }));
     assert_eq!(logged("members.kind_changed").await[0]["payload"]["changes"][0]["after"], "기관");
-    assert_eq!(open(&helper, &sky).await.1["hasKinds"], true);
+    let kinds_of = open(&helper, &sky).await.1["kinds"].as_array().unwrap().len();
+    assert_eq!(kinds_of, 2);
     let (_, me) = send(Method::GET, "/api/members/public/me", enter("sky1").await["token"].as_str().unwrap(), Value::Null).await;
     assert_eq!(me["kind"], "group");
     let without = json!({ "kinds": [], "deleted": [group] });
@@ -8491,6 +8495,11 @@ async fn assembled_system_registers_members_from_a_file() {
         let response = request.send().await.unwrap();
         (response.status().as_u16(), response.json::<Value>().await.unwrap_or_default())
     };
+    // Without the page for a password nobody who is registered could ever sign in.
+    let imports = "/api/members/imports";
+    let one = json!({ "rows": [{ "line": 2, "username": "rain" }] });
+    assert_eq!(send(Method::GET, imports, &helper, Value::Null).await.1["hasResetUrl"], false);
+    assert_eq!(send(Method::POST, imports, &helper, one).await.1["code"], "RESET_URL_MISSING");
     let on = json!({ "passwordSignUp": true, "resetUrl": "https://www.example.com/reset" });
     assert_eq!(send(Method::PATCH, "/api/members/settings", &admin, on).await.0, 200);
     let join = async |username: &str| {
@@ -8500,7 +8509,6 @@ async fn assembled_system_registers_members_from_a_file() {
         });
         send(Method::POST, "/api/members/public/join", "", person).await
     };
-    let imports = "/api/members/imports";
     let at = |id: &Value, more: &str| format!("{imports}/{}{more}", id.as_str().unwrap());
     let row = |line: u32, username: &str| {
         let email = format!("{username}@example.com");

@@ -1,6 +1,7 @@
 'use client'
 
 import { Box, Text, VStack } from '@devup-ui/react'
+import { useRouter } from 'next/navigation'
 
 import { Button } from '@/components/common/Button'
 import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
@@ -29,7 +30,16 @@ export function ActivityDetail({
 }) {
   const locale = useLocale()
   const text = activityText(locale)
-  const { conditions, notes, numbers, subject } = describe(record, {
+  const {
+    by,
+    conditions,
+    hint,
+    more = [],
+    notes,
+    numbers,
+    open,
+    subject,
+  } = describe(record, {
     locale,
     people,
     plugins: usePlugins(),
@@ -37,15 +47,17 @@ export function ActivityDetail({
   })
   const action = record.action ? text.actions[record.action] : text.other
   const note =
-    record.action === 'signInFailed'
+    hint ??
+    (record.action === 'signInFailed'
       ? !record.actor && text.once.unknown
       : (record.action === 'locked' || record.action === 'addressRefused') &&
-        text.once[record.action]
-  const byServer = kind !== 'access' && !record.actor
+        text.once[record.action])
+  // Neither has an address: a command on the server, and people of the site.
+  const isElsewhere = kind !== 'access' && !record.actor
 
   const rows: [string, string | string[]][] = [
     [text.time, momentAt(record.createdAt, timeZone)],
-    [text.person, whoDid({ ...record, kind }, people, locale)],
+    [text.person, whoDid({ ...record, kind }, people, locale, by)],
   ]
   const address = record.address ?? text.notKept
   if (kind === 'access') {
@@ -55,12 +67,14 @@ export function ActivityDetail({
       [text.browser, browserOf(record, locale)],
     )
   } else {
-    // A command on the server comes from nowhere else.
-    if (!byServer) rows.push([text.address, address])
+    if (!isElsewhere) rows.push([text.address, address])
     rows.push([text.whatAndTarget, `${action} · ${subject}`])
     if (notes.length > 0) {
       rows.push([kind === 'personal' ? text.reason : text.changes, notes])
     }
+    rows.push(
+      ...more.map(({ label, value }) => [label, value] as [string, string]),
+    )
     if (conditions) rows.push([text.conditions, conditions])
   }
 
@@ -89,7 +103,7 @@ export function ActivityDetail({
           </Text>
         )}
       </VStack>
-      <CloseButton label={text.close} />
+      <Buttons close={text.close} open={open} />
     </Modal>
   )
 }
@@ -144,11 +158,24 @@ function Row({
   )
 }
 
-function CloseButton({ label }: { label: string }) {
+function Buttons({
+  close,
+  open,
+}: {
+  close: string
+  /** A page that tells more. */
+  open?: { href: string; label: string }
+}) {
+  const router = useRouter()
   return (
     <ModalActions>
+      {open && (
+        <Button onClick={() => router.push(open.href)} variant="secondary">
+          {open.label}
+        </Button>
+      )}
       <Button onClick={useCloseModal()} variant="secondary">
-        {label}
+        {close}
       </Button>
     </ModalActions>
   )

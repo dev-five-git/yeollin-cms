@@ -87,6 +87,13 @@ fn restricted_at(now: DateTime<FixedOffset>) -> SelectStatement {
         .to_owned()
 }
 
+/// Members who need a password, also those who have not chosen one yet.
+pub(crate) fn with_password() -> Condition {
+    Condition::all()
+        .add(accounts::Column::LeftAt.is_null())
+        .add(signs_in_with(LoginKind::Password))
+}
+
 fn signs_in_with(login: LoginKind) -> Condition {
     let with = |provider: Option<&str>| {
         let mut own = Query::select();

@@ -1,4 +1,5 @@
 import { Text } from '@devup-ui/react'
+import type { ReactNode } from 'react'
 
 import { NameList } from '@/components/common/NameList'
 import { Question } from '@/components/common/Question'
@@ -23,6 +24,7 @@ export function SaveQuestion({
   onConfirm,
   text,
   unfinished,
+  warning,
 }: {
   asked: Asked
   busy: boolean
@@ -38,6 +40,8 @@ export function SaveQuestion({
   text: PoliciesText
   /** Codes of the languages that do not go to the site yet. */
   unfinished: string[]
+  /** What else happens once the version is in force. */
+  warning?: ReactNode
 }) {
   const words = text.question
   const languages = finishing.map(nativeName)
@@ -79,6 +83,7 @@ export function SaveQuestion({
       <Text color="$text" typography="body" wordBreak="keep-all">
         {note}
       </Text>
+      {asked !== 'publish' && warning}
       {more.length > 0 && (
         <Text color="$caption" typography="caption" wordBreak="keep-all">
           <WholeDays>{more.join(' ')}</WholeDays>

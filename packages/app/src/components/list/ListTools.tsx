@@ -1,10 +1,11 @@
 'use client'
 
-import { Box, Flex, Text } from '@devup-ui/react'
+import { Box, Flex, Text, VStack } from '@devup-ui/react'
 import { FunnelIcon } from '@phosphor-icons/react/dist/ssr/Funnel'
 import { type ReactNode, useState } from 'react'
 
 import { Button } from '@/components/common/Button'
+import { PeriodField } from '@/components/common/PeriodField'
 import { SelectField } from '@/components/common/SelectField'
 import { useLocale } from '@/lib/locale'
 
@@ -12,11 +13,24 @@ import { clearedFilters, FilterSheet, type ListFilter } from './FilterSheet'
 import { listText } from './list-text'
 import { SearchBox } from './SearchBox'
 
+/** Days that a list can be narrowed to. They come as `from` and `to`. */
+export interface ListDays {
+  /** What it means to leave them out. */
+  empty: string
+  /** Empty like `to` if nobody has chosen any. */
+  from: string
+  label: string
+  to: string
+  /** Today at the site, once known. */
+  today?: string
+}
+
 /** Search and filters above a list. Figma: MD-08. */
 export function ListTools({
   after,
   before,
   children,
+  days,
   dense = false,
   filters,
   forSearch = false,
@@ -31,6 +45,8 @@ export function ListTools({
   before?: ReactNode
   /** Buttons at the end of the row. */
   children?: ReactNode
+  /** After the filters, or above them in the sheet on mobile. */
+  days?: ListDays
   /** Narrower boxes, where there are three filters. */
   dense?: boolean
   filters: ListFilter[]
@@ -41,7 +57,8 @@ export function ListTools({
   placeholder: string
   search: string
 }) {
-  const text = listText(useLocale())
+  const locale = useLocale()
+  const text = listText(locale)
   const [open, setOpen] = useState(false)
   /** A new box, in case someone clears what they have only just typed. */
   const [box, setBox] = useState(0)
@@ -53,12 +70,33 @@ export function ListTools({
   )
   // Without filters, the box itself shows the only condition.
   const conditions = filters.length
-    ? [...(search && !forSearch ? [`"${search}"`] : []), ...chosen]
+    ? [
+        ...(search && !forSearch ? [`"${search}"`] : []),
+        ...chosen,
+        ...(days?.from ? [`${days.from} ~ ${days.to}`] : []),
+      ]
     : []
   const leads = filters.some(({ leading }) => leading)
   const clearable =
     (Boolean(search) && !forSearch) ||
+    Boolean(days?.from) ||
     filters.some(({ leading, value }) => value && !leading)
+  const noDays = days && { from: '', to: '' }
+
+  const period = (
+    { empty, label, today }: ListDays,
+    range: { from: string; to: string },
+    change: (range: { from: string; to: string }) => void,
+  ) => (
+    <PeriodField
+      empty={empty}
+      label={label}
+      locale={locale}
+      onChange={change}
+      range={range}
+      today={today}
+    />
+  )
 
   const selects = (leading: boolean) =>
     filters
@@ -70,7 +108,7 @@ export function ListTools({
           flex={
             leading
               ? '0 1 280px'
-              : forSearch || dense
+              : forSearch || dense || days
                 ? '0 0 140px'
                 : '0 0 160px'
           }
@@ -100,10 +138,20 @@ export function ListTools({
         {before}
         <Flex
           alignItems="center"
-          // With `after`, as wide as its boxes, so there may be room left.
-          flex={['0 0 auto', after ? '0 1 744px' : before ? '1 1 420px' : '1']}
+          // With more behind it, as wide as its boxes, so there may be room left.
+          flex={[
+            '0 0 auto',
+            days
+              ? '0 1 var(--boxes)'
+              : after
+                ? '0 1 744px'
+                : before
+                  ? '1 1 420px'
+                  : '1',
+          ]}
           gap={['8px', '12px']}
           minW="0"
+          styleVars={{ boxes: `${320 + filters.length * 152}px` }}
         >
           {selects(true)}
           <Box
@@ -148,9 +196,9 @@ export function ListTools({
             </Box>
           )}
         </Flex>
-        {after && (
+        {(after || days) && (
           <Box display={['none', 'block']} flex="0 0 280px">
-            {after}
+            {after ?? (days && period(days, days, onChange))}
           </Box>
         )}
       </Flex>
@@ -184,7 +232,7 @@ export function ListTools({
                   return
                 }
                 setBox(box + 1)
-                onChange({ ...clearedFilters(filters), search: '' })
+                onChange({ ...clearedFilters(filters), ...noDays, search: '' })
               }}
               p="12px"
               type="button"
@@ -198,8 +246,21 @@ export function ListTools({
       {after && <Box display={['block', 'none']}>{after}</Box>}
       {open && (
         <FilterSheet
+          before={
+            days && {
+              render: (values, change) => (
+                <VStack gap="8px">
+                  <Text aria-hidden="true" color="$title" typography="body600">
+                    {days.label}
+                  </Text>
+                  {period(days, { from: values.from, to: values.to }, change)}
+                </VStack>
+              ),
+              values: { from: days.from, to: days.to },
+            }
+          }
           filters={filters}
-          onApply={onChange}
+          onApply={(values) => onChange({ ...noDays, ...values })}
           onClose={() => setOpen(false)}
         />
       )}

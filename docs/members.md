@@ -1,20 +1,21 @@
 # Members
 
 The `members` plugin lets people join a site, sign in, and leave. They do all of it on the site
-itself, through the public API. Administrators of the CMS are no members, and members cannot
-open the admin.
+itself, through the public API. Administrators of the CMS look after them in the admin, below
+**Members**. They are no members themselves, and members cannot open the admin.
 
 Applications with it need runtime storage and three other plugins: `mail` for people who forget
 their password, `policies` for what they agree to, and `audit_log` for who looked at them.
 
 ## Before anyone can join
 
-`PATCH /api/members/settings` turns it on:
+Turn it on in **Members > Settings**, which only administrators with the role `admin` see, or with
+`PATCH /api/members/settings`:
 
 | Setting | Meaning |
 |---------|---------|
 | `passwordSignUp` | Whether people can join with a password. |
-| `resetUrl` | Page of the site where people choose another password, with `https://`. Mails lead there with `token` in the query. |
+| `resetUrl` | Page of the site where people choose another password, with `https://`. Mails lead there with `token` in the query. It has to stay as long as a member needs a password, and nobody can be registered from a file without it. |
 | `usernames` | `chosen`, or `email` to sign in with that. Nobody can change it once there are members. |
 | `services` | Other services that people can join with: `kakao`, `naver`, `google`, `apple`. Whoever has joined with one can go on after it is off. |
 | `returnUrls` | Pages of the site that people come back to from a service. One has to stay as long as a member signs in with a service. |
@@ -22,8 +23,9 @@ their password, `policies` for what they agree to, and `audit_log` for who looke
 
 ## What people agree to
 
-The texts are the versions of the `policies` plugin. What members are asked about each kind is
-here, below `/api/members/documents`, for administrators with the role `admin`:
+The texts are the versions of the `policies` plugin. Its page asks what members are asked about
+each kind, and whether a new version asks them again. The API of that is here, below
+`/api/members/documents`, for administrators with the role `admin`:
 
 | `asks` | Meaning |
 |--------|---------|
@@ -60,12 +62,16 @@ membership.
 
 ### Many at once
 
-Members of an older site can come from a file. Send its rows to `POST /imports`, each with its
+Members of an older site can come from an Excel file. The list of members has a template for it, and
+reads the file in the browser. To do the same without the admin, send the rows to `POST /imports`, each with its
 `line`, `username`, `name`, `email`, and `phone`. It answers at once with an `id`, and
 `GET /imports/{id}` tells how far the check is and what is wrong with which line. Then
 `POST /imports/{id}/register` makes everyone whose row was right a member, or nobody if anything
 goes wrong.
 
+- The settings need `resetUrl` first (`RESET_URL_MISSING`).
+- Excel drops the zeros that a number begins with. The template keeps what people type, and the admin
+  warns about usernames that are numbers. If you send the rows yourself, look out for that.
 - The server keeps the rows in its memory only, for 30 minutes, and only for whoever sent them.
   `DELETE` forgets them at once. `IMPORT_OVER` means that they are gone.
 - `outdated` after registering means that someone in the file has joined since the check. Nobody is
@@ -150,7 +156,6 @@ encrypted, and nobody can read the secret again.
 the connection within 5 seconds, and only the person can do it now. Nobody knows an address of the
 person afterwards. For example: "You have left. Kakao is still connected. You can end that in the
 settings of your Kakao account."
-
 
 Everything known about the person is deleted, with every mail to the person in the history. The
 username cannot be used again, for which a value stays that does not tell what it was. Someone who

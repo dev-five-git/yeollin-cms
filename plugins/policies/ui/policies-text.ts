@@ -75,8 +75,10 @@ const TEXT = {
       missing: 'Enter a name.',
       name: 'Name',
       nameIn: (language: string) => `Name (${language})`,
-      rename: 'Rename',
-      renameNote: 'Only the name changes. Versions in force stay as they are.',
+      edit: 'Edit',
+      rename: 'Edit the kind',
+      renameNote:
+        'Versions that have taken effect stay as they are with another name.',
       slug: 'Slug',
       slugFormat: 'Use small letters, digits, and hyphens (-) only.',
       slugHelp:
@@ -188,7 +190,7 @@ const TEXT = {
     inForce: '이미 시행되어 고칠 수 없습니다.',
     kind: {
       added: '종류를 추가했습니다.',
-      changed: '이름을 바꿨습니다.',
+      changed: '종류를 수정했습니다.',
       confirm: '만들고 첫 버전 쓰기',
       deleted: '종류를 삭제했습니다.',
       deleteTitle: '종류를 삭제할까요?',
@@ -201,8 +203,9 @@ const TEXT = {
       missing: '이름을 입력하세요.',
       name: '이름',
       nameIn: (language: string) => `이름 (${language})`,
-      rename: '이름 바꾸기',
-      renameNote: '표시 이름만 바뀝니다. 시행된 버전의 내용은 그대로입니다.',
+      edit: '수정',
+      rename: '종류 수정',
+      renameNote: '이름을 바꿔도 시행된 버전의 내용은 그대로입니다.',
       slug: '주소 이름',
       slugFormat: '영문 소문자·숫자·하이픈(-)만 쓸 수 있습니다.',
       slugHelp:

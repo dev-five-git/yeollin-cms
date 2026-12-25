@@ -60,15 +60,16 @@ export interface DescribeContext {
 export const personWith = (username: string, people: People) =>
   people[username] ? `${people[username]} (${username})` : username
 
-/** Who did it, for one line. */
+/** Who did it, for one line. `by` is for those who are neither of the usual ones. */
 export function whoDid(
   { actor, kind }: Pick<AuditRecord, 'actor'> & { kind?: string },
   people: People,
   locale: Locale,
+  by?: string,
 ) {
   if (actor) return personWith(actor, people)
   const text = activityText(locale)
-  return kind === 'access' ? text.unknown : text.server
+  return by ?? (kind === 'access' ? text.unknown : text.server)
 }
 
 /** Browser and system of a visit, if the request told. */
@@ -126,8 +127,8 @@ function settingNote(
   const told = (setting: unknown) => {
     if (typeof setting === 'boolean') return setting ? on : off
     if (typeof setting === 'number') return `${setting}${unit}`
-    if (typeof setting === 'string') return setting || '-'
-    return words?.(setting) ?? ''
+    if (typeof setting === 'string' && !setting) return '-'
+    return words?.(setting) || (typeof setting === 'string' ? setting : '')
   }
   const [old, now] = [told(before), told(after)]
   if (!old || !now || old === now) {
@@ -166,7 +167,7 @@ export function describe(
   const tools: ActivityTools = {
     configured: (kind, title, changes) =>
       configured(kind, title, changes, wordsOf(own), locale),
-    file: (described) => file(described, record, locale),
+    file: (described, words) => file(described, record, locale, words),
     locale,
     on,
     person: (username) => personWith(string(username), people),
@@ -202,6 +203,12 @@ function file(
   described: Described,
   { payload }: AuditRecord,
   locale: Locale,
+  {
+    conditions = [],
+    count: counted,
+  }: NonNullable<Parameters<ActivityTools['file']>[1]> = {
+    count: TEXT[locale].count,
+  },
 ): Described {
   const { reasons } = exportText(locale)
   const text = activityText(locale)
@@ -217,6 +224,7 @@ function file(
   return {
     ...described,
     conditions: [
+      ...conditions,
       period.length > 0 ? period.join(' ~ ') : text.allTime,
       ...(payload.searched ? [text.searched] : []),
     ].join(' · '),
@@ -225,6 +233,6 @@ function file(
     numbers: numbers
       ? { count, list: numbers.replace(/(\d+)/g, '#$1').replaceAll('-', '~') }
       : undefined,
-    target: `${described.target} ${TEXT[locale].count(count)}`,
+    target: `${described.target} ${counted(count)}`,
   }
 }

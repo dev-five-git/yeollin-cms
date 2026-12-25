@@ -109,7 +109,7 @@ function Records() {
         text.address,
       ],
       file.events.map((record) => {
-        const { short, target } = describe(record, {
+        const { by, short, target } = describe(record, {
           locale,
           people: file.people,
           plugins,
@@ -119,7 +119,7 @@ function Records() {
           momentAt(record.createdAt, timeZone),
           record.actor
             ? (file.people[record.actor] ?? '')
-            : whoDid({ ...record, kind }, file.people, locale),
+            : whoDid({ ...record, kind }, file.people, locale, by),
           record.actor ?? '',
           record.action ? text.actions[record.action] : text.other,
           ...(visits ? [browserOf(record, locale)] : [target, short]),

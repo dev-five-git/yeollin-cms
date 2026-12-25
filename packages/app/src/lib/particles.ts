@@ -10,6 +10,10 @@ function endsInConsonant(word: string) {
 export const asObject = (word: string) =>
   `${word}${endsInConsonant(word) ? '을' : '를'}`
 
+/** 김하늘이, 이도윤 관리자가 */
+export const asSubject = (word: string) =>
+  `${word}${endsInConsonant(word) ? '이' : '가'}`
+
 /** 이용약관은, v2는 */
 export const asTopic = (word: string) =>
   `${word}${endsInConsonant(word) ? '은' : '는'}`

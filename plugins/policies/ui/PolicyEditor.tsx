@@ -17,6 +17,7 @@ import {
   type Errors,
   type FieldsProps,
 } from '@/components/entry/EntryEditor'
+import type { EntryRequest } from '@/components/entry/request'
 import { ErrorPage } from '@/components/error/ErrorPage'
 import { PageBody } from '@/components/layout/PageBody'
 import type { ContentTranslation, LanguageState } from '@/lib/content'
@@ -29,6 +30,7 @@ import { nameOf } from '@/lib/names'
 import { plainText, type RichText } from '@/lib/rich-text'
 import { siteLanguagesQuery, siteQuery } from '@/lib/site'
 import { showToast } from '@/lib/toast'
+import { parts as consents } from '@/plugin-parts/consent'
 
 import {
   isStarted,
@@ -55,6 +57,65 @@ interface Written {
 }
 
 const BLANK: Written = { body: { html: '' } }
+
+/** What a plugin of the build asks people about these texts, if there is one. */
+const [consent] = Object.values(consents)
+
+/**
+ * Whether people have to agree again is up to the plugin that asks them. It has to know
+ * before the version takes effect, which may be as soon as the version has a day.
+ */
+const withConsent: EntryRequest = async <T,>(
+  path: string,
+  method = 'GET',
+  body?: object,
+): Promise<T> => {
+  const isVersion = /^\/[^/]+$/.test(path)
+  if (!consent || (path !== '' && !isVersion) || method === 'DELETE') {
+    return versionRequest<T>(path, method, body)
+  }
+  if (method === 'GET') {
+    const id = path.slice(1)
+    const [version, asksAgain] = await Promise.all([
+      versionRequest<Version>(path),
+      consent.readVersion(id),
+    ])
+    return { ...version, asksAgain } as T
+  }
+  const { asksAgain, effectiveOn, ...rest } = body as Partial<Shared>
+  const changesDay = effectiveOn !== undefined && { effectiveOn }
+  if (path !== '') {
+    if (asksAgain !== undefined)
+      await consent.saveVersion(path.slice(1), asksAgain)
+    const version =
+      changesDay || Object.keys(rest).some((name) => name !== 'base')
+        ? await versionRequest<Version>(path, method, {
+            ...rest,
+            ...changesDay,
+          })
+        : await versionRequest<Version>(path)
+    return {
+      ...version,
+      asksAgain: asksAgain ?? (await consent.readVersion(version.id)),
+    } as T
+  }
+  // Every version asks again unless someone says otherwise.
+  if (asksAgain !== false) {
+    const version = await versionRequest<Version>('', method, {
+      ...rest,
+      ...changesDay,
+    })
+    return { ...version, asksAgain: true } as T
+  }
+  let version = await versionRequest<Version>('', method, rest)
+  await consent.saveVersion(version.id, false)
+  if (effectiveOn) {
+    version = await versionRequest<Version>(`/${version.id}`, 'PUT', {
+      effectiveOn,
+    })
+  }
+  return { ...version, asksAgain: false } as T
+}
 
 /** Writes a version of a policy, or shows it. Figma: SI-05 (10:36855). */
 export function PolicyEditor({
@@ -158,7 +219,7 @@ function Editor({
     text.effective.late(inForce.number, inForce.effectiveOn)
 
   const entry: EntryKind<Version, Written, Shared> = {
-    begin: { effectiveOn: '' },
+    begin: { asksAgain: true, effectiveOn: '' },
     blank: BLANK,
     bodyOf: ({ body }) => ({ fields: { body } }),
     differences: (mine, latest) => [
@@ -196,7 +257,7 @@ function Editor({
     noun: VERSION,
     order: ['body', 'effectiveOn'],
     reasons: { body: ['body', text.body.needed] },
-    request: versionRequest,
+    request: withConsent,
     savedNote: (outdated) => {
       const gone = outdated.filter(isPublic).map(nativeName)
       return status === 'planned' && gone.length > 0
@@ -205,7 +266,10 @@ function Editor({
     },
     // A draft can do without a text.
     settles: () => ['body'],
-    sharedOf: ({ effectiveOn }) => ({ effectiveOn: effectiveOn ?? '' }),
+    sharedOf: ({ asksAgain = true, effectiveOn }) => ({
+      asksAgain,
+      effectiveOn: effectiveOn ?? '',
+    }),
     shownFirst: true,
     sourceTitle: (language) =>
       locale === 'en'
@@ -299,6 +363,16 @@ function Editor({
             }}
             text={text}
             unfinished={unfinished}
+            warning={
+              consent && (
+                <consent.VersionWarning
+                  asksAgain={values.asksAgain}
+                  atOnce={asked === 'now'}
+                  first={kind.started === 0}
+                  kind={kind.id}
+                />
+              )
+            }
           />
         )
       }
@@ -340,6 +414,7 @@ function Editor({
       shared={(shared) => (
         <EffectiveCard
           {...shared}
+          consentOf={!started && kind.started > 0 ? kind.id : undefined}
           help={
             shared.onChange || shared.readOnly
               ? undefined

@@ -1,0 +1,7 @@
+{
+  "label": "Member settings",
+  "labelKo": "회원 설정",
+  "group": "members",
+  "adminOnly": true,
+  "order": 20
+}

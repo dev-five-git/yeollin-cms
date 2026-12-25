@@ -55,7 +55,7 @@ import {
 import { timeAt } from '@/lib/days'
 import { useLocale } from '@/lib/locale'
 import { siteLanguagesQuery, siteQuery } from '@/lib/site'
-import { showToast } from '@/lib/toast'
+import { dismissError, showToast } from '@/lib/toast'
 
 import { DeleteEntry } from './DeleteEntry'
 import type { EntryText } from './entry-text'
@@ -504,6 +504,8 @@ export function EntryEditor<
         return false
       }
     }
+    // What it told to correct is correct now, and it would cover the dialogs that ask.
+    dismissError()
     return true
   }
 

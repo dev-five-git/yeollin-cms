@@ -6,6 +6,7 @@ use vespera::Schema;
 use yeollin_plugin::{PluginError, PluginResult, SettingsChange, SettingsStore};
 
 use crate::{
+    finding::with_password,
     models::{accounts, logins, services},
     social::Service,
     PLUGIN_NAME,
@@ -104,6 +105,11 @@ pub(crate) async fn check(change: SettingsChange<'_, MemberSettings>) -> Result<
     if after.reset_url.is_empty() {
         if after.password_sign_up {
             return Err(refuse("RESET_URL_MISSING", "Joining with a password needs the page for a new one"));
+        }
+        // Nobody could come back who forgets it, or has not chosen one since an import.
+        let own = accounts::Entity::find().filter(with_password());
+        if own.one(transaction.connection()).await?.is_some() {
+            return Err(refuse("RESET_URL_IN_USE", "There are members who need the page for a new password"));
         }
     } else if !is_page(&after.reset_url) {
         return Err(refuse("RESET_URL_FORMAT", "The page for a new password needs an https:// address"));
