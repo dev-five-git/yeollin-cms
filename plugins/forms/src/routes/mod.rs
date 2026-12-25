@@ -119,6 +119,9 @@ pub struct FormResponse {
 #[serde(rename_all = "camelCase")]
 pub struct ListFormsResponse {
     pub forms: Vec<FormResponse>,
+    /// Months that responses stay in forms with the period of the site, such as new ones.
+    /// Nothing means until someone erases them.
+    pub site_months: Option<i32>,
 }
 
 #[derive(Debug, Default, Deserialize, Schema)]
@@ -170,6 +173,15 @@ struct FormChanged {
     form_id: String,
     name: String,
     enabled: bool,
+    /// Only if it is another one, as responses go by it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    period: Option<PeriodChange>,
+}
+
+#[derive(Serialize)]
+struct PeriodChange {
+    before: FormPeriod,
+    after: FormPeriod,
 }
 
 impl Event for FormChanged {
@@ -237,7 +249,7 @@ pub async fn list_forms(
             FormResponse::new(form, u64::try_from(count).unwrap_or_default(), &languages, site)
         })
         .collect::<Result<Vec<_>, _>>()?;
-    Ok(Json(ListFormsResponse { forms }))
+    Ok(Json(ListFormsResponse { forms, site_months: site.into() }))
 }
 
 /// Create a public form with server-enforced field definitions.
@@ -280,6 +292,7 @@ pub async fn create_form(
             form_id: response.id.clone(),
             name: response.name.clone(),
             enabled: response.enabled,
+            period: None,
         })
         .await?;
     transaction.commit().await?;
@@ -417,6 +430,10 @@ pub async fn update_form(
             form_id: response.id.clone(),
             name: response.name.clone(),
             enabled: response.enabled,
+            period: has_new_period.then_some(PeriodChange {
+                before: before.period,
+                after: response.period,
+            }),
         })
         .await?;
     transaction.commit().await?;

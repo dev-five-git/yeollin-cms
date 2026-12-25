@@ -97,6 +97,9 @@ pub struct PluginInfo {
     /// Whether people can bring deleted things back with the plugin.
     #[serde(default)]
     pub restores_trash: bool,
+    /// Whether administrators choose with it for how long personal data stays.
+    #[serde(default)]
+    pub chooses_periods: bool,
     /// Whether it sends the mails of all plugins.
     #[serde(default)]
     pub sends_mail: bool,

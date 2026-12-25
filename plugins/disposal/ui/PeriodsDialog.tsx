@@ -14,10 +14,10 @@ import {
 } from '@/components/common/Modal'
 import { SelectField } from '@/components/common/SelectField'
 import { useLocale } from '@/lib/locale'
+import { RETENTION_MONTHS } from '@/lib/retention'
 import { showToast } from '@/lib/toast'
 
 import {
-  MONTHS,
   type Outlook,
   outlookQuery,
   request,
@@ -140,7 +140,7 @@ function PeriodsForm({
           {before.map((period, index) => {
             const { exceptions, from, kind, title } = period
             const id = `period-${kind}`
-            const choices = [period.atOnce ? 0 : null, ...MONTHS]
+            const choices = [period.atOnce ? 0 : null, ...RETENTION_MONTHS]
             return (
               <Flex
                 key={kind}

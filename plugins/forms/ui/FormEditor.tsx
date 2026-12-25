@@ -38,6 +38,7 @@ import {
   withNames,
 } from '@/lib/content-edit'
 import { useLocale } from '@/lib/locale'
+import { useCurrentUser } from '@/lib/session'
 import { siteLanguagesQuery } from '@/lib/site'
 import { dismissError, showToast } from '@/lib/toast'
 
@@ -49,6 +50,8 @@ import {
   FormRequestError,
   formsQuery,
   loadForm,
+  type Outlook,
+  sitePeriodQuery,
   updateForm,
 } from './api'
 import { ConsentWarning } from './ConsentWarning'
@@ -76,6 +79,8 @@ import {
 import { defaultsFor, type FormText, formText } from './form-text'
 import { KIND_ICONS } from './kinds'
 import { NotifyField } from './NotifyField'
+import { PERIOD, PeriodField } from './PeriodField'
+import { usePeriodOutlook } from './use-period-outlook'
 
 interface FormEditorProps {
   /** Empty for a new form. */
@@ -170,7 +175,7 @@ function Editor({
   const client = useQueryClient()
   const [owner] = languages
   const defaults = defaultsFor(owner)
-  const [start] = useState(() =>
+  const [start, setStart] = useState(() =>
     form ? draftOf(form, owner) : newDraft(owner, defaults.message),
   )
   const [draft, setDraft] = useState(start)
@@ -180,6 +185,7 @@ function Editor({
   // until then.
   const [refused, setRefused] = useState<string[]>([])
   const [taken, setTaken] = useState('')
+  const [outrun, setOutrun] = useState<'alone' | 'withOthers'>()
   const [asking, setAsking] = useState(false)
   const [conflict, setConflict] = useState<{
     /** Once someone wants to compare. */
@@ -195,6 +201,13 @@ function Editor({
   const parts = changedParts(before, changes, languages)
   const changed = parts.length > 0
   const mistakes = mistakesIn(draft, owner, taken)
+  const isAdmin = useCurrentUser()?.role === 'admin'
+  const sitePeriod = useQuery({ ...sitePeriodQuery, enabled: !form })
+  const { isCounting, outlook, query } = usePeriodOutlook(
+    form,
+    start.period,
+    draft.period,
+  )
   const errorOf = (id: string) => {
     const mistake = mistakes.find((item) => item.id === id)
     if (!mistake || !refused.includes(id)) return
@@ -223,6 +236,8 @@ function Editor({
     setSaving(true)
     setConflict(null)
     try {
+      // The numbers may be missing because the server did not answer.
+      if (query) await client.fetchQuery(query)
       if (!form) await createForm(changes)
       else if (changed) {
         const base = Object.fromEntries(
@@ -246,12 +261,28 @@ function Editor({
       if (failure?.code === 'FORM_NAME_IN_USE') {
         setTaken(changes.name)
         refuse(mistakesIn(draft, owner, changes.name))
+      } else if (failure?.code === 'HAS_RESPONSES' && form) {
+        await giveBackPeriod(form.id)
       } else if (!(await explain(cause))) {
         showToast(text.saveFailed, 'error')
       }
       sending.current = false
       setSaving(false)
     }
+  }
+
+  /** The first response was faster, and responses that are gone do not come back. */
+  const giveBackPeriod = async (id: string) => {
+    const latest = await loadForm(id).catch(() => undefined)
+    const period = latest?.period ?? start.period
+    flushSync(() => {
+      setStart((current) => ({ ...current, period }))
+      change({ period })
+      setOutrun(parts.length > 1 ? 'withOthers' : 'alone')
+    })
+    document
+      .getElementById(`${PERIOD}-part`)
+      ?.scrollIntoView({ block: 'center' })
   }
 
   /** True if a dialog explains why it was not saved. */
@@ -320,7 +351,7 @@ function Editor({
   }
 
   const saveButton = (
-    <Button aria-busy={saving} disabled={saving} onClick={save}>
+    <Button aria-busy={saving} disabled={saving || isCounting} onClick={save}>
       {text.save}
     </Button>
   )
@@ -459,6 +490,12 @@ function Editor({
             languages={languages}
             onChange={change}
             onLanguage={setLanguage}
+            outlook={outlook}
+            outrun={outrun}
+            periodLocked={
+              Boolean(outrun) || (!isAdmin && Boolean(form?.submissionCount))
+            }
+            siteMonths={form ? form.siteMonths : (sitePeriod.data ?? null)}
             text={text}
           />
         </Box>
@@ -516,6 +553,10 @@ function Settings({
   languages,
   onChange,
   onLanguage,
+  outlook,
+  outrun,
+  periodLocked,
+  siteMonths,
   text,
 }: {
   draft: FormDraft
@@ -524,6 +565,10 @@ function Settings({
   languages: string[]
   onChange: (next: Partial<FormDraft>) => void
   onLanguage: (language: string) => void
+  outlook?: Outlook & { begins: boolean }
+  outrun?: 'alone' | 'withOthers'
+  periodLocked: boolean
+  siteMonths: number | null
   text: FormText
 }) {
   const limit = {
@@ -595,6 +640,15 @@ function Settings({
         onChange={(notify) => onChange({ notify })}
         text={text}
         value={draft.notify}
+      />
+      <PeriodField
+        locked={periodLocked}
+        onChange={(period) => onChange({ period })}
+        outlook={outlook}
+        outrun={outrun}
+        siteMonths={siteMonths}
+        text={text}
+        value={draft.period}
       />
       <Field {...limit}>
         <Flex alignItems="center" gap="8px">

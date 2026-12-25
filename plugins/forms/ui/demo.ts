@@ -1,6 +1,7 @@
 import { DEMO_NOW, json } from '@/lib/demo'
 import type { DemoRecord, PluginDemo } from '@/lib/plugin-parts'
 
+import type { FormPeriod } from './api'
 import { demoDisposal } from './demo-disposal'
 import { answerSubmissions, demoForms, demoSubmissions } from './demo-forms'
 import { demoMails } from './demo-mails'
@@ -15,6 +16,12 @@ export const demo: PluginDemo = (server) => {
     forms: demoForms() as Array<Record<string, unknown>>,
     submissions: demoSubmissions(),
   }
+  const disposal = demoDisposal(state)
+  const whole = (form: Record<string, unknown>) => ({
+    ...form,
+    siteMonths: disposal.kind.months,
+    submissionCount: state.submissions[String(form.id)]?.length ?? 0,
+  })
   return {
     answer: ({ body, method, path, url }) => {
       const answer = answerSubmissions(state, path, method, url, () => body)
@@ -24,11 +31,19 @@ export const demo: PluginDemo = (server) => {
       }
       if (path === '/api/forms' && method === 'GET') {
         return json({
-          forms: state.forms.map((form) => ({
-            ...form,
-            submissionCount: state.submissions[String(form.id)]?.length ?? 0,
-          })),
+          forms: state.forms.map(whole),
+          siteMonths: disposal.kind.months,
         })
+      }
+      const asked = path.match(/^\/api\/forms\/([^/]+)\/outlook$/)?.[1]
+      if (asked) {
+        const months = url.searchParams.get('months')
+        return json(
+          disposal.foresee(asked, {
+            months: months === null ? null : Number(months),
+            ofSite: url.searchParams.get('ofSite') === 'true',
+          }),
+        )
       }
       const id = path.match(/^\/api\/forms\/([^/]+)$/)?.[1]
       const form = state.forms.find((entry) => entry.id === id)
@@ -45,7 +60,7 @@ export const demo: PluginDemo = (server) => {
           updatedAt: DEMO_NOW,
         }
         state.forms.unshift(created)
-        return json(created, 201)
+        return json(whole(created), 201)
       }
       if (!id || id === 'settings') return null
       if (!form) return json({ error: 'Form not found.' }, 404)
@@ -60,14 +75,15 @@ export const demo: PluginDemo = (server) => {
           },
           updatedAt: DEMO_NOW,
         })
+        if (changes.period) disposal.schedule(id, changes.period as FormPeriod)
       }
       if (method === 'DELETE') {
         state.forms = state.forms.filter((item) => item !== form)
         delete state.submissions[id]
       }
-      return json(form)
+      return json(whole(form))
     },
-    disposalKinds: [demoDisposal(state)],
+    disposalKinds: [disposal.kind],
     mails: demoMails,
     records: records(),
     widgets: [

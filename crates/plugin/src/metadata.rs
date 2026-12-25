@@ -207,6 +207,8 @@ pub struct PluginMetadata {
     pub takes_mail: Option<MailCarrier>,
     /// Whether people can bring deleted things back with this plugin.
     pub restores_trash: bool,
+    /// Whether administrators choose with it for how long personal data stays.
+    pub chooses_periods: bool,
     /// Whether it serves the images that content refers to.
     pub serves_images: bool,
     /// Whether it cannot do without a plugin that serves images.
@@ -257,6 +259,7 @@ impl PluginMetadata {
             mail_templates: vec![],
             takes_mail: None,
             restores_trash: false,
+            chooses_periods: false,
             serves_images: false,
             needs_images: false,
             needs_content: false,
@@ -301,6 +304,7 @@ pub struct PluginMetadataBuilder {
     mail_templates: Vec<MailTemplate>,
     takes_mail: Option<MailCarrier>,
     restores_trash: bool,
+    chooses_periods: bool,
     serves_images: bool,
     needs_images: bool,
     needs_content: bool,
@@ -517,6 +521,12 @@ impl PluginMetadataBuilder {
         self
     }
 
+    /// Let administrators choose for how long personal data of every plugin stays.
+    pub fn chooses_periods(mut self) -> Self {
+        self.chooses_periods = true;
+        self
+    }
+
     /// Keep what people delete, because this plugin brings it back.
     pub fn restores_trash(mut self) -> Self {
         self.restores_trash = true;
@@ -595,6 +605,7 @@ impl PluginMetadataBuilder {
             mail_templates: self.mail_templates,
             takes_mail: self.takes_mail,
             restores_trash: self.restores_trash,
+            chooses_periods: self.chooses_periods,
             serves_images: self.serves_images,
             needs_images: self.needs_images,
             needs_content: self.needs_content,

@@ -1,7 +1,6 @@
 import { daysAgo, DEMO_USER, type DemoDisposed, json, pageOf } from '@/lib/demo'
 import type { DemoRecord, PluginDemo } from '@/lib/plugin-parts'
-
-import { MONTHS } from './api'
+import { RETENTION_MONTHS } from '@/lib/retention'
 
 const refuse = (code: string, status = 400) =>
   json({ code, error: 'The demo refused the request.' }, status)
@@ -95,7 +94,7 @@ export const demo: PluginDemo = (server) => {
         }[]
         for (const { kind: name, months = null } of chosen) {
           const kind = find(name)
-          const fits = months ? MONTHS.includes(months) : kind
+          const fits = months ? RETENTION_MONTHS.includes(months) : kind
           if (!kind || !fits) return refuse('UNKNOWN_PERIOD')
           kind.months = months
           kind.schedule()

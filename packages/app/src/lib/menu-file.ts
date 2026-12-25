@@ -19,6 +19,7 @@ export const readBuild = async (): Promise<Plugin[]> =>
   (await readPlugins()).map(
     ({
       collections = [],
+      chooses_periods,
       name,
       own_content = [],
       restores_trash,
@@ -35,6 +36,7 @@ export const readBuild = async (): Promise<Plugin[]> =>
           searched,
         }),
       ),
+      chooses_periods,
       name,
       restores_trash,
       title,

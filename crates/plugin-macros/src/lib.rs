@@ -704,6 +704,7 @@ struct PluginDef {
     /// Function of the plugin that sends the mails of all plugins.
     takes_mail: Option<Expr>,
     restores_trash: bool,
+    chooses_periods: bool,
     serves_images: bool,
     needs_images: bool,
     needs_content: bool,
@@ -745,6 +746,7 @@ impl Parse for PluginDef {
         let mut mails = vec![];
         let mut takes_mail = None;
         let mut restores_trash = false;
+        let mut chooses_periods = false;
         let mut serves_images = false;
         let mut needs_images = false;
         let mut needs_content = false;
@@ -900,6 +902,10 @@ impl Parse for PluginDef {
                 "takes_mail" => {
                     takes_mail = Some(input.parse()?);
                 }
+                "chooses_periods" => {
+                    let val: LitBool = input.parse()?;
+                    chooses_periods = val.value();
+                }
                 "restores_trash" => {
                     let val: LitBool = input.parse()?;
                     restores_trash = val.value();
@@ -987,6 +993,7 @@ impl Parse for PluginDef {
             mails,
             takes_mail,
             restores_trash,
+            chooses_periods,
             serves_images,
             needs_images,
             needs_content,
@@ -1434,6 +1441,7 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
         let setter = format_ident!("{setter}");
         text.as_ref().map(|text| quote! { .#setter(#text) })
     });
+    let chooses_periods_setter = def.chooses_periods.then(|| quote! { .chooses_periods() });
     let restores_trash_setter = def.restores_trash.then(|| quote! { .restores_trash() });
     let serves_images_setter = def.serves_images.then(|| quote! { .serves_images() });
     let needs_images_setter = def.needs_images.then(|| quote! { .needs_images() });
@@ -1485,6 +1493,7 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
                 #(#mail_setters)*
                 #takes_mail_setter
                 #restores_trash_setter
+                #chooses_periods_setter
                 #serves_images_setter
                 #needs_images_setter
                 #needs_content_setter

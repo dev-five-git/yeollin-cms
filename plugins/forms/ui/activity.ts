@@ -1,4 +1,9 @@
+import type { Locale } from '@/lib/locale'
 import type { PluginActivity } from '@/lib/plugin-parts'
+import { retentionName } from '@/lib/retention'
+
+import type { FormPeriod } from './api'
+import { formText } from './form-text'
 
 const TEXT = {
   en: {
@@ -15,6 +20,17 @@ const TEXT = {
     open: '받는 중',
     response: '폼 응답',
   },
+}
+
+/** Such as 응답 보관 기간 3개월 → 1년. */
+function periodNote(
+  { after, before }: { after: FormPeriod; before: FormPeriod },
+  locale: Locale,
+) {
+  const { label, ofSiteShort } = formText(locale).period
+  const nameOf = ({ months, ofSite }: FormPeriod) =>
+    ofSite ? ofSiteShort : retentionName(months, locale)
+  return `${label} ${nameOf(before)} → ${nameOf(after)}`
 }
 
 const string = (value: unknown) => (typeof value === 'string' ? value : '')
@@ -34,6 +50,14 @@ export const activity: PluginActivity = {
       case 'forms.changed':
         return on(text.form, string(payload.name), [
           payload.enabled ? text.open : text.closed,
+          ...(payload.period
+            ? [
+                periodNote(
+                  payload.period as { after: FormPeriod; before: FormPeriod },
+                  locale,
+                ),
+              ]
+            : []),
         ])
       case 'forms.deleted':
         return on(text.form, string(payload.name))

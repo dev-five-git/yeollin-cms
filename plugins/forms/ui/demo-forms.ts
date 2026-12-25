@@ -79,6 +79,11 @@ const form = (
   name,
   notify:
     id === 'event-form' ? ['culture@example.com', 'info@example.com'] : [],
+  // As its consent says.
+  period:
+    id === 'event-form'
+      ? { months: 3, ofSite: false }
+      : { months: null, ofSite: true },
   successMessage: '신청이 접수되었습니다. 감사합니다.',
   successMessageTranslations: {},
   updatedAt: new Date(Date.now() - 9 * DAY).toISOString(),

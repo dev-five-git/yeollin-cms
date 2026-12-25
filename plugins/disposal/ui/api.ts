@@ -5,9 +5,6 @@ import type { Locale } from '@/lib/locale'
 
 type Words = Record<Locale, string>
 
-/** What people choose from. */
-export const MONTHS = [1, 3, 6, 12, 36, 60]
-
 /** For how long one kind of data stays, with the words of the plugin that has it. */
 export interface RetentionPeriod {
   /** Right beside a period, such as "after leaving". */
