@@ -8165,7 +8165,7 @@ async fn assembled_system_asks_members_to_agree() {
     let join = async |email: &str, consents: Value| {
         let person = json!({
             "username": email.split('@').next(), "name": "김하늘", "email": email,
-            "password": "blue-door 27", "isAdult": true, "consents": consents,
+            "password": "blue-door 27", "isFourteenOrOlder": true, "consents": consents,
         });
         send(Method::POST, "/api/members/public/join", "", person).await
     };

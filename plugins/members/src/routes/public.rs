@@ -74,7 +74,7 @@ pub struct GivenConsent {
 pub struct ConsentRequest {
     pub consents: Option<Vec<Answer>>,
     /// The person has said to be 14 or older. Only of use if nobody knows yet.
-    pub is_adult: Option<bool>,
+    pub is_fourteen_or_older: Option<bool>,
 }
 
 /// What a member still has to say. The site decides what the person can do before that.
@@ -234,7 +234,7 @@ fn asked(document: &Document) -> Option<AskedDocument> {
 fn pending(documents: &[Document], said: &Said, member: &accounts::Model) -> PendingResponse {
     PendingResponse {
         documents: documents.iter().filter(|own| said.lacks(own)).filter_map(asked).collect(),
-        age: member.adult_at.is_none(),
+        age: member.age_checked_at.is_none(),
     }
 }
 
@@ -519,10 +519,10 @@ pub async fn answer_member_documents(
 
     let transaction = events.begin().await?;
     store(transaction.connection(), &member.id, decisions).await?;
-    if request.is_adult == Some(true) && member.adult_at.is_none() {
-        member.adult_at = Some(chrono::Utc::now().into());
+    if request.is_fourteen_or_older == Some(true) && member.age_checked_at.is_none() {
+        member.age_checked_at = Some(chrono::Utc::now().into());
         accounts::Entity::update_many()
-            .set(accounts::ActiveModel { adult_at: Set(member.adult_at), ..Default::default() })
+            .set(accounts::ActiveModel { age_checked_at: Set(member.age_checked_at), ..Default::default() })
             .filter(accounts::Column::Id.eq(&member.id))
             .exec(transaction.connection())
             .await?;

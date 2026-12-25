@@ -101,29 +101,29 @@ pub async fn list_member_documents(
 }
 
 /// Change what members are asked about a policy, before anyone has answered.
-#[vespera::route(patch, path = "/{kind_id}", tags = ["members"])]
+#[vespera::route(patch, path = "/{id}", tags = ["members"])]
 pub async fn update_member_document(
     Extension(events): Extension<EventBus>,
     Extension(images): Extension<Images>,
     Extension(current): Extension<CurrentUser>,
-    Path(kind_id): Path<String>,
+    Path(id): Path<String>,
     Json(request): Json<UpdateMemberDocumentRequest>,
 ) -> Result<Json<MemberDocument>, PluginError> {
     current.require_role("admin")?;
     let db = events.database();
-    let mut document = find(&events, images, &kind_id).await?;
+    let mut document = find(&events, images, &id).await?;
     if let Some(asks) = request.asks.filter(|asks| *asks != document.asks) {
         let mut transaction = events.begin().await?;
-        if is_answered(transaction.connection(), &kind_id).await? {
+        if is_answered(transaction.connection(), &id).await? {
             return Err(PluginError::conflict("Members have answered about this policy")
                 .with_code("HAS_ANSWERS"));
         }
-        set_asks(transaction.connection(), &kind_id, asks).await?;
+        set_asks(transaction.connection(), &id, asks).await?;
         let languages = ContentLanguages::load(transaction.connection()).await?;
         transaction
             .emit(&DocumentChanged {
                 actor: current.sub,
-                id: kind_id,
+                id,
                 name: shown(&document.names, &languages).to_string(),
                 changes: vec![SettingChange {
                     key: "asks".to_string(),

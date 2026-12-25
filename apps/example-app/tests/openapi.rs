@@ -203,7 +203,7 @@ fn every_plugin_route_lives_under_its_declared_namespace() {
             "/api/media/{id}/uses",
             "/api/members/documents",
             "/api/members/documents/versions/{id}",
-            "/api/members/documents/{kind_id}",
+            "/api/members/documents/{id}",
             "/api/members/public",
             "/api/members/public/consents",
             "/api/members/public/email",

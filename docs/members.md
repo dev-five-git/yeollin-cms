@@ -56,25 +56,26 @@ session as `Authorization: Bearer …`.
 What someone enters can be wrong in several fields. `INVALID_FIELDS` has all of them in `problems`:
 `missing`, `format`, `tooShort`, `tooLong`, `obvious`, `sameAsAccount`, `taken`, or `outdated`.
 
-- **`taken` for an email has two reasons.** Someone else is a member with it, or the person has
-  left while restricted and cannot come back yet. The API does not tell which, as anyone could
-  find out that someone was restricted. Use words that are right for both, such as "You cannot
-  join with this email. If you are a member already, sign in. If you cannot, contact us."
+- **`taken` for an email has two reasons.** Someone else is a member with it, or the person has left
+  while restricted and cannot come back yet. The API does not tell which, as anyone could find out
+  that someone was restricted. Use words that are right for both, such as "You cannot join with this
+  email. If you are a member already, sign in. If you cannot, contact us."
 - `GET` has `documents` to ask about. Send an answer for each in `consents` when someone joins, as
-  `{ "slug": "terms", "version": 1, "agreed": true }`. `outdated` means that another version has come
-  into force since: show that one and ask again.
+  `{ "slug": "terms", "version": 1, "agreed": true }`. `outdated` means that another version has
+  come into force since: show that one and ask again.
 - `POST /sign-in` and `GET /me` have `pending`, what the person still has to agree to. The person is
   signed in already. Show it before anything else, and send the answers to `POST /consents`.
-- Nobody joins without `isFourteenOrOlder`. Ask people on your page whether they are 14 or older: below
-  that, Korean law wants the consent of a parent.
-- `POST /sign-in` answers with `restriction` instead of a token for someone who is restricted. Whether to
-  show the `reason` is up to the site. `until` is the last day of it, or nothing without an end.
+- Nobody joins without `isFourteenOrOlder`. Ask people on your page whether they are 14 or older:
+  below that, Korean law wants the consent of a parent.
+- `POST /sign-in` answers with `restriction` instead of a token for someone who is restricted.
+  Whether to show the `reason` is up to the site. `until` is the last day of it, or nothing without
+  an end.
 - Five wrong passwords lock the member for 5 minutes. They count for the member and not for the
   address of the caller, so your server can ask for all of its visitors.
 - `POST /forgot` always answers the same. At most three mails an hour go to one member.
 
 ## What stays of someone who has left
 
-Everything known about the person is deleted, with every mail to the person in the history. The username cannot be used again, for which a
-value stays that does not tell what it was. Someone who was restricted cannot join again before
-the restriction ends, or for a year at most.
+Everything known about the person is deleted, with every mail to the person in the history. The
+username cannot be used again, for which a value stays that does not tell what it was. Someone who
+was restricted cannot join again before the restriction ends, or for a year at most.
