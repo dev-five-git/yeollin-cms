@@ -2,7 +2,7 @@ import type { PluginActivity } from '@/lib/plugin-parts'
 
 const TEXT = {
   en: {
-    again: 'Sent the answer again',
+    again: 'Sent again',
     answer: 'Answer',
     assignee: 'Assignee',
     file: 'Attached file',
@@ -18,7 +18,7 @@ const TEXT = {
     } as Record<string, string>,
   },
   ko: {
-    again: '답변 다시 보냄',
+    again: '다시 보냄',
     answer: '답변',
     assignee: '담당자',
     file: '첨부 파일',
@@ -45,7 +45,7 @@ export const activity: PluginActivity = {
       case 'inquiries.answered':
         return on(text.inquiry, `${number} · ${text.answer}`)
       case 'inquiries.answered_again':
-        return on(text.inquiry, number, [text.again])
+        return on(text.inquiry, `${number} · ${text.answer}`, [text.again])
       case 'inquiries.assignee_changed':
         // As whoever did it, also after another name or without the account.
         return configured(text.inquiry, number, [

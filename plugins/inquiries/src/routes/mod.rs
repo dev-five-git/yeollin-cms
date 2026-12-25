@@ -35,11 +35,12 @@ use notes::InquiryNote;
 const DEFAULT_PAGE_SIZE: u64 = 20;
 const MAX_PAGE_SIZE: u64 = 100;
 
+fn unknown() -> PluginError {
+    PluginError::not_found("Inquiry not found").with_code("UNKNOWN_INQUIRY")
+}
+
 pub(crate) async fn find(db: &impl ConnectionTrait, id: &str) -> PluginResult<entries::Model> {
-    entries::Entity::find_by_id(id)
-        .one(db)
-        .await?
-        .ok_or_else(|| PluginError::not_found("Inquiry not found").with_code("UNKNOWN_INQUIRY"))
+    entries::Entity::find_by_id(id).one(db).await?.ok_or_else(unknown)
 }
 
 #[derive(Debug, Default, Deserialize, Schema)]
@@ -192,7 +193,8 @@ pub(crate) fn draft_of(entry: &entries::Model) -> Option<InquiryDraft> {
     })
 }
 
-/// Open everything about an inquiry. The activity log keeps who did.
+/// Open everything about an inquiry, by its ID or its number. The activity log only has the
+/// number, and keeps who opened it.
 #[vespera::route(get, path = "/{id}", tags = ["inquiries"])]
 pub async fn get_inquiry(
     Extension(events): Extension<EventBus>,
@@ -201,7 +203,15 @@ pub async fn get_inquiry(
 ) -> Result<Json<InquiryDetail>, PluginError> {
     current.require_staff()?;
     let mut transaction = events.begin().await?;
-    let own = find(transaction.connection(), &id).await?;
+    let own = match id.parse::<i32>() {
+        Ok(number) => {
+            let one = entries::Entity::find().filter(entries::Column::Number.eq(number));
+            one.one(transaction.connection()).await?.ok_or_else(unknown)?
+        }
+        // IDs are far too long for a number.
+        Err(_) => find(transaction.connection(), &id).await?,
+    };
+    let id = own.id.clone();
     transaction.emit(&InquiryViewed { actor: current.sub, number: own.number }).await?;
     transaction.commit().await?;
 
@@ -556,6 +566,11 @@ pub(crate) mod tests {
         assert_eq!(own.people, BTreeMap::from([("kim".to_string(), "김하늘".to_string())]));
         assert_eq!(site.log().await, [("inquiries.viewed".to_string(), Some("2".to_string()))]);
         assert!(site.open("nothing").await.is_err());
+        // From the log, which has nothing else.
+        let same = site.open("2").await.unwrap();
+        assert_eq!((same.id.as_str(), same.replies.len()), ("group", 2));
+        assert_eq!(site.log().await.len(), 2);
+        assert!(site.open("99").await.is_err());
     }
 
     #[tokio::test]
