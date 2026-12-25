@@ -1,7 +1,7 @@
 'use client'
 
 import { BottomSheet } from '@devup-ui/components'
-import { Box, Button, css, Flex, Text } from '@devup-ui/react'
+import { Box, Button, css, Flex, Text, VStack } from '@devup-ui/react'
 import { Fragment, type ReactNode } from 'react'
 
 import { useLocale } from '@/lib/locale'
@@ -12,9 +12,24 @@ export interface SheetAction {
   disabled?: boolean
   icon: ReactNode
   label: string
+  /** Why nobody can choose it. */
+  note?: string
   onSelect: () => void
   /** Starts a new group. */
   separated?: boolean
+}
+
+/** What an action is called, and why nobody can choose it. */
+export function ActionLabel({ label, note }: { label: string; note?: string }) {
+  if (!note) return <Text typography="body">{label}</Text>
+  return (
+    <VStack gap="2px" textAlign="left">
+      <Text typography="body">{label}</Text>
+      <Text color="$caption" typography="caption" wordBreak="keep-all">
+        {note}
+      </Text>
+    </VStack>
+  )
 }
 
 /** What a ⋮ button offers on mobile. Figma: 행 메뉴 (215:35715). */
@@ -53,7 +68,7 @@ export function ActionSheet({
               outline: 'none',
             }}
             _hover={{ bg: '$gray100' }}
-            alignItems="center"
+            alignItems={action.note ? 'flex-start' : 'center'}
             bg="transparent"
             border="none"
             borderRadius="8px"
@@ -81,7 +96,7 @@ export function ActionSheet({
             >
               {action.icon}
             </Flex>
-            <Text typography="body">{action.label}</Text>
+            <ActionLabel {...action} />
           </Button>
         </Fragment>
       ))}

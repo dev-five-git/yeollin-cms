@@ -4,6 +4,7 @@ import { Text } from '@devup-ui/react'
 
 import { Button } from '@/components/common/Button'
 import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import { useVisit } from '@/lib/leave'
 import type { Locale } from '@/lib/locale'
 
 import type { BlockedItem } from './api'
@@ -17,9 +18,9 @@ function Close({ children }: { children: string }) {
   )
 }
 
-/** Something else has to come back first, if it can. Figma: 56:38855, 124:172950. */
+/** Something else has to come back first, if it can. Figma: 56:38855, 124:172950, 263:116521. */
 export function BlockedDialog({
-  item: { first, note, title },
+  item: { first, note, open, title },
   locale,
   onClose,
   onRestore,
@@ -32,6 +33,7 @@ export function BlockedDialog({
   onRestore: () => void
   text: TrashText
 }) {
+  const visit = useVisit()
   return (
     <Modal
       describedBy="blocked-note"
@@ -51,6 +53,9 @@ export function BlockedDialog({
       <ModalActions>
         <Close>{text.close}</Close>
         {first && <Button onClick={onRestore}>{first.label[locale]}</Button>}
+        {open && (
+          <Button onClick={() => visit(open.href)}>{open.label[locale]}</Button>
+        )}
       </ModalActions>
     </Modal>
   )

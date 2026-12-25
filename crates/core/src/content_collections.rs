@@ -29,6 +29,8 @@ pub struct ContentShape {
     pub name: &'static str,
     pub label: &'static str,
     pub label_ko: Option<&'static str>,
+    /// Whether only administrators may know what it says.
+    pub admin_only: bool,
     /// Whether it is [`OwnContent`], and who knows its state.
     pub(crate) own: Option<StateOf>,
     /// See [`ContentFields::has_title`].
@@ -49,6 +51,7 @@ impl ContentShape {
             name,
             label,
             label_ko: None,
+            admin_only: false,
             own: None,
             has_title: T::has_title(),
             state: |title, fields| source_state(title, &read::<T>(fields)?),
@@ -126,6 +129,13 @@ impl OwnContent {
         self
     }
 
+    /// Only administrators find it in the search, as nobody else can open it.
+    #[must_use]
+    pub fn admin_only(mut self) -> Self {
+        self.shape.admin_only = true;
+        self
+    }
+
     pub fn shape(&self) -> ContentShape {
         self.shape
     }
@@ -135,6 +145,7 @@ impl OwnContent {
             name: self.shape.name.to_string(),
             label: self.shape.label.to_string(),
             label_ko: self.shape.label_ko.map(String::from),
+            admin_only: self.shape.admin_only,
             page_path: self.page_path.to_string(),
         }
     }

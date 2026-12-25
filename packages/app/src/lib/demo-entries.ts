@@ -8,6 +8,7 @@ import {
   type DemoDeleted,
   type DemoServer,
   json,
+  languagesOf,
   pageOf,
 } from './demo'
 import type { Locale } from './locale'
@@ -132,13 +133,7 @@ export function demoEntries<Fields extends object, Own extends object>(
     } as Item
   }
 
-  const languages = () => {
-    const { defaultLocale, languages: others = [] } = (server.settings.site ??
-      {}) as { defaultLocale?: string; languages?: { code: string }[] }
-    return [
-      ...new Set([defaultLocale ?? 'ko', ...others.map(({ code }) => code)]),
-    ]
-  }
+  const languages = () => languagesOf(server)
   const stateOf = (item: Item, locale: string): LanguageState => {
     const known = item.translations[locale]
     if (!known) return 'missing'

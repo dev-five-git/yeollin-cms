@@ -8,6 +8,21 @@ import type {
   People,
 } from './plugin-parts'
 
+/** Codes of the languages of the site, the default one first. */
+export function languagesOf({ settings }: DemoServer): string[] {
+  const { defaultLocale, languages = [] } = (settings.site ?? {}) as {
+    defaultLocale?: string
+    languages?: { code: string }[]
+  }
+  return [
+    ...new Set([defaultLocale ?? 'ko', ...languages.map(({ code }) => code)]),
+  ]
+}
+
+/** Whether the server refuses `names`, as the site does not have their language. */
+export const hasForeign = (server: DemoServer, names: Names = {}) =>
+  Object.keys(names).some((code) => !languagesOf(server).includes(code))
+
 export interface TrashKind {
   name: string
   /** What to tell when one is back, with {name} for its name. */
@@ -32,6 +47,8 @@ export interface TrashBlock {
   /** Another item that has to come back before, and what to call restoring it. */
   first: { id: string; label: Record<Locale, string> } | null
   note: Record<Locale, string>
+  /** What is in the way, and what to call going there. */
+  open?: { href: string; label: Record<Locale, string> }
   title: Record<Locale, string>
 }
 

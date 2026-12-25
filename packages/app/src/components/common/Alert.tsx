@@ -4,6 +4,8 @@ import { InfoIcon } from '@phosphor-icons/react/dist/ssr/Info'
 import { WarningIcon } from '@phosphor-icons/react/dist/ssr/Warning'
 import { WarningCircleIcon } from '@phosphor-icons/react/dist/ssr/WarningCircle'
 
+import { WholeDays } from './WholeDays'
+
 export interface AlertProps {
   description?: string
   title: string
@@ -53,7 +55,7 @@ export function Alert({ description, title, tone }: AlertProps) {
       </Box>
       <VStack flex="1" gap="2px" minW="0">
         <Text color="$title" typography="body600" wordBreak="keep-all">
-          {title}
+          <WholeDays>{title}</WholeDays>
         </Text>
         {description && (
           <Text
@@ -62,7 +64,7 @@ export function Alert({ description, title, tone }: AlertProps) {
             whiteSpace="pre-line"
             wordBreak="keep-all"
           >
-            {description}
+            <WholeDays>{description}</WholeDays>
           </Text>
         )}
       </VStack>

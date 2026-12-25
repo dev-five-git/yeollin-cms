@@ -6,6 +6,8 @@ import { useSyncExternalStore } from 'react'
 import type { Locale } from './locale'
 
 export interface Collection {
+  /** Whether nobody else finds it in the search. */
+  adminOnly?: boolean
   label: string
   labelKo?: string
   name: string

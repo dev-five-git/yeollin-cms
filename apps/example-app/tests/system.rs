@@ -6636,7 +6636,20 @@ async fn assembled_system_keeps_versions_of_policies() {
     };
     // A translation can still come until visitors have read it.
     assert_eq!(shown("&locale=en").await, text("처음", "ko", false));
+    // Nobody has read a finished one either while the site does not show the language.
+    let show_english = async |public: bool| {
+        let languages = json!({ "languages": [{ "code": "en", "public": public }] });
+        done(Method::PATCH, settings, languages).await
+    };
+    show_english(false).await;
+    assert_eq!(english(&at_first, "Frist", true).await.1["locked"], false);
+    let hidden = done(Method::GET, &at_first, Value::Null).await;
+    assert_eq!((&hidden["publicIn"], states(&hidden)), (&json!(["ko"]), vec!["complete".into(), "complete".into()]));
+    show_english(true).await;
+    assert_eq!(english(&at_first, "Other", true).await.1["code"], "IN_FORCE");
+    show_english(false).await;
     assert_eq!(english(&at_first, "Fir", false).await.1["locked"], false);
+    show_english(true).await;
     assert_eq!(english(&at_first, "First", true).await.1["locked"], true);
     assert_eq!(english(&at_first, "Other", true).await.1["code"], "IN_FORCE");
     assert_eq!(shown("&locale=en").await, text("First", "en", true));
@@ -6696,6 +6709,11 @@ async fn assembled_system_keeps_versions_of_policies() {
     let fourth = done(Method::POST, versions, fourth).await;
     let at_fourth = format!("{versions}/{}", fourth["id"].as_str().unwrap());
     assert_eq!(english(&at_fourth, "Fourth", true).await.0, 200);
+    // Only administrators find a version, by the name of its kind and its number.
+    let search = "/api/search?q=fourth";
+    let (code, found) = send(Method::GET, search, &member, Value::Null).await;
+    assert_eq!((code, &found["total"]), (200, &0.into()));
+    assert_eq!(done(Method::GET, search, Value::Null).await["results"][0]["title"], "이용약관 v4");
     // The third one never got its translation, and nobody has to write it now.
     done(Method::PATCH, settings, default).await;
     assert_eq!(shown("").await, text("Fourth", "en", true));
@@ -6723,6 +6741,17 @@ async fn assembled_system_keeps_versions_of_policies() {
     done(Method::POST, "/api/trash/restore", json!({ "ids": [location] })).await;
     let own = done(Method::GET, &format!("{versions}/{}", own["id"].as_str().unwrap()), Value::Null).await;
     assert_eq!((&own["status"], &own["fields"]), (&"draft".into(), &says("Where")));
+
+    // What ends before the site shows a language was never there in that one.
+    done(Method::PATCH, settings, json!({ "languages": [{ "code": "ko", "public": false }] })).await;
+    let on = |day: &str| json!({ "kindId": list[1]["id"], "fields": says(day), "effectiveOn": day });
+    let old = done(Method::POST, versions, on("2020-01-01")).await["id"].clone();
+    let at_old = format!("{versions}/{}", old.as_str().unwrap());
+    let korean = json!({ "fields": says("처음"), "complete": true });
+    done(Method::PUT, &format!("{at_old}/translations/ko"), korean).await;
+    done(Method::POST, versions, on("2021-01-01")).await;
+    let old = done(Method::GET, &at_old, Value::Null).await;
+    assert_eq!((&old["shownIn"], states(&old)), (&json!(["en"]), vec!["complete".into(), "complete".into()]));
 }
 
 #[tokio::test]

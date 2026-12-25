@@ -11,3 +11,11 @@ export const otherNames = (names: Names, languages: string[], own: string) =>
     .map((code) => names[code])
     .filter((name) => name && name !== own)
     .join(' · ')
+
+/** The names that are different. An empty one takes the name away. */
+export function changedNames(before: Names, after: Names): Names | undefined {
+  const changed = Object.entries(after)
+    .map(([code, name]) => [code, name.trim()])
+    .filter(([code, name]) => name !== (before[code] ?? ''))
+  return changed.length > 0 ? Object.fromEntries(changed) : undefined
+}

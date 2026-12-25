@@ -574,7 +574,8 @@ own_content: [
 ```
 
 `state` answers with what visitors see of an entry, for webhooks after someone has changed
-the languages of the site.
+the languages of the site. Add `.admin_only()` if only administrators can open the page, so
+that nobody else finds the entries in the search.
 
 The entries are kept with `ContentRepository::<PostFields>::new(db, "posts")`, so the
 progress of the languages, changing the default one, and the search include them.
@@ -609,7 +610,8 @@ event has to tell it about edits, translations, another default language, or the
 and saving content never waits for the index or fails because of it. The table starts
 empty with the server, so the first search takes longer. It needs SQLite.
 
-`GET /api/search` is for everyone who is signed in, as it also finds drafts:
+`GET /api/search` is for everyone who is signed in, as it also finds drafts. Only
+administrators find content that is declared `admin_only`:
 
 | Parameter | Meaning |
 |-----------|---------|

@@ -5,17 +5,20 @@ import type { ReactNode } from 'react'
 export function Blocks({
   children,
   writing = false,
+  tall = false,
 }: {
   children: ReactNode
   /** Leaves room to click into. */
   writing?: boolean
+  /** For texts that are longer than usual. */
+  tall?: boolean
 }) {
   return (
     <Box
       color="$text"
       selectors={{
         '& .ProseMirror': {
-          minHeight: writing ? '320px' : '0',
+          minHeight: writing ? (tall ? '360px' : '320px') : '0',
           outline: 'none',
           overflowWrap: 'anywhere',
           padding: writing ? '20px 24px 24px' : '0',

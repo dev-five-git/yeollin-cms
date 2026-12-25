@@ -76,6 +76,11 @@ impl ContentLanguages {
             .iter()
             .find(|language| language.code == code && language.code != self.default)
     }
+
+    /// Whether visitors get content in this language.
+    pub fn shows(&self, code: &str) -> bool {
+        code == self.default || self.other(code).is_some_and(|language| language.public)
+    }
 }
 
 /// How far an entry is in one language.

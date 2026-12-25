@@ -23,7 +23,7 @@ import { useMenuSwitch } from '@/components/settings/use-menu-switch'
 import { ContentRequestError } from '@/lib/content'
 import { beside, focusFirst } from '@/lib/focus'
 import { useLocale } from '@/lib/locale'
-import { nameOf, type Names, otherNames } from '@/lib/names'
+import { changedNames, nameOf, type Names, otherNames } from '@/lib/names'
 import { siteLanguagesQuery } from '@/lib/site'
 import { showToast } from '@/lib/toast'
 
@@ -75,7 +75,9 @@ export function FaqSettings() {
   const save = async (names: Names, category?: Category) => {
     try {
       await (category
-        ? request(`/categories/${category.id}`, 'PATCH', { names })
+        ? request(`/categories/${category.id}`, 'PATCH', {
+            names: changedNames(category.names, names) ?? {},
+          })
         : request('/categories', 'POST', { names }))
     } catch (cause) {
       const code = cause instanceof ContentRequestError && cause.body.code

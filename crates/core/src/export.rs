@@ -51,6 +51,8 @@ pub struct OwnContentInfo {
     pub label: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label_ko: Option<String>,
+    /// Whether only administrators find it in the search.
+    pub admin_only: bool,
     /// Address of the list.
     pub page_path: String,
 }

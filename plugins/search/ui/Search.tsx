@@ -17,6 +17,7 @@ import { ListPages } from '@/components/list/ListPages'
 import { ListTools } from '@/components/list/ListTools'
 import { nativeName } from '@/lib/content-edit'
 import { useLocale } from '@/lib/locale'
+import { useCurrentUser } from '@/lib/session'
 import { siteLanguagesQuery, siteQuery } from '@/lib/site'
 
 import { longEnough, PAGE_SIZE, searchQuery } from './api'
@@ -52,7 +53,10 @@ function Finder() {
     : ''
   const page = conditions.page
 
-  const collections = usePlugins().flatMap(({ collections: all = [] }) => all)
+  const isAdmin = useCurrentUser()?.role !== 'user'
+  const collections = usePlugins()
+    .flatMap(({ collections: all = [] }) => all)
+    .filter(({ adminOnly }) => isAdmin || !adminOnly)
   const names = collections.map(
     ({ label, labelKo }) => (locale === 'ko' && labelKo) || label,
   )

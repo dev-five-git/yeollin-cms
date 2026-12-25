@@ -1,4 +1,4 @@
-import { json } from '@/lib/demo'
+import { hasForeign, json } from '@/lib/demo'
 import { demoEntries, type DemoEntry, swap } from '@/lib/demo-entries'
 import type { Names } from '@/lib/names'
 import type { PluginDemo } from '@/lib/plugin-parts'
@@ -138,6 +138,9 @@ export const demo: PluginDemo = (server) => {
     body: Record<string, unknown>,
   ) => {
     if (!id && method === 'GET') return json(allCategories())
+    if (hasForeign(server, body.names as Names)) {
+      return refused('BAD_REQUEST', 400)
+    }
     const sent = Object.entries((body.names ?? {}) as Names).map(
       ([code, name]) => [code, name.trim()],
     )

@@ -95,6 +95,7 @@ export function RichTextEditor({
   onChange,
   placeholder,
   suggestAlt = false,
+  tall = false,
   value,
 }: {
   disabled?: boolean
@@ -106,6 +107,8 @@ export function RichTextEditor({
   placeholder?: string
   /** Images bring the description of the library, for the default language. */
   suggestAlt?: boolean
+  /** For texts that are longer than usual. */
+  tall?: boolean
   /** Read once. A new `key` starts with another text. */
   value: RichText
 }) {
@@ -160,13 +163,14 @@ export function RichTextEditor({
     parseOptions: { preserveWhitespace: true },
   })
   // As high as the empty editor, so nothing moves.
-  if (!editor) return <Box h="367px" />
+  if (!editor) return <Box h={tall ? '407px' : '367px'} />
   return (
     <EditorFrame
       disabled={disabled}
       editor={editor}
       invalid={invalid}
       suggestAlt={suggestAlt}
+      tall={tall}
     />
   )
 }
@@ -177,11 +181,13 @@ function EditorFrame({
   editor,
   invalid,
   suggestAlt,
+  tall,
 }: {
   disabled: boolean
   editor: Editor
   invalid: boolean
   suggestAlt: boolean
+  tall: boolean
 }) {
   const locale = useLocale()
   const text = editorText(locale)
@@ -421,7 +427,7 @@ function EditorFrame({
           ))}
         </Flex>
       )}
-      <Blocks writing>
+      <Blocks tall={tall} writing>
         <EditorContent editor={editor} />
       </Blocks>
 

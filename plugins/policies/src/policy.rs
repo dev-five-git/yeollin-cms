@@ -50,6 +50,7 @@ pub(crate) type Record = ContentRecord<PolicyFields>;
 pub(crate) fn content() -> OwnContent {
     OwnContent::new::<PolicyFields>(PLUGIN_NAME, "Policies", "/policies", state)
         .with_label_ko("약관·방침")
+        .admin_only()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Schema)]
@@ -156,9 +157,11 @@ pub(crate) fn languages_of(
 ) -> PluginResult<Vec<LanguageStatus>> {
     if status_of(own) == PolicyStatus::Past {
         let shown = kept_in(own)?;
-        for language in &mut languages {
-            if language.state == LanguageState::Complete && !shown.contains(&language.locale) {
-                language.state = LanguageState::Outdated;
+        // Any text of the default language counts as finished, also one that was an old
+        // translation when the version ended.
+        if let Some(default) = languages.first_mut() {
+            if default.state == LanguageState::Complete && !shown.contains(&default.locale) {
+                default.state = LanguageState::Outdated;
             }
         }
     }

@@ -40,6 +40,7 @@ import {
   ContentRequestError,
   type ContentTranslation,
   forgetLists,
+  type LanguageState,
 } from '@/lib/content'
 import { same } from '@/lib/content-draft'
 import {
@@ -85,6 +86,8 @@ export interface FieldsProps<Written> {
   onReplaced: (replaced: boolean) => void
   /** The default language in its own words. */
   owner: string
+  /** Whether people can only read this language. */
+  readOnly: boolean
   replaced: boolean
   /** What the server has in this language. */
   saved?: Written
@@ -103,6 +106,8 @@ export interface SharedProps<Shared> {
   onChange?: (next: Partial<Shared>) => void
   /** The language whose tab can change it, in its own words. */
   owner: string
+  /** Whether people can only read the open tab. */
+  readOnly: boolean
   values: Shared
 }
 
@@ -121,8 +126,12 @@ export interface Editing<Item, Shared> {
   dirty: boolean
   /** True if a dialog or the fields explain the failure. */
   explain: (cause: unknown) => Promise<boolean>
+  /** Languages that visitors do not get yet, and will once this is saved. */
+  finishing: string[]
   /** Nothing while it is new. */
   item: Item | null
+  /** Whether people can only read the open tab. */
+  readOnly: boolean
   /** Goes to the notice above the fields, which has the ID `<id>-notice`. */
   readNotice: () => void
   /** Shows what is wrong in the default language. */
@@ -131,7 +140,15 @@ export interface Editing<Item, Shared> {
   save: (after?: (saved: Item) => Promise<boolean>) => void
   /** Begins again with this one. */
   show: (item: Item) => void
+  /** Languages that nobody has finished yet once this is saved. */
+  unfinished: string[]
   values: Shared
+}
+
+/** What a new one begins with, in every language. */
+export interface Origin<Item> {
+  item: Item
+  load: (locale: string) => Promise<ContentTranslation>
 }
 
 /** Why the server has not saved something. */
@@ -162,6 +179,8 @@ export interface EntryKind<
     mine: { shared: Shared; written: Written },
     latest: { shared: Shared; written: Written },
   ) => Difference[]
+  /** What only a new one is sent with. */
+  extra?: object
   /** What a code of the server means for the default language, if it is a known one. */
   failure?: (
     code: string,
@@ -181,12 +200,18 @@ export interface EntryKind<
   /** Fields and messages, by what the server misses. */
   reasons: Record<string, readonly [string, string]>
   request: EntryRequest
+  /** Instead of the usual words, if translations are out of date since then. */
+  savedNote?: (outdated: string[]) => string | undefined
   /** Other errors that a change of what all languages share settles. */
   settles?: (next: Partial<Shared>) => string[]
   sharedOf: (item: Item) => Shared
+  /** Before deleting one, whether to tell first that the site has it. */
+  shownFirst?: boolean
   /** That the default language has changed since the translation. */
   sourceTitle: (owner: string) => string
   text: EntryText
+  /** Around the translation into one language, instead of `text`. */
+  textIn?: (language: string) => EntryText
   writtenOf: (item: ContentTranslation | Item) => Written
   /** In the default language, with what all of them share. */
   wrong: (written: Written, shared: Shared) => Errors
@@ -235,34 +260,55 @@ export function EntryEditor<
   Shared extends object,
 >({
   above,
+  aside,
   badge,
   buttons,
   dialogs,
   fields: renderFields,
+  frozen,
   id,
   kind,
   language,
   listAddress,
+  newBadge,
+  newTitle,
+  onAsk,
   onClose,
+  origin,
+  removable = true,
   shared: renderShared,
+  top,
   translate,
 }: {
   /** What people have to know about what is saved, above the fields. */
   above?: (item: Item, saved: Written) => ReactNode
+  /** Below the cards beside the fields. */
+  aside?: ReactNode
   badge: (item: Item) => ReactNode
   /** Between the ones that delete and save it. */
   buttons?: (editing: Editing<Item, Shared>) => ReactNode
   dialogs?: (editing: Editing<Item, Shared>) => ReactNode
   fields: (props: FieldsProps<Written>) => ReactNode
+  /** Languages that people can only read, by how far each one is. */
+  frozen?: (locale: string, state: LanguageState) => boolean
   /** Null for a new one. */
   id: string | null
   kind: EntryKind<Item, Written, Shared>
   /** To begin with, if it is one of the others. */
   language: string | null
   listAddress: string
+  newBadge?: ReactNode
+  newTitle?: string
+  /** Answers whether it asks something before what is on the screen is saved. */
+  onAsk?: (editing: Editing<Item, Shared>) => boolean
   onClose: () => void
+  /** Of a new one. It begins with nothing if it is left out. */
+  origin?: Origin<Item>
+  removable?: boolean
   /** A card beside the fields. */
   shared: (props: SharedProps<Shared>, item: Item | null) => ReactNode
+  /** What people have to know about a language, above the tabs. */
+  top?: (locale: string, state: LanguageState) => ReactNode
   /** What a translation begins with while the item is new itself. */
   translate: (written: Written) => Written
 }) {
@@ -280,7 +326,9 @@ export function EntryEditor<
   const languages = codes ?? [owner]
 
   const [item, setItem] = useState<Item | null>(null)
-  const [written, setWritten] = useState(kind.blank)
+  /** What a new one has in the default language to begin with. */
+  const blank = origin ? writtenOf(origin.item) : kind.blank
+  const [written, setWritten] = useState(blank)
   /** Nothing until someone has chosen something, for a new one. */
   const [shared, setShared] = useState<Partial<Shared>>({})
   const [translations, setTranslations] = useState<
@@ -321,8 +369,28 @@ export function EntryEditor<
       : undefined
   const dirty =
     !same(values, start) ||
-    !same(written, item ? writtenOf(item) : kind.blank) ||
+    !same(written, item ? writtenOf(item) : blank) ||
     Object.values(translations).some(changed)
+
+  const stateOf: Partial<Record<string, LanguageState>> = Object.fromEntries(
+    (item ?? origin?.item)?.languages.map(({ locale: code, state }) => [
+      code,
+      state,
+    ]) ?? [],
+  )
+  const readOnly = frozen?.(tab, stateOf[tab] ?? 'missing') ?? false
+  /** Someone has looked at a translation that is out of date by saving it. */
+  const looked = (code: string, { saved }: Translation<Written>) =>
+    code === tab && saved.state === 'outdated'
+  /** Whether a translation is finished once this is saved. */
+  const isFinished = (code: string) => {
+    const own = translations[code]
+    if (own && !own.complete) return false
+    if (own && (changed(own) || looked(code, own))) return true
+    const source = item ? writtenOf(item) : blank
+    return stateOf[code] === 'complete' && same(written, source)
+  }
+  const others = languages.slice(1)
 
   const show = (loaded: Item) => {
     setItem(loaded)
@@ -510,8 +578,12 @@ export function EntryEditor<
     try {
       const before = item
       let current = before
+      const outdated = others.filter(
+        (code) => stateOf[code] === 'complete' && !isFinished(code),
+      )
       if (!before) {
         current = await request<Item>('', 'POST', {
+          ...kind.extra,
           ...values,
           ...kind.bodyOf(written),
         })
@@ -540,8 +612,7 @@ export function EntryEditor<
 
       let changedAgain = false
       for (const [other, mine] of Object.entries(translations)) {
-        const looked = other === tab && mine.saved.state === 'outdated'
-        if (!changed(mine) && !looked) continue
+        if (!changed(mine) && !looked(other, mine)) continue
         code = other
         // The original that this person has just saved is not news to them, unless
         // someone else has saved in between.
@@ -571,7 +642,9 @@ export function EntryEditor<
         show(await request<Item>(`/${current.id}`))
         showToast(words.savedButChanged(nativeName(owner)), 'info')
       } else if (!after) {
-        showToast(words.saved)
+        showToast(
+          (outdated.length && kind.savedNote?.(outdated)) || words.saved,
+        )
         onClose()
       } else if (await after(current)) onClose()
     } catch (cause) {
@@ -663,6 +736,7 @@ export function EntryEditor<
     if (code !== owner && !translations[code]) {
       try {
         if (item) take(code, await load(code))
+        else if (origin) take(code, await origin.load(code))
         else {
           const { fields = {}, title = '' } = kind.bodyOf(
             translate(written),
@@ -720,9 +794,6 @@ export function EntryEditor<
     )
   }
 
-  const stateOf = Object.fromEntries(
-    item?.languages.map(({ locale: code, state }) => [code, state]) ?? [],
-  )
   const seenEdits = (conflict?.items ?? []).map(({ edit, part }) => {
     const about = languageName(conflict?.language ?? owner, locale)
     const what =
@@ -742,29 +813,42 @@ export function EntryEditor<
   })
   const only = translation ? nativeName(tab) : undefined
   const locked = kind.locked(shown)
-  const change = translation
-    ? undefined
-    : (next: Partial<Shared>) => {
-        setShared((current) => ({ ...current, ...next }))
-        clearError(...Object.keys(next), ...(kind.settles?.(next) ?? []))
-      }
+  const around = kind.textIn?.(tab) ?? text
+  const change =
+    translation || readOnly
+      ? undefined
+      : (next: Partial<Shared>) => {
+          setShared((current) => ({ ...current, ...next }))
+          clearError(...Object.keys(next), ...(kind.settles?.(next) ?? []))
+        }
   const editing: Editing<Item, Shared> = {
     apply,
     busy,
     check,
     dirty,
     explain: (cause) => explain(cause, owner),
+    finishing: others.filter(
+      (code) => isFinished(code) && stateOf[code] !== 'complete',
+    ),
     item,
     readNotice,
+    readOnly,
     refuse: (found) => refuse(owner, found),
     save: (after) => void save([], after),
     show,
+    unfinished: others.filter((code) => !isFinished(code)),
     values,
   }
   const more = buttons && <Part editing={editing} of={buttons} />
 
-  const saveButton = (
-    <Button disabled={busy} onClick={() => void save()}>
+  const saveButton = !readOnly && (
+    <Button
+      disabled={busy}
+      onClick={() => {
+        if (onAsk && (!check() || onAsk(editing))) return
+        void save()
+      }}
+    >
       {text.save}
     </Button>
   )
@@ -773,7 +857,7 @@ export function EntryEditor<
       action={
         <>
           <Flex display={['none', 'flex']} flexShrink={0} gap="16px">
-            {item && (
+            {item && removable && (
               <Button
                 disabled={busy}
                 icon={
@@ -790,7 +874,7 @@ export function EntryEditor<
             {more}
             {saveButton}
           </Flex>
-          {item && (
+          {item && removable && (
             <>
               <Box
                 display={['block', 'none']}
@@ -824,10 +908,11 @@ export function EntryEditor<
         </>
       }
       back={back}
-      badge={item && badge(item)}
-      title={item ? kind.nameOf(item) : text.new}
+      badge={item ? badge(item) : newBadge}
+      title={item ? kind.nameOf(item) : (newTitle ?? text.new)}
     >
       {dirty && !busy && <LeaveGuard />}
+      {top?.(tab, stateOf[tab] ?? 'missing')}
       {languages.length > 1 && (
         <LanguageTabs
           label={words.languages}
@@ -841,9 +926,9 @@ export function EntryEditor<
         />
       )}
       {item && known && above?.(item, known)}
-      {translation?.saved.textChangedAt && (
+      {!readOnly && translation?.saved.textChangedAt && (
         <Alert
-          description={text.sourceNote(
+          description={around.sourceNote(
             timeAt(translation.saved.textChangedAt, timeZone),
           )}
           title={kind.sourceTitle(nativeName(owner))}
@@ -872,6 +957,7 @@ export function EntryEditor<
                 ...(on ? [tab] : []),
               ]),
             owner: nativeName(owner),
+            readOnly,
             replaced: replaced.includes(tab),
             saved: known,
             source: translation && written,
@@ -881,7 +967,7 @@ export function EntryEditor<
           })}
         </VStack>
         <VStack gap={['16px', '24px']}>
-          {translation && (
+          {translation && !readOnly && (
             <SideCard title={text.translation.title(nativeName(tab))}>
               <VStack gap="8px">
                 <Flex>
@@ -903,15 +989,22 @@ export function EntryEditor<
                   typography="caption"
                   wordBreak="keep-all"
                 >
-                  {(!translation.complete && locked) || text.translation.help}
+                  {(!translation.complete && locked) || around.translation.help}
                 </Text>
               </VStack>
             </SideCard>
           )}
           {renderShared(
-            { errors, onChange: change, owner: nativeName(owner), values },
+            {
+              errors,
+              onChange: change,
+              owner: nativeName(owner),
+              readOnly,
+              values,
+            },
             item,
           )}
+          {aside}
         </VStack>
       </Grid>
 
@@ -930,6 +1023,7 @@ export function EntryEditor<
             void apply(['', 'DELETE'], () => text.deleted, text.deleteFailed)
           }
           shown={kind.isShown(item)}
+          shownFirst={kind.shownFirst}
           text={text}
         />
       )}

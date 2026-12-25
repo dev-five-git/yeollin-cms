@@ -1,6 +1,6 @@
 'use client'
 
-import { Box, Button, Flex, keyframes, Text, VStack } from '@devup-ui/react'
+import { Box, Button, Flex, keyframes, VStack } from '@devup-ui/react'
 import {
   Fragment,
   type KeyboardEvent,
@@ -10,7 +10,7 @@ import {
   useState,
 } from 'react'
 
-import { ActionSheet, type SheetAction } from './ActionSheet'
+import { ActionLabel, ActionSheet, type SheetAction } from './ActionSheet'
 
 /** What the button needs that opens the menu. */
 export interface MenuTrigger {
@@ -80,7 +80,8 @@ export function ActionMenu({
     const box = document.getElementById(id)?.getBoundingClientRect()
     if (!box) return
     const groups = actions.filter((action) => action.separated).length
-    const height = actions.length * 40 + groups * 9 + 18
+    const notes = actions.filter((action) => action.note).length
+    const height = actions.length * 40 + groups * 9 + notes * 38 + 18
     const right = document.documentElement.clientWidth - box.right
     setClosing(false)
     // Above the button where there is no room below.
@@ -177,7 +178,7 @@ export function ActionMenu({
                   outline: 'none',
                 }}
                 _hover={{ bg: '$gray100' }}
-                alignItems="center"
+                alignItems={action.note ? 'flex-start' : 'center'}
                 bg="transparent"
                 border="none"
                 borderRadius="8px"
@@ -187,12 +188,13 @@ export function ActionMenu({
                 display="flex"
                 flexShrink={0}
                 gap={large ? '12px' : '8px'}
-                h="40px"
+                minH="40px"
                 onClick={() => {
                   back()
                   action.onSelect()
                 }}
                 px="12px"
+                py={action.note ? '8px' : '0'}
                 role="menuitem"
                 tabIndex={-1}
                 textAlign="left"
@@ -205,7 +207,7 @@ export function ActionMenu({
                 >
                   {action.icon}
                 </Flex>
-                <Text typography="body">{action.label}</Text>
+                <ActionLabel {...action} />
               </Button>
             </Fragment>
           ))}
