@@ -46,17 +46,17 @@ interface Asked {
 }
 
 /**
- * What the plugins of the build have with a name in every language. Boards come before
- * the categories in them, also if another plugin only has categories.
+ * What the plugins of the build have with a name in every language. Categories of one
+ * plugin go without saying where another one has categories of any kind.
  */
-const namedIn = (locale: Locale) => [
-  ...new Set(
-    Object.values(parts)
-      .map(({ named = [] }) => named)
-      .toSorted((one, other) => other.length - one.length)
-      .flatMap((named) => named.map((name) => name[locale])),
-  ),
-]
+const namedIn = (locale: Locale) => {
+  const names = Object.values(parts).flatMap(({ named = [] }) =>
+    named.map((name) => name[locale]),
+  )
+  return [...new Set(names)].filter(
+    (name) => !names.some((other) => name.endsWith(` ${other}`)),
+  )
+}
 
 /** Languages of the content, and which of them the site shows. Figma: SI-03 (10:18305). */
 export function Languages() {
