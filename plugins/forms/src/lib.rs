@@ -1,6 +1,7 @@
 //! Public forms with a privacy-conscious administrator submission inbox.
 
 mod fields;
+mod keeping;
 mod mails;
 pub mod models;
 pub mod routes;
@@ -9,6 +10,8 @@ mod uploads;
 mod widgets;
 
 pub(crate) const PLUGIN_NAME: &str = "forms";
+
+use yeollin_plugin::PluginJob;
 
 yeollin_plugin::yeollin_plugin! {
     name: "forms",
@@ -23,6 +26,8 @@ yeollin_plugin::yeollin_plugin! {
     request_body_limit: uploads::REQUEST_BODY_BYTES,
     widgets: [widgets::new_responses(), widgets::response_trend()],
     mails: [mails::received()],
+    disposals: [keeping::kind()],
+    jobs: [PluginJob::new("erase-responses", keeping::PAUSE, keeping::run)],
 }
 
 pub use models::{definition, submission};

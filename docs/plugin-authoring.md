@@ -1177,6 +1177,8 @@ yeollin_plugin::yeollin_plugin! {
 - `foresee` answers how many have a day already, and how many have none and would be over by now.
 - `schedule` gives a day to what has none, in the transaction that saves the period. **It leaves
   every day alone that is set**, as people were told the period before.
+- If items can have a period of their own, add `with_exceptions` with a function that counts what has
+  another one than the site. `list` has them too, but `foresee` and `schedule` leave them alone.
 - `dispose` erases a line now, but nothing behind its `until`. It answers how many are gone, which
   is none if someone else was faster. The `disposal` plugin keeps that in the history.
 

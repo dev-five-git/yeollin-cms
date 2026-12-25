@@ -31,8 +31,6 @@ use crate::{
 pub(crate) const DISPOSALS: &str = PLUGIN_NAME;
 /// Sites keep nothing unless they say so in their privacy policy, and choose it here.
 pub(crate) const BEGIN: Period = Period::AT_ONCE;
-/// At night, when hardly anyone uses the site.
-const HOUR: &str = "T03:00";
 
 /// The longest that someone cannot join again, also after a restriction without an end.
 const LONGEST_BAR: Duration = Duration::days(365);
@@ -62,8 +60,7 @@ impl Leaving {
             period => {
                 let clock = Clock::read(db).await?;
                 let day = period.after(clock.today()).unwrap_or(NaiveDate::MAX);
-                let night = clock.moment(&format!("{day}{HOUR}"));
-                Some(night.map_err(|_| PluginError::internal())?.into())
+                Some(clock.night_of(day).into())
             }
         };
         Ok(Self {

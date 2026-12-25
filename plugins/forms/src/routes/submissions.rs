@@ -28,6 +28,7 @@ use yeollin_plugin::{
 use super::{canonical_id, decode_fields, find_form};
 use crate::{
     fields::{bounded_text, FormField, FormFieldKind},
+    keeping::{remember, Gone},
     models::{definition, file, submission},
     submit::delete_files,
 };
@@ -497,6 +498,7 @@ pub async fn delete_submission(
     submission::Entity::delete_by_id(&model.id)
         .exec(transaction.connection())
         .await?;
+    remember(transaction.connection(), Gone::Response, &model.id).await?;
     transaction
         .emit(&SubmissionDeleted {
             actor: current.sub,

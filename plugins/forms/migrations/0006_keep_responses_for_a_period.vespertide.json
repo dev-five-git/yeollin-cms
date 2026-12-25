@@ -1,0 +1,41 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/migration.schema.json",
+  "actions": [
+    {
+      "column": {
+        "comment": "How long responses stay. 0 is until someone erases them, and nothing is the period of the site",
+        "name": "keeps_months",
+        "nullable": true,
+        "type": "integer"
+      },
+      "fill_with": null,
+      "table": "definitions",
+      "type": "add_column"
+    },
+    {
+      "column": {
+        "comment": "Night on which it is erased. Nothing if it stays until someone does that",
+        "name": "erase_at",
+        "nullable": true,
+        "type": "timestamptz"
+      },
+      "fill_with": null,
+      "table": "submissions",
+      "type": "add_column"
+    },
+    {
+      "constraint": {
+        "columns": [
+          "erase_at"
+        ],
+        "type": "index"
+      },
+      "table": "submissions",
+      "type": "add_constraint"
+    }
+  ],
+  "comment": "keep responses for a period",
+  "created_at": "2026-12-25T18:34:26Z",
+  "id": "f79dd110-67fb-4590-ac25-56d47eaee5ea",
+  "version": 6
+}

@@ -12,6 +12,7 @@
     { "name": "enabled", "type": "boolean", "nullable": false, "default": true, "index": true },
     { "name": "max_submissions_per_hour", "type": "integer", "nullable": false, "default": 100 },
     { "name": "notify", "type": "json", "nullable": false, "default": "'[]'", "comment": "Addresses that hear of every response" },
+    { "name": "keeps_months", "type": "integer", "nullable": true, "comment": "How long responses stay. 0 is until someone erases them, and nothing is the period of the site" },
     { "name": "last_number", "type": "integer", "nullable": false, "default": 0, "comment": "Number of the newest response, even if it is deleted" },
     { "name": "edits", "type": "json", "nullable": false, "default": "'{}'", "comment": "Last edit of every part that someone changed, by its name" },
     { "name": "created_by", "type": "text", "nullable": false },

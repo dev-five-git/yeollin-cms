@@ -17,6 +17,9 @@ pub struct Model {
     pub values: Json,
     #[sea_orm(indexed, default_value = "NOW()")]
     pub created_at: DateTimeWithTimeZone,
+    /// Night on which it is erased. Nothing if it stays until someone does that.
+    #[sea_orm(indexed)]
+    pub erase_at: Option<DateTimeWithTimeZone>,
 }
 
 vespera::schema_type!(Schema from Model, name = "FormSubmissionsSchema");

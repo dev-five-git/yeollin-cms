@@ -1693,6 +1693,7 @@ dependencies = [
  "serde",
  "serde_json",
  "site",
+ "tempfile",
  "tokio",
  "tracing",
  "vespera",
