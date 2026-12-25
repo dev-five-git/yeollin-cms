@@ -13,7 +13,7 @@ use tracing::info;
 use super::bun_command;
 use super::prebuild::{
     copy_dir_contents_parallel, detect_crate_dir, detect_current_app, export_metadata,
-    find_binary_path, run_prebuild,
+    find_binary_path, frontend_of_plugins, run_prebuild,
 };
 
 #[derive(Args)]
@@ -81,6 +81,8 @@ pub async fn run(args: BuildArgs) -> Result<()> {
         }
         None => None,
     };
+
+    let frontend = frontend.or_else(|| frontend_of_plugins(&current_dir, metadata.as_ref()));
 
     // 3. Run prebuild if not skipped and we have frontend
     if !args.skip_prebuild && frontend.is_some() {

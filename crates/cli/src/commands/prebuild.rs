@@ -62,6 +62,20 @@ pub fn detect_current_app() -> Option<AppFrontend> {
     }
 }
 
+/// The frontend of an application without pages of its own, whose plugins bring some.
+///
+/// Leaving the frontend out would build an admin without screens, and say that it went well.
+pub fn frontend_of_plugins(app_dir: &Path, metadata: Option<&ExportEnvelope>) -> Option<AppFrontend> {
+    metadata?
+        .plugins
+        .iter()
+        .any(|plugin| plugin.frontend_path.is_some())
+        .then(|| AppFrontend {
+            name: "app".to_string(),
+            app_path: app_dir.join("app"),
+        })
+}
+
 /// Detect if current directory is a Rust crate
 /// Supports both old structure (api/) and new structure (Cargo.toml at root)
 pub fn detect_crate_dir() -> Option<PathBuf> {
@@ -288,6 +302,7 @@ pub async fn run(args: PrebuildArgs) -> Result<()> {
         None => None,
     };
 
+    let frontend = frontend.or_else(|| frontend_of_plugins(&current_dir, metadata.as_ref()));
     run_prebuild(
         &output_dir,
         &current_dir,
@@ -332,7 +347,9 @@ pub async fn run_prebuild(
         merge_dependencies(output_dir, app_dir, metadata).await?;
         info!("Merged dependencies");
 
-        if use_proxy {
+        if !app.app_path.is_dir() {
+            info!("The application has no pages of its own");
+        } else if use_proxy {
             link_frontend_proxy(output_dir, app).await?;
             info!("Linked frontend (proxy mode - instant HMR)");
         } else {
@@ -1402,9 +1419,23 @@ async fn copy_dir_recursive_parallel(src: PathBuf, dst: PathBuf) -> Result<()> {
 
 #[cfg(test)]
 mod copy_tests {
-    use super::{copied_to, parse_export_envelope};
+    use super::{copied_to, frontend_of_plugins, parse_export_envelope};
     use std::path::Path;
     use yeollin_core::EXPORT_SCHEMA_VERSION;
+
+    #[rstest::rstest]
+    #[case::with_screens(r#","frontend_path":"/w/plugins/memo/app""#, true)]
+    #[case::with_an_api_only("", false)]
+    fn plugins_can_bring_the_only_screens(#[case] path: &str, #[case] expected: bool) {
+        let envelope = parse_export_envelope(&format!(
+            r#"{{"schemaVersion":{EXPORT_SCHEMA_VERSION},"plugins":[{{"name":"memo","version":"0.1.0"{path}}}],"menus":[],"routes":[]}}"#
+        ))
+        .unwrap();
+        let app = Path::new("/w/apps/admin");
+
+        assert_eq!(frontend_of_plugins(app, Some(&envelope)).is_some(), expected);
+        assert!(frontend_of_plugins(app, None).is_none());
+    }
 
     #[rstest::rstest]
     #[case("/w/plugins/memo/ui/lib/api.ts", Some("src/plugins/memo/lib/api.ts"))]
