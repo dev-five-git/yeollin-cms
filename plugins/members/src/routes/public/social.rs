@@ -762,7 +762,7 @@ mod tests {
         assert!(answer.token.is_none());
 
         let digester = Digester::of_site(site.db()).await.unwrap();
-        let leaving = crate::leaving::Leaving::now(site.db(), &member, None).await.unwrap();
+        let leaving = crate::leaving::Leaving::now(site.db(), &member).await.unwrap();
         let traces =
             crate::leaving::Traces::of(site.db(), &digester, &member, &leaving).await.unwrap();
         let transaction = site.events.begin().await.unwrap();

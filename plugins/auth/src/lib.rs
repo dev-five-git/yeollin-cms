@@ -20,7 +20,7 @@ use std::time::Duration;
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, DatabaseConnection, EntityTrait, PaginatorTrait, QueryFilter, Set,
 };
-use yeollin_plugin::yeollin_auth::hash_password;
+use yeollin_plugin::{yeollin_auth::hash_password, yeollin_core::forget_who_erased};
 
 use crate::models::{retired_username, session, user};
 
@@ -111,11 +111,16 @@ pub async fn forget_deleted_accounts(
     db: &DatabaseConnection,
     before: chrono::DateTime<chrono::FixedOffset>,
 ) -> Result<u64, sea_orm::DbErr> {
-    Ok(retired_username::Entity::delete_many()
-        .filter(retired_username::Column::RetiredAt.lt(before))
-        .exec(db)
-        .await?
-        .rows_affected)
+    let over = retired_username::Column::RetiredAt.lt(before);
+    let own = retired_username::Entity::find().filter(over.clone()).all(db).await?;
+    if own.is_empty() {
+        return Ok(0);
+    }
+    // This stays for longer than the activity log.
+    let usernames: Vec<String> = own.into_iter().map(|account| account.username).collect();
+    forget_who_erased(db, &usernames).await?;
+    let forgotten = retired_username::Entity::delete_many().filter(over).exec(db).await?;
+    Ok(forgotten.rows_affected)
 }
 
 /// Someone the activity log may mention.
