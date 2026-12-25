@@ -109,6 +109,7 @@ const EVENTS: &[(&str, Action)] = &[
     ("members.restricted", Action::Edited),
     ("members.restriction_lifted", Action::Edited),
     ("members.ended", Action::Deleted),
+    ("members.registered", Action::Created),
     ("members.kind_changed", Action::Edited),
     ("members.kind_created", Action::Created),
     ("members.kind_revised", Action::Edited),

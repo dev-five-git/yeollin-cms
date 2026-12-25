@@ -8,6 +8,7 @@ mod consent;
 mod digest;
 mod erasing;
 mod finding;
+mod importing;
 mod joining;
 mod leaving;
 mod mails;
@@ -50,7 +51,10 @@ yeollin_plugin::yeollin_plugin! {
     personal_data: true,
     needs: ["mail", "policies"],
     mails: [mails::reset()],
-    jobs: [PluginJob::new("erase members who left", erasing::PAUSE, erasing::run)],
+    jobs: [
+        PluginJob::new("erase members who left", erasing::PAUSE, erasing::run),
+        PluginJob::new("forget files of new members", importing::PAUSE, importing::tidy),
+    ],
 }
 
 /// There is always a kind that new members are of.
@@ -72,4 +76,5 @@ async fn initialize(db: DatabaseConnection) -> anyhow::Result<()> {
 
 pub use consent::{Answer, Asks};
 pub use finding::{LoginKind, MemberConditions, MemberRow, MemberStatus};
+pub use importing::ImportRow;
 pub use settings::{MemberSettings, Usernames};

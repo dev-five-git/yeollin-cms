@@ -27,6 +27,8 @@ pub(crate) enum Problem {
     SameAsAccount,
     /// Someone else has it.
     Taken,
+    /// Another row of the same file has it.
+    Repeated,
     /// It is about something that has changed since.
     Outdated,
     /// The day is over already.
@@ -44,6 +46,7 @@ impl Problem {
             Self::Obvious => "obvious",
             Self::SameAsAccount => "sameAsAccount",
             Self::Taken => "taken",
+            Self::Repeated => "repeated",
             Self::Outdated => "outdated",
             Self::Past => "past",
         }
