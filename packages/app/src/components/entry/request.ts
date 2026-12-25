@@ -15,3 +15,16 @@ export const requestTo =
     return answer as T
   }
 export type EntryRequest = ReturnType<typeof requestTo>
+
+/**
+ * Thrown for a new one that the server has, but not with everything that was sent. The
+ * editor takes `item`, so that saving again goes on with it. `cause` is what went wrong.
+ */
+export class SavedInPart extends Error {
+  constructor(
+    readonly item: object,
+    cause: unknown,
+  ) {
+    super('Only saved in part', { cause })
+  }
+}

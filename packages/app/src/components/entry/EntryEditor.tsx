@@ -59,7 +59,7 @@ import { dismissError, showToast } from '@/lib/toast'
 
 import { DeleteEntry } from './DeleteEntry'
 import type { EntryText } from './entry-text'
-import type { EntryRequest } from './request'
+import { type EntryRequest, SavedInPart } from './request'
 
 export type Errors = Record<string, string>
 
@@ -577,19 +577,20 @@ export function EntryEditor<
       (about === code &&
         seen.find((edit) => edit.part === part)?.edit.revision) ||
       own
+    const create = () =>
+      request<Item>('', 'POST', {
+        ...kind.extra,
+        ...values,
+        ...kind.bodyOf(written),
+      })
     try {
       const before = item
       let current = before
       const outdated = others.filter(
         (code) => stateOf[code] === 'complete' && !isFinished(code),
       )
-      if (!before) {
-        current = await request<Item>('', 'POST', {
-          ...kind.extra,
-          ...values,
-          ...kind.bodyOf(written),
-        })
-      } else {
+      if (!before) current = await create()
+      else {
         const chosen = Object.fromEntries(
           Object.entries(shared).filter(
             ([name, value]) => value !== start[name as keyof Shared],
@@ -606,6 +607,12 @@ export function EntryEditor<
               content: revisionOf('content', before.contentEdit.revision),
               options: revisionOf('options', before.optionsEdit.revision),
             },
+          }).catch((cause: unknown) => {
+            const isGone =
+              cause instanceof ContentRequestError && cause.status === 404
+            // This page made it, and someone has deleted it since.
+            if (id === null && isGone) return create()
+            throw cause
           })
         }
       }
@@ -649,8 +656,11 @@ export function EntryEditor<
         )
         onClose()
       } else if (await after(current)) onClose()
-    } catch (cause) {
-      if (!(await explain(cause, code, after))) {
+    } catch (thrown) {
+      const inPart = thrown instanceof SavedInPart
+      // What is being written stays on the screen.
+      if (inPart) setItem(thrown.item as Item)
+      if (!(await explain(inPart ? thrown.cause : thrown, code, after))) {
         showToast(words.failed, 'error')
       }
     } finally {

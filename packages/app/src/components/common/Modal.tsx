@@ -107,8 +107,11 @@ export function Modal({
     const element = dialog.current
     element?.showModal()
     const field = element?.querySelector<HTMLElement>(FIELDS)
-    // An iPhone would open the choices of a select, over the title.
-    if (field?.tagName !== 'SELECT' || hovers()) field?.focus()
+    // On a touch screen that would bring up the choices or the keyboard. They would cover
+    // the title, and what people should read first in an alert.
+    const covers =
+      field?.tagName === 'SELECT' || element?.matches('[role=alertdialog]')
+    if (!covers || hovers()) field?.focus()
     return () => element?.close()
   }, [])
 
