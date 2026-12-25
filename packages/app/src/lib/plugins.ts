@@ -19,6 +19,8 @@ export interface Collection {
 
 /** What every screen knows about the plugins of the build. */
 export interface Plugin {
+  /** Administrators choose with it for how long personal data stays. */
+  chooses_periods?: boolean
   /** Also those that the plugin has its own screens for. */
   collections?: Collection[]
   name: string

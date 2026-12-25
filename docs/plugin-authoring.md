@@ -116,6 +116,7 @@ collected automatically.
 | `widgets` | no | expression list | Offer numbers and charts for the dashboard. See [Dashboard widgets](#dashboard-widgets). |
 | `shortcuts` | no | expression list | Offer links for the shortcuts of the dashboard. See [Shortcuts](#shortcuts). |
 | `restores_trash` | no | bool literal | Keep what people delete, because this plugin brings it back. For the `trash` plugin, or one that takes its place. |
+| `chooses_periods` | no | bool literal | Administrators choose with this plugin for how long personal data stays. For the `disposal` plugin, or one that takes its place. |
 | `serves_images` | no | bool literal | This plugin serves the images that content refers to with `media:`. Without one the public API and webhooks leave images out. For the `media` plugin, or one that takes its place. |
 | `needs_images` | no | bool literal | The plugin cannot do without images, like banners. An application with it cannot be assembled without a plugin that serves them. |
 | `needs_content` | no | bool literal | The pages of the plugin are of no use without content, so they stay out of the menu of an application without content collections. |
@@ -1198,10 +1199,10 @@ yeollin_plugin::yeollin_plugin! {
 Your job tells the history itself, in the transaction that erases:
 
 ```rust
-use yeollin_plugin::yeollin_core::{Disposal, DisposalReason};
+use yeollin_plugin::yeollin_core::DisposalReason;
 
-let reason = DisposalReason::Expired;
-let gone = Disposal { kind: "orders".to_string(), items, reason, actor: None };
+// `kind()` is the `DisposalKind` that the plugin declares.
+let gone = kind().disposed(items, DisposalReason::Expired, None);
 gone.record_since(&transaction, began).await?;
 ```
 

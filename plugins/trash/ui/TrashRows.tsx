@@ -85,6 +85,7 @@ export function TrashRows({
       </Button>
       <Button
         aria-label={text.purgeRow(row.title)}
+        data-purge=""
         disabled={busy}
         fullWidth={fullWidth}
         onClick={() => onPurge(row)}

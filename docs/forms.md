@@ -82,10 +82,14 @@ to** in the consent of the form.
 one is `{ "ofSite": false, "months": 3 }`, with 1, 3, 6, 12, 36, or 60 months from the day on which a
 response comes in, or without `months` for no end.
 
+Choose it below *How long responses stay* in the settings of the form. The activity log keeps who has
+chosen another one.
+
 A response gets its night when it comes in, and goes then at three with its files. Another period
 does not move it. Responses without a night get one from the new period, and those whose time is over
 go the next night. Ask `/outlook` with `ofSite` or `months` first and tell people: `overdue` is how
-many go the next night, and `planned` how many keep the night that they have. **Nobody can take that
+many go the next night, and `planned` how many keep the night that they have. `siteMonths` is what the
+site has now, which may be another one than when someone opened the form. **Nobody can take that
 back.** So once a form has responses, only administrators with the role `admin` change its period, and
 others get `403 HAS_RESPONSES`.
 

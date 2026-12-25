@@ -1,6 +1,6 @@
 import { isEmail } from '@/lib/email'
 
-import type { FieldKind, Form, FormChanges, FormField } from './api'
+import type { FieldKind, Form, FormChanges, FormField, FormPeriod } from './api'
 
 /** Kinds that people can add, in the order of the menu. */
 export const NEW_KINDS = [
@@ -50,6 +50,7 @@ export interface FormDraft {
   name: string
   /** One address in each line. */
   notify: string
+  period: FormPeriod
 }
 
 export const draftOf = (form: Form, owner: string): FormDraft => ({
@@ -63,6 +64,7 @@ export const draftOf = (form: Form, owner: string): FormDraft => ({
   },
   name: form.name,
   notify: form.notify.join('\n'),
+  period: form.period,
 })
 
 export const newDraft = (owner: string, message: string): FormDraft => ({
@@ -73,6 +75,7 @@ export const newDraft = (owner: string, message: string): FormDraft => ({
   messages: { [owner]: message },
   name: '',
   notify: '',
+  period: { months: null, ofSite: true },
 })
 
 /** What a kind needs that the field does not have yet. */
@@ -150,6 +153,7 @@ export const changesOf = (
     maxSubmissionsPerHour: Number(draft.limit.trim()),
     name: draft.name.trim(),
     notify: addressesIn(draft.notify),
+    period: draft.period,
     successMessage: draft.messages[owner]?.trim() ?? '',
     successMessageTranslations: Object.fromEntries(messages),
   }

@@ -14,3 +14,7 @@ export const usePlugins = () => useContext(Build)
 /** Whether one of them brings back what people delete. */
 export const useKeepsDeleted = () =>
   usePlugins().some(({ restores_trash }) => restores_trash)
+
+/** Whether administrators choose with one of them for how long personal data stays. */
+export const useChoosesPeriods = () =>
+  usePlugins().some(({ chooses_periods }) => chooses_periods)

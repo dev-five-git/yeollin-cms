@@ -122,6 +122,7 @@ export interface DemoDisposed {
   items: number
   kind: string
   reason: string
+  title: Record<Locale, string>
 }
 
 /** What the plugins of the demo know of each other. */

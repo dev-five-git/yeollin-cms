@@ -17,6 +17,7 @@ async fn database() -> DatabaseConnection {
 fn erased(items: u32, reason: DisposalReason, actor: Option<&str>) -> Disposal {
     Disposal {
         kind: "members".to_string(),
+        title: Some(serde_json::json!({ "en": "Members who left", "ko": "탈퇴 회원 정보" })),
         items,
         reason,
         actor: actor.map(str::to_string),

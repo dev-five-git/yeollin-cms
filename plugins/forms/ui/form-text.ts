@@ -17,6 +17,7 @@ const TEXT = {
     addOption: 'Add option',
     back: 'Back to the forms',
     cancel: 'Cancel',
+    checking: 'Checking',
     check: (count: number) => `Check what you entered (${count})`,
     closed: 'Closed',
     columns: {
@@ -129,6 +130,50 @@ const TEXT = {
     optional: '(optional)',
     optionOf: (place: number) => `Option ${place}`,
     options: 'Options',
+    period: {
+      endless: {
+        text: 'They are not deleted, even after the time that people agreed to. Choose a period.',
+        title: 'Responses stay for good',
+      },
+      first: {
+        none: 'Also applies to existing responses',
+        stays:
+          'Scheduled dates stay the same even if you change the period later.',
+        text: 'This also applies to existing responses. Once you save, they are deleted at the next 3 a.m., which cannot be undone.',
+        title: (count: number) =>
+          count === 1
+            ? 'The period of 1 response is over, so it is deleted'
+            : `The period of ${count.toLocaleString()} responses is over, so they are deleted`,
+      },
+      help: 'It counts from the day of the response. Choose the same period as in the text that people agree to.',
+      label: 'How long responses stay',
+      lockedHelp:
+        'It counts from the day of the response. There are responses, so only a super administrator can change it.',
+      ofSite: (period: string) => `As in Data disposal (${period})`,
+      ofSiteShort: 'As in Data disposal',
+      off: {
+        text: 'Only responses that come in after you save stay until someone deletes them.',
+        title: (count: number) =>
+          count === 1
+            ? 'The 1 response that is due is still deleted on its day'
+            : `The ${count.toLocaleString()} responses that are due are still deleted on their day`,
+      },
+      outrun: {
+        others: 'Press [Save] again to save the rest.',
+        text: 'It is back to the saved period.',
+        title:
+          'A response came in meanwhile, so the period could not be changed',
+      },
+      planned: {
+        text: 'The new period is for responses that come in after you save.',
+        title: (count: number) =>
+          count === 1
+            ? 'The 1 response that is due keeps its day'
+            : `The ${count.toLocaleString()} responses that are due keep their days`,
+      },
+      stopped: 'Not saved yet. Read the note and press [Save] again.',
+      unset: 'not deleted',
+    },
     receiving: 'Open',
     remove: (name: string) => `Delete ${name}`,
     removeOption: (place: number) => `Remove option ${place}`,
@@ -162,6 +207,7 @@ const TEXT = {
     addOption: '선택지 추가',
     back: '폼 목록으로',
     cancel: '취소',
+    checking: '확인하는 중',
     check: (count: number) => `입력 내용을 확인하세요 (${count}개)`,
     closed: '닫힘',
     columns: {
@@ -277,6 +323,43 @@ const TEXT = {
     optional: '(선택)',
     optionOf: (place: number) => `선택지 ${place}`,
     options: '선택지',
+    period: {
+      endless: {
+        text: '동의 문구에 적은 기간이 지나도 지워지지 않습니다. 기간을 정하세요.',
+        title: '응답이 계속 남습니다',
+      },
+      first: {
+        none: '이미 있는 응답에도 적용합니다',
+        stays: '정해진 예정일은 나중에 기간을 바꿔도 그대로입니다.',
+        text: '이미 있는 응답에도 적용합니다. 저장하면 다음 새벽 3시에 파기하고, 되돌릴 수 없습니다.',
+        title: (count: number) =>
+          `기간이 지난 응답 ${count.toLocaleString()}건을 파기합니다`,
+      },
+      help: '제출한 날부터 셉니다. 동의 문구에 적은 보유 기간과 같게 정하세요.',
+      label: '응답 보관 기간',
+      lockedHelp:
+        '제출한 날부터 셉니다. 응답이 있어 최고 관리자만 바꿀 수 있습니다.',
+      ofSite: (period: string) => `개인정보 파기 설정 따름 (${period})`,
+      ofSiteShort: '개인정보 파기 설정 따름',
+      off: {
+        text: '저장한 뒤 들어오는 응답만 자동으로 파기하지 않습니다.',
+        title: (count: number) =>
+          `이미 예정된 응답 ${count.toLocaleString()}건은 예정일에 파기합니다`,
+      },
+      outrun: {
+        others: '[저장]을 다시 누르면 다른 내용은 저장됩니다.',
+        text: '저장된 기간으로 되돌렸습니다.',
+        title: '그사이 응답이 들어와 기간은 바꾸지 못했습니다',
+      },
+      planned: {
+        text: '바꾼 기간은 저장한 뒤 들어오는 응답부터 적용됩니다.',
+        title: (count: number) =>
+          `이미 잡힌 파기 예정 ${count.toLocaleString()}건은 바뀌지 않습니다`,
+      },
+      stopped:
+        '아직 저장하지 않았습니다. 안내를 확인하고 [저장]을 다시 누르세요.',
+      unset: '파기하지 않음',
+    },
     receiving: '받는 중',
     remove: (name: string) => `${name} 삭제`,
     removeOption: (place: number) => `선택지 ${place} 빼기`,

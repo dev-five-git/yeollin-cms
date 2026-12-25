@@ -40,6 +40,7 @@ export function UpcomingRows({
     <Button
       aria-haspopup="dialog"
       aria-label={text.erase.labelOf(line.name[locale])}
+      data-erase=""
       onClick={() => onErase(line)}
       size="sm"
       variant="secondary"
@@ -61,7 +62,7 @@ export function UpcomingRows({
           aria-label={text.tabs.upcoming}
           as="table"
           borderCollapse="collapse"
-          minW="592px"
+          minW="574px"
           selectors={{ '& tbody tr:last-child td': { borderBottom: 0 } }}
           tableLayout="fixed"
           w="100%"
@@ -75,11 +76,17 @@ export function UpcomingRows({
                 {...head}
                 as="th"
                 scope="col"
-                w={['110px', null, '140px', '160px']}
+                w={['110px', null, null, '160px']}
               >
                 {text.kind}
               </Box>
-              <Box {...head} as="th" scope="col">
+              <Box
+                {...head}
+                as="th"
+                scope="col"
+                // One line from 768px on, and half of what is left below that.
+                w={['clamp(121px, 22.66vw - 24px, 150px)', null, null, 'auto']}
+              >
                 {text.reason}
               </Box>
               <Box
@@ -87,7 +94,7 @@ export function UpcomingRows({
                 aria-sort="ascending"
                 as="th"
                 scope="col"
-                w={['130px', null, '150px', '200px']}
+                w={['130px', null, null, '200px']}
               >
                 <Flex alignItems="center" gap="4px">
                   {text.on}
@@ -101,7 +108,7 @@ export function UpcomingRows({
                 aria-label={text.actions}
                 as="th"
                 scope="col"
-                w={['108px', null, '130px']}
+                w={['108px', null, null, '130px']}
               />
             </Box>
           </thead>

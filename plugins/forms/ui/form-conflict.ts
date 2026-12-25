@@ -2,6 +2,7 @@ import type { Difference } from '@/components/content/ConflictCompare'
 import type { EditWords, SeenEdit } from '@/components/content/edit-text'
 import { type ContentEdit, languageName } from '@/lib/content-edit'
 import type { Locale } from '@/lib/locale'
+import { retentionName } from '@/lib/retention'
 
 import type { FormChanges, FormField } from './api'
 import { messagePart, takesHint, takesOptions } from './form-draft'
@@ -94,6 +95,7 @@ function nameOf(part: string, languages: string[], locale: Locale) {
           maxSubmissionsPerHour: 'the responses per hour',
           name: 'the name',
           notify: 'the addresses for notifications',
+          period: 'how long responses stay',
         }[part] ?? part)
     return { changed: name, saved: name }
   }
@@ -110,6 +112,7 @@ function nameOf(part: string, languages: string[], locale: Locale) {
       fields: text.fields,
       maxSubmissionsPerHour: text.limit,
       name: text.name,
+      period: text.period.label,
     }[part] ?? part
   if (part === 'notify') {
     const { label } = text.notify
@@ -204,6 +207,11 @@ export function differencesIn(
       return values.responses(form.maxSubmissionsPerHour)
     }
     if (part === 'notify') return form.notify.join('\n')
+    if (part === 'period') {
+      return form.period.ofSite
+        ? text.period.ofSiteShort
+        : retentionName(form.period.months, locale)
+    }
     return part === 'description' ? form.description : form.name
   }
   const labels: Record<string, string> = {
@@ -212,6 +220,7 @@ export function differencesIn(
     maxSubmissionsPerHour: text.limit,
     name: text.name,
     notify: text.notify.label,
+    period: text.period.label,
     ...Object.fromEntries(
       languages.map((code) => [
         messagePart(code),

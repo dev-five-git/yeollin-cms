@@ -294,6 +294,7 @@ export const demo: PluginDemo = (server) => {
           items: 1,
           kind: disposal.name,
           reason: 'left',
+          title: disposal.title,
         })
       }
       return json({

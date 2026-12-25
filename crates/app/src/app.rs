@@ -651,6 +651,7 @@ impl YeollinAppBuilder {
                 description_ko: plugin.description_ko.map(|s| s.to_string()),
                 always_in_menu: plugin.always_in_menu,
                 restores_trash: plugin.restores_trash,
+                chooses_periods: plugin.chooses_periods,
                 sends_mail: plugin.takes_mail.is_some(),
                 personal_data: plugin.personal_data,
                 shows_activity: plugin.shows_activity,

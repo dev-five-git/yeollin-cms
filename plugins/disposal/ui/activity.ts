@@ -1,5 +1,6 @@
 import type { Locale } from '@/lib/locale'
 import type { PluginActivity } from '@/lib/plugin-parts'
+import { retentionName } from '@/lib/retention'
 
 import type { EraseReason } from './api'
 import { disposalText } from './disposal-text'
@@ -21,7 +22,7 @@ export const activity: PluginActivity = {
       // As texts, since a number would stand there without its unit.
       const nameOf = (months: unknown) => {
         if (months === 0) return TEXT[locale].atOnce
-        return typeof months === 'number' ? text.months(months) : text.never
+        return retentionName(typeof months === 'number' ? months : null, locale)
       }
       return configured(text.title, title, [
         {

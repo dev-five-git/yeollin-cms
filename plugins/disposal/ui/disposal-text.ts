@@ -1,5 +1,6 @@
 import type { Locale } from '@/lib/locale'
 import { listed, listedInEnglish } from '@/lib/particles'
+import { retentionName } from '@/lib/retention'
 
 import type { EraseReason, PastDisposal, RetentionPeriod } from './api'
 
@@ -50,10 +51,7 @@ const TEXT = {
       title: (titles: string[]) =>
         `No period was chosen for: ${listedInEnglish(titles)}`,
     },
-    months: (months: number) =>
-      months % 12 ? english(months, 'month') : english(months / 12, 'year'),
     name: 'Data',
-    never: 'Never deleted automatically',
     on: 'Deletion day',
     over: (after: string) => `Period ${after} is over`,
     periods: {
@@ -63,8 +61,8 @@ const TEXT = {
         overdue: (title: string, count: number) =>
           `The period of ${count.toLocaleString()} of them (${title}) is over already. They are deleted at the next 3 a.m., which cannot be undone.`,
         stays:
-          'A day that is set stays, also if you choose another period later.',
-        title: (title: string) => `This is for existing data, too: ${title}`,
+          'Scheduled dates stay the same even if you change the period later.',
+        title: (title: string) => `Also applies to existing data: ${title}`,
       },
       label: 'Retention periods',
       note: 'Choose the periods that your privacy policy says. Look at what the law requires, too.',
@@ -89,7 +87,7 @@ const TEXT = {
       request: 'Request of the person',
       unneeded: 'No longer needed',
     } satisfies Record<PastDisposal['reason'], string>,
-    tabs: { history: 'History', upcoming: 'Due' },
+    tabs: { history: 'History', upcoming: 'Scheduled' },
     title: 'Data disposal',
     within: (period: string, after: string) => `${period} ${after}`,
   },
@@ -136,10 +134,7 @@ const TEXT = {
       title: (titles: string[]) =>
         `${listed(titles)}의 보관 기간을 정하지 않았습니다`,
     },
-    months: (months: number) =>
-      months % 12 ? `${months}개월` : `${months / 12}년`,
     name: '대상',
-    never: '자동으로 파기하지 않음',
     on: '파기 예정일',
     over: (after: string) => `${after} 보관 기간 끝`,
     periods: {
@@ -187,7 +182,6 @@ export const periodName = (
   months: number | null,
   locale: Locale,
 ) => {
-  const text = disposalText(locale)
-  if (months) return text.months(months)
-  return atOnce?.[locale] ?? text.never
+  if (months === 0 && atOnce) return atOnce[locale]
+  return retentionName(months, locale)
 }

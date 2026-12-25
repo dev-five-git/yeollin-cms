@@ -1580,6 +1580,7 @@ mod assembly_tests {
             description_ko: None,
             always_in_menu: false,
             restores_trash: false,
+            chooses_periods: false,
             sends_mail: false,
             personal_data: false,
             shows_activity: false,

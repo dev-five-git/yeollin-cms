@@ -1,12 +1,11 @@
 import { daysBefore, eraseDay, timeAt, todayAt } from '@/lib/days'
 import type { DemoDisposalKind } from '@/lib/demo'
 
+import type { FormPeriod } from './api'
+
 type Row = Record<string, unknown>
 
 const ZONE = 'Asia/Seoul'
-
-/** For how long the responses of a form stay. Nothing means as long as the site says. */
-const OWN: Record<string, number> = { 'event-form': 3 }
 
 /** The day of the next night, at three. */
 const nextNight = () => {
@@ -19,19 +18,26 @@ const nextNight = () => {
 export function demoDisposal(state: {
   forms: Row[]
   submissions: Record<string, Row[]>
-}): DemoDisposalKind {
+}) {
   const dayOf = ({ createdAt }: Row, months: number) => {
     const day = eraseDay(timeAt(String(createdAt), ZONE).slice(0, 10), months)
     // What is over by now waits for the next night.
     return day < nextNight() ? nextNight() : day
   }
+  const periodOf = (id: unknown) =>
+    state.forms.find((form) => form.id === id)?.period as FormPeriod | undefined
+  const rowsOf = (id: unknown) => state.submissions[String(id)] ?? []
   const ofSite = () =>
-    Object.entries(state.submissions).flatMap(([form, rows]) =>
-      form in OWN ? [] : rows,
-    )
-  for (const [form, months] of Object.entries(OWN)) {
-    for (const row of state.submissions[form] ?? []) {
-      row.eraseOn = dayOf(row, months)
+    state.forms.flatMap(({ id }) => (periodOf(id)?.ofSite ? rowsOf(id) : []))
+  const foresee = (rows: Row[], months: number | null) => ({
+    overdue: rows.filter(
+      (row) => months && !row.eraseOn && dayOf(row, months) === nextNight(),
+    ).length,
+    planned: rows.filter(({ eraseOn }) => eraseOn).length,
+  })
+  const schedule = (rows: Row[], months: number | null) => {
+    for (const row of rows) {
+      if (months && !row.eraseOn) row.eraseOn = dayOf(row, months)
     }
   }
 
@@ -54,9 +60,12 @@ export function demoDisposal(state: {
     },
     exceptions: {
       count: (months) =>
-        Object.values(OWN).filter((own) => own !== months).length,
+        state.forms.filter(({ id }) => {
+          const period = periodOf(id)
+          return period && !period.ofSite && period.months !== months
+        }).length,
       counted: {
-        en: 'different in {count} forms',
+        en: 'forms with their own period: {count}',
         ko: '다르게 정한 폼 {count}개',
       },
       note: {
@@ -64,15 +73,7 @@ export function demoDisposal(state: {
         ko: '폼마다 다르게 정할 수 있습니다',
       },
     },
-    foresee: (months) => {
-      const rows = ofSite()
-      return {
-        overdue: rows.filter(
-          (row) => months && !row.eraseOn && dayOf(row, months) === nextNight(),
-        ).length,
-        planned: rows.filter(({ eraseOn }) => eraseOn).length,
-      }
-    },
+    foresee: (months) => foresee(ofSite(), months),
     from: { en: 'From the day they come in', ko: '제출한 날부터' },
     list: () =>
       Object.entries(state.submissions).flatMap(([form, rows]) => {
@@ -102,12 +103,23 @@ export function demoDisposal(state: {
       }),
     months: null,
     name: 'forms',
-    schedule: () => {
-      for (const row of ofSite()) {
-        if (kind.months && !row.eraseOn) row.eraseOn = dayOf(row, kind.months)
-      }
-    },
+    schedule: () => schedule(ofSite(), kind.months),
     title: { en: 'Form responses', ko: '폼 응답' },
   }
-  return kind
+  /** The months that count for a form. */
+  const monthsOf = ({ months, ofSite }: FormPeriod) =>
+    ofSite ? kind.months : months
+  for (const { id } of state.forms) {
+    const period = periodOf(id)
+    if (period) schedule(rowsOf(id), monthsOf(period))
+  }
+  return {
+    /** What another period would do to the responses of a form. */
+    foresee: (id: string, period: FormPeriod) =>
+      foresee(rowsOf(id), monthsOf(period)),
+    kind,
+    /** Once a form has another period. */
+    schedule: (id: string, period: FormPeriod) =>
+      schedule(rowsOf(id), monthsOf(period)),
+  }
 }

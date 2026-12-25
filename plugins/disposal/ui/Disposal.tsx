@@ -19,6 +19,7 @@ import { PageBody } from '@/components/layout/PageBody'
 import { listText } from '@/components/list/list-text'
 import { ListMessage } from '@/components/list/ListMessage'
 import { ListPages } from '@/components/list/ListPages'
+import { focusAt } from '@/lib/focus'
 import { PAGE_SIZES } from '@/lib/list-query'
 import { useLocale } from '@/lib/locale'
 import { showToast } from '@/lib/toast'
@@ -96,7 +97,11 @@ export function Disposal() {
       </Button>
     </ListMessage>
   ) : data && total === 0 && !isPlaceholderData ? (
-    <ListMessage icon={<FolderIcon size={24} />} title={text.empty[part]} />
+    <ListMessage
+      icon={<FolderIcon size={24} />}
+      title={text.empty[part]}
+      titleId="disposal-empty"
+    />
   ) : undefined
 
   return (
@@ -239,7 +244,11 @@ export function Disposal() {
           onClose={() => setErasing(undefined)}
           onErased={(isNew) => {
             if (isNew) showToast(text.erase.done)
-            void reload()
+            const lines = upcoming.data?.items ?? []
+            const index = lines.findIndex(({ id }) => id === erasing.id)
+            void reload().then(() =>
+              focusAt('[data-erase]', index, '#disposal-empty'),
+            )
           }}
           text={text}
         />

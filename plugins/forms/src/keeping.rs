@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use site::Clock;
 use vespera::Schema;
 use yeollin_plugin::{
-    yeollin_core::{period_of, Disposal, DisposalReason, Erasure, EventTransaction, Period},
+    yeollin_core::{period_of, DisposalReason, Erasure, EventTransaction, Period},
     DisposalKind, DisposalWords, Disposing, EventBus, JobContext, Outlook, PluginError,
     PluginResult, RuntimeStorage, Upcoming, UpcomingLines, WidgetText, WithoutPeriod,
 };
@@ -261,14 +261,10 @@ async fn erase_due(events: &EventBus, storage: &RuntimeStorage) -> PluginResult<
         let db = transaction.connection();
         let items = erase(db, storage, is_due()).await?;
         // One entry for the night.
-        Disposal {
-            kind: DISPOSALS.to_string(),
-            items,
-            reason: DisposalReason::Expired,
-            actor: None,
-        }
-        .record_since(db, clock.now)
-        .await?;
+        kind()
+            .disposed(items, DisposalReason::Expired, None)
+            .record_since(db, clock.now)
+            .await?;
         transaction.commit().await?;
     }
     Ok(())
@@ -304,7 +300,10 @@ pub(crate) fn kind() -> DisposalKind {
             "Each form can have another one",
             "폼마다 다르게 정할 수 있습니다",
         ),
-        WidgetText::new("different in {count} forms", "다르게 정한 폼 {count}개"),
+        WidgetText::new(
+            "forms with their own period: {count}",
+            "다르게 정한 폼 {count}개",
+        ),
     )
 }
 
@@ -646,6 +645,7 @@ mod tests {
         let answer = foresee_form(db, user("user"), id, axum::extract::Query(query)).await;
         let answer = answer.unwrap().0;
         assert_eq!((answer.planned, answer.overdue), (0, 1));
+        assert_eq!(answer.site_months, None);
 
         site.change("admin", &form, own(Some(1))).await.unwrap();
         let nights = site.nights(&form).await;

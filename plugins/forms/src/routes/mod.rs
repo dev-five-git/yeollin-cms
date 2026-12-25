@@ -119,6 +119,9 @@ pub struct FormResponse {
 #[serde(rename_all = "camelCase")]
 pub struct ListFormsResponse {
     pub forms: Vec<FormResponse>,
+    /// Months that responses stay in forms with the period of the site, such as new ones.
+    /// Nothing means until someone erases them.
+    pub site_months: Option<i32>,
 }
 
 #[derive(Debug, Default, Deserialize, Schema)]
@@ -170,6 +173,15 @@ struct FormChanged {
     form_id: String,
     name: String,
     enabled: bool,
+    /// Only if it is another one, as responses go by it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    period: Option<PeriodChange>,
+}
+
+#[derive(Serialize)]
+struct PeriodChange {
+    before: FormPeriod,
+    after: FormPeriod,
 }
 
 impl Event for FormChanged {
@@ -237,7 +249,7 @@ pub async fn list_forms(
             FormResponse::new(form, u64::try_from(count).unwrap_or_default(), &languages, site)
         })
         .collect::<Result<Vec<_>, _>>()?;
-    Ok(Json(ListFormsResponse { forms }))
+    Ok(Json(ListFormsResponse { forms, site_months: site.into() }))
 }
 
 /// Create a public form with server-enforced field definitions.
@@ -280,6 +292,7 @@ pub async fn create_form(
             form_id: response.id.clone(),
             name: response.name.clone(),
             enabled: response.enabled,
+            period: None,
         })
         .await?;
     transaction.commit().await?;
@@ -312,11 +325,14 @@ pub struct FormOutlookQuery {
 
 /// What another period would change, to tell before someone saves it.
 #[derive(Debug, PartialEq, Eq, Serialize, Schema)]
+#[serde(rename_all = "camelCase")]
 pub struct FormOutlookResponse {
     /// How many responses have their night already. They keep it.
     pub planned: u64,
     /// How many would go the next night, as their time would be over by then.
     pub overdue: u64,
+    /// As in a form. Someone may have chosen another one since it was loaded.
+    pub site_months: Option<i32>,
 }
 
 /// Look what another period would do to the responses of a form.
@@ -332,7 +348,11 @@ pub async fn foresee_form(
     let period = FormPeriod { of_site: query.of_site, months: query.months }.checked()?;
     let site = period_of_site(&db).await?;
     let outlook = foresee(&db, of_form(&form.id), period.within(site)).await?;
-    Ok(Json(FormOutlookResponse { planned: outlook.planned, overdue: outlook.overdue }))
+    Ok(Json(FormOutlookResponse {
+        planned: outlook.planned,
+        overdue: outlook.overdue,
+        site_months: site.into(),
+    }))
 }
 
 /// Change a form. Responses keep the fields that they were sent with.
@@ -417,6 +437,10 @@ pub async fn update_form(
             form_id: response.id.clone(),
             name: response.name.clone(),
             enabled: response.enabled,
+            period: has_new_period.then_some(PeriodChange {
+                before: before.period,
+                after: response.period,
+            }),
         })
         .await?;
     transaction.commit().await?;

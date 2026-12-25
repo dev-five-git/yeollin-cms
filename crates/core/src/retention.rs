@@ -11,6 +11,8 @@ use sea_orm::{
     QueryFilter, QueryOrder, QuerySelect, Set,
 };
 
+use serde_json::Value;
+
 use crate::models::{disposals as history, retention_periods};
 
 /// What [`Disposal::actor`] is once nobody may know the name of the account anymore.
@@ -137,6 +139,9 @@ impl DisposalReason {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Disposal {
     pub kind: String,
+    /// What people call it now, by language. The history keeps it for when the plugin with
+    /// the data is gone.
+    pub title: Option<Value>,
     pub items: u32,
     pub reason: DisposalReason,
     /// Username of the administrator. Nobody if it happened by itself.
@@ -159,6 +164,7 @@ impl Disposal {
         let (reason, detail) = self.reason.split();
         history::ActiveModel {
             kind: Set(self.kind),
+            title: Set(self.title),
             items: Set(i32::try_from(self.items).unwrap_or(i32::MAX)),
             reason: Set(reason.to_string()),
             detail: Set(detail),
@@ -227,6 +233,7 @@ pub async fn disposals(
         at: row.created_at,
         what: Disposal {
             kind: row.kind,
+            title: row.title,
             items: u32::try_from(row.items).unwrap_or(0),
             reason: DisposalReason::join(&row.reason, row.detail),
             actor: row.actor,

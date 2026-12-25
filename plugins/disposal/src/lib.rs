@@ -12,4 +12,5 @@ yeollin_plugin::yeollin_plugin! {
     description: "Chooses how long personal data stays, and shows what was erased.",
     description_ko: "개인정보의 보관 기간을 정하고, 파기 예정과 내역을 보여 줍니다.",
     personal_data: true,
+    chooses_periods: true,
 }

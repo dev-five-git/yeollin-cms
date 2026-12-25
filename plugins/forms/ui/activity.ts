@@ -1,4 +1,9 @@
+import type { Locale } from '@/lib/locale'
 import type { PluginActivity } from '@/lib/plugin-parts'
+import { retentionName } from '@/lib/retention'
+
+import type { FormPeriod } from './api'
+import { formText } from './form-text'
 
 const TEXT = {
   en: {
@@ -17,6 +22,19 @@ const TEXT = {
   },
 }
 
+interface PeriodChange {
+  after: FormPeriod
+  before: FormPeriod
+}
+
+/** Such as 응답 보관 기간 3개월 → 1년. */
+function periodNote({ after, before }: PeriodChange, locale: Locale) {
+  const { label, ofSiteShort } = formText(locale).period
+  const nameOf = ({ months, ofSite }: FormPeriod) =>
+    ofSite ? ofSiteShort : retentionName(months, locale)
+  return `${label} ${nameOf(before)} → ${nameOf(after)}`
+}
+
 const string = (value: unknown) => (typeof value === 'string' ? value : '')
 
 export const activity: PluginActivity = {
@@ -31,10 +49,14 @@ export const activity: PluginActivity = {
         return on(text.response, numbered)
       case 'forms.submissions-exported':
         return file(on(text.response, string(payload.formName)))
-      case 'forms.changed':
-        return on(text.form, string(payload.name), [
-          payload.enabled ? text.open : text.closed,
-        ])
+      case 'forms.changed': {
+        const state = payload.enabled ? text.open : text.closed
+        const period = payload.period as PeriodChange | undefined
+        if (!period) return on(text.form, string(payload.name), [state])
+        const note = periodNote(period, locale)
+        // The list has no room for both.
+        return on(text.form, string(payload.name), [note, state], note)
+      }
       case 'forms.deleted':
         return on(text.form, string(payload.name))
     }

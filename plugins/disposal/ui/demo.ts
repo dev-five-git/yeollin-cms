@@ -1,13 +1,18 @@
 import { daysAgo, DEMO_USER, type DemoDisposed, json, pageOf } from '@/lib/demo'
+import type { Locale } from '@/lib/locale'
 import type { DemoRecord, PluginDemo } from '@/lib/plugin-parts'
-
-import { MONTHS } from './api'
+import { RETENTION_MONTHS } from '@/lib/retention'
 
 const refuse = (code: string, status = 400) =>
   json({ code, error: 'The demo refused the request.' }, status)
 
 /** At three at night of the site, so many days ago. */
 const night = (days: number) => `${daysAgo(days).slice(0, 10)}T18:00:00.000Z`
+
+const TITLES: Record<string, Record<Locale, string>> = {
+  forms: { en: 'Form responses', ko: '폼 응답' },
+  members: { en: 'Members who left', ko: '탈퇴 회원 정보' },
+}
 
 const past = (): DemoDisposed[] => {
   const line = (
@@ -17,7 +22,16 @@ const past = (): DemoDisposed[] => {
     reason: string,
     actor: string | null = null,
     detail: string | null = null,
-  ) => ({ actor, at, byItself: !actor, detail, items, kind, reason })
+  ) => ({
+    actor,
+    at,
+    byItself: !actor,
+    detail,
+    items,
+    kind,
+    reason,
+    title: TITLES[kind],
+  })
   return [
     line(daysAgo(0.4), 'members', 5, 'left'),
     line(daysAgo(1.7), 'members', 1, 'left', DEMO_USER),
@@ -39,7 +53,7 @@ const records: DemoRecord[] = [
       items: 1,
       kind: 'members',
       reason: 'request',
-      title: { en: 'Members who left', ko: '탈퇴 회원 정보' },
+      title: TITLES.members,
     },
   },
   {
@@ -52,7 +66,7 @@ const records: DemoRecord[] = [
       after: 6,
       before: 0,
       kind: 'members',
-      title: { en: 'Members who left', ko: '탈퇴 회원 정보' },
+      title: TITLES.members,
     },
   },
 ]
@@ -95,7 +109,7 @@ export const demo: PluginDemo = (server) => {
         }[]
         for (const { kind: name, months = null } of chosen) {
           const kind = find(name)
-          const fits = months ? MONTHS.includes(months) : kind
+          const fits = months ? RETENTION_MONTHS.includes(months) : kind
           if (!kind || !fits) return refuse('UNKNOWN_PERIOD')
           kind.months = months
           kind.schedule()
@@ -137,6 +151,7 @@ export const demo: PluginDemo = (server) => {
           items,
           kind: String(name),
           reason: String(reason),
+          title: TITLES[String(name)],
         })
         return json({ items })
       }

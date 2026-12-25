@@ -231,7 +231,8 @@ mod tests {
             own.insert(&db).await.unwrap();
             let reason = DisposalReason::Request;
             let actor = Some(username.to_string());
-            let disposal = Disposal { kind: "members".to_string(), items: 1, reason, actor };
+            let kind = "members".to_string();
+            let disposal = Disposal { kind, title: None, items: 1, reason, actor };
             disposal.record(&db).await.unwrap();
         }
         let before = now - Days::days(365);

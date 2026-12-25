@@ -29,6 +29,24 @@ export interface FormField {
   required: boolean
 }
 
+/** For how long responses stay. */
+export interface FormPeriod {
+  /** Nothing means until someone erases them. Does not count with `ofSite`. */
+  months: number | null
+  /** As long as the site says, whatever that is. */
+  ofSite: boolean
+}
+
+/** What another period does to the responses that are there. */
+export interface Outlook {
+  /** Go the next night. */
+  overdue: number
+  /** Keep the day that they have. */
+  planned: number
+  /** As in a form, and what counts now. */
+  siteMonths: number | null
+}
+
 export interface Form {
   createdAt: string
   createdBy: string
@@ -42,6 +60,9 @@ export interface Form {
   name: string
   /** Addresses that get a mail for every response. */
   notify: string[]
+  period: FormPeriod
+  /** Months of the site. Nothing means that responses stay. */
+  siteMonths: number | null
   submissionCount: number
   successMessage: string
   successMessageTranslations: Record<string, string>
@@ -147,6 +168,24 @@ export const formsQuery = queryOptions({
   queryKey: [...formsKey, 'list'],
 })
 
+/** The period of the site, for a form that is not there yet. */
+export const sitePeriodQuery = queryOptions({
+  queryFn: () => request<{ siteMonths: number | null }>(''),
+  queryKey: [...formsKey, 'site-period'],
+  select: ({ siteMonths }) => siteMonths,
+})
+
+export const outlookQuery = (id: string, { months, ofSite }: FormPeriod) =>
+  queryOptions({
+    queryFn: () =>
+      request<Outlook>(
+        `/${id}/outlook?ofSite=${ofSite}${months === null ? '' : `&months=${months}`}`,
+      ),
+    queryKey: [...formsKey, 'outlook', id, ofSite, months],
+    // Someone may choose another period for the site at any time.
+    staleTime: 0,
+  })
+
 export const loadForm = (id: string) => request<Form>(`/${id}`)
 
 export const formQuery = (id: string) =>
@@ -171,6 +210,7 @@ export type FormChanges = Pick<
   | 'maxSubmissionsPerHour'
   | 'name'
   | 'notify'
+  | 'period'
   | 'successMessage'
   | 'successMessageTranslations'
 >

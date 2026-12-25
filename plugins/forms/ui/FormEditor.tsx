@@ -38,6 +38,7 @@ import {
   withNames,
 } from '@/lib/content-edit'
 import { useLocale } from '@/lib/locale'
+import { useCurrentUser } from '@/lib/session'
 import { siteLanguagesQuery } from '@/lib/site'
 import { dismissError, showToast } from '@/lib/toast'
 
@@ -76,6 +77,8 @@ import {
 import { defaultsFor, type FormText, formText } from './form-text'
 import { KIND_ICONS } from './kinds'
 import { NotifyField } from './NotifyField'
+import { PERIOD, PeriodField } from './PeriodField'
+import { type PeriodNotice, usePeriodNotice } from './use-period-notice'
 
 interface FormEditorProps {
   /** Empty for a new form. */
@@ -170,7 +173,7 @@ function Editor({
   const client = useQueryClient()
   const [owner] = languages
   const defaults = defaultsFor(owner)
-  const [start] = useState(() =>
+  const [start, setStart] = useState(() =>
     form ? draftOf(form, owner) : newDraft(owner, defaults.message),
   )
   const [draft, setDraft] = useState(start)
@@ -180,6 +183,7 @@ function Editor({
   // until then.
   const [refused, setRefused] = useState<string[]>([])
   const [taken, setTaken] = useState('')
+  const [outrun, setOutrun] = useState<'alone' | 'withOthers'>()
   const [asking, setAsking] = useState(false)
   const [conflict, setConflict] = useState<{
     /** Once someone wants to compare. */
@@ -187,7 +191,8 @@ function Editor({
     items: FormConflict[]
   } | null>(null)
   const [deletion, setDeletion] = useState<ContentDeletion | null>(null)
-  const [saving, setSaving] = useState(false)
+  /** The numbers have to be there before it can be saved. */
+  const [saving, setSaving] = useState<'checking' | 'saving'>()
   const sending = useRef(false)
 
   const before = changesOf(start, languages)
@@ -195,6 +200,13 @@ function Editor({
   const parts = changedParts(before, changes, languages)
   const changed = parts.length > 0
   const mistakes = mistakesIn(draft, owner, taken)
+  const isAdmin = useCurrentUser()?.role === 'admin'
+  const { isSeen, notice, siteMonths } = usePeriodNotice(
+    form,
+    start.period,
+    draft.period,
+    text.period,
+  )
   const errorOf = (id: string) => {
     const mistake = mistakes.find((item) => item.id === id)
     if (!mistake || !refused.includes(id)) return
@@ -220,9 +232,19 @@ function Editor({
   const send = async (seen: FormConflict[] = []) => {
     if (sending.current) return
     sending.current = true
-    setSaving(true)
+    setSaving('checking')
     setConflict(null)
     try {
+      if (!(await isSeen())) {
+        // The button may be far away, so it would look as if it was saved.
+        showToast(text.period.stopped, 'info')
+        focusAfterDialogs(PERIOD)
+        showPeriod()
+        sending.current = false
+        setSaving(undefined)
+        return
+      }
+      setSaving('saving')
       if (!form) await createForm(changes)
       else if (changed) {
         const base = Object.fromEntries(
@@ -246,12 +268,35 @@ function Editor({
       if (failure?.code === 'FORM_NAME_IN_USE') {
         setTaken(changes.name)
         refuse(mistakesIn(draft, owner, changes.name))
+      } else if (failure?.code === 'HAS_RESPONSES' && form) {
+        await giveBackPeriod(form.id)
       } else if (!(await explain(cause))) {
         showToast(text.saveFailed, 'error')
       }
       sending.current = false
-      setSaving(false)
+      setSaving(undefined)
     }
+  }
+
+  /** What is about it comes up below the field, which may be far from the button. */
+  const showPeriod = () =>
+    requestAnimationFrame(() =>
+      document
+        .getElementById(`${PERIOD}-part`)
+        // Leaves the end of small screens to the message.
+        ?.scrollIntoView({ block: 'start' }),
+    )
+
+  /** The first response was faster, and responses that are gone do not come back. */
+  const giveBackPeriod = async (id: string) => {
+    const latest = await loadForm(id).catch(() => undefined)
+    const period = latest?.period ?? start.period
+    flushSync(() => {
+      setStart((current) => ({ ...current, period }))
+      change({ period })
+      setOutrun(parts.length > 1 ? 'withOthers' : 'alone')
+    })
+    showPeriod()
   }
 
   /** True if a dialog explains why it was not saved. */
@@ -320,8 +365,12 @@ function Editor({
   }
 
   const saveButton = (
-    <Button aria-busy={saving} disabled={saving} onClick={save}>
-      {text.save}
+    <Button
+      aria-busy={Boolean(saving)}
+      disabled={Boolean(saving)}
+      onClick={save}
+    >
+      {saving === 'checking' ? text.checking : text.save}
     </Button>
   )
   const noFields = errorOf('add-field')
@@ -457,8 +506,14 @@ function Editor({
             errorOf={errorOf}
             language={language}
             languages={languages}
+            notice={notice}
             onChange={change}
             onLanguage={setLanguage}
+            outrun={outrun}
+            periodLocked={
+              Boolean(outrun) || (!isAdmin && Boolean(form?.submissionCount))
+            }
+            siteMonths={siteMonths}
             text={text}
           />
         </Box>
@@ -516,6 +571,10 @@ function Settings({
   languages,
   onChange,
   onLanguage,
+  notice,
+  outrun,
+  periodLocked,
+  siteMonths,
   text,
 }: {
   draft: FormDraft
@@ -524,6 +583,10 @@ function Settings({
   languages: string[]
   onChange: (next: Partial<FormDraft>) => void
   onLanguage: (language: string) => void
+  notice?: PeriodNotice
+  outrun?: 'alone' | 'withOthers'
+  periodLocked: boolean
+  siteMonths?: number | null
   text: FormText
 }) {
   const limit = {
@@ -595,6 +658,15 @@ function Settings({
         onChange={(notify) => onChange({ notify })}
         text={text}
         value={draft.notify}
+      />
+      <PeriodField
+        locked={periodLocked}
+        notice={notice}
+        onChange={(period) => onChange({ period })}
+        outrun={outrun}
+        siteMonths={siteMonths}
+        text={text}
+        value={draft.period}
       />
       <Field {...limit}>
         <Flex alignItems="center" gap="8px">
