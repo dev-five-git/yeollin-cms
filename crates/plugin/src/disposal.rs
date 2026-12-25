@@ -15,8 +15,8 @@ use crate::{Mailer, PluginError, WidgetText};
 
 type Answer<'a, T> = Pin<Box<dyn Future<Output = Result<T, PluginError>> + Send + 'a>>;
 
-/// The next ones that go, soonest first and at most so many, with how many there are.
-pub type ListUpcoming = for<'a> fn(&'a DatabaseConnection, u64) -> Answer<'a, (Vec<Upcoming>, u64)>;
+/// The next ones that go, at most so many.
+pub type ListUpcoming = for<'a> fn(&'a DatabaseConnection, u64) -> Answer<'a, UpcomingLines>;
 
 /// What another period would change.
 pub type Foresee = for<'a> fn(&'a DatabaseConnection, Period) -> Answer<'a, Outlook>;
@@ -31,6 +31,17 @@ pub type Schedule = for<'a> fn(&'a mut EventTransaction, Period) -> Answer<'a, (
 /// else was faster.
 pub type Dispose = for<'a> fn(&'a mut EventTransaction, Disposing) -> Answer<'a, u32>;
 
+/// What goes one day.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct UpcomingLines {
+    /// Soonest first.
+    pub next: Vec<Upcoming>,
+    /// How many there are.
+    pub lines: u64,
+    /// How many items all of them stand for.
+    pub items: u64,
+}
+
 /// A line of what comes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Upcoming {
@@ -41,6 +52,9 @@ pub struct Upcoming {
     pub on: NaiveDate,
     /// How many items the line stands for.
     pub items: u32,
+    /// What someone should know who is about to erase it before that day: what goes, and
+    /// what the history will not say about it.
+    pub warning: WidgetText,
     /// What the plugin needs to erase only what the line stood for, and nothing that has
     /// come since.
     pub until: Option<i64>,
@@ -65,16 +79,60 @@ pub struct Disposing {
     pub storage: Option<RuntimeStorage>,
 }
 
+/// What the screens say about a kind.
+#[derive(Clone, Debug)]
+pub struct DisposalWords {
+    /// What the items are called, such as "Form responses" and "폼 응답".
+    pub title: WidgetText,
+    /// From when on a period counts, such as "From the day of the response".
+    pub from: WidgetText,
+    /// The same right beside a period, such as "after the response" and "제출 후".
+    pub after: WidgetText,
+    pub without: WithoutPeriod,
+}
+
+/// What it means if there is no period.
+#[derive(Clone, Debug)]
+pub enum WithoutPeriod {
+    /// Items go at once. What to call that, such as "탈퇴하면 바로 파기".
+    AtOnce(WidgetText),
+    /// Items stay until someone erases them. What to say to someone who turns the period
+    /// off, about those that have their day already.
+    Endless(WidgetText),
+}
+
+/// Items with a period of their own, such as responses of some forms.
+#[derive(Clone, Debug)]
+pub struct Exceptions {
+    count: CountExceptions,
+    note: WidgetText,
+    counted: WidgetText,
+}
+
+impl Exceptions {
+    pub fn count(&self) -> CountExceptions {
+        self.count
+    }
+
+    pub fn note(&self) -> &WidgetText {
+        &self.note
+    }
+
+    pub fn counted(&self) -> &WidgetText {
+        &self.counted
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct DisposalKind {
     name: &'static str,
-    title: WidgetText,
+    words: DisposalWords,
     begin: Period,
     list: ListUpcoming,
     foresee: Foresee,
     schedule: Schedule,
     dispose: Dispose,
-    exceptions: Option<CountExceptions>,
+    exceptions: Option<Exceptions>,
 }
 
 impl DisposalKind {
@@ -82,14 +140,14 @@ impl DisposalKind {
     /// `begin` the period until an administrator chooses one.
     pub fn new(
         name: &'static str,
-        title: WidgetText,
+        words: DisposalWords,
         begin: Period,
         (list, foresee): (ListUpcoming, Foresee),
         (schedule, dispose): (Schedule, Dispose),
     ) -> Self {
         Self {
             name,
-            title,
+            words,
             begin,
             list,
             foresee,
@@ -100,25 +158,36 @@ impl DisposalKind {
     }
 
     /// For a kind whose items can have a period of their own. `list` has them all, but
-    /// `foresee` and `schedule` leave them alone.
+    /// `foresee` and `schedule` leave them alone. `note` says that this is possible, and
+    /// `counted` how many there are, with {count} for the number.
     #[must_use]
-    pub fn with_exceptions(self, exceptions: CountExceptions) -> Self {
+    pub fn with_exceptions(
+        self,
+        count: CountExceptions,
+        note: WidgetText,
+        counted: WidgetText,
+    ) -> Self {
+        let exceptions = Exceptions {
+            count,
+            note,
+            counted,
+        };
         Self {
             exceptions: Some(exceptions),
             ..self
         }
     }
 
-    pub fn exceptions(&self) -> Option<CountExceptions> {
-        self.exceptions
+    pub fn exceptions(&self) -> Option<&Exceptions> {
+        self.exceptions.as_ref()
     }
 
     pub fn name(&self) -> &'static str {
         self.name
     }
 
-    pub fn title(&self) -> &WidgetText {
-        &self.title
+    pub fn words(&self) -> &DisposalWords {
+        &self.words
     }
 
     pub fn begin(&self) -> Period {
@@ -127,7 +196,7 @@ impl DisposalKind {
 
     /// Whether items can go at once. The others can stay until someone erases them.
     pub fn goes_at_once(&self) -> bool {
-        self.begin == Period::AT_ONCE
+        matches!(self.words.without, WithoutPeriod::AtOnce(_))
     }
 
     pub fn list(&self) -> ListUpcoming {

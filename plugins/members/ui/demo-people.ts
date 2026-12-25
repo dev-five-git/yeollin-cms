@@ -1,3 +1,4 @@
+import { eraseDay } from '@/lib/days'
 import { DAY, DEMO_USER } from '@/lib/demo'
 
 import type {
@@ -6,7 +7,6 @@ import type {
   MemberRestriction,
   Service,
 } from './api'
-import { eraseDay } from './words'
 
 /** A member as the server keeps it. */
 export interface DemoMember {

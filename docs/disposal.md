@@ -15,14 +15,14 @@ it every kind has the period that it begins with:
 
 ## Choosing a period
 
-Only administrators with the role `admin` use `/api/disposal`.
+Only administrators with the role `admin` use the screen at `/disposal` and `/api/disposal`.
 
 | Request | Purpose |
 |---------|---------|
-| `GET /periods` | Every kind of the installed plugins with its `months`: 0 means at once, and nothing that it stays until someone erases it. `exceptions` is how much of it has another period of its own, such as forms. |
-| `PATCH /periods` | Choose 1, 3, 6, 12, 36, or 60 months. 0 is only for a kind with `goesAtOnce`, and nothing only for the others (`UNKNOWN_PERIOD`). |
+| `GET /periods` | Every kind of the installed plugins with its `months`: 0 means at once, and nothing that it stays until someone erases it. `exceptions` has how much of it has another period of its own, such as forms. The rest are words for the screen. |
+| `PATCH /periods` | Choose 1, 3, 6, 12, 36, or 60 months. 0 is only for a kind with `atOnce`, and nothing only for the others (`UNKNOWN_PERIOD`). |
 | `GET /outlook?kind=&months=` | What that would change, to tell before someone saves it: how many are `planned` and keep their day, and how many are `overdue` and would go the next night. |
-| `GET /upcoming` | What goes when, soonest first. Names are masked. |
+| `GET /upcoming` | What goes when, soonest first. Names are masked. `warning` is what to tell before someone erases a line. |
 | `POST /erase` | Erase a line of that now, with a `reason`: `request`, `unneeded`, or `other` with a `detail`. Send `until` back as the line has it, so that nothing goes that nobody has seen. `GONE_ALREADY` means that someone or the night was faster. |
 | `GET /history` | What was erased, latest first. |
 

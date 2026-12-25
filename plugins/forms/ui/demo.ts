@@ -1,6 +1,7 @@
 import { DEMO_NOW, json } from '@/lib/demo'
 import type { DemoRecord, PluginDemo } from '@/lib/plugin-parts'
 
+import { demoDisposal } from './demo-disposal'
 import { answerSubmissions, demoForms, demoSubmissions } from './demo-forms'
 import { demoMails } from './demo-mails'
 
@@ -66,6 +67,7 @@ export const demo: PluginDemo = (server) => {
       }
       return json(form)
     },
+    disposalKinds: [demoDisposal(state)],
     mails: demoMails,
     records: records(),
     widgets: [

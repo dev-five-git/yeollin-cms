@@ -1549,6 +1549,7 @@ dependencies = [
  "content",
  "dashboard",
  "data-encoding",
+ "disposal",
  "example-memo-plugin",
  "example-plugin",
  "faq",

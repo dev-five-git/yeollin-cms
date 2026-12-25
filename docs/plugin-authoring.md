@@ -1155,13 +1155,23 @@ let day = period.after(today); // The day after the last one. None if it stays
 Declare the kind with the same name and the same first period:
 
 ```rust
-use yeollin_plugin::{yeollin_core::Period, DisposalKind, WidgetText};
+use yeollin_plugin::{
+    yeollin_core::Period, DisposalKind, DisposalWords, WidgetText, WithoutPeriod,
+};
 
 yeollin_plugin::yeollin_plugin! {
     name: "orders",
     disposals: [DisposalKind::new(
         "orders",
-        WidgetText::new("Orders", "주문"),
+        DisposalWords {
+            title: WidgetText::new("Orders", "주문"),
+            from: WidgetText::new("From the day of the order", "주문한 날부터"),
+            after: WidgetText::new("after the order", "주문 후"),
+            without: WithoutPeriod::Endless(WidgetText::new(
+                "Only orders that come in after you save stay.",
+                "저장한 뒤 들어오는 주문만 자동으로 파기하지 않습니다.",
+            )),
+        },
         Period::Months(36),
         (|db, most| Box::pin(list(db, most)), |db, period| Box::pin(foresee(db, period))),
         (
@@ -1172,13 +1182,16 @@ yeollin_plugin::yeollin_plugin! {
 }
 ```
 
-- `list` answers the next lines, soonest first, and how many there are. Mask names in them. A line
+- `list` answers the next lines, soonest first, how many there are, and how many items all of them
+  stand for. Mask names in them, and
+  write a `warning` with everything that goes for the question before someone erases it. A line
   can stand for many items of a day. Then set `until`, such as to the highest number among them.
 - `foresee` answers how many have a day already, and how many have none and would be over by now.
 - `schedule` gives a day to what has none, in the transaction that saves the period. **It leaves
   every day alone that is set**, as people were told the period before.
 - If items can have a period of their own, add `with_exceptions` with a function that counts what has
-  another one than the site. `list` has them too, but `foresee` and `schedule` leave them alone.
+  another one than the site, a note that this is possible, and what to call how many there are. `list` has them
+  too, but `foresee` and `schedule` leave them alone.
 - `dispose` erases a line now, but nothing behind its `until`. It answers how many are gone, which
   is none if someone else was faster. The `disposal` plugin keeps that in the history.
 
@@ -1414,7 +1427,7 @@ of the application, and those it does not find are left out.
 |------|------|-----|
 | `activity.ts` | `PluginActivity` | Words of the activity log for the events and settings of the plugin, and the events that webhooks can send, with the words to choose them by. For content of its own, only what one of its `entries` is called: its events come from the core. |
 | `consent.tsx` | `PluginConsent` | What people of the site are asked about a text such as the terms, for the screens of the plugin that has these texts. |
-| `demo.ts` | `PluginDemo` | Answers in place of the server for the demo in the browser, with what it adds to the dashboard, the activity log, the trash, and the search. |
+| `demo.ts` | `PluginDemo` | Answers in place of the server for the demo in the browser, with what it adds to the dashboard, the activity log, the trash, the personal data that goes one day, and the search. |
 | `home.ts` | `PluginHome` | What the first page of the admin is called. The page itself is `app/home/page.tsx`. |
 | `images.ts` | `ImageLibrary` | Where content gets its images from. The editor has no button for images without one. |
 | `menu.ts` | `PluginMenu` | What goes on as before when someone hides the plugin from the menu, and in `named` what has a name in every language, for the question before the default language changes. |

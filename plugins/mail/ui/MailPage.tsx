@@ -1,12 +1,13 @@
 'use client'
 
-import { Tab, TabList, TabPanel, TabTrigger } from '@devup-ui/components'
+import { Tab, TabPanel } from '@devup-ui/components'
 import { Box, css } from '@devup-ui/react'
 import { GearSixIcon } from '@phosphor-icons/react/dist/ssr/GearSix'
 import type { ReactNode } from 'react'
 
 import { Alert, type AlertProps } from '@/components/common/Alert'
 import { Button } from '@/components/common/Button'
+import { TabRow } from '@/components/common/TabRow'
 import { PageBody } from '@/components/layout/PageBody'
 import { useVisit } from '@/lib/leave'
 import { useLocale } from '@/lib/locale'
@@ -60,40 +61,13 @@ export function MailPage({
         value={path}
       >
         <Box borderBottom="solid 1px $border" display={rest}>
-          <TabList
-            aria-label={text.title}
-            className={css({
-              backgroundImage: 'none',
-              flex: '1',
-              gap: '24px',
-              m: '-3px',
-              minW: '0',
-            })}
-            colors={{ primaryText: 'var(--link)', text: 'var(--caption)' }}
-          >
-            {[
+          <TabRow
+            label={text.title}
+            tabs={[
               { label: text.templates, value: MAIL_PATH },
               { label: text.history, value: HISTORY_PATH },
-            ].map(({ label, value }) => (
-              <TabTrigger
-                key={value}
-                className={css({
-                  fontSize: '15px',
-                  fontWeight: '600',
-                  h: '46px',
-                  letterSpacing: 'inherit',
-                  pb: '2px',
-                  pt: '0',
-                  px: '4px',
-                  typography: 'body600',
-                  whiteSpace: 'nowrap',
-                })}
-                value={value}
-              >
-                {label}
-              </TabTrigger>
-            ))}
-          </TabList>
+            ]}
+          />
         </Box>
         {notice && (
           <Box display={[onBack ? 'none' : 'block', 'block']}>

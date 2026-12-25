@@ -10,7 +10,7 @@ use yeollin_plugin::{
         FORGOTTEN_ACTOR,
     },
     Authorize, CurrentUser, DisposalKind, DisposalKinds, Disposing, EventBus, Mailer, PluginError,
-    PluginResult, RuntimeStorage, Upcoming, WidgetText,
+    PluginResult, RuntimeStorage, Upcoming, WidgetText, WithoutPeriod,
 };
 
 use crate::audit::{DataDisposed, PeriodChanged};
@@ -44,18 +44,35 @@ pub struct RetentionPeriod {
     /// Such as `members`.
     pub kind: String,
     pub title: WidgetText,
+    /// From when on it counts, such as "From the day they leave".
+    pub from: WidgetText,
+    /// The same right beside a period, such as "after leaving" and "탈퇴 후".
+    pub after: WidgetText,
+    /// What to call it if the data goes at once. The others can stay until someone erases them.
+    pub at_once: Option<WidgetText>,
+    /// What to say to someone who turns the period off. Nothing for what goes at once.
+    pub endless: Option<WidgetText>,
     /// How long it stays. 0 means that it goes at once, and nothing that it stays until
     /// someone erases it.
     pub months: Option<i32>,
-    /// Whether it can go at once. The others can stay until someone erases them.
-    pub goes_at_once: bool,
-    /// How much of it has another period of its own, such as forms.
-    pub exceptions: u64,
+    /// Nothing if all of it has the same period.
+    pub exceptions: Option<PeriodExceptions>,
+}
+
+/// Data with another period of its own, such as responses of some forms.
+#[derive(Debug, Serialize, Schema)]
+pub struct PeriodExceptions {
+    pub count: u64,
+    /// Says that this is possible.
+    pub note: WidgetText,
+    /// Says how many there are, with {count} for the number.
+    pub counted: WidgetText,
 }
 
 #[derive(Debug, Serialize, Schema)]
 pub struct RetentionPeriodsResponse {
-    /// Of every installed plugin with such data.
+    /// Of every installed plugin with such data. What goes soonest unless someone has chosen
+    /// another period comes first.
     pub periods: Vec<RetentionPeriod>,
 }
 
@@ -70,22 +87,45 @@ pub async fn list_retention_periods(
     Ok(Json(periods(&db, &kinds).await?))
 }
 
+/// As the screen has them, whatever the order of the plugins: what goes soonest unless
+/// someone has chosen another period comes first.
+fn in_order(kinds: &DisposalKinds) -> Vec<&DisposalKind> {
+    let mut kinds: Vec<_> = kinds.iter().collect();
+    kinds.sort_by_key(|kind| match kind.begin() {
+        Period::Months(months) => months,
+        Period::Endless => u32::MAX,
+    });
+    kinds
+}
+
 async fn periods(
     db: &DatabaseConnection,
     kinds: &DisposalKinds,
 ) -> PluginResult<RetentionPeriodsResponse> {
     let mut periods = vec![];
-    for kind in kinds.iter() {
+    for kind in in_order(kinds) {
         let period = period_of(db, kind.name(), kind.begin()).await?;
         let exceptions = match kind.exceptions() {
-            Some(count) => count(db, period).await?,
-            None => 0,
+            Some(own) => Some(PeriodExceptions {
+                count: (own.count())(db, period).await?,
+                note: own.note().clone(),
+                counted: own.counted().clone(),
+            }),
+            None => None,
+        };
+        let words = kind.words().clone();
+        let (at_once, endless) = match words.without {
+            WithoutPeriod::AtOnce(name) => (Some(name), None),
+            WithoutPeriod::Endless(note) => (None, Some(note)),
         };
         periods.push(RetentionPeriod {
             kind: kind.name().to_string(),
-            title: kind.title().clone(),
+            title: words.title,
+            from: words.from,
+            after: words.after,
+            at_once,
+            endless,
             months: period.into(),
-            goes_at_once: kind.goes_at_once(),
             exceptions,
         });
     }
@@ -129,6 +169,7 @@ pub async fn save_retention_periods(
                 .emit(&PeriodChanged {
                     actor: current.sub.clone(),
                     kind: chosen.kind.clone(),
+                    title: kind.words().title.clone(),
                     before: before.into(),
                     after: period.into(),
                 })
@@ -197,6 +238,8 @@ pub struct UpcomingDisposal {
     /// The day on which it goes, at three at night.
     pub on: String,
     pub items: u32,
+    /// What to tell someone who is about to erase it before that day.
+    pub warning: WidgetText,
     /// Send it back to erase only what the line stands for now.
     pub until: Option<i64>,
 }
@@ -206,7 +249,10 @@ pub struct UpcomingDisposal {
 pub struct UpcomingDisposalsResponse {
     /// Soonest first.
     pub items: Vec<UpcomingDisposal>,
+    /// How many lines there are.
     pub total: u64,
+    /// How many items all of the lines stand for.
+    pub item_count: u64,
     pub page: u64,
     pub page_size: u64,
 }
@@ -222,12 +268,13 @@ pub async fn list_upcoming_disposals(
     current.require_role("admin")?;
     let (page, page_size) = query.checked();
     let mut all: Vec<(&str, Upcoming)> = vec![];
-    let mut total = 0;
-    for kind in kinds.iter() {
+    let (mut total, mut item_count) = (0, 0);
+    for kind in in_order(&kinds) {
         // Any of them may have every line up to this page.
-        let (lines, own) = (kind.list())(&db, page * page_size).await?;
-        all.extend(lines.into_iter().map(|line| (kind.name(), line)));
-        total += own;
+        let own = (kind.list())(&db, page * page_size).await?;
+        all.extend(own.next.into_iter().map(|line| (kind.name(), line)));
+        total += own.lines;
+        item_count += own.items;
     }
     all.sort_by_key(|(_, line)| line.on);
     let skipped = usize::try_from((page - 1) * page_size).unwrap_or(usize::MAX);
@@ -242,11 +289,13 @@ pub async fn list_upcoming_disposals(
             name: line.name,
             on: line.on.to_string(),
             items: line.items,
+            warning: line.warning,
             until: line.until,
         });
     Ok(Json(UpcomingDisposalsResponse {
         items: items.collect(),
         total,
+        item_count,
         page,
         page_size,
     }))
@@ -305,6 +354,7 @@ pub async fn erase_now(
         // The night or someone else was faster.
         return Err(PluginError::not_found("It is gone already").with_code("GONE_ALREADY"));
     }
+    let title = kind.words().title.clone();
     let (actor, kind) = (current.sub.clone(), request.kind);
     Disposal {
         kind: kind.clone(),
@@ -318,6 +368,7 @@ pub async fn erase_now(
         .emit(&DataDisposed {
             actor,
             kind,
+            title,
             items,
             reason: name,
             detail,
@@ -426,19 +477,30 @@ pub async fn list_past_disposals(
 mod tests {
     use rstest::rstest;
     use sea_orm::Database;
-    use yeollin_plugin::{yeollin_core::migrate_core, Outlook};
+    use yeollin_plugin::{yeollin_core::migrate_core, DisposalWords, Outlook, UpcomingLines};
 
     use super::*;
 
-    const KINDS: [(&str, Period); 2] = [("members", Period::AT_ONCE), ("forms", Period::Endless)];
+    /// As an application may list its plugins, which is not the order on the screen.
+    const KINDS: [(&str, Period); 2] = [("forms", Period::Endless), ("members", Period::AT_ONCE)];
 
     /// Kinds with two lines each, of which `gone` is not there anymore.
     fn kinds() -> DisposalKinds {
         let kind = |(name, begin)| {
             let title = WidgetText::new(name, name);
+            let words = DisposalWords {
+                from: title.clone(),
+                after: title.clone(),
+                without: if begin == Period::AT_ONCE {
+                    WithoutPeriod::AtOnce(title.clone())
+                } else {
+                    WithoutPeriod::Endless(title.clone())
+                },
+                title,
+            };
             DisposalKind::new(
                 name,
-                title,
+                words,
                 begin,
                 (
                     |_, most| {
@@ -448,10 +510,15 @@ mod tests {
                                 name: WidgetText::new("Someone", "누군가"),
                                 on: chrono::NaiveDate::from_ymd_opt(2027, 1, day).unwrap(),
                                 items: day,
+                                warning: WidgetText::new("Gone", "파기합니다"),
                                 until: None,
                             };
                             let most = usize::try_from(most).unwrap();
-                            Ok(([1, 9].map(line).into_iter().take(most).collect(), 2))
+                            Ok(UpcomingLines {
+                                next: [1, 9].map(line).into_iter().take(most).collect(),
+                                lines: 2,
+                                items: 10,
+                            })
                         })
                     },
                     |_, _| {
@@ -598,7 +665,10 @@ mod tests {
             .iter()
             .map(|own| (own.kind.as_str(), own.items))
             .collect();
-        assert_eq!((lines.as_slice(), answer.total), (expected, 4));
+        assert_eq!(
+            (lines.as_slice(), answer.total, answer.item_count),
+            (expected, 4, 20)
+        );
     }
 
     #[rstest]

@@ -117,6 +117,8 @@ const EVENTS: &[(&str, Action)] = &[
     ("members.kind_revised", Action::Edited),
     ("members.kind_deleted", Action::Deleted),
     ("members.document_changed", Action::Edited),
+    ("disposal.erased", Action::Deleted),
+    ("disposal.period_changed", Action::SettingsChanged),
     ("webhooks.created", Action::Created),
     ("webhooks.updated", Action::Edited),
     ("webhooks.deleted", Action::Deleted),
