@@ -1,6 +1,8 @@
 //! Questions of visitors, which administrators answer by mail.
 
 mod audit;
+mod erasing;
+mod finding;
 mod mails;
 pub mod models;
 pub mod routes;

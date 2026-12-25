@@ -70,6 +70,14 @@ impl ReplyState {
             Self::Failed => "failed",
         }
     }
+
+    pub(crate) fn of(reply: &replies::Model) -> Self {
+        match reply.state.as_str() {
+            "sent" => Self::Sent,
+            "failed" => Self::Failed,
+            _ => Self::Sending,
+        }
+    }
 }
 
 pub(crate) async fn period(db: &impl ConnectionTrait) -> PluginResult<Period> {

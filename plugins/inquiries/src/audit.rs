@@ -4,9 +4,56 @@
 //! numbers, and neither who asked nor what.
 
 use serde::Serialize;
-use yeollin_plugin::Event;
+use yeollin_plugin::{AuditKind, Event};
 
 use crate::state::InquiryState;
+
+macro_rules! about_an_inquiry {
+    ($event:ident, $name:literal, $kind:ident) => {
+        impl Event for $event {
+            const NAME: &'static str = $name;
+            const AUDIT: bool = true;
+            const AUDIT_KIND: AuditKind = AuditKind::$kind;
+
+            fn actor(&self) -> Option<String> {
+                Some(self.actor.clone())
+            }
+
+            fn subject(&self) -> Option<String> {
+                Some(self.number.to_string())
+            }
+        }
+    };
+}
+
+/// Someone opened everything that is known about an inquiry.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct InquiryViewed {
+    pub(crate) actor: String,
+    pub(crate) number: i32,
+}
+
+about_an_inquiry!(InquiryViewed, "inquiries.viewed", Personal);
+
+/// Without the name of the file, as people name files after themselves.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct FileDownloaded {
+    pub(crate) actor: String,
+    pub(crate) number: i32,
+}
+
+about_an_inquiry!(FileDownloaded, "inquiries.file_downloaded", Personal);
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct InquiryDeleted {
+    pub(crate) actor: String,
+    pub(crate) number: i32,
+}
+
+about_an_inquiry!(InquiryDeleted, "inquiries.deleted", Personal);
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -17,15 +64,16 @@ pub(crate) struct StateChanged {
     pub(crate) to: InquiryState,
 }
 
-impl Event for StateChanged {
-    const NAME: &'static str = "inquiries.state_changed";
-    const AUDIT: bool = true;
+about_an_inquiry!(StateChanged, "inquiries.state_changed", Change);
 
-    fn actor(&self) -> Option<String> {
-        Some(self.actor.clone())
-    }
-
-    fn subject(&self) -> Option<String> {
-        Some(self.number.to_string())
-    }
+/// Someone else looks after it now, or nobody.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AssigneeChanged {
+    pub(crate) actor: String,
+    pub(crate) number: i32,
+    pub(crate) from: Option<String>,
+    pub(crate) to: Option<String>,
 }
+
+about_an_inquiry!(AssigneeChanged, "inquiries.assignee_changed", Change);

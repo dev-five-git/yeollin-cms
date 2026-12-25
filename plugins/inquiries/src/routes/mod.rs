@@ -1,26 +1,243 @@
 //! What administrators do with inquiries.
 
+pub mod files;
+pub mod notes;
 pub mod public;
+
+use std::collections::BTreeMap;
 
 use axum::{extract::Path, Extension, Json};
 use chrono::NaiveDate;
-use sea_orm::{ConnectionTrait, EntityTrait};
+use sea_orm::{
+    ColumnTrait, ConnectionTrait, DatabaseConnection, EntityTrait, PaginatorTrait, QueryFilter,
+    QueryOrder, Set,
+};
 use serde::{Deserialize, Serialize};
 use site::Clock;
 use vespera::Schema;
-use yeollin_plugin::{Authorize, CurrentUser, EventBus, PluginError, PluginResult};
-
-use crate::{
-    audit::StateChanged,
-    models::entries,
-    state::{change_to, InquiryState},
+use yeollin_plugin::{
+    Authorize, CurrentUser, EventBus, Mailer, PluginError, PluginResult, RuntimeStorage,
 };
 
-async fn find(db: &impl ConnectionTrait, id: &str) -> PluginResult<entries::Model> {
+use crate::{
+    audit::{AssigneeChanged, InquiryDeleted, InquiryViewed, StateChanged},
+    erasing::erase,
+    finding::{names_of, rows, InquiryConditions, InquiryRow},
+    models::{entries, files as stored_files, notes as stored_notes, replies},
+    settings::Consent,
+    state::{change_to, InquiryState, ReplyState},
+};
+use notes::InquiryNote;
+
+const DEFAULT_PAGE_SIZE: u64 = 20;
+const MAX_PAGE_SIZE: u64 = 100;
+
+pub(crate) async fn find(db: &impl ConnectionTrait, id: &str) -> PluginResult<entries::Model> {
     entries::Entity::find_by_id(id)
         .one(db)
         .await?
         .ok_or_else(|| PluginError::not_found("Inquiry not found").with_code("UNKNOWN_INQUIRY"))
+}
+
+#[derive(Debug, Default, Deserialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchInquiriesRequest {
+    pub conditions: Option<InquiryConditions>,
+    pub page: Option<u64>,
+    /// 20 when left out, at most 100.
+    pub page_size: Option<u64>,
+}
+
+#[derive(Debug, Serialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchInquiriesResponse {
+    /// The latest first.
+    pub inquiries: Vec<InquiryRow>,
+    pub total: u64,
+    pub page: u64,
+    pub page_size: u64,
+    /// Whether there is any inquiry at all, whatever the request asks for.
+    pub any: bool,
+    /// Names of administrators, by their usernames.
+    pub people: BTreeMap<String, String>,
+    /// Usernames of those who can look after an inquiry.
+    pub assignees: Vec<String>,
+}
+
+async fn assignees(db: &DatabaseConnection) -> PluginResult<Vec<String>> {
+    let mut all: Vec<_> =
+        auth::administrators(db).await?.into_iter().map(|person| person.username).collect();
+    all.sort_unstable();
+    Ok(all)
+}
+
+/// Look for inquiries.
+///
+/// The conditions are in the body, as a name or an email in the address of a request would end
+/// up in histories and logs.
+#[vespera::route(post, path = "/search", tags = ["inquiries"])]
+pub async fn search_inquiries(
+    Extension(db): Extension<DatabaseConnection>,
+    Extension(current): Extension<CurrentUser>,
+    Json(request): Json<SearchInquiriesRequest>,
+) -> Result<Json<SearchInquiriesResponse>, PluginError> {
+    current.require_staff()?;
+    let page = request.page.unwrap_or(1).max(1);
+    let page_size = request.page_size.unwrap_or(DEFAULT_PAGE_SIZE).clamp(1, MAX_PAGE_SIZE);
+    let clock = Clock::read(&db).await?;
+    let pages = request.conditions.unwrap_or_default().find(&clock)?.paginate(&db, page_size);
+    let total = pages.num_items().await?;
+    Ok(Json(SearchInquiriesResponse {
+        inquiries: rows(&db, pages.fetch_page(page - 1).await?).await?,
+        total,
+        page,
+        page_size,
+        any: total > 0 || entries::Entity::find().one(&db).await?.is_some(),
+        people: names_of(&db).await?,
+        assignees: assignees(&db).await?,
+    }))
+}
+
+#[derive(Debug, Serialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub struct InquiryFile {
+    pub id: String,
+    pub name: String,
+    pub size_bytes: i64,
+}
+
+/// An answer that was sent.
+#[derive(Debug, Serialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub struct InquiryReply {
+    pub id: String,
+    /// HTML.
+    pub body: String,
+    /// Username.
+    pub author: String,
+    pub state: ReplyState,
+    pub created_at: String,
+}
+
+/// An answer that nobody has sent yet. All administrators write the same one.
+#[derive(Debug, Serialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub struct InquiryDraft {
+    /// HTML.
+    pub body: String,
+    /// Username of whoever saved it last.
+    pub saved_by: String,
+    pub saved_at: String,
+}
+
+#[derive(Debug, Serialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub struct InquiryDetail {
+    pub id: String,
+    pub number: i32,
+    pub name: String,
+    pub email: String,
+    pub title: String,
+    /// As the person wrote it, in as many lines.
+    pub body: String,
+    /// Language in which the answer goes out. The default one of the site without any.
+    pub locale: Option<String>,
+    /// Nothing for people who are no members, or not anymore.
+    pub member_id: Option<String>,
+    /// What the person agreed to.
+    pub consent: Consent,
+    pub files: Vec<InquiryFile>,
+    pub state: InquiryState,
+    pub assignee: Option<String>,
+    /// The oldest first.
+    pub replies: Vec<InquiryReply>,
+    pub draft: Option<InquiryDraft>,
+    /// Send it back with a draft or an answer, so that nobody writes over someone else.
+    pub draft_revision: i32,
+    /// The oldest first.
+    pub notes: Vec<InquiryNote>,
+    /// Day on which it is erased.
+    pub erase_on: Option<NaiveDate>,
+    pub created_at: String,
+    /// Names of administrators, by their usernames.
+    pub people: BTreeMap<String, String>,
+    /// Usernames of those who can look after an inquiry.
+    pub assignees: Vec<String>,
+}
+
+pub(crate) fn draft_of(entry: &entries::Model) -> Option<InquiryDraft> {
+    Some(InquiryDraft {
+        body: entry.draft.clone()?,
+        saved_by: entry.draft_by.clone()?,
+        saved_at: entry.draft_at?.to_rfc3339(),
+    })
+}
+
+/// Open everything about an inquiry. The activity log keeps who did.
+#[vespera::route(get, path = "/{id}", tags = ["inquiries"])]
+pub async fn get_inquiry(
+    Extension(events): Extension<EventBus>,
+    Extension(current): Extension<CurrentUser>,
+    Path(id): Path<String>,
+) -> Result<Json<InquiryDetail>, PluginError> {
+    current.require_staff()?;
+    let mut transaction = events.begin().await?;
+    let own = find(transaction.connection(), &id).await?;
+    transaction.emit(&InquiryViewed { actor: current.sub, number: own.number }).await?;
+    transaction.commit().await?;
+
+    let db = events.database();
+    let clock = Clock::read(db).await?;
+    let files = stored_files::Entity::find()
+        .filter(stored_files::Column::EntryId.eq(&id))
+        .order_by_asc(stored_files::Column::Name)
+        .all(db)
+        .await?;
+    let answers = replies::Entity::find()
+        .filter(replies::Column::EntryId.eq(&id))
+        .order_by_asc(replies::Column::CreatedAt)
+        .order_by_asc(replies::Column::Id)
+        .all(db)
+        .await?;
+    let notes = stored_notes::Entity::find()
+        .filter(stored_notes::Column::EntryId.eq(&id))
+        .order_by_asc(stored_notes::Column::Id)
+        .all(db)
+        .await?;
+    Ok(Json(InquiryDetail {
+        state: InquiryState::of(&own),
+        draft: draft_of(&own),
+        draft_revision: own.draft_revision,
+        erase_on: own.erase_at.map(|night| clock.day_of(night.to_utc())),
+        created_at: own.created_at.to_rfc3339(),
+        id: own.id,
+        number: own.number,
+        name: own.name,
+        email: own.email,
+        title: own.title,
+        body: own.body,
+        locale: own.locale,
+        member_id: own.member_id,
+        consent: Consent { label: own.consent, details: own.consent_details },
+        assignee: own.assignee,
+        files: files
+            .into_iter()
+            .map(|file| InquiryFile { id: file.id, name: file.name, size_bytes: file.size_bytes })
+            .collect(),
+        replies: answers
+            .into_iter()
+            .map(|reply| InquiryReply {
+                state: ReplyState::of(&reply),
+                created_at: reply.created_at.to_rfc3339(),
+                id: reply.id,
+                body: reply.body,
+                author: reply.author,
+            })
+            .collect(),
+        notes: notes.into_iter().map(InquiryNote::from).collect(),
+        people: names_of(db).await?,
+        assignees: assignees(db).await?,
+    }))
 }
 
 #[derive(Debug, Deserialize, Schema)]
@@ -29,12 +246,29 @@ pub struct ChangeInquiryStateRequest {
     pub state: InquiryState,
 }
 
+#[derive(Debug, Deserialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangeInquiryAssigneeRequest {
+    /// Username. Nobody looks after it when left out.
+    pub assignee: Option<String>,
+}
+
 #[derive(Debug, Serialize, Schema)]
 #[serde(rename_all = "camelCase")]
 pub struct InquiryStateResponse {
     pub state: InquiryState,
+    pub assignee: Option<String>,
     /// Day on which it is erased. Only of one that is done, and nothing if they all stay.
     pub erase_on: Option<NaiveDate>,
+}
+
+async fn state_now(db: &impl ConnectionTrait, id: &str) -> PluginResult<InquiryStateResponse> {
+    let (own, clock) = (find(db, id).await?, Clock::read(db).await?);
+    Ok(InquiryStateResponse {
+        state: InquiryState::of(&own),
+        assignee: own.assignee,
+        erase_on: own.erase_at.map(|night| clock.day_of(night.to_utc())),
+    })
 }
 
 /// Say how far an inquiry is. The period after which it is erased begins when it is done, and
@@ -49,22 +283,322 @@ pub async fn change_inquiry_state(
     current.require_staff()?;
     let mut transaction = events.begin().await?;
     let before = find(transaction.connection(), &id).await?;
-    let from = InquiryState::of(&before);
-    if from != request.state {
-        change_to(transaction.connection(), &id, request.state).await?;
-        let change = StateChanged {
+    let (from, to) = (InquiryState::of(&before), request.state);
+    if from != to {
+        change_to(transaction.connection(), &id, to).await?;
+        let change = StateChanged { actor: current.sub, number: before.number, from, to };
+        transaction.emit(&change).await?;
+    }
+    let now = state_now(transaction.connection(), &id).await?;
+    transaction.commit().await?;
+    Ok(Json(now))
+}
+
+/// Say who looks after an inquiry. With the first one, someone works on it.
+#[vespera::route(put, path = "/{id}/assignee", tags = ["inquiries"])]
+pub async fn change_inquiry_assignee(
+    Extension(events): Extension<EventBus>,
+    Extension(current): Extension<CurrentUser>,
+    Path(id): Path<String>,
+    Json(request): Json<ChangeInquiryAssigneeRequest>,
+) -> Result<Json<InquiryStateResponse>, PluginError> {
+    current.require_staff()?;
+    let known = assignees(events.database()).await?;
+    let mut transaction = events.begin().await?;
+    let db = transaction.connection();
+    let before = find(db, &id).await?;
+    if before.assignee != request.assignee {
+        if request.assignee.as_ref().is_some_and(|own| !known.contains(own)) {
+            let gone = PluginError::bad_request("There is no such administrator");
+            return Err(gone.with_code("UNKNOWN_ASSIGNEE"));
+        }
+        let change = entries::ActiveModel {
+            assignee: Set(request.assignee.clone()),
+            ..Default::default()
+        };
+        let own = entries::Entity::update_many().set(change);
+        own.filter(entries::Column::Id.eq(&id)).exec(db).await?;
+        if request.assignee.is_some() && InquiryState::of(&before) == InquiryState::Received {
+            change_to(db, &id, InquiryState::Working).await?;
+        }
+        let change = AssigneeChanged {
             actor: current.sub,
             number: before.number,
-            from,
-            to: request.state,
+            from: before.assignee,
+            to: request.assignee,
         };
         transaction.emit(&change).await?;
     }
-    let db = transaction.connection();
-    let (after, clock) = (find(db, &id).await?, Clock::read(db).await?);
+    let now = state_now(transaction.connection(), &id).await?;
     transaction.commit().await?;
-    Ok(Json(InquiryStateResponse {
-        state: request.state,
-        erase_on: after.erase_at.map(|night| clock.day_of(night.to_utc())),
-    }))
+    Ok(Json(now))
+}
+
+#[derive(Debug, Serialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub struct DeleteInquiryResponse {
+    pub deleted_id: String,
+}
+
+/// Delete an inquiry for good, with its files, answers, notes, and mails. Answers that have not
+/// gone out yet are not sent.
+#[vespera::route(delete, path = "/{id}", tags = ["inquiries"])]
+pub async fn delete_inquiry(
+    Extension(events): Extension<EventBus>,
+    Extension(mailer): Extension<Mailer>,
+    Extension(storage): Extension<RuntimeStorage>,
+    Extension(current): Extension<CurrentUser>,
+    Path(id): Path<String>,
+) -> Result<Json<DeleteInquiryResponse>, PluginError> {
+    current.require_staff()?;
+    let mut transaction = events.begin().await?;
+    let number = find(transaction.connection(), &id).await?.number;
+    erase(transaction.connection(), mailer, &storage, &id).await?;
+    transaction.emit(&InquiryDeleted { actor: current.sub, number }).await?;
+    transaction.commit().await?;
+    Ok(Json(DeleteInquiryResponse { deleted_id: id }))
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use rstest::rstest;
+    use sea_orm::{ActiveModelTrait, Database, DbBackend, Schema as Tables};
+    use vespera::tempfile::{tempdir, TempDir};
+    use yeollin_plugin::yeollin_core::{migrate_core, AuditFilter};
+
+    use super::*;
+
+    pub(crate) struct Site {
+        pub events: EventBus,
+        pub storage: RuntimeStorage,
+        pub folder: TempDir,
+    }
+
+    pub(crate) fn kim() -> Extension<CurrentUser> {
+        Extension(CurrentUser { sub: "kim".to_string(), role: Some("user".to_string()), data: None })
+    }
+
+    impl Site {
+        /// With two administrators, and three inquiries.
+        pub(crate) async fn new() -> Self {
+            let db = Database::connect("sqlite::memory:").await.unwrap();
+            migrate_core(&db).await.unwrap();
+            vespertide::vespertide_migration!(&db).await.unwrap();
+            let tables = Tables::new(DbBackend::Sqlite);
+            db.execute(&tables.create_table_from_entity(auth::models::user::Entity)).await.unwrap();
+            let retired = auth::models::retired_username::Entity;
+            db.execute(&tables.create_table_from_entity(retired)).await.unwrap();
+            for (username, name) in [("kim", Some("김하늘")), ("lee", None)] {
+                auth::models::user::ActiveModel {
+                    username: Set(username.to_string()),
+                    password_hash: Set(String::new()),
+                    role: Set("user".to_string()),
+                    name: Set(name.map(String::from)),
+                    created_at: Set(chrono::Utc::now().into()),
+                    updated_at: Set(chrono::Utc::now().into()),
+                    ..Default::default()
+                }
+                .insert(&db)
+                .await
+                .unwrap();
+            }
+            for (number, id, name, title, days) in [
+                (1, "parking", "박민준", "주차장 이용", 40),
+                (2, "group", "김하늘", "단체 관람 Tour", 1),
+                (3, "refund", "이서윤", "환불 요청", 0),
+            ] {
+                entries::ActiveModel {
+                    id: Set(id.to_string()),
+                    number: Set(number),
+                    name: Set(name.to_string()),
+                    email: Set(format!("{id}@example.com")),
+                    title: Set(title.to_string()),
+                    body: Set("내용\n둘째 줄".to_string()),
+                    consent: Set("동의".to_string()),
+                    consent_details: Set("자세히".to_string()),
+                    state: Set("received".to_string()),
+                    draft_revision: Set(0),
+                    created_at: Set((chrono::Utc::now() - chrono::Duration::days(days)).into()),
+                    ..Default::default()
+                }
+                .insert(&db)
+                .await
+                .unwrap();
+            }
+            let folder = tempdir().unwrap();
+            let storage = RuntimeStorage::new(folder.path());
+            Self { events: EventBus::new(db, []).unwrap(), storage, folder }
+        }
+
+        pub(crate) fn db(&self) -> &DatabaseConnection {
+            self.events.database()
+        }
+
+        pub(crate) async fn reply(&self, entry: &str, id: &str, state: &str, minutes: i64) {
+            replies::ActiveModel {
+                id: Set(id.to_string()),
+                entry_id: Set(entry.to_string()),
+                body: Set("<p>답변</p>".to_string()),
+                author: Set("lee".to_string()),
+                state: Set(state.to_string()),
+                created_at: Set((chrono::Utc::now() + chrono::Duration::minutes(minutes)).into()),
+                sent_at: Set(None),
+            }
+            .insert(self.db())
+            .await
+            .unwrap();
+        }
+
+        pub(crate) async fn search(&self, conditions: InquiryConditions) -> SearchInquiriesResponse {
+            let request = SearchInquiriesRequest { conditions: Some(conditions), ..Default::default() };
+            search_inquiries(Extension(self.db().clone()), kim(), Json(request)).await.unwrap().0
+        }
+
+        pub(crate) async fn open(&self, id: &str) -> PluginResult<InquiryDetail> {
+            let events = Extension(self.events.clone());
+            Ok(get_inquiry(events, kim(), Path(id.to_string())).await?.0)
+        }
+
+        /// What the activity log has, the latest first.
+        pub(crate) async fn log(&self) -> Vec<(String, Option<String>)> {
+            let (all, _) = self.events.audited_events(0, 50, &AuditFilter::default()).await.unwrap();
+            all.into_iter().map(|own| (own.name, own.subject)).collect()
+        }
+
+        async fn assign(&self, id: &str, assignee: Option<&str>) -> PluginResult<InquiryStateResponse> {
+            let request = ChangeInquiryAssigneeRequest { assignee: assignee.map(String::from) };
+            let events = Extension(self.events.clone());
+            let answer = change_inquiry_assignee(events, kim(), Path(id.to_string()), Json(request));
+            Ok(answer.await?.0)
+        }
+
+        async fn put(&self, id: &str, state: InquiryState) -> InquiryStateResponse {
+            let request = Json(ChangeInquiryStateRequest { state });
+            let events = Extension(self.events.clone());
+            change_inquiry_state(events, kim(), Path(id.to_string()), request).await.unwrap().0
+        }
+    }
+
+    fn looking_for(text: &str) -> InquiryConditions {
+        InquiryConditions { search: Some(text.to_string()), ..Default::default() }
+    }
+
+    #[rstest]
+    #[case::everything(InquiryConditions::default(), &["refund", "group", "parking"])]
+    #[case::title(looking_for("tour"), &["group"])]
+    #[case::name(looking_for(" 서윤 "), &["refund"])]
+    #[case::email(looking_for("PARKING@"), &["parking"])]
+    #[case::no_pattern(looking_for("%"), &[])]
+    #[case::state(InquiryConditions { state: Some(InquiryState::Working), ..Default::default() }, &["group"])]
+    #[case::assignee(InquiryConditions { assignee: Some("lee".to_string()), ..Default::default() }, &["group"])]
+    #[case::nobody(InquiryConditions { unassigned: Some(true), ..Default::default() }, &["refund", "parking"])]
+    #[case::lately(InquiryConditions { from: Some(chrono::Utc::now().date_naive() - chrono::Duration::days(29)), ..Default::default() }, &["refund", "group"])]
+    #[case::long_ago(InquiryConditions { to: Some(chrono::Utc::now().date_naive() - chrono::Duration::days(29)), ..Default::default() }, &["parking"])]
+    #[tokio::test]
+    async fn inquiries_are_found(#[case] conditions: InquiryConditions, #[case] expected: &[&str]) {
+        let site = Site::new().await;
+        site.assign("group", Some("lee")).await.unwrap();
+        let found = site.search(conditions).await;
+        let ids: Vec<_> = found.inquiries.iter().map(|own| own.id.as_str()).collect();
+        assert_eq!(ids, expected);
+        assert!(found.any);
+    }
+
+    #[tokio::test]
+    async fn lists_hide_names_and_have_no_addresses() {
+        let site = Site::new().await;
+        let found = site.search(InquiryConditions::default()).await;
+        assert_eq!(found.inquiries[1].name, "김*늘");
+        assert!(!serde_json::to_string(&found).unwrap().contains("example.com"));
+        assert_eq!(found.assignees, ["kim", "lee"]);
+        assert!(site.log().await.is_empty(), "a list is nothing that someone opened");
+    }
+
+    #[rstest]
+    #[case::last_failed(&["sent", "failed"], true)]
+    #[case::another_one_since(&["failed", "sending"], false)]
+    #[case::none(&[], false)]
+    #[tokio::test]
+    async fn lists_tell_that_nobody_got_the_last_answer(#[case] states: &[&str], #[case] failed: bool) {
+        let site = Site::new().await;
+        for (index, state) in (0..).zip(states) {
+            // The other way round than their IDs.
+            site.reply("group", &format!("{}", 9 - index), state, index).await;
+        }
+        assert_eq!(site.search(looking_for("tour")).await.inquiries[0].mail_failed, failed);
+    }
+
+    #[tokio::test]
+    async fn whoever_opens_one_is_on_record_by_its_number() {
+        let site = Site::new().await;
+        site.reply("group", "second", "sending", 2).await;
+        site.reply("group", "third", "sending", 3).await;
+        let own = site.open("group").await.unwrap();
+        assert_eq!((own.name.as_str(), own.email.as_str()), ("김하늘", "group@example.com"));
+        assert_eq!(own.body, "내용\n둘째 줄");
+        assert_eq!(own.replies.iter().map(|own| own.id.as_str()).collect::<Vec<_>>(), ["second", "third"]);
+        assert_eq!(own.people, BTreeMap::from([("kim".to_string(), "김하늘".to_string())]));
+        assert_eq!(site.log().await, [("inquiries.viewed".to_string(), Some("2".to_string()))]);
+        assert!(site.open("nothing").await.is_err());
+    }
+
+    #[tokio::test]
+    async fn someone_works_on_it_once_it_is_theirs() {
+        let site = Site::new().await;
+        assert!(site.assign("group", Some("nobody")).await.is_err());
+        let now = site.assign("group", Some("lee")).await.unwrap();
+        assert_eq!((now.state, now.assignee.as_deref()), (InquiryState::Working, Some("lee")));
+        // The same again is no change.
+        site.assign("group", Some("lee")).await.unwrap();
+        assert_eq!(site.log().await.len(), 1);
+        // Another one opens nothing again, and nobody ends it.
+        let done = site.put("group", InquiryState::Done).await;
+        assert!(done.erase_on.is_some());
+        let now = site.assign("group", Some("kim")).await.unwrap();
+        assert_eq!((now.state, now.erase_on), (InquiryState::Done, done.erase_on));
+        let now = site.assign("group", None).await.unwrap();
+        assert_eq!((now.state, now.assignee), (InquiryState::Done, None));
+    }
+
+    #[tokio::test]
+    async fn nothing_is_left_of_a_deleted_inquiry() {
+        let site = Site::new().await;
+        let source = site.folder.path().join("source");
+        std::fs::write(&source, "list").unwrap();
+        for entry in ["group", "refund"] {
+            let id = format!("file-of-{entry}");
+            site.storage.store_file("inquiries", &id, &source).await.unwrap();
+            stored_files::ActiveModel {
+                id: Set(id),
+                entry_id: Set(entry.to_string()),
+                name: Set("list.txt".to_string()),
+                mime_type: Set("text/plain".to_string()),
+                size_bytes: Set(4),
+                created_at: Set(chrono::Utc::now().into()),
+            }
+            .insert(site.db())
+            .await
+            .unwrap();
+            site.reply(entry, &format!("reply-to-{entry}"), "sending", 0).await;
+            let request = notes::AddInquiryNoteRequest {
+                inquiry_id: entry.to_string(),
+                text: Some(" 전화함 ".to_string()),
+            };
+            let events = Extension(site.events.clone());
+            let _ = notes::add_inquiry_note(events, kim(), Json(request)).await.unwrap();
+        }
+        let (events, storage) = (Extension(site.events.clone()), Extension(site.storage.clone()));
+        let mailer = Extension(Mailer::default());
+        let id = Path("group".to_string());
+        let _ = delete_inquiry(events, mailer, storage, kim(), id).await.unwrap();
+        assert!(site.open("group").await.is_err());
+        assert!(site.storage.open_file("inquiries", "file-of-group").await.is_err());
+        assert_eq!(replies::Entity::find().count(site.db()).await.unwrap(), 1);
+        assert_eq!(stored_notes::Entity::find().count(site.db()).await.unwrap(), 1);
+        assert_eq!(site.log().await[0], ("inquiries.deleted".to_string(), Some("2".to_string())));
+        let other = site.open("refund").await.unwrap();
+        assert_eq!((other.files.len(), other.replies.len(), other.notes.len()), (1, 1, 1));
+        assert_eq!(other.notes[0].text, "전화함");
+        assert!(site.storage.open_file("inquiries", "file-of-refund").await.is_ok());
+    }
 }

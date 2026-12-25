@@ -133,17 +133,19 @@ pub struct Person {
 
 /// Every account, and the deleted ones that are still remembered.
 pub async fn people(db: &DatabaseConnection) -> Result<Vec<Person>, sea_orm::DbErr> {
-    let accounts = user::Entity::find().all(db).await?;
     let deleted = retired_username::Entity::find().all(db).await?;
-    let accounts = accounts.into_iter().map(|account| Person {
-        username: account.username,
-        name: account.name,
-    });
     let deleted = deleted.into_iter().map(|account| Person {
         username: account.username,
         name: account.name,
     });
-    Ok(accounts.chain(deleted).collect())
+    Ok(administrators(db).await?.into_iter().chain(deleted).collect())
+}
+
+/// Every account that there is now.
+pub async fn administrators(db: &DatabaseConnection) -> Result<Vec<Person>, sea_orm::DbErr> {
+    let accounts = user::Entity::find().all(db).await?;
+    let person = |account: user::Model| Person { username: account.username, name: account.name };
+    Ok(accounts.into_iter().map(person).collect())
 }
 
 fn spawn_session_pruner(db: DatabaseConnection) {
