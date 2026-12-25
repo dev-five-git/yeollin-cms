@@ -230,12 +230,7 @@ pub struct EndMembershipResponse {
 }
 
 async fn all_kinds(db: &impl ConnectionTrait) -> PluginResult<Vec<MemberKind>> {
-    let kinds = kinds::Entity::find()
-        .order_by_asc(kinds::Column::Place)
-        .order_by_asc(kinds::Column::Id)
-        .all(db)
-        .await?;
-    Ok(kinds.into_iter().map(MemberKind::from).collect())
+    Ok(super::kinds::all_kinds(db).await?.into_iter().map(MemberKind::from).collect())
 }
 
 /// Look for members.

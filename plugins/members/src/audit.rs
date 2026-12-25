@@ -48,6 +48,17 @@ pub(crate) struct MemberRestricted {
 
 about_a_member!(MemberRestricted, "members.restricted", Change);
 
+/// A member is of another kind now.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct MemberKindChanged {
+    pub(crate) actor: String,
+    pub(crate) member_id: String,
+    pub(crate) changes: Vec<SettingChange>,
+}
+
+about_a_member!(MemberKindChanged, "members.kind_changed", Change);
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct RestrictionLifted {
@@ -99,6 +110,57 @@ impl Event for MembersExported {
     }
 }
 
+macro_rules! about_a_name {
+    ($event:ident, $name:literal) => {
+        impl Event for $event {
+            const NAME: &'static str = $name;
+            const AUDIT: bool = true;
+
+            fn actor(&self) -> Option<String> {
+                Some(self.actor.clone())
+            }
+
+            fn subject(&self) -> Option<String> {
+                Some(self.name.clone())
+            }
+        }
+    };
+}
+
+/// A kind of members, not a member.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct KindCreated {
+    pub(crate) actor: String,
+    pub(crate) id: String,
+    pub(crate) name: String,
+    pub(crate) slug: String,
+}
+
+about_a_name!(KindCreated, "members.kind_created");
+
+/// The name, the place, or whether new members are of it.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct KindRevised {
+    pub(crate) actor: String,
+    pub(crate) id: String,
+    pub(crate) name: String,
+    pub(crate) changes: Vec<SettingChange>,
+}
+
+about_a_name!(KindRevised, "members.kind_revised");
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct KindDeleted {
+    pub(crate) actor: String,
+    pub(crate) id: String,
+    pub(crate) name: String,
+}
+
+about_a_name!(KindDeleted, "members.kind_deleted");
+
 /// Someone changed what members are asked about a policy.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -110,15 +172,4 @@ pub(crate) struct DocumentChanged {
     pub(crate) changes: Vec<SettingChange>,
 }
 
-impl Event for DocumentChanged {
-    const NAME: &'static str = "members.document_changed";
-    const AUDIT: bool = true;
-
-    fn actor(&self) -> Option<String> {
-        Some(self.actor.clone())
-    }
-
-    fn subject(&self) -> Option<String> {
-        Some(self.name.clone())
-    }
-}
+about_a_name!(DocumentChanged, "members.document_changed");

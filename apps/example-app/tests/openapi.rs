@@ -208,6 +208,8 @@ fn every_plugin_route_lives_under_its_declared_namespace() {
             "/api/members/documents",
             "/api/members/documents/versions/{id}",
             "/api/members/documents/{id}",
+            "/api/members/kinds",
+            "/api/members/kinds/members",
             "/api/members/notes",
             "/api/members/notes/{id}",
             "/api/members/public",

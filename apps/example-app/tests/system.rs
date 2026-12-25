@@ -8414,6 +8414,33 @@ async fn assembled_system_lets_administrators_look_after_members() {
     assert_eq!((&payload["login"], &payload["kind"]), (&"password".into(), &"일반".into()));
     assert!(!exports.to_string().contains("sky1"));
 
+    // A kind that someone is of stays, and so does what sites know it by.
+    let kinds = "/api/members/kinds";
+    assert_eq!(send(Method::GET, kinds, &helper, Value::Null).await.0, 403);
+    let general = found["kinds"][0]["id"].as_str().unwrap();
+    let group = json!({ "slug": "group", "name": "기관" });
+    let both = json!({ "kinds": [{ "id": general, "name": "개인", "slug": "people" }, group] });
+    let (code, saved) = send(Method::PUT, kinds, &admin, both).await;
+    assert_eq!(code, 200, "{saved}");
+    let first = &saved["kinds"][0];
+    assert_eq!((&first["name"], &first["slug"], &first["isDefault"]), (&"개인".into(), &"general".into(), &true.into()));
+    assert_eq!((&first["members"], &saved["kinds"][1]["inUse"]), (&3.into(), &false.into()));
+    let group = saved["kinds"][1]["id"].as_str().unwrap();
+    let change = json!({ "ids": [sky, rain, "nobody"], "kindId": group });
+    assert_eq!(post("/kinds/members", &helper, change).await.1, json!({ "changed": 2, "skipped": 1 }));
+    assert_eq!(logged("members.kind_changed").await[0]["payload"]["changes"][0]["after"], "기관");
+    assert_eq!(open(&helper, &sky).await.1["hasKinds"], true);
+    let (_, me) = send(Method::GET, "/api/members/public/me", enter("sky1").await["token"].as_str().unwrap(), Value::Null).await;
+    assert_eq!(me["kind"], "group");
+    let without = json!({ "kinds": [], "deleted": [group] });
+    assert_eq!(send(Method::PUT, kinds, &admin, without).await.1["code"], "KIND_IN_USE");
+    let swapped = json!({ "kinds": [{ "id": group, "name": "개인" }, { "id": general, "name": "기관" }] });
+    let (code, saved) = send(Method::PUT, kinds, &admin, swapped).await;
+    assert_eq!((code, &saved["kinds"][0]["name"], &saved["kinds"][1]["isDefault"]), (200, &"개인".into(), &true.into()));
+    let same = json!({ "kinds": [{ "slug": "other", "name": "기관" }] });
+    let (_, answer) = send(Method::PUT, kinds, &admin, same).await;
+    assert_eq!(answer["code"], "INVALID_FIELDS");
+
     // Only administrators end a membership, as nobody can take that back.
     let leave = async |token: &str, id: &str, reason: &str| {
         post(&format!("/accounts/{id}/leave"), token, json!({ "reason": reason })).await
