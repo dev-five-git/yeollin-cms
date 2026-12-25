@@ -26,11 +26,11 @@
       "name": "@yeollin/app",
       "version": "0.1.0",
       "dependencies": {
-        "@devup-api/fetch": "^0.1.28",
-        "@devup-api/react-query": "^0.1.22",
+        "@devup-api/fetch": "^0.1.30",
+        "@devup-api/react-query": "^0.1.24",
         "@devup-ui/components": "^1.2.8",
         "@devup-ui/react": "^1.1.2",
-        "@devup-ui/reset-css": "^1.1.2",
+        "@devup-ui/reset-css": "^1.1.3",
         "@phosphor-icons/react": "^2.1.10",
         "@tanstack/react-query": "^5.108.9",
         "@tiptap/extension-image": "^3.35.3",
@@ -405,11 +405,11 @@
 
     "@devup-api/core": ["@devup-api/core@0.1.21", "", {}, "sha512-18UCjJeaprRGmrX0+Hss07+1xw7vPO6OQYQhIgf3OEAKFhTzAodwa/omJqMLcC+cP4UyS8HzV3pOTXDTePUSag=="],
 
-    "@devup-api/fetch": ["@devup-api/fetch@0.1.28", "", { "dependencies": { "@devup-api/core": "^0.1.21" } }, "sha512-kojAGSuvhFm+1qcccbi4CTqXaTuIKMIm/6hwbVaTn2zpbfvKWe/jTuz096beIPF3ezVtJwtWUrn8yt4LetDCLg=="],
+    "@devup-api/fetch": ["@devup-api/fetch@0.1.30", "", { "dependencies": { "@devup-api/core": "^0.1.21" } }, "sha512-tn+mHsoPy+O/LvGneubd+pJq1RHuhsAsB1p2BLQInIK64Z2QUXBXYSdBBNaIButMco1vt4UEcRrXzX1nAvZrWg=="],
 
     "@devup-api/generator": ["@devup-api/generator@0.1.30", "", { "dependencies": { "@devup-api/core": "^0.1.21", "@devup-api/utils": "^0.1.15" } }, "sha512-+OCrrvBpZ2zTAJHxWJJ6QaZoYqWiqYLxTz0RHT7H+AjlQnyx6nk38zyck2b5qZMoH6Qu1DoSABeZ0ZNcRZpRdQ=="],
 
-    "@devup-api/react-query": ["@devup-api/react-query@0.1.22", "", { "dependencies": { "@devup-api/fetch": "^0.1.28" }, "peerDependencies": { "@tanstack/react-query": ">=5.102.2", "react": "*" } }, "sha512-wS5jNq6ZuKEpuLhaIrOW70fBm+a1VDD6lZR5v+tQvKo1O/alcONdl6nbDsv2JJ+guPJ7jT7zXdpOwH5IOY1L9A=="],
+    "@devup-api/react-query": ["@devup-api/react-query@0.1.24", "", { "dependencies": { "@devup-api/fetch": "^0.1.30" }, "peerDependencies": { "@tanstack/react-query": ">=5.102.2", "react": "*" } }, "sha512-fj6f9EcnyUCyau/Bd7QuwSvl5QnyePC/tklQN2yQ7itOw6oYtmzHLl1jI0qrhXLDnD/N0L7PxnfqhdY0BjFHpA=="],
 
     "@devup-api/utils": ["@devup-api/utils@0.1.15", "", {}, "sha512-SZPB7htndnhzN6YclyiyHq9El76CvFV7s+T05IwlDzVwNT8MKEJsYh42UUJHpK39El82rr4w5CoX27+w1IwcpQ=="],
 
@@ -441,7 +441,7 @@
 
     "@devup-ui/react": ["@devup-ui/react@1.1.2", "", { "dependencies": { "csstype-extra": "latest" }, "peerDependencies": { "react": "^18 || ^19", "react-native": "*" }, "optionalPeers": ["react-native"] }, "sha512-jt13mmW+FfLd+RP1ohv7tsCysv3hdc4iGhAssM6D0Mr6cMHz9IXegAolAgZ20wfX39JMi0ZYA3gy31hot85+hg=="],
 
-    "@devup-ui/reset-css": ["@devup-ui/reset-css@1.1.2", "", { "dependencies": { "@devup-ui/react": "^1.1.2" } }, "sha512-lvNOQL3qi0dynhVuKPHgBb9C4Gc6mlBTZRjpUL53ya9Z2Pu5UNGq5mOc841peQ8iiQmUDfM+aZi5x4gcLNO36A=="],
+    "@devup-ui/reset-css": ["@devup-ui/reset-css@1.1.3", "", { "dependencies": { "@devup-ui/react": "^1.1.2" } }, "sha512-Pox5VJ7cUsiEZKUdzgs/1qO072W6W2WtPTzRngy38PuafvWQ19Oxr0OP23MjdjMeBhNyI/S1UkxHyihpygYh+g=="],
 
     "@devup-ui/vite-plugin": ["@devup-ui/vite-plugin@1.1.7", "", { "dependencies": { "@devup-ui/plugin-utils": "^1.1.7", "@devup-ui/wasm": "^1.1.6", "parse5": "^8.1.1" }, "peerDependencies": { "vite": ">=5.0.0" } }, "sha512-VVvw2ludkFjA3awClB23DnaxjDJaD0pfsPrh+6SfGKSLH5GZmAco6owbgxfm8BNQNezFLFoTlDGxM/e6aWZevQ=="],
 
