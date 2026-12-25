@@ -6,6 +6,7 @@ import type {
   MemberRestriction,
   Service,
 } from './api'
+import { eraseDay } from './words'
 
 /** A member as the server keeps it. */
 export interface DemoMember {
@@ -169,12 +170,12 @@ export function demoPeople(): DemoMember[] {
       signedInAt: null,
     }),
     member(6, '정하린', 'harin', 300, {
-      eraseOn: dayAt(-170),
+      eraseOn: eraseDay(dayAt(12), 6),
       left: { at: at(12), by: null, reason: null },
       signedInAt: at(12, 1),
     }),
     member(7, '한호석', 'hoseok', 520, {
-      eraseOn: dayAt(-80),
+      eraseOn: eraseDay(dayAt(102), 6),
       left: { at: at(102), by: DEMO_USER, reason: '본인이 전화로 요청' },
       signedInAt: at(130),
     }),

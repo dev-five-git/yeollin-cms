@@ -28,7 +28,14 @@ Only administrators with the role `admin` use `/api/disposal`.
 **A day that is set stays**, whatever someone chooses later, because people were told the period
 before. A new period is for what begins to count from then on, and for what has no day yet.
 
-Months go by the calendar. A month after January 31 is the last day of February.
+Nothing goes before its time is over. The day on which it begins to count does not count itself, and
+data goes in the night after the last day:
+
+- From January 15, a month is over with February 15. The data goes on February 16.
+- A month without such a day is over with its last one. From January 30, a month is over with
+  February 28, and the data goes on March 1.
+- What begins on the last day of a month ends on one. From February 28, a month is over with March 31,
+  and the data goes on April 1.
 
 ## The history
 

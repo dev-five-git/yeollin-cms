@@ -26,9 +26,18 @@ fn erased(items: u32, reason: DisposalReason, actor: Option<&str>) -> Disposal {
 #[rstest]
 #[case::endless(Period::Endless, "2026-12-26", None)]
 #[case::at_once(Period::AT_ONCE, "2026-12-26", Some("2026-12-26"))]
-#[case::six_months(Period::Months(6), "2026-08-03", Some("2027-02-03"))]
-#[case::a_shorter_month(Period::Months(1), "2027-01-31", Some("2027-02-28"))]
-#[case::a_leap_day(Period::Months(12), "2028-02-29", Some("2029-02-28"))]
+#[case::a_month(Period::Months(1), "2026-01-15", Some("2026-02-16"))]
+#[case::six_months(Period::Months(6), "2026-12-26", Some("2027-06-27"))]
+#[case::three_years(Period::Months(36), "2026-12-26", Some("2029-12-27"))]
+#[case::no_such_day(Period::Months(1), "2026-01-30", Some("2026-03-01"))]
+#[case::the_last_such_day(Period::Months(1), "2027-01-27", Some("2027-02-28"))]
+#[case::from_end_to_end(Period::Months(1), "2026-02-28", Some("2026-04-01"))]
+#[case::from_the_thirtieth_to_the_end(Period::Months(6), "2026-09-30", Some("2027-04-01"))]
+#[case::to_a_shorter_month(Period::Months(1), "2027-01-31", Some("2027-03-01"))]
+#[case::to_a_longer_month(Period::Months(1), "2027-04-30", Some("2027-06-01"))]
+#[case::to_a_leap_day(Period::Months(12), "2027-02-28", Some("2028-03-01"))]
+#[case::not_the_end_in_a_leap_year(Period::Months(1), "2028-02-28", Some("2028-03-29"))]
+#[case::from_a_leap_day(Period::Months(12), "2028-02-29", Some("2029-03-01"))]
 fn periods_follow_the_calendar(
     #[case] period: Period,
     #[case] start: &str,
@@ -36,6 +45,20 @@ fn periods_follow_the_calendar(
 ) {
     let day = |text: &str| text.parse::<NaiveDate>().unwrap();
     assert_eq!(period.after(day(start)), expected.map(day));
+}
+
+#[test]
+fn nothing_goes_before_what_has_begun_earlier() {
+    let start: NaiveDate = "2027-01-01".parse().unwrap();
+    for months in [1, 3, 6, 12, 36, 60].map(Period::Months) {
+        let ends: Vec<_> = start
+            .iter_days()
+            .take(1_500)
+            .filter_map(|day| months.after(day))
+            .collect();
+        assert_eq!(ends.len(), 1_500);
+        assert!(ends.is_sorted(), "{months:?}");
+    }
 }
 
 #[rstest]

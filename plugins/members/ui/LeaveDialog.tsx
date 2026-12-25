@@ -13,6 +13,7 @@ import {
 } from '@/components/common/Modal'
 import { TextArea } from '@/components/common/TextArea'
 import { ContentRequestError } from '@/lib/content'
+import { daysBefore } from '@/lib/days'
 import { showToast } from '@/lib/toast'
 
 import {
@@ -89,7 +90,7 @@ export function LeaveDialog({
         <VStack gap="16px" id="leave-note">
           <Alert
             description={[
-              eraseOn ? own.eraseOn(eraseOn) : own.eraseNow,
+              eraseOn ? own.keptUntil(daysBefore(eraseOn, 1)) : own.eraseNow,
               !barredUntil && own.again,
               member.username && own.username,
             ]

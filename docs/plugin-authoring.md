@@ -1149,7 +1149,7 @@ Ask for the period when something begins to count, and keep the day with the ite
 use yeollin_plugin::yeollin_core::{period_of, Period};
 
 let period = period_of(&transaction, "orders", Period::Months(36)).await?;
-let day = period.after(today); // None if it stays until someone erases it
+let day = period.after(today); // The day after the last one. None if it stays
 ```
 
 Declare the kind with the same name and the same first period:

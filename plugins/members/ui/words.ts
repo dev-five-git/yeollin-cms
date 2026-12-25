@@ -1,4 +1,5 @@
 import type { BadgeProps } from '@/components/common/Badge'
+import { daysBefore } from '@/lib/days'
 
 import type { MemberKind, MemberRow, MemberStatus, Usernames } from './api'
 import type { MembersText } from './members-text'
@@ -39,11 +40,23 @@ export const belowName = (
   text: MembersText,
 ) => (usernames === 'email' ? '' : (username ?? text.onlyService))
 
-/** Whole months from one day to another, both as 2026-10-14. Nothing if there are days left. */
-export function monthsBetween(from: string, to: string) {
-  const [first, last] = [from, to].map((day) => day.split('-').map(Number))
+/**
+ * The day on which the server erases what stays for some months from this one on, both as
+ * 2026-10-14. The first day does not count, and a month without such a day ends with its last.
+ */
+export function eraseDay(from: string, months: number) {
+  const [year, month, day] = daysBefore(from, -1).split('-').map(Number)
+  const end = new Date(Date.UTC(year, month - 1 + months, day))
+  // What a shorter month does not have runs over into the next one.
+  if (end.getUTCDate() !== day) end.setUTCDate(1)
+  return end.toISOString().slice(0, 10)
+}
+
+/** For how many months something stays that goes on that day. Nothing if it is not by months. */
+export function monthsKept(from: string, eraseOn: string) {
+  const [first, last] = [from, daysBefore(eraseOn, 1)].map((day) =>
+    day.split('-').map(Number),
+  )
   const months = (last[0] - first[0]) * 12 + last[1] - first[1]
-  // The 31st ends in the 30th, or in February.
-  const lastOfMonth = new Date(Date.UTC(last[0], last[1], 0)).getUTCDate()
-  return last[2] === Math.min(first[2], lastOfMonth) ? months : 0
+  return eraseDay(from, months) === eraseOn ? months : 0
 }

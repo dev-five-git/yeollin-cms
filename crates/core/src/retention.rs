@@ -4,7 +4,7 @@
 //! write that day down with it. A period that changes later leaves those days alone, as
 //! people were told the one before.
 
-use chrono::{DateTime, FixedOffset, Months, NaiveDate, Utc};
+use chrono::{DateTime, Datelike, FixedOffset, Months, NaiveDate, Utc};
 use sea_orm::{
     sea_query::{Expr, ExprTrait, OnConflict},
     ActiveModelTrait, ColumnTrait, ConnectionTrait, DbErr, EntityTrait, PaginatorTrait,
@@ -28,12 +28,23 @@ pub enum Period {
 impl Period {
     pub const AT_ONCE: Self = Self::Months(0);
 
-    /// The day on which something goes that has begun to wait on `start`. A month after
-    /// the 31st is the last day of a shorter one.
+    /// The day on which something goes that has begun to wait on `start`: the one after
+    /// the last day of the period, so that nothing goes before its time is over.
+    ///
+    /// It counts as laws do. `start` itself does not count, a month that has no such day is
+    /// over with its last one, and what begins at the end of a month ends at the end of one.
     pub fn after(self, start: NaiveDate) -> Option<NaiveDate> {
-        match self {
-            Self::Endless => None,
-            Self::Months(months) => start.checked_add_months(Months::new(months)),
+        let months = match self {
+            Self::Endless => return None,
+            Self::AT_ONCE => return Some(start),
+            Self::Months(months) => Months::new(months),
+        };
+        let first = start.succ_opt()?;
+        let end = first.checked_add_months(months)?;
+        if end.day() == first.day() {
+            Some(end)
+        } else {
+            end.succ_opt()
         }
     }
 }

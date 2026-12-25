@@ -46,7 +46,7 @@ import { type MembersText, membersText } from './members-text'
 import { NotesCard } from './NotesCard'
 import { RestrictDialog } from './RestrictDialog'
 import { RestrictionsCard } from './RestrictionsCard'
-import { monthsBetween, STATUS_TONES } from './words'
+import { monthsKept, STATUS_TONES } from './words'
 
 /** Everything about a member. Figma: MB-02 (10:33731 and 124:180217). */
 export function MemberScreen({
@@ -239,7 +239,7 @@ function Screen({
       : []),
   ]
   const kept =
-    member.eraseOn && left && monthsBetween(day(left.at), member.eraseOn)
+    member.eraseOn && left && monthsKept(day(left.at), member.eraseOn)
 
   return (
     <PageBody
