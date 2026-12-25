@@ -4,13 +4,13 @@ use std::collections::BTreeMap;
 
 use chrono::{Duration, Utc};
 use sea_orm::{ColumnTrait, ConnectionTrait, EntityTrait, PaginatorTrait, QueryFilter, Set};
-use yeollin_auth::hash_password;
 use yeollin_plugin::{yeollin_core::random_id, PluginError, PluginResult};
 
 use crate::{
     digest::{Digester, Of},
     leaving::barred_until,
     models::{accounts, kinds, retired_usernames},
+    password::hashed,
     rules::{self, email_key, Problem},
 };
 
@@ -94,11 +94,7 @@ pub(crate) struct Prepared {
 
 impl Prepared {
     pub(crate) async fn of(newcomer: Newcomer, digester: &Digester) -> PluginResult<Self> {
-        let password = newcomer.password.clone();
-        let password_hash = tokio::task::spawn_blocking(move || hash_password(&password))
-            .await
-            .map_err(|_| PluginError::internal())?
-            .map_err(|_| PluginError::internal())?;
+        let password_hash = hashed(newcomer.password.clone()).await?;
         let username_digest = match &newcomer.username {
             Some(username) => Some(digester.digest(Of::Username, username).await?),
             None => None,

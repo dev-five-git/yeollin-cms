@@ -1542,6 +1542,7 @@ dependencies = [
  "include_dir",
  "mail",
  "media",
+ "members",
  "policies",
  "popups",
  "redirects",
@@ -2699,6 +2700,30 @@ dependencies = [
  "tracing",
  "vespera",
  "vespertide",
+ "yeollin-plugin",
+]
+
+[[package]]
+name = "members"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "argon2",
+ "axum",
+ "chrono",
+ "data-encoding",
+ "rand 0.10.5",
+ "rstest",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "sha2",
+ "site",
+ "tokio",
+ "tracing",
+ "vespera",
+ "vespertide",
+ "yeollin-auth",
  "yeollin-plugin",
 ]
 
