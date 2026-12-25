@@ -1,4 +1,5 @@
 import { nativeName } from '@/lib/content-edit'
+import type { Locale } from '@/lib/locale'
 import type {
   PluginActivity,
   SettingChange,
@@ -76,7 +77,43 @@ const missingNotes =
     },
   ]
 
+const PARTS: Record<
+  'contact' | 'texts',
+  Record<string, Record<Locale, string>>
+> = {
+  contact: {
+    email: { en: 'Email', ko: '이메일' },
+    fax: { en: 'Fax', ko: '팩스' },
+    phone: { en: 'Phone', ko: '전화' },
+    registrationNumber: { en: 'Registration number', ko: '등록번호' },
+  },
+  texts: {
+    address: { en: 'Address', ko: '주소' },
+    copyright: { en: 'Copyright', ko: '저작권 문구' },
+    name: { en: 'Site name', ko: '사이트 이름' },
+    note: { en: 'More text', ko: '추가 문구' },
+    organization: { en: 'Organization', ko: '기관·회사 이름' },
+    representative: { en: 'Representative', ko: '대표자' },
+    searchDescription: {
+      en: 'Description for search engines',
+      ko: '검색엔진용 설명',
+    },
+    searchTitle: { en: 'Title for search engines', ko: '검색엔진용 제목' },
+  },
+}
+
 export const activity: PluginActivity = {
+  settingIn: (key, locale) => {
+    const [part, ...path] = key.split('.')
+    if (part === 'contact') {
+      const label = PARTS.contact[path[0]]?.[locale]
+      return label ? { label } : undefined
+    }
+    if (part !== 'texts') return
+    const [language, name] = path
+    const label = PARTS.texts[name]?.[locale]
+    return label ? { label: `${label} (${nativeName(language)})` } : undefined
+  },
   settings: (locale) =>
     locale === 'ko'
       ? {

@@ -280,6 +280,10 @@ changes one language, removes another, and leaves the rest alone. `"order"` take
 names in their new order if someone moved them. List the same property in
 `SETTING_LISTS` of `@/lib/settings`.
 
+In a setting that is an object, what a request does not name stays as it is, however deep
+it is: `{ "texts": { "en": { "address": "Seoul" } } }` changes one text in one language. The
+activity log keeps such a change with the key `texts.en.address`.
+
 Plugin handlers can read the same value without parsing untyped JSON:
 
 ```rust

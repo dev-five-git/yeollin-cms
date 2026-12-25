@@ -2,6 +2,7 @@
 //!
 //! Shared types and structures used across the CMS.
 
+mod contact;
 mod content;
 mod content_collections;
 mod content_conditions;
@@ -25,6 +26,7 @@ mod settings;
 mod storage;
 mod trash;
 
+pub use contact::*;
 pub use content::*;
 pub use content_collections::*;
 pub use content_conditions::*;
