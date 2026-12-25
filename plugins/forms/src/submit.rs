@@ -10,8 +10,8 @@ use sea_orm::{
 use serde::Serialize;
 use site::Clock;
 use yeollin_plugin::{
-    yeollin_core::ContentLanguages, Event, EventBus, Mail, MailText, Mailer, PluginError,
-    PluginResult, RuntimeStorage,
+    uploads::Upload, yeollin_core::ContentLanguages, Event, EventBus, Mail, MailText, Mailer,
+    PluginError, PluginResult, RuntimeStorage,
 };
 
 use crate::{
@@ -22,7 +22,6 @@ use crate::{
     routes::{
         canonical_id, decode_addresses, decode_fields, message_for, random_id, SubmitFormRequest, SubmitFormResponse,
     },
-    uploads::Upload,
     PLUGIN_NAME,
 };
 

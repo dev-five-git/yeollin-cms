@@ -42,6 +42,8 @@ mod period;
 mod settings_change;
 mod shortcut;
 mod trash;
+/// Files that visitors send together with what they write.
+pub mod uploads;
 mod visitors;
 mod widget;
 

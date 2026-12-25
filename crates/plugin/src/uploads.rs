@@ -1,30 +1,29 @@
-//! Files that come with a response.
+//! Files that visitors send together with what they write.
 //!
-//! They are temporary until the whole response has arrived and fits its form.
-//! One that breaks off or is refused leaves nothing behind.
+//! They are temporary until everything has arrived and fits. A request that breaks off or is
+//! refused leaves nothing behind.
 
 use axum::extract::multipart::{Multipart, MultipartError};
+use serde::de::DeserializeOwned;
 use tokio::io::AsyncWriteExt;
 use vespera::tempfile::NamedTempFile;
-use yeollin_plugin::{
+
+use crate::{
     format::{safe_file_name, Format},
     PluginError, PluginResult,
 };
 
-use crate::{
-    fields::{file_field, FormField},
-    routes::SubmitFormRequest,
-};
-
 const MEGABYTE: usize = 1024 * 1024;
 const MAX_FILE_BYTES: usize = 10 * MEGABYTE;
-/// All files of one response together.
+/// All files of one request together.
 const MAX_FILES_BYTES: usize = 20 * MEGABYTE;
-/// Everything else that is asked, as JSON.
+/// Everything else that people send, as JSON.
 const MAX_ANSWERS_BYTES: usize = MEGABYTE;
-pub(crate) const REQUEST_BODY_BYTES: usize = MAX_FILES_BYTES + MAX_ANSWERS_BYTES + 64 * 1024;
+/// For the `request_body_limit` of a plugin that takes such files.
+pub const REQUEST_BODY_BYTES: usize = MAX_FILES_BYTES + MAX_ANSWERS_BYTES + 64 * 1024;
 
-pub(crate) struct Upload {
+pub struct Upload {
+    /// Name of its part.
     pub field_id: String,
     pub name: String,
     pub mime_type: &'static str,
@@ -33,13 +32,16 @@ pub(crate) struct Upload {
     pub file: NamedTempFile,
 }
 
-/// Read the first part, which has the same JSON as a response without files.
-pub(crate) async fn read_answers(multipart: &mut Multipart) -> PluginResult<SubmitFormRequest> {
+/// Read the first part, which has this name and the same JSON as a request without files.
+pub async fn read_answers<T: DeserializeOwned>(
+    multipart: &mut Multipart,
+    name: &str,
+) -> PluginResult<T> {
     let first = multipart.next_field().await.map_err(broken)?;
-    let Some(mut part) = first.filter(|part| part.name() == Some("response")) else {
-        return Err(PluginError::bad_request(
-            "The first part must be `response`, and files come after it",
-        ));
+    let Some(mut part) = first.filter(|part| part.name() == Some(name)) else {
+        return Err(PluginError::bad_request(format!(
+            "The first part must be `{name}`, and files come after it"
+        )));
     };
     let mut json = Vec::new();
     while let Some(chunk) = part.chunk().await.map_err(broken)? {
@@ -49,14 +51,15 @@ pub(crate) async fn read_answers(multipart: &mut Multipart) -> PluginResult<Subm
         json.extend_from_slice(&chunk);
     }
     serde_json::from_slice(&json).map_err(|error| {
-        PluginError::bad_request(format!("The `response` part does not fit: {error}"))
+        PluginError::bad_request(format!("The `{name}` part does not fit: {error}"))
     })
 }
 
-/// Read the other parts, each of them a file named after its field.
-pub(crate) async fn read_files(
+/// Read the other parts, each of them a file. `check` refuses names that nobody asked for, and
+/// more files than a name may have.
+pub async fn read_files(
     multipart: &mut Multipart,
-    fields: &[FormField],
+    check: impl Fn(&str, usize) -> PluginResult<()>,
 ) -> PluginResult<Vec<Upload>> {
     let mut uploads: Vec<Upload> = Vec::new();
     let mut total = 0;
@@ -67,7 +70,7 @@ pub(crate) async fn read_files(
             .iter()
             .filter(|upload| upload.field_id == field_id)
             .count();
-        file_field(fields, &field_id, before)?;
+        check(&field_id, before)?;
 
         let file = NamedTempFile::new().map_err(failed)?;
         let mut target = tokio::fs::File::from_std(file.reopen().map_err(failed)?);
@@ -76,7 +79,7 @@ pub(crate) async fn read_files(
             size += chunk.len();
             if size > MAX_FILE_BYTES || total + size > MAX_FILES_BYTES {
                 return Err(PluginError::payload_too_large(format!(
-                    "A file may have {} MB, and all files of a response {} MB together",
+                    "A file may have {} MB, and all files together {} MB",
                     MAX_FILE_BYTES / MEGABYTE,
                     MAX_FILES_BYTES / MEGABYTE,
                 )));
@@ -91,7 +94,7 @@ pub(crate) async fn read_files(
             }
             return Err(PluginError::bad_request("An uploaded file is empty"));
         }
-        file_field(fields, &field_id, before + 1)?;
+        check(&field_id, before + 1)?;
         total += size;
 
         let format = Format::of_upload(file.path()).await?;
@@ -108,7 +111,7 @@ pub(crate) async fn read_files(
 
 fn broken(error: MultipartError) -> PluginError {
     if error.status() == axum::http::StatusCode::PAYLOAD_TOO_LARGE {
-        PluginError::payload_too_large("The response is too large")
+        PluginError::payload_too_large("The request is too large")
     } else {
         PluginError::bad_request("The multipart body is broken")
     }

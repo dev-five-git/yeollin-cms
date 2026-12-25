@@ -18,16 +18,16 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use vespera::Schema;
 use yeollin_plugin::{
+    uploads::{read_answers, read_files},
     yeollin_core::{is_email, ContentLanguages, Period}, Authorize, ContentEdit, CurrentUser, EditConflict,
     Event, EventBus, Mailer, PluginError, PluginResult, RuntimeStorage,
 };
 
 use crate::{
-    fields::{bounded_text, validate_fields, FormField, MAX_EMAIL_CHARS},
+    fields::{bounded_text, file_field, validate_fields, FormField, MAX_EMAIL_CHARS},
     keeping::{foresee, of_form, period_of_site, remember, schedule, FormPeriod, Gone},
     models::{definition, deletion, file, submission},
     submit::{delete_files, open_form, save, save_with_files},
-    uploads::{read_answers, read_files},
 };
 
 const ID_BYTES: usize = 16;
@@ -539,11 +539,12 @@ pub async fn submit_form_with_files(
     Extension(storage): Extension<RuntimeStorage>,
     mut multipart: Multipart,
 ) -> Result<Json<SubmitFormResponse>, PluginError> {
-    let request = read_answers(&mut multipart).await?;
+    let request: SubmitFormRequest = read_answers(&mut multipart, "response").await?;
     // Known before anyone sends megabytes for nothing.
     let form = open_form(&db, &request.form_id, 1).await?;
     let fields = decode_fields(form.fields)?;
-    let uploads = read_files(&mut multipart, &fields).await?;
+    let check = |id: &str, count| file_field(&fields, id, count).map(|_| ());
+    let uploads = read_files(&mut multipart, check).await?;
     let response = save_with_files(events, mailer, storage, request, uploads).await?;
     Ok(Json(response))
 }
