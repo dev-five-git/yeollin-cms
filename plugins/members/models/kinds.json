@@ -10,6 +10,13 @@
       "primary_key": true
     },
     {
+      "name": "slug",
+      "type": "text",
+      "nullable": false,
+      "unique": true,
+      "comment": "Sites know it by this, so nobody can change it"
+    },
+    {
       "name": "name",
       "type": "text",
       "nullable": false,

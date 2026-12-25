@@ -7,6 +7,9 @@ use sea_orm::entity::prelude::*;
 pub struct Model {
     #[sea_orm(primary_key, auto_increment = false)]
     pub id: String,
+    /// Sites know it by this, so nobody can change it
+    #[sea_orm(unique)]
+    pub slug: String,
     #[sea_orm(unique)]
     pub name: String,
     /// Order in the list

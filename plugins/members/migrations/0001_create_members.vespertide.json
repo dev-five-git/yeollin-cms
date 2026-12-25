@@ -140,6 +140,13 @@
           "type": "text"
         },
         {
+          "comment": "Sites know it by this, so nobody can change it",
+          "name": "slug",
+          "nullable": false,
+          "type": "text",
+          "unique": true
+        },
+        {
           "name": "name",
           "nullable": false,
           "type": "text",
@@ -181,6 +188,24 @@
       ],
       "constraints": [],
       "table": "retired_usernames",
+      "type": "create_table"
+    },
+    {
+      "columns": [
+        {
+          "name": "purpose",
+          "nullable": false,
+          "primary_key": true,
+          "type": "text"
+        },
+        {
+          "name": "salt",
+          "nullable": false,
+          "type": "text"
+        }
+      ],
+      "constraints": [],
+      "table": "salts",
       "type": "create_table"
     },
     {
@@ -508,7 +533,7 @@
     }
   ],
   "comment": "create members",
-  "created_at": "2026-12-25T06:42:24Z",
-  "id": "9fa04b3b-e909-4240-81de-18e4c515efb1",
+  "created_at": "2026-12-25T06:46:52Z",
+  "id": "43aba933-89d2-432e-b1df-183a0e50612a",
   "version": 1
 }
