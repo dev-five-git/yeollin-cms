@@ -42,6 +42,7 @@ mod period;
 mod settings_change;
 mod shortcut;
 mod trash;
+mod visitors;
 mod widget;
 
 pub use admin_pages::*;
@@ -61,6 +62,7 @@ pub use period::*;
 pub use settings_change::*;
 pub use shortcut::*;
 pub use trash::*;
+pub use visitors::*;
 pub use widget::*;
 
 // Re-export plugin declaration macros.

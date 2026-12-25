@@ -6,10 +6,7 @@ pub mod social;
 
 use std::collections::BTreeMap;
 
-use axum::{
-    http::{header::AUTHORIZATION, HeaderMap},
-    Extension, Json,
-};
+use axum::{http::HeaderMap, Extension, Json};
 use chrono::NaiveDate;
 use sea_orm::{ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, QueryOrder, Set};
 use serde::{Deserialize, Serialize};
@@ -30,7 +27,7 @@ use crate::{
     password,
     rules::{self, email_key, Problem, MIN_PASSWORD_CHARS},
     services::{find_app, members_of},
-    session::{self, Refused},
+    session::{self, token_in, Refused},
     settings::{MemberSettings, Usernames},
     social::Service,
     visits,
@@ -259,10 +256,6 @@ fn pending(documents: &[Document], said: &Said, member: &accounts::Model) -> Pen
     }
 }
 
-fn token_in(headers: &HeaderMap) -> Option<&str> {
-    headers.get(AUTHORIZATION)?.to_str().ok()?.strip_prefix("Bearer ").map(str::trim)
-}
-
 /// Whoever is signed in on the site.
 async fn current(
     db: &impl ConnectionTrait,
@@ -272,7 +265,7 @@ async fn current(
         Some(token) => session::member_of(db, token).await?,
         None => None,
     };
-    own.ok_or_else(|| PluginError::unauthorized("Sign in first").with_code("SIGNED_OUT"))
+    own.ok_or_else(session::signed_out)
 }
 
 fn wrong(refusal: Refused) -> PluginError {
