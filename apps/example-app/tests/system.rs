@@ -6707,6 +6707,12 @@ async fn assembled_system_keeps_versions_of_policies() {
     let listed = done(Method::GET, &format!("{versions}?kind={terms}&before=4&pageSize=2"), Value::Null).await;
     assert_eq!((&listed["total"], &listed["versions"][0]["number"]), (&3.into(), &3.into()));
 
+    // Someone goes back to an earlier version. Its English was never on the site.
+    let back = json!({ "kindId": terms, "from": third["id"], "fields": says("Third") });
+    let back = done(Method::POST, versions, back).await;
+    assert_eq!((&back["number"], states(&back)), (&5.into(), vec!["complete".into(), "outdated".into()]));
+    let gone = json!({ "kindId": list[1]["id"], "from": third["id"] });
+    assert_eq!(refused(Method::POST, versions, gone).await, is(404, "NOT_FOUND"));
     // A kind takes the version with it that nobody has set a day for.
     let location = json!({ "names": { "en": "Location terms" }, "slug": "location" });
     let location = done(Method::POST, policies, location).await["id"].clone();

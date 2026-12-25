@@ -28,7 +28,7 @@ use crate::{
     kind::{called, find_kind, Versions},
     models::{kinds, versions},
     policy::{
-        day, in_force, is_public, options_edit, refuse_started, status_of, tell, title,
+        day, in_force, is_public, kept_in, options_edit, refuse_started, status_of, tell, title,
         PolicyFields, PolicyStatus, Record, Texts,
     },
     response::{PolicyVersionResponse, PolicyVersionSummary},
@@ -65,7 +65,10 @@ pub struct ListPolicyVersionsResponse {
 #[serde(rename_all = "camelCase")]
 pub struct CreatePolicyVersionRequest {
     pub kind_id: String,
-    /// In the default language. What the version in force says when left out.
+    /// ID of another version of the kind to begin with, in every language. The one in force
+    /// when left out.
+    pub from: Option<String>,
+    /// In the default language. What the version to begin with says when left out.
     pub fields: Option<PolicyFields>,
     /// First day in force, such as `2026-11-15`. Without one, sites do not get it.
     pub effective_on: Option<String>,
@@ -191,7 +194,8 @@ pub async fn list_policy_versions(
     }))
 }
 
-/// Start another version of a kind, with every translation of the one in force.
+/// Start another version of a kind, with every language of the one in force or of an
+/// earlier one.
 #[vespera::route(post, tags = ["policies"])]
 pub async fn create_policy_version(
     Extension(db): Extension<DatabaseConnection>,
@@ -217,19 +221,31 @@ pub async fn create_policy_version(
     }
     let number = all.next_number();
     let name = title(&called(&kind, &ContentLanguages::load(db).await?)?, number);
-    let last = match &all.in_force {
-        Some(last) => Some(texts.live.get_in(db, &last.entry_id).await?),
+    let from = match &request.from {
+        Some(id) => {
+            let known = all.started().find(|own| own.entry_id == *id);
+            Some(known.ok_or_else(|| PluginError::not_found("Version not found"))?)
+        }
+        None => all.in_force.as_ref(),
+    };
+    let last = match from {
+        Some(own) => Some((own, texts.of(own).get_in(db, &own.entry_id).await?)),
         None => None,
     };
     let input = NewContent {
         title: name,
         // Nobody sees it. Sites ask for the slug of the kind.
         slug: random_id(),
-        fields: last.as_ref().map(|last| last.fields.clone()).unwrap_or_default(),
+        fields: last.as_ref().map(|(_, last)| last.fields.clone()).unwrap_or_default(),
     };
     let mut record = texts.live.create_in(db, &actor, input).await?;
-    if let Some(last) = &last {
-        copy_translations(db, &last.id, &record.id).await?;
+    if let Some((own, last)) = &last {
+        // Of an earlier one, only what sites had counts as finished.
+        let finished = match status_of(own) {
+            PolicyStatus::Past => Some(kept_in(own)?),
+            _ => None,
+        };
+        copy_translations(db, &last.id, &record.id, finished.as_deref()).await?;
     }
     record = match request.fields {
         // Translations are older from now on if it says something else.

@@ -140,11 +140,13 @@ pub async fn retire_entry(db: &DatabaseTransaction, entry: &str) -> Result<(), C
 }
 
 /// Give an entry the translations of another one that says the same in the default
-/// language. Those that were older than that still are.
+/// language. Those that were older than that still are. If someone names the finished ones,
+/// nobody has declared the others complete yet.
 pub async fn copy_translations(
     db: &DatabaseTransaction,
     from: &str,
     to: &str,
+    finished: Option<&[String]>,
 ) -> Result<(), ContentError> {
     let (source, translations) = read(db, from).await?;
     let (entry, _) = read(db, to).await?;
@@ -153,6 +155,8 @@ pub async fn copy_translations(
         .into_iter()
         .map(|translation| content_translations::Model {
             source_revision: if translation.source_revision < old { now - 1 } else { now },
+            complete: translation.complete
+                && finished.is_none_or(|finished| finished.contains(&translation.locale)),
             ..translation
         })
         .collect();
