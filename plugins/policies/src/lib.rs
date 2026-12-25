@@ -6,6 +6,7 @@
 mod audit;
 mod kind;
 pub mod models;
+mod outline;
 mod policy;
 mod response;
 pub mod routes;
@@ -45,4 +46,5 @@ async fn initialize(db: DatabaseConnection) -> anyhow::Result<()> {
 }
 
 pub use models::{kinds, versions};
+pub use outline::{policy_outlines, PolicyOutline, VersionOutline};
 pub use policy::PolicyFields;

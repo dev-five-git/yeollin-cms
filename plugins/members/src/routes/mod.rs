@@ -1,3 +1,4 @@
-//! Everything here is for the site, mounted at `/api/members`.
+//! Members, mounted at `/api/members`. Sites use what is in [`public`].
 
+pub mod documents;
 pub mod public;

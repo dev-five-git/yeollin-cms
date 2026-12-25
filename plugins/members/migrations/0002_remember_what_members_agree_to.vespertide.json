@@ -1,0 +1,42 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/migration.schema.json",
+  "actions": [
+    {
+      "columns": [
+        {
+          "name": "kind_id",
+          "nullable": false,
+          "primary_key": true,
+          "type": "text"
+        },
+        {
+          "comment": "nothing, required, or optional",
+          "name": "asks",
+          "nullable": false,
+          "type": "text"
+        }
+      ],
+      "constraints": [],
+      "table": "documents",
+      "type": "create_table"
+    },
+    {
+      "columns": [
+        {
+          "comment": "The number can go to another version if this one is deleted",
+          "name": "version_id",
+          "nullable": false,
+          "primary_key": true,
+          "type": "text"
+        }
+      ],
+      "constraints": [],
+      "table": "quiet_versions",
+      "type": "create_table"
+    }
+  ],
+  "comment": "remember what members agree to",
+  "created_at": "2026-12-25T07:31:54Z",
+  "id": "2e3b01d5-93b4-4883-908d-9ff40183b5c7",
+  "version": 2
+}
