@@ -119,6 +119,8 @@ pub struct InquiryReply {
     /// Username.
     pub author: String,
     pub state: ReplyState,
+    /// Why the mail could not be sent, as the history of mails has it, such as `noAnswer`.
+    pub failure: Option<String>,
     pub created_at: String,
 }
 
@@ -126,6 +128,7 @@ impl From<replies::Model> for InquiryReply {
     fn from(own: replies::Model) -> Self {
         Self {
             state: ReplyState::of(&own),
+            failure: own.failure,
             created_at: own.created_at.to_rfc3339(),
             id: own.id,
             body: own.body,
@@ -444,6 +447,7 @@ pub(crate) mod tests {
                 state: Set(state.to_string()),
                 created_at: Set((chrono::Utc::now() + chrono::Duration::minutes(minutes)).into()),
                 sent_at: Set(None),
+                failure: Set(None),
             }
             .insert(self.db())
             .await
@@ -526,7 +530,13 @@ pub(crate) mod tests {
             // The other way round than their IDs.
             site.reply("group", &format!("{}", 9 - index), state, index).await;
         }
-        assert_eq!(site.search(looking_for("tour")).await.inquiries[0].mail_failed, failed);
+        let mark = async || site.search(looking_for("tour")).await.inquiries[0].mail_failed;
+        assert_eq!(mark().await, failed);
+        // Whoever ends it all the same has nothing left to do, until someone opens it again.
+        site.put("group", InquiryState::Done).await;
+        assert!(!mark().await);
+        site.put("group", InquiryState::Working).await;
+        assert_eq!(mark().await, failed);
     }
 
     #[tokio::test]

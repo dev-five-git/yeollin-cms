@@ -262,6 +262,12 @@
           "type": "text"
         },
         {
+          "comment": "Why the mail could not be sent, as the history of mails has it",
+          "name": "failure",
+          "nullable": true,
+          "type": "text"
+        },
+        {
           "default": "NOW()",
           "name": "created_at",
           "nullable": false,
@@ -279,7 +285,7 @@
     }
   ],
   "comment": "create inquiries",
-  "created_at": "2026-12-25T22:56:39Z",
-  "id": "fc44db58-ea2d-4832-8b49-56e0b7df859b",
+  "created_at": "2026-12-25T23:14:08Z",
+  "id": "ea94e9a0-282d-49ce-be47-7c14d7b6878f",
   "version": 1
 }

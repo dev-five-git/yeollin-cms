@@ -251,8 +251,9 @@ impl MailTemplates {
 pub enum MailOutcome {
     /// The server has taken it. Whether it arrived is not known.
     Sent,
-    /// Nobody tries it again, unless an administrator asks for that.
-    Failed,
+    /// Nobody tries it again, unless an administrator asks for that. With the reason, as the
+    /// history of mails has it, such as `noAnswer`.
+    Failed(&'static str),
     /// It had failed, and an administrator sends it again.
     Again,
 }

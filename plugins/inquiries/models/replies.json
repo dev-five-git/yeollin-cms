@@ -32,6 +32,12 @@
       "comment": "sending, sent, or failed"
     },
     {
+      "name": "failure",
+      "type": "text",
+      "nullable": true,
+      "comment": "Why the mail could not be sent, as the history of mails has it"
+    },
+    {
       "name": "created_at",
       "type": "timestamptz",
       "nullable": false,

@@ -187,7 +187,7 @@ pub(crate) async fn note(
             change.reason = Set(Some(failure.reason.name().to_string()));
             change.next_attempt_at = Set(next.map(Into::into));
             if next.is_none() {
-                outcome = Some(MailOutcome::Failed);
+                outcome = Some(MailOutcome::Failed(failure.reason.name()));
                 change.status = Set(MailStatus::Failed.name().to_string());
                 change.finished_at = Set(Some(now.into()));
                 if until.is_some() {
@@ -347,7 +347,7 @@ mod tests {
     #[rstest]
     #[case::sent("mail", None, "sent", "mail: Sent")]
     #[case::tried_again_later("mail", Some(false), "sending", "nothing")]
-    #[case::failed("mail", Some(true), "failed", "mail: Failed")]
+    #[case::failed("mail", Some(true), "failed", "mail: Failed(\"failed\")")]
     #[case::plugin_that_fails("fails", None, "sent", "nothing")]
     #[tokio::test]
     async fn plugins_hear_what_became_of_their_mails(

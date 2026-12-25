@@ -13,6 +13,8 @@ pub struct Model {
     pub author: String,
     /// sending, sent, or failed
     pub state: String,
+    /// Why the mail could not be sent, as the history of mails has it
+    pub failure: Option<String>,
     #[sea_orm(default_value = "NOW()")]
     pub created_at: DateTimeWithTimeZone,
     pub sent_at: Option<DateTimeWithTimeZone>,

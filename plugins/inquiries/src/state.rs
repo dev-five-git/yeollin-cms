@@ -137,15 +137,16 @@ pub(crate) fn hear<'a>(
         let Some(reply) = replies::Entity::find_by_id(reply).one(db).await? else {
             return Ok(());
         };
-        let (state, sent_at) = match outcome {
-            MailOutcome::Sent => (ReplyState::Sent, Some(Utc::now().into())),
-            MailOutcome::Failed => (ReplyState::Failed, None),
-            MailOutcome::Again => (ReplyState::Sending, None),
+        let (state, sent_at, failure) = match outcome {
+            MailOutcome::Sent => (ReplyState::Sent, Some(Utc::now().into()), None),
+            MailOutcome::Failed(reason) => (ReplyState::Failed, None, Some(reason.to_string())),
+            MailOutcome::Again => (ReplyState::Sending, None, None),
         };
         replies::Entity::update_many()
             .set(replies::ActiveModel {
                 state: Set(state.name().to_string()),
                 sent_at: Set(sent_at),
+                failure: Set(failure),
                 ..Default::default()
             })
             .filter(replies::Column::Id.eq(&reply.id))
@@ -155,10 +156,10 @@ pub(crate) fn hear<'a>(
         // that nobody got is no answer.
         match outcome {
             MailOutcome::Sent => Ok(()),
-            MailOutcome::Failed if is_last(db, &reply).await? => {
+            MailOutcome::Failed(_) if is_last(db, &reply).await? => {
                 change_to(db, &reply.entry_id, InquiryState::Working).await
             }
-            MailOutcome::Failed => Ok(()),
+            MailOutcome::Failed(_) => Ok(()),
             MailOutcome::Again => change_to(db, &reply.entry_id, InquiryState::Done).await,
         }
     })
@@ -241,6 +242,7 @@ mod tests {
             state: Set(ReplyState::Sending.name().to_string()),
             created_at: Set((Utc::now() + chrono::Duration::minutes(minutes)).into()),
             sent_at: Set(None),
+            failure: Set(None),
         })
         .exec_without_returning(db)
         .await
@@ -294,10 +296,10 @@ mod tests {
 
     #[rstest]
     #[case::sent(&[("a", MailOutcome::Sent)], "sent", "done")]
-    #[case::failed(&[("a", MailOutcome::Failed)], "failed", "working")]
-    #[case::sent_again(&[("a", MailOutcome::Failed), ("a", MailOutcome::Again)], "sending", "done")]
-    #[case::failed_after_another(&[("before", MailOutcome::Failed)], "sending", "done")]
-    #[case::of_something_deleted(&[("gone", MailOutcome::Failed)], "sending", "done")]
+    #[case::failed(&[("a", MailOutcome::Failed("noAnswer"))], "failed", "working")]
+    #[case::sent_again(&[("a", MailOutcome::Failed("noAnswer")), ("a", MailOutcome::Again)], "sending", "done")]
+    #[case::failed_after_another(&[("before", MailOutcome::Failed("noAnswer"))], "sending", "done")]
+    #[case::of_something_deleted(&[("gone", MailOutcome::Failed("noAnswer"))], "sending", "done")]
     #[tokio::test]
     async fn an_answer_that_nobody_got_opens_it_again(
         #[case] told: &[(&str, MailOutcome)],

@@ -77,7 +77,8 @@ pub struct InquiryRow {
     /// Without its middle.
     pub name: String,
     pub state: InquiryState,
-    /// Whether the mail with the last answer could not be sent.
+    /// Whether the mail with the last answer could not be sent, and someone has to do something
+    /// about it. Not once an administrator has ended the inquiry without that.
     pub mail_failed: bool,
     /// Username.
     pub assignee: Option<String>,
@@ -111,7 +112,8 @@ pub(crate) async fn rows(
             title: own.title.clone(),
             name: masked_name(&own.name),
             state: InquiryState::of(own),
-            mail_failed: failed.contains(own.id.as_str()),
+            mail_failed: InquiryState::of(own) != InquiryState::Done
+                && failed.contains(own.id.as_str()),
             assignee: own.assignee.clone(),
             created_at: own.created_at.to_rfc3339(),
         })

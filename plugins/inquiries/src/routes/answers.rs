@@ -175,9 +175,9 @@ pub async fn save_inquiry_draft(
 }
 
 /// Nobody can take back what was sent, so nothing waits for a server that is not there yet.
-async fn check_mail(events: &EventBus, mailer: Mailer, seal: &Seal) -> PluginResult<()> {
+fn check_mail(state: Option<MailState>) -> PluginResult<()> {
     let refuse = |code, message: &str| Err(PluginError::conflict(message).with_code(code));
-    match mailer.state(events.database(), seal).await? {
+    match state {
         Some(MailState::Ready) => Ok(()),
         Some(MailState::NeedsPassword) => {
             refuse("NO_PASSWORD", "Someone has to enter the password for mails again")
@@ -224,6 +224,8 @@ pub async fn send_inquiry_answer(
 ) -> Result<Json<AnswerResponse>, PluginError> {
     current.require_staff()?;
     checked(&request.body, true)?;
+    // Before the transaction, which may have the only connection there is.
+    let mail_state = mailer.state(events.database(), &seal).await?;
     let mut transaction = events.begin().await?;
     let db = transaction.connection();
     let entry = find(db, &request.inquiry_id).await?;
@@ -247,7 +249,7 @@ pub async fn send_inquiry_answer(
     if entry.draft_revision != request.draft_revision {
         return answer(db, &entry.id, AnswerOutcome::DraftChanged).await;
     }
-    check_mail(&events, mailer, &seal).await?;
+    check_mail(mail_state)?;
 
     let id = random_id();
     replies::ActiveModel {
@@ -258,6 +260,7 @@ pub async fn send_inquiry_answer(
         state: Set(ReplyState::Sending.name().to_string()),
         created_at: Set(Utc::now().into()),
         sent_at: Set(None),
+        failure: Set(None),
     }
     .insert(db)
     .await?;
@@ -287,6 +290,7 @@ pub async fn send_inquiry_answer_again(
     if let Some(body) = &request.body {
         checked(body, true)?;
     }
+    let mail_state = mailer.state(events.database(), &seal).await?;
     let mut transaction = events.begin().await?;
     let db = transaction.connection();
     let gone = || PluginError::not_found("Answer not found").with_code("UNKNOWN_ANSWER");
@@ -300,13 +304,14 @@ pub async fn send_inquiry_answer_again(
         };
         return answer(db, &own.entry_id, outcome).await;
     }
-    check_mail(&events, mailer, &seal).await?;
+    check_mail(mail_state)?;
     let entry = find(db, &own.entry_id).await?;
     let change = replies::ActiveModel {
         body: Set(body.as_html().to_string()),
         author: Set(current.sub.clone()),
         state: Set(ReplyState::Sending.name().to_string()),
         created_at: Set(Utc::now().into()),
+        failure: Set(None),
         ..Default::default()
     };
     let one = replies::Entity::update_many().set(change).filter(replies::Column::Id.eq(&id));
@@ -321,7 +326,7 @@ pub async fn send_inquiry_answer_again(
 #[cfg(test)]
 mod tests {
     use rstest::rstest;
-    use sea_orm::DatabaseTransaction;
+    use sea_orm::{DatabaseConnection, DatabaseTransaction};
     use yeollin_plugin::{yeollin_core::requested_as, MailCarrier, MailOutcome};
 
     use super::*;
@@ -330,7 +335,7 @@ mod tests {
     const NUMBER: &str = "0b6f0b1e-7d0c-4f8e";
 
     /// Writes each mail into the notes, where the test finds it.
-    fn mailer(state: MailState) -> Mailer {
+    fn mailer() -> Mailer {
         fn take<'a>(
             db: &'a DatabaseTransaction,
             mail: Mail,
@@ -354,13 +359,30 @@ mod tests {
                 Ok(())
             })
         }
-        let state = match state {
-            MailState::Ready => |_: &_, _: &_| -> std::pin::Pin<Box<dyn std::future::Future<Output = PluginResult<MailState>> + Send>> { Box::pin(async { Ok(MailState::Ready) }) },
-            MailState::NotSetUp => |_: &_, _: &_| -> std::pin::Pin<Box<dyn std::future::Future<Output = PluginResult<MailState>> + Send>> { Box::pin(async { Ok(MailState::NotSetUp) }) },
-            MailState::NeedsPassword => |_: &_, _: &_| -> std::pin::Pin<Box<dyn std::future::Future<Output = PluginResult<MailState>> + Send>> { Box::pin(async { Ok(MailState::NeedsPassword) }) },
-        };
-        let forget = |_: &_, _: &_| -> std::pin::Pin<Box<dyn std::future::Future<Output = PluginResult<()>> + Send>> { Box::pin(async { Ok(()) }) };
-        Mailer::new(Some(MailCarrier { take, forget, state }))
+        /// Asks the database like the real one, which waits forever inside of a transaction.
+        fn tell<'a>(
+            db: &'a DatabaseConnection,
+            seal: &'a Seal,
+        ) -> std::pin::Pin<Box<dyn std::future::Future<Output = PluginResult<MailState>> + Send + 'a>>
+        {
+            let _ = seal;
+            Box::pin(async move {
+                let own = notes::Entity::find().filter(notes::Column::Author.eq("state"));
+                Ok(match own.one(db).await?.map(|own| own.text).as_deref() {
+                    Some("none") => MailState::NotSetUp,
+                    Some("password") => MailState::NeedsPassword,
+                    _ => MailState::Ready,
+                })
+            })
+        }
+        fn forget<'a>(
+            _: &'a DatabaseTransaction,
+            _: &'a str,
+        ) -> std::pin::Pin<Box<dyn std::future::Future<Output = PluginResult<()>> + Send + 'a>>
+        {
+            Box::pin(async { Ok(()) })
+        }
+        Mailer::new(Some(MailCarrier { take, forget, state: tell }))
     }
 
     fn who(name: &str) -> Extension<CurrentUser> {
@@ -397,7 +419,27 @@ mod tests {
                 last_reply_id: last.map(String::from),
             };
             let (events, seal) = (Extension(self.events.clone()), Extension(Seal::default()));
-            let mailer = Extension(mailer(state));
+            let own = match state {
+                MailState::Ready => "ready",
+                MailState::NotSetUp => "none",
+                MailState::NeedsPassword => "password",
+            };
+            notes::Entity::delete_many()
+                .filter(notes::Column::Author.eq("state"))
+                .exec(self.db())
+                .await
+                .unwrap();
+            notes::ActiveModel {
+                entry_id: Set("none".to_string()),
+                author: Set("state".to_string()),
+                text: Set(own.to_string()),
+                created_at: Set(Utc::now().into()),
+                ..Default::default()
+            }
+            .insert(self.db())
+            .await
+            .unwrap();
+            let mailer = Extension(mailer());
             Ok(send_inquiry_answer(events, mailer, seal, who(name), Json(request)).await?.0)
         }
 
@@ -408,7 +450,7 @@ mod tests {
         async fn send_again(&self, id: &str, text: Option<&str>) -> AnswerResponse {
             let request = SendAgainRequest { body: text.map(RichText::from_html) };
             let (events, seal) = (Extension(self.events.clone()), Extension(Seal::default()));
-            let (mailer, id) = (Extension(mailer(MailState::Ready)), Path(id.to_string()));
+            let (mailer, id) = (Extension(mailer()), Path(id.to_string()));
             let sent = send_inquiry_answer_again(events, mailer, seal, who("lee"), id, Json(request));
             sent.await.unwrap().0
         }
@@ -420,7 +462,8 @@ mod tests {
         }
 
         async fn mails(&self) -> Vec<String> {
-            let all = notes::Entity::find().order_by_asc(notes::Column::Id).all(self.db()).await;
+            let mails = notes::Entity::find().filter(notes::Column::Author.starts_with("mail"));
+            let all = mails.order_by_asc(notes::Column::Id).all(self.db()).await;
             all.unwrap().into_iter().map(|own| format!("{}: {}", own.author, own.text)).collect()
         }
     }
@@ -503,7 +546,9 @@ mod tests {
         let early = site.send_again(id, Some(&html("다른 글"))).await;
         assert_eq!(early.outcome, AnswerOutcome::AlreadySent);
 
-        site.mail_ends(id, MailOutcome::Failed).await;
+        site.mail_ends(id, MailOutcome::Failed("noAnswer")).await;
+        let failed = site.open("group").await.unwrap();
+        assert_eq!(failed.replies[0].failure.as_deref(), Some("noAnswer"));
         let other = site.send("kim", &html("추가"), 0, Some(id)).await;
         assert_eq!((other.outcome, other.state), (AnswerOutcome::LastFailed, InquiryState::Working));
 
@@ -512,6 +557,7 @@ mod tests {
         assert_eq!((again.outcome, again.state), (AnswerOutcome::Done, InquiryState::Done));
         assert_eq!(again.replies.len(), 1);
         let own = &again.replies[0];
+        assert_eq!(own.failure, None);
         assert_eq!((own.body.as_str(), own.author.as_str()), (html(sent).as_str(), "lee"));
         assert_eq!(site.mails().await.len(), 2);
         // Once more, as only the answer got lost.
