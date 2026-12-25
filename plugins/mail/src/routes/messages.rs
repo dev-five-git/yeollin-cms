@@ -11,8 +11,8 @@ use serde::{Deserialize, Serialize};
 use site::Clock;
 use vespera::Schema;
 use yeollin_plugin::{
-    masked_email, Authorize, CurrentUser, EventBus, MailOutcome, MailTemplates, PluginError, Seal,
-    WidgetText,
+    masked_email, Authorize, CurrentUser, EventBus, MailOutcome, MailTemplate, MailTemplates,
+    PluginError, Seal, WidgetText,
 };
 
 use crate::{
@@ -62,6 +62,14 @@ pub enum NotAgain {
     TooLate,
 }
 
+#[derive(Debug, PartialEq, Eq, Serialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub struct Elsewhere {
+    pub text: WidgetText,
+    /// Page of the admin.
+    pub page: String,
+}
+
 #[derive(Debug, Serialize, Schema)]
 #[serde(rename_all = "camelCase")]
 pub struct MailResponse {
@@ -76,6 +84,9 @@ pub struct MailResponse {
     pub reason: Option<Reason>,
     /// Why it stays as it is, for those that failed.
     pub not_again: Option<NotAgain>,
+    /// Where to send it again if not here, or where someone has done so. Goes before
+    /// `notAgain`.
+    pub elsewhere: Option<Elsewhere>,
     pub created_at: String,
 }
 
@@ -99,6 +110,18 @@ pub struct SearchMailsResponse {
 fn shown(message: messages::Model, all: &MailTemplates) -> MailResponse {
     let status = MailStatus::of(&message);
     let gone = status == MailStatus::Failed && message.values.is_none();
+    let elsewhere = all
+        .get(&message.template)
+        .and_then(MailTemplate::again_at)
+        .zip(message.person.as_deref())
+        .and_then(|(place, person)| {
+            let text = match status {
+                MailStatus::Replaced => &place.replaced,
+                MailStatus::Failed if gone => &place.possible,
+                _ => return None,
+            };
+            Some(Elsewhere { text: text.clone(), page: format!("{}{person}", place.page) })
+        });
     MailResponse {
         recipient: masked_email(&message.recipient),
         template: all.get(&message.template).map(|template| template.title().clone()),
@@ -109,6 +132,7 @@ fn shown(message: messages::Model, all: &MailTemplates) -> MailResponse {
             Some(_) => NotAgain::Expired,
             None => NotAgain::TooLate,
         }),
+        elsewhere,
         created_at: message.created_at.to_rfc3339(),
         id: message.id,
     }
@@ -230,8 +254,51 @@ pub async fn send_mail_again(
 #[cfg(test)]
 mod tests {
     use rstest::rstest;
+    use yeollin_plugin::{AgainAt, FirstWords};
 
     use super::*;
+
+    #[rstest]
+    #[case::can_be_sent_here("failed", true, "reply", None)]
+    #[case::text_is_gone_here("failed", false, "reply", Some("possible"))]
+    #[case::someone_has_done_so("replaced", false, "reply", Some("replaced"))]
+    #[case::sent("sent", false, "reply", None)]
+    #[case::only_from_here("failed", false, "alert", None)]
+    fn the_history_leads_to_where_a_mail_is_sent_again(
+        #[case] status: &str,
+        #[case] has_text: bool,
+        #[case] template: &str,
+        #[case] expected: Option<&str>,
+    ) {
+        let text = |own: &str| WidgetText::new(own, own);
+        let words = FirstWords { subject: "", body: "" };
+        let new = |name| MailTemplate::new(name, text(name), text(name), words, words);
+        let place = AgainAt {
+            page: "/letters?id=",
+            replaced: text("replaced"),
+            possible: text("possible"),
+        };
+        let all = MailTemplates::new(vec![new("reply").sent_again_at(place), new("alert")]);
+        let message = messages::Model {
+            id: "mail".to_string(),
+            template: template.to_string(),
+            recipient: "skylark@example.com".to_string(),
+            person: Some("letter".to_string()),
+            about: Some("answer".to_string()),
+            locale: None,
+            values: has_text.then(|| serde_json::json!([])),
+            status: status.to_string(),
+            attempts: 1,
+            reason: None,
+            next_attempt_at: None,
+            useful_until: None,
+            created_at: chrono::Utc::now().into(),
+            finished_at: None,
+        };
+        let page = "/letters?id=letter".to_string();
+        let expected = expected.map(|own| Elsewhere { text: text(own), page });
+        assert_eq!(shown(message, &all).elsewhere, expected);
+    }
 
     #[rstest]
     #[case::left_out(None, None, 30)]

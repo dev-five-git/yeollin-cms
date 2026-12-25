@@ -90,6 +90,19 @@ pub struct MailTemplate {
     values: Vec<MailValue>,
     in_default_language: bool,
     hears: Option<HearOfMail>,
+    again_at: Option<AgainAt>,
+}
+
+/// Where a plugin lets people send its mails again, such as with another text. It hands in a
+/// new one with the same `about` then.
+#[derive(Clone, Debug)]
+pub struct AgainAt {
+    /// A page of the admin. The `person` of the mail follows, as in `/forms?id=`.
+    pub page: &'static str,
+    /// What the history of mails says of one that failed, and that another has replaced.
+    pub replaced: WidgetText,
+    /// What it says once the text is gone there, but not at the plugin.
+    pub possible: WidgetText,
 }
 
 impl MailTemplate {
@@ -111,7 +124,20 @@ impl MailTemplate {
             values: vec![],
             in_default_language: false,
             hears: None,
+            again_at: None,
         }
+    }
+
+    /// Let the history of mails lead to where people send these again.
+    #[must_use]
+    pub fn sent_again_at(mut self, place: AgainAt) -> Self {
+        self.again_at = Some(place);
+        self
+    }
+
+    /// See [`Self::sent_again_at()`].
+    pub fn again_at(&self) -> Option<&AgainAt> {
+        self.again_at.as_ref()
     }
 
     /// Hear what becomes of each of these mails that has an `about`.
