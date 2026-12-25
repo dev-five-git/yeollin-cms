@@ -22,11 +22,13 @@ const TEXT = {
   },
 }
 
+interface PeriodChange {
+  after: FormPeriod
+  before: FormPeriod
+}
+
 /** Such as 응답 보관 기간 3개월 → 1년. */
-function periodNote(
-  { after, before }: { after: FormPeriod; before: FormPeriod },
-  locale: Locale,
-) {
+function periodNote({ after, before }: PeriodChange, locale: Locale) {
   const { label, ofSiteShort } = formText(locale).period
   const nameOf = ({ months, ofSite }: FormPeriod) =>
     ofSite ? ofSiteShort : retentionName(months, locale)
@@ -47,18 +49,14 @@ export const activity: PluginActivity = {
         return on(text.response, numbered)
       case 'forms.submissions-exported':
         return file(on(text.response, string(payload.formName)))
-      case 'forms.changed':
-        return on(text.form, string(payload.name), [
-          payload.enabled ? text.open : text.closed,
-          ...(payload.period
-            ? [
-                periodNote(
-                  payload.period as { after: FormPeriod; before: FormPeriod },
-                  locale,
-                ),
-              ]
-            : []),
-        ])
+      case 'forms.changed': {
+        const state = payload.enabled ? text.open : text.closed
+        const period = payload.period as PeriodChange | undefined
+        if (!period) return on(text.form, string(payload.name), [state])
+        const note = periodNote(period, locale)
+        // The list has no room for both.
+        return on(text.form, string(payload.name), [note, state], note)
+      }
       case 'forms.deleted':
         return on(text.form, string(payload.name))
     }
