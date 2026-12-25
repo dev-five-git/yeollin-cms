@@ -54,6 +54,8 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Added
 
+- An application can live in a repository of its own and take the framework and its plugins from git. `yeollin plugin add <name>` adds a plugin of the framework from the same place as `yeollin-app`, `yeollin plugin doctor` knows such plugins, and `yeollin init` finds the types of the project it runs in. See [Your own repository](docs/your-own-repository.md).
+- `yeollin dev` passes on what you save in `ui/` and `app/` of a plugin. Only the pages of the application itself did so before.
 - `adminOnly` in `route.meta.json` hides one entry of the menu from standard administrators and refuses them on its pages, in a section that they otherwise use. The *Mails* pages have it.
 - Every page of the admin has a title of its own in the tab of the browser, with the name of the site and in the language of the admin. Search engines are asked to leave the admin out. The icon of the tab is the first character of the site, also if it has a logo.
 - **The *Webhooks* page follows the design**, in Korean and English: what each webhook asks for, its latest delivery, a switch that applies at once, and the deliveries of the one that is chosen. The page can make up a signing secret. Events of plugins that an application leaves out do not show, and stay chosen in case they come back.
@@ -188,6 +190,9 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Fixed
 
+- The routes of a plugin that `yeollin init` creates are at `/api/<name>`. They were at `/api/<name>/api/<name>`. The example route also asks for a role now, and the created files pass the lint rules.
+- `yeollin plugin add` keeps the order of the plugins, which people see in the menu, instead of sorting them.
+- `yeollin dev` ends when one of its servers does, instead of hanging.
 - The reason why something cannot be sent again no longer covers the buttons above. It only comes up for the mouse and the keyboard, in the history of webhooks too.
 - The activity log calls what people did with the order, categories, and positions of banners, popups, FAQs, and policies by its name, such as *Changed*, instead of *Other*, and finds it by that.
 - A menu in which nobody can choose anything closes with Esc.

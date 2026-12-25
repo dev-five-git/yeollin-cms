@@ -29,6 +29,8 @@ pub enum PluginCommand {
 #[derive(Args)]
 pub struct AddArgs {
     /// Plugin crate name, for example `media-library`
+    ///
+    /// Without a crate in `plugins/`, it is taken from where `yeollin-app` comes from.
     pub name: String,
 
     /// Application directory (default: current directory)
@@ -55,7 +57,10 @@ struct Registration {
     app_dir: PathBuf,
     manifest: PathBuf,
     main_rs: PathBuf,
-    /// Crate names declared as path dependencies pointing into `plugins/`
+    /// Names of every declared dependency
+    declared: Vec<String>,
+    /// Those that are plugins: crates in `plugins/`, and what comes from the git
+    /// repository of `yeollin-app`
     dependencies: Vec<String>,
     /// Module idents listed in `yeollin_app! { plugins: [...] }`
     listed: Vec<String>,
@@ -105,22 +110,37 @@ async fn read_registration(app_dir: PathBuf) -> Result<Registration> {
         .with_context(|| format!("reading {}", manifest.display()))?;
     let document: toml_edit::DocumentMut = manifest_raw.parse()?;
 
-    let dependencies = document
-        .get("dependencies")
-        .and_then(|deps| deps.as_table_like())
-        .map(|deps| {
-            deps.iter()
-                .filter(|(_, value)| {
-                    value
-                        .as_table_like()
-                        .and_then(|entry| entry.get("path"))
-                        .and_then(|path| path.as_str())
-                        .is_some_and(|path| path.replace('\\', "/").contains("/plugins/"))
-                })
-                .map(|(name, _)| name.to_string())
-                .collect()
-        })
+    let root = workspace_root(&app_dir)
+        .and_then(|root| Ok(std::fs::read_to_string(root.join("Cargo.toml"))?.parse()?))
         .unwrap_or_default();
+    let framework = document
+        .get("dependencies")
+        .and_then(|deps| deps.get("yeollin-app"))
+        .and_then(|entry| git_source("yeollin-app", entry, &root));
+
+    let mut declared = vec![];
+    let mut dependencies = vec![];
+    if let Some(deps) = document.get("dependencies").and_then(|deps| deps.as_table_like()) {
+        for (name, value) in deps.iter() {
+            declared.push(name.to_string());
+            let is_local = value
+                .get("path")
+                .and_then(|path| path.as_str())
+                .is_some_and(|path| path.replace('\\', "/").contains("/plugins/"));
+            let comes_along = !name.starts_with("yeollin-")
+                && git_source(name, value, &root)
+                    .zip(framework.as_ref())
+                    .is_some_and(|(own, framework)| {
+                        let address = |source: &toml_edit::InlineTable| {
+                            source.get("git").and_then(|git| git.as_str().map(str::to_string))
+                        };
+                        address(&own) == address(framework)
+                    });
+            if is_local || comes_along {
+                dependencies.push(name.to_string());
+            }
+        }
+    }
 
     let listed = match fs::read_to_string(&main_rs).await {
         Ok(source) => parse_plugin_list(&source),
@@ -131,9 +151,32 @@ async fn read_registration(app_dir: PathBuf) -> Result<Registration> {
         app_dir,
         manifest,
         main_rs,
+        declared,
         dependencies,
         listed,
     })
+}
+
+/// Where a dependency comes from if that is a git repository, also when the workspace says so.
+fn git_source(
+    name: &str,
+    entry: &toml_edit::Item,
+    root: &toml_edit::DocumentMut,
+) -> Option<toml_edit::InlineTable> {
+    let is_shared = entry.get("workspace").and_then(|own| own.as_bool()) == Some(true);
+    let entry = match is_shared {
+        true => root.get("workspace")?.get("dependencies")?.get(name)?,
+        false => entry,
+    };
+    let entry = entry.as_table_like()?;
+    entry.get("git")?;
+    let mut source = toml_edit::InlineTable::new();
+    for key in ["git", "branch", "tag", "rev"] {
+        if let Some(value) = entry.get(key).and_then(|value| value.as_str()) {
+            source.insert(key, value.into());
+        }
+    }
+    Some(source)
 }
 
 /// Extract the idents from `yeollin_app! { plugins: [a, b] }`.
@@ -176,22 +219,12 @@ fn replace_plugin_list(source: &str, entries: &[String]) -> Option<String> {
 async fn add(args: AddArgs) -> Result<()> {
     let app_dir = resolve_app_dir(args.app)?;
     let root = workspace_root(&app_dir)?;
-    let plugin_dir = root.join("plugins").join(&args.name);
-
-    if !plugin_dir.join("Cargo.toml").is_file() {
-        anyhow::bail!(
-            "no plugin crate at {}. Create it first with `yeollin init {}`.",
-            plugin_dir.display(),
-            args.name
-        );
-    }
-
     let registration = read_registration(app_dir).await?;
     let ident = to_ident(&args.name);
 
     let mut changed = false;
 
-    if registration.dependencies.contains(&args.name) {
+    if registration.declared.contains(&args.name) {
         info!(plugin = %args.name, "Already a dependency");
     } else {
         add_dependency(&registration, &root, &args.name).await?;
@@ -218,9 +251,23 @@ async fn add_dependency(registration: &Registration, root: &Path, name: &str) ->
     let raw = fs::read_to_string(&registration.manifest).await?;
     let mut document: toml_edit::DocumentMut = raw.parse()?;
 
-    let relative = relative_plugin_path(&registration.app_dir, root, name);
-    let mut entry = toml_edit::InlineTable::new();
-    entry.insert("path", relative.into());
+    let plugin_dir = root.join("plugins").join(name);
+    let entry = if plugin_dir.join("Cargo.toml").is_file() {
+        let relative = relative_plugin_path(&registration.app_dir, root, name);
+        toml_edit::InlineTable::from_iter([("path", relative)])
+    } else {
+        let workspace = fs::read_to_string(root.join("Cargo.toml")).await?.parse()?;
+        document
+            .get("dependencies")
+            .and_then(|deps| deps.get("yeollin-app"))
+            .and_then(|entry| git_source("yeollin-app", entry, &workspace))
+            .with_context(|| {
+                format!(
+                    "no plugin crate at {}. Create it first with `yeollin init {name}`.",
+                    plugin_dir.display()
+                )
+            })?
+    };
 
     document["dependencies"][name] = toml_edit::value(entry);
 
@@ -253,9 +300,8 @@ async fn add_to_plugin_list(registration: &Registration, ident: &str) -> Result<
         );
     }
 
+    // Not sorted: people see the plugins in this order.
     entries.push(ident.to_string());
-    entries.sort();
-    entries.dedup();
 
     let updated = replace_plugin_list(&source, &entries).with_context(|| {
         format!(
@@ -289,7 +335,7 @@ async fn doctor(args: DoctorArgs) -> Result<()> {
     for ident in &registration.listed {
         let expected = ident.replace('_', "-");
         if !registration
-            .dependencies
+            .declared
             .iter()
             .any(|name| to_ident(name) == *ident)
         {
@@ -322,7 +368,68 @@ async fn doctor(args: DoctorArgs) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_plugin_list, replace_plugin_list, to_ident};
+    use super::{add, doctor, parse_plugin_list, replace_plugin_list, to_ident, AddArgs, DoctorArgs};
+
+    /// An application in a repository of its own, which gets the framework from git.
+    fn outside_project(shared: bool) -> tempfile::TempDir {
+        let root = tempfile::tempdir().unwrap();
+        let git = r#"{ git = "https://example.com/cms", branch = "main" }"#;
+        let write = |path: &str, content: &str| {
+            let path = root.path().join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, content).unwrap();
+        };
+        write(
+            "Cargo.toml",
+            &format!("[workspace]\nmembers = [\"apps/admin\"]\n[workspace.dependencies]\nyeollin-app = {git}\nsite = {git}\n"),
+        );
+        let own = if shared { "{ workspace = true }" } else { git };
+        write(
+            "apps/admin/Cargo.toml",
+            &format!("[package]\nname = \"admin\"\n[dependencies]\nserde = \"1\"\nyeollin-app = {own}\nsite = {own}\nauth = {git}\n"),
+        );
+        write("apps/admin/src/main.rs", "yeollin_app! { plugins: [site, auth] }");
+        write("plugins/orders/Cargo.toml", "[package]\nname = \"orders\"\n");
+        root
+    }
+
+    #[rstest::rstest]
+    #[case::declared_in_the_application(false)]
+    #[case::declared_in_the_workspace(true)]
+    #[tokio::test]
+    async fn plugins_can_come_from_the_repository_of_the_framework(#[case] shared: bool) {
+        let root = outside_project(shared);
+        let app = Some(root.path().join("apps/admin"));
+        let check = || doctor(DoctorArgs { app: app.clone() });
+        check().await.unwrap();
+
+        for name in ["orders", "audit-log", "audit-log"] {
+            add(AddArgs { name: name.to_string(), app: app.clone() }).await.unwrap();
+        }
+        check().await.unwrap();
+        let read = |path: &str| std::fs::read_to_string(root.path().join("apps/admin").join(path)).unwrap();
+        let manifest = read("Cargo.toml");
+        for line in [
+            r#"orders = { path = "../../plugins/orders" }"#,
+            r#"audit-log = { git = "https://example.com/cms", branch = "main" }"#,
+        ] {
+            assert!(manifest.contains(line), "{line} is not in {manifest}");
+        }
+        // In the order in which people see them.
+        assert_eq!(parse_plugin_list(&read("src/main.rs")), ["site", "auth", "orders", "audit_log"]);
+
+        std::fs::write(root.path().join("apps/admin/src/main.rs"), "yeollin_app! { plugins: [site, orders, audit_log] }").unwrap();
+        assert!(check().await.is_err(), "`auth` would be left out");
+    }
+
+    #[tokio::test]
+    async fn a_plugin_that_is_nowhere_is_refused() {
+        let root = outside_project(false);
+        let app = root.path().join("apps/admin");
+        std::fs::write(app.join("Cargo.toml"), "[package]\nname = \"admin\"\n[dependencies]\nyeollin-app = { path = \"../../crates/app\" }\n").unwrap();
+        let refused = add(AddArgs { name: "nowhere".to_string(), app: Some(app) }).await;
+        assert!(refused.unwrap_err().to_string().contains("yeollin init nowhere"));
+    }
 
     const SOURCE: &str = r#"
     let app = yeollin::yeollin_app! {

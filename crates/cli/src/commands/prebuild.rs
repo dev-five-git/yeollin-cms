@@ -1095,21 +1095,16 @@ async fn copy_plugin_frontends(
                     let dir_name = entry.file_name();
                     let dir_name_str = dir_name.to_str().unwrap_or("");
 
-                    // As the routes are found: a group adds nothing to the address,
-                    // and the settings page was copied above.
-                    let dest = match dir_name_str {
-                        HOME_DIR if own_home => continue,
-                        HOME_DIR => match home.replace(name) {
-                            Some(other) => anyhow::bail!(
-                                "the plugins `{other}` and `{name}` both bring the first page of the admin"
-                            ),
-                            None => auth_dir.clone(),
-                        },
-                        "settings" => continue,
-                        hidden if hidden.starts_with(['.', '_']) => continue,
-                        group if group.starts_with('(') && group.ends_with(')') => dest_base.clone(),
-                        page => dest_base.join(page),
+                    let Some(dest) = page_dir(&auth_dir, name, dir_name_str, own_home) else {
+                        continue;
                     };
+                    if dir_name_str == HOME_DIR {
+                        if let Some(other) = home.replace(name) {
+                            anyhow::bail!(
+                                "the plugins `{other}` and `{name}` both bring the first page of the admin"
+                            );
+                        }
+                    }
                     copy_dir_contents_parallel(&entry_path, &dest).await?;
                     info!("Copied plugin frontend: {} from {}", name, dir_name_str);
                     copied_any = true;
@@ -1129,6 +1124,42 @@ async fn copy_plugin_frontends(
     }
 
     Ok(copied_any)
+}
+
+/// Where a directory in the `app/` of a plugin goes, as the routes are found.
+///
+/// A group adds nothing to the address, and the settings page is copied by itself.
+fn page_dir(auth_dir: &Path, plugin: &str, dir_name: &str, own_home: bool) -> Option<PathBuf> {
+    match dir_name {
+        HOME_DIR => (!own_home).then(|| auth_dir.to_path_buf()),
+        "settings" => None,
+        hidden if hidden.starts_with(['.', '_']) => None,
+        group if group.starts_with('(') && group.ends_with(')') => Some(auth_dir.join(plugin)),
+        page => Some(auth_dir.join(plugin).join(page)),
+    }
+}
+
+/// Where prebuild has copied a file of a plugin to, if it copies it.
+pub fn copied_to(output_dir: &Path, envelope: &ExportEnvelope, file: &Path) -> Option<PathBuf> {
+    let own_home = envelope
+        .routes
+        .iter()
+        .any(|route| route.path == "/" && route.plugin.is_none());
+    let src_dir = output_dir.join("src");
+    envelope.plugins.iter().find_map(|plugin| {
+        let app_dir = Path::new(plugin.frontend_path.as_deref()?);
+        if let Ok(rest) = file.strip_prefix(app_dir.parent()?.join("ui")) {
+            return Some(src_dir.join("plugins").join(&plugin.name).join(rest));
+        }
+        let mut rest = file.strip_prefix(app_dir).ok()?.components();
+        let first = rest.next()?.as_os_str().to_str()?;
+        let auth_dir = src_dir.join("app").join("(auth)");
+        let dir = match first {
+            "settings" => auth_dir.join(&plugin.name).join("settings"),
+            other => page_dir(&auth_dir, &plugin.name, other, own_home)?,
+        };
+        Some(dir.join(rest))
+    })
 }
 
 /// Copy the settings page that a plugin brings itself.
@@ -1367,6 +1398,32 @@ async fn copy_dir_recursive_parallel(src: PathBuf, dst: PathBuf) -> Result<()> {
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod copy_tests {
+    use super::{copied_to, parse_export_envelope};
+    use std::path::Path;
+    use yeollin_core::EXPORT_SCHEMA_VERSION;
+
+    #[rstest::rstest]
+    #[case("/w/plugins/memo/ui/lib/api.ts", Some("src/plugins/memo/lib/api.ts"))]
+    #[case("/w/plugins/memo/app/(memo)/page.tsx", Some("src/app/(auth)/memo/page.tsx"))]
+    #[case("/w/plugins/memo/app/archive/page.tsx", Some("src/app/(auth)/memo/archive/page.tsx"))]
+    #[case("/w/plugins/memo/app/settings/page.tsx", Some("src/app/(auth)/memo/settings/page.tsx"))]
+    #[case("/w/plugins/memo/app/home/page.tsx", Some("src/app/(auth)/page.tsx"))]
+    #[case("/w/plugins/memo/app/_notes/page.tsx", None)]
+    #[case("/w/plugins/memo/src/lib.rs", None)]
+    #[case("/w/plugins/other/ui/api.ts", None)]
+    fn a_saved_file_is_found_again(#[case] file: &str, #[case] copy: Option<&str>) {
+        let envelope = parse_export_envelope(&format!(
+            r#"{{"schemaVersion":{EXPORT_SCHEMA_VERSION},"plugins":[{{"name":"memo","version":"0.1.0","frontend_path":"/w/plugins/memo/app"}}],"menus":[],"routes":[]}}"#
+        ))
+        .unwrap();
+        let out = Path::new("/out");
+
+        assert_eq!(copied_to(out, &envelope, Path::new(file)), copy.map(|copy| out.join(copy)));
+    }
 }
 
 #[cfg(test)]

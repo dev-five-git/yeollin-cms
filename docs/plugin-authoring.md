@@ -9,6 +9,7 @@ This guide walks through `plugins/example-memo-plugin`, the reference full-stack
 plugin, end to end.
 
 See also: [Getting started](getting-started.md),
+[Your own repository](your-own-repository.md),
 [Deployment and security](deployment-and-security.md),
 [Architecture overview](architecture.md),
 and the [README](../README.md).
@@ -1579,7 +1580,8 @@ discovered at compile time. The host application must declare it in two places,
 and half a registration either fails to compile or silently omits the plugin's
 routes and migrations. `plugin add` makes both edits and is a no-op when re-run;
 `plugin doctor` reports a plugin declared on only one side and exits non-zero, so
-it can gate CI.
+it can gate CI. A plugin without a crate in `plugins/` is taken from the git repository that
+`yeollin-app` comes from, see [Your own repository](your-own-repository.md).
 
 Both edits are shown below, since you will read them in existing applications.
 

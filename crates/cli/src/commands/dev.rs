@@ -8,7 +8,7 @@
 use anyhow::{Context, Result};
 use clap::Args;
 use notify::{event::ModifyKind, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::mpsc;
 use tokio::process::{Child, Command};
@@ -18,7 +18,7 @@ use yeollin_core::ExportEnvelope;
 
 use super::bun_command;
 use super::prebuild::{
-    detect_crate_dir, detect_current_app, export_metadata, find_binary_path, run_prebuild,
+    copied_to, detect_crate_dir, detect_current_app, export_metadata, find_binary_path, run_prebuild,
     AppFrontend,
 };
 
@@ -319,6 +319,42 @@ async fn start_rust_server(
     Ok(cargo_cmd.spawn()?)
 }
 
+/// Directories with the pages and screens of the plugins.
+///
+/// Those of plugins that Cargo has downloaded do not change.
+fn plugin_dirs(metadata: Option<&ExportEnvelope>) -> Vec<PathBuf> {
+    let downloads = std::env::var_os("CARGO_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::home_dir().map(|home| home.join(".cargo")));
+    metadata
+        .into_iter()
+        .flat_map(|envelope| &envelope.plugins)
+        .filter_map(|plugin| plugin.frontend_path.as_deref())
+        .map(PathBuf::from)
+        .filter(|app| !downloads.as_ref().is_some_and(|downloads| app.starts_with(downloads)))
+        .flat_map(|app| [app.with_file_name("ui"), app])
+        .filter(|dir| dir.is_dir())
+        .collect()
+}
+
+/// Copy a file of a plugin again after someone has saved it, for the browser to update.
+///
+/// `false` if it is new or gone, as pages and imports depend on which files there are.
+fn copy_saved(output_dir: &Path, metadata: Option<&ExportEnvelope>, file: &Path) -> Result<bool> {
+    let Some(copy) = metadata.and_then(|envelope| copied_to(output_dir, envelope, file)) else {
+        return Ok(false);
+    };
+    if !file.is_file() || !copy.is_file() {
+        return Ok(false);
+    }
+    let saved = std::fs::read(file)?;
+    if saved != std::fs::read(&copy)? {
+        std::fs::write(&copy, saved)?;
+        info!("Updated {}", file.display());
+    }
+    Ok(true)
+}
+
 /// Watch app/ directory for file structure changes and update proxy files
 async fn run_file_watcher(
     frontend: AppFrontend,
@@ -342,6 +378,11 @@ async fn run_file_watcher(
         "Watching {} for file changes...",
         frontend.app_path.display()
     );
+    // Their files are copies, so also a change in one has to be passed on.
+    for dir in plugin_dirs(metadata.as_ref()) {
+        watcher.watch(&dir, RecursiveMode::Recursive)?;
+        info!("Watching {} for file changes...", dir.display());
+    }
 
     // Process events with debouncing
     let mut last_rebuild = std::time::Instant::now();
@@ -350,13 +391,22 @@ async fn run_file_watcher(
     loop {
         match rx.recv_timeout(std::time::Duration::from_secs(1)) {
             Ok(event) => {
+                // Many editors replace a file to save it, which looks like a new one.
+                let mut is_saved = !event.paths.is_empty();
+                for path in &event.paths {
+                    is_saved &= copy_saved(&output_dir, metadata.as_ref(), path)
+                        .inspect_err(|e| warn!("Failed to copy {}: {}", path.display(), e))
+                        .unwrap_or_default();
+                }
+
                 // React to create/remove/rename events
-                let should_rebuild = matches!(
-                    event.kind,
-                    EventKind::Create(_)
-                        | EventKind::Remove(_)
-                        | EventKind::Modify(ModifyKind::Name(_))
-                );
+                let should_rebuild = !is_saved
+                    && matches!(
+                        event.kind,
+                        EventKind::Create(_)
+                            | EventKind::Remove(_)
+                            | EventKind::Modify(ModifyKind::Name(_))
+                    );
 
                 if should_rebuild && last_rebuild.elapsed() > debounce_duration {
                     info!(
@@ -387,7 +437,9 @@ async fn run_file_watcher(
                 }
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {
-                // Continue waiting
+                // Without a pause here nobody can stop the task, and the command would not
+                // end when a server does.
+                tokio::task::yield_now().await;
             }
             Err(mpsc::RecvTimeoutError::Disconnected) => {
                 break;
