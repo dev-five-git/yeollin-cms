@@ -361,8 +361,8 @@ export function EntryEditor<
   const [deletion, setDeletion] = useState<ContentDeletion | null>(null)
   // A second press while the first request is on its way does nothing.
   const sending = useRef(false)
-  /** By language, until a request about it is answered. */
-  const unsure = useRef<Record<string, Unsure<Written, Shared>>>({})
+  /** By language, all of them until one is answered. */
+  const unsure = useRef<Record<string, Unsure<Written, Shared>[]>>({})
 
   const changed = ({ complete, saved, written: mine }: Translation<Written>) =>
     complete !== saved.complete || !same(mine, writtenOf(saved))
@@ -571,6 +571,10 @@ export function EntryEditor<
       notice?.scrollIntoView({ block: 'center' })
     })
 
+  const expect = (code: string, sent: Unsure<Written, Shared>) => {
+    unsure.current[code] = [...(unsure.current[code] ?? []), sent]
+  }
+
   /** They were written with the text that is saved as `now`. */
   const belongTo = (
     now: Item,
@@ -600,16 +604,23 @@ export function EntryEditor<
     if (!sent) return { ...nothing, current: before }
     const current = await request<Item>(`/${before.id}`)
     const now = kind.sharedOf(current)
-    const names = Object.keys(sent.shared ?? {}) as (keyof Shared)[]
-    const arrived = names.filter((name) => same(now[name], sent.shared?.[name]))
+    const names = [
+      ...new Set(sent.flatMap((one) => Object.keys(one.shared ?? {}))),
+    ] as (keyof Shared)[]
+    const arrived = names.filter((name) =>
+      sent.some(
+        ({ shared: own }) => own && name in own && same(now[name], own[name]),
+      ),
+    )
+    const text = writtenOf(current)
     return {
       // Without what it had, someone else may have changed it.
-      content:
-        sent.written && same(writtenOf(current), sent.written)
-          ? current
-          : before,
+      content: sent.some((one) => one.written && same(text, one.written))
+        ? current
+        : before,
       current,
-      options: arrived.length === names.length ? current : before,
+      options:
+        names.length > 0 && arrived.length === names.length ? current : before,
       shared: {
         ...start,
         ...Object.fromEntries(arrived.map((name) => [name, now[name]])),
@@ -633,7 +644,7 @@ export function EntryEditor<
         seen.find((edit) => edit.part === part)?.edit.revision) ||
       own
     const create = () => {
-      unsure.current = { [owner]: { shared: values, written } }
+      unsure.current = { [owner]: [{ shared: values, written }] }
       return request<Item>('', 'POST', {
         ...kind.extra,
         ...values,
@@ -667,10 +678,10 @@ export function EntryEditor<
         const rewritten = !same(written, writtenOf(known.content))
         const changes = { ...chosen, ...(rewritten && kind.bodyOf(written)) }
         if (Object.keys(changes).length > 0) {
-          unsure.current[owner] = {
+          expect(owner, {
             shared: chosen,
             written: rewritten ? written : undefined,
-          }
+          })
           current = await request<Item>(`/${before.id}`, 'PUT', {
             ...changes,
             base: {
@@ -708,15 +719,18 @@ export function EntryEditor<
         const now = sent && (await request<ContentTranslation>(address))
         const arrived =
           now &&
-          now.complete === sent.complete &&
-          same(writtenOf(now), sent.written)
+          sent.some(
+            (one) =>
+              now.complete === one.complete &&
+              same(writtenOf(now), one.written),
+          )
         const mine = arrived ? { ...opened, saved: now } : opened
         if (!changed(mine) && !looked(other, mine)) {
           if (arrived) take(other, now)
           continue
         }
         const { complete, written: text } = mine
-        unsure.current[other] = { complete, written: text }
+        expect(other, { complete, written: text })
         const saved = await request<ContentTranslation>(address, 'PUT', {
           ...kind.bodyOf(text),
           complete,
