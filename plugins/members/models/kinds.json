@@ -1,0 +1,33 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/model.schema.json",
+  "name": "kinds",
+  "description": "Kinds of members, such as people and organizations",
+  "columns": [
+    {
+      "name": "id",
+      "type": "text",
+      "nullable": false,
+      "primary_key": true
+    },
+    {
+      "name": "name",
+      "type": "text",
+      "nullable": false,
+      "unique": true
+    },
+    {
+      "name": "place",
+      "type": "integer",
+      "nullable": false,
+      "default": 0,
+      "comment": "Order in the list"
+    },
+    {
+      "name": "is_default",
+      "type": "boolean",
+      "nullable": false,
+      "default": false,
+      "comment": "New members are of this one"
+    }
+  ]
+}

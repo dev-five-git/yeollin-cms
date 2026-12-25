@@ -1,0 +1,19 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/model.schema.json",
+  "name": "barred",
+  "description": "Who cannot join again for a while, as values that tell nothing",
+  "columns": [
+    {
+      "name": "digest",
+      "type": "text",
+      "nullable": false,
+      "primary_key": true
+    },
+    {
+      "name": "until",
+      "type": "timestamptz",
+      "nullable": false,
+      "index": true
+    }
+  ]
+}
