@@ -91,7 +91,7 @@ const PARTS: Record<
     address: { en: 'Address', ko: '주소' },
     copyright: { en: 'Copyright', ko: '저작권 문구' },
     name: { en: 'Site name', ko: '사이트 이름' },
-    note: { en: 'More text', ko: '추가 문구' },
+    note: { en: 'Additional text', ko: '추가 문구' },
     organization: { en: 'Organization', ko: '기관·회사 이름' },
     representative: { en: 'Representative', ko: '대표자' },
     searchDescription: {

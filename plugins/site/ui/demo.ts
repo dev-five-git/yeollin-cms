@@ -96,10 +96,26 @@ export const demo: PluginDemo = (server) => {
     },
     settings: {
       adminName: '',
+      contact: { email: 'info@example.com', phone: '02-1234-5678' },
       defaultLocale: 'ko',
       languages: [{ code: 'en', public: true }],
       missingTranslation: 'defaultLanguage',
-      name: '',
+      name: '열린 CMS',
+      texts: {
+        en: {
+          name: 'Yeollin CMS',
+          organization: 'Hanbit Cultural Foundation',
+        },
+        ko: {
+          address: '서울특별시 종로구 한빛로 12',
+          copyright: '© 한빛문화재단. All rights reserved.',
+          name: '열린 CMS',
+          note: '운영 시간 평일 09:00~18:00 (공휴일 휴관)',
+          organization: '재단법인 한빛문화재단',
+          searchDescription:
+            '지역의 문화유산을 기록하고 전시·교육·연구로 누구나 문화를 누리도록 돕습니다.',
+        },
+      },
       timeZone: 'Asia/Seoul',
     },
   }

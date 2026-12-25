@@ -64,7 +64,7 @@ const TEXT = {
     switching: {
       confirm: 'Change',
       fills: (to: string, from: string, named: string[]) =>
-        `What is empty in ${to} in the basic information${named.length > 0 ? ` and in the names of ${listedInEnglish(named)}` : ''} is filled with the ${from} text.`,
+        `Empty ${to} fields in the basic information${named.length > 0 ? ` and in the names of ${listedInEnglish(named)}` : ''} are filled with the ${from} text.`,
       note: (to: string, from: string) =>
         `From now on ${to} content is the source, and ${from} content is a translation. What is written stays in both languages.`,
       publicNote: (count: number) =>

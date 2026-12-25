@@ -13,20 +13,21 @@ const TEXT = {
   en: {
     contact: 'Contact',
     contactNote:
-      'Everyone can see what you write here. Do not use private phone numbers or email addresses.',
+      'Anyone can see what you enter here. Do not enter personal phone numbers or email addresses.',
     count: (letters: number, most: number) => `${letters} / ${most} characters`,
     cut: 'The end may be cut off in search results.',
     enter: 'Enter a name',
     footer: 'Footer information',
-    footerNote: 'Everyone can see what you write here.',
+    footerNote: 'Anyone can see what you enter here.',
     help: {
       name: `Used in the admin and on the site. Up to ${MOST_LETTERS.name} characters`,
       note: 'Anything else, such as opening hours',
-      registrationNumber: 'Of a business or another organization. 10 digits',
+      registrationNumber:
+        'Business or organization registration number, 10 digits',
       searchDescription: 'Shown below the title in search results',
-      searchTitle: 'The name shown in search results',
+      searchTitle: 'The title shown in search results.',
       searchTitleOfOwner:
-        'The name shown in search results. The name of the site if empty.',
+        'The title shown in search results. If empty, the site name is used.',
     },
     labels: {
       address: 'Address',
@@ -34,7 +35,7 @@ const TEXT = {
       email: 'Email',
       fax: 'Fax',
       name: 'Site name',
-      note: 'More text',
+      note: 'Additional text',
       organization: 'Organization',
       phone: 'Phone',
       registrationNumber: 'Registration number',
@@ -45,13 +46,13 @@ const TEXT = {
     languages: 'Languages',
     mistakes: {
       email: 'Check the format of the email address.',
-      name: 'Enter the name of the site.',
+      name: 'Enter the site name.',
       registrationNumber: 'Enter 10 digits.',
     } satisfies Record<Mistake, string> as Record<Mistake, string>,
     search: 'Search engines',
     site: 'Site',
     standIn: (owner: string) =>
-      `What is empty is sent as shown in gray. The time zone, contact, registration number, and menu are the same in every language. Change them in the ${owner} tab.`,
+      `Empty fields use the text shown in gray. The time zone, contact details, registration number, and menu setting are shared by all languages. Change them in the ${owner} tab.`,
     title: 'Basic information',
     zone: 'Time zone',
     zoneHelp:
