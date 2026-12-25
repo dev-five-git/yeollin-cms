@@ -27,7 +27,7 @@ use crate::{
     fields::{bounded_text, file_field, validate_fields, FormField, MAX_EMAIL_CHARS},
     keeping::{foresee, of_form, period_of_site, remember, schedule, FormPeriod, Gone},
     models::{definition, deletion, file, submission},
-    submit::{delete_files, open_form, save, save_with_files},
+    submit::{check_room, delete_files, open_form, save, save_with_files, MADE},
 };
 
 const ID_BYTES: usize = 16;
@@ -519,14 +519,15 @@ pub async fn public_form(
     }))
 }
 
-/// Validate and store one public form submission.
+/// Validate and store one public form submission. With an `Idempotency-Key` the same one counts
+/// once, however often it comes.
 #[vespera::route(post, path = "/submit", tags = ["forms"])]
 pub async fn submit_form(
     Extension(events): Extension<EventBus>,
     Extension(mailer): Extension<Mailer>,
     Json(request): Json<SubmitFormRequest>,
 ) -> Result<Json<SubmitFormResponse>, PluginError> {
-    Ok(Json(save(&events, mailer, request, &[]).await?))
+    Ok(Json(save(&events, mailer, None, request, &[]).await?.response))
 }
 
 /// Store a response with files. The first part, `response`, has the JSON of
@@ -541,7 +542,11 @@ pub async fn submit_form_with_files(
 ) -> Result<Json<SubmitFormResponse>, PluginError> {
     let request: SubmitFormRequest = read_answers(&mut multipart, "response").await?;
     // Known before anyone sends megabytes for nothing.
-    let form = open_form(&db, &request.form_id, 1).await?;
+    let form = open_form(&db, &request.form_id).await?;
+    // Whoever sends the same again needs no room for it.
+    if events.begin().await?.made_before(MADE, "").await?.is_none() {
+        check_room(&db, &form, 1).await?;
+    }
     let fields = decode_fields(form.fields)?;
     let check = |id: &str, count| file_field(&fields, id, count).map(|_| ());
     let uploads = read_files(&mut multipart, check).await?;

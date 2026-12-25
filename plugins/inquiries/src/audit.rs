@@ -3,8 +3,9 @@
 //! The log is kept for years, also of inquiries that are erased. So it only knows their
 //! numbers, and neither who asked nor what.
 
+use chrono::NaiveDate;
 use serde::Serialize;
-use yeollin_plugin::{AuditKind, Event};
+use yeollin_plugin::{AuditKind, Event, ExportReason};
 
 use crate::state::InquiryState;
 
@@ -65,6 +66,33 @@ pub(crate) struct StateChanged {
 }
 
 about_an_inquiry!(StateChanged, "inquiries.state_changed", Change);
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct InquiriesExported {
+    pub(crate) actor: String,
+    pub(crate) reason: ExportReason,
+    pub(crate) reason_detail: Option<String>,
+    pub(crate) state: Option<InquiryState>,
+    pub(crate) assignee: Option<String>,
+    pub(crate) unassigned: bool,
+    /// First and last day on which they came in.
+    pub(crate) from: Option<NaiveDate>,
+    pub(crate) to: Option<NaiveDate>,
+    /// Whether a search narrowed them. The text itself is not kept, as people search for names.
+    pub(crate) searched: bool,
+    pub(crate) count: usize,
+}
+
+impl Event for InquiriesExported {
+    const NAME: &'static str = "inquiries.exported";
+    const AUDIT: bool = true;
+    const AUDIT_KIND: AuditKind = AuditKind::Personal;
+
+    fn actor(&self) -> Option<String> {
+        Some(self.actor.clone())
+    }
+}
 
 /// Someone sent an answer. What it says is not here.
 #[derive(Serialize)]

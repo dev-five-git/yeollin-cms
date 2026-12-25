@@ -26,7 +26,7 @@ yeollin_plugin::yeollin_plugin! {
     description_ko: "방문자의 문의를 받고 메일로 답변합니다.",
     settings: InquirySettings,
     settings_check: settings::check,
-    public_api_routes: ["/public", "/public/submit", "/public/submit-files"],
+    public_api_routes: ["/public", "/public/submit", "/public/submit-files", "/public/mine"],
     request_body_limit: uploads::REQUEST_BODY_BYTES,
     runtime_storage: true,
     personal_data: true,

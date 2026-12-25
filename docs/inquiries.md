@@ -29,6 +29,7 @@ answers, notes, and mails go as well, and answers that have not gone out yet are
 | `GET /api/inquiries/public?locale=en` | The `consent` to show, with `label` and `details`. |
 | `POST /api/inquiries/public/submit` | Send an inquiry. |
 | `POST /api/inquiries/public/submit-files` | Send one with files. |
+| `GET /api/inquiries/public/mine` | What the member who is signed in has asked, with the answers. |
 
 ```json
 {
@@ -66,3 +67,6 @@ the person would look for the inquiry in vain otherwise.
   sign in, and may want to ask why.
 - For the latter, send the same again without `Authorization`. Say that the answer comes by mail
   only.
+
+`GET /mine` needs the token. An answer is there as soon as an administrator sends it, also if the
+mail does not arrive. Images in it refer to the media library, as in the content of the site.

@@ -4,14 +4,13 @@ use std::collections::BTreeMap;
 
 use sea_orm::{
     sea_query::OnConflict, ActiveModelTrait, ColumnTrait, ConnectionTrait, EntityTrait,
-    PaginatorTrait, QueryFilter, QueryOrder, QuerySelect, Set,
+    PaginatorTrait, QueryFilter, QuerySelect, Set,
 };
 use serde::{Deserialize, Serialize};
 use site::Clock;
-use tokio::io::{AsyncRead, AsyncReadExt};
 use vespera::Schema;
 use yeollin_plugin::{
-    uploads::Upload,
+    uploads::{are_same, Earlier, Upload},
     yeollin_core::{in_same_request, is_email, random_id, ContentLanguages, EventTransaction},
     Event, EventBus, Mail, MailText, Mailer, PluginError, PluginResult, RuntimeStorage,
 };
@@ -38,7 +37,7 @@ const MAX_TITLE_CHARS: usize = 200;
 const MAX_BODY_CHARS: usize = 10_000;
 
 /// How requests call what they make.
-const MADE: &str = "inquiries";
+pub(crate) const MADE: &str = "inquiries";
 
 #[derive(Clone, Debug, Default, Deserialize, Schema)]
 #[serde(rename_all = "camelCase")]
@@ -194,65 +193,15 @@ async fn same_before(
     let Some(made) = transaction.made_before(MADE, "").await? else { return Ok(None) };
     let before = entries::Entity::find_by_id(&made.record_id).one(db).await?;
     let Some(before) = before.filter(|before| asked.is(before)) else { return Ok(None) };
-    let own = files::Entity::find()
-        .filter(files::Column::EntryId.eq(&before.id))
-        .order_by_asc(files::Column::Id)
-        .all(db)
-        .await?;
-    if own.len() != uploads.len() {
-        return Ok(None);
-    }
-    let mut left: Vec<&files::Model> = own.iter().collect();
-    for (_, upload) in uploads {
-        let Some(storage) = storage else { return Ok(None) };
-        let mut found = None;
-        for (index, file) in left.iter().enumerate() {
-            if file.name == upload.name
-                && file.size_bytes == upload.size_bytes
-                && has_same_bytes(storage, file, upload).await?
-            {
-                found = Some(index);
-                break;
-            }
-        }
-        let Some(index) = found else { return Ok(None) };
-        left.swap_remove(index);
-    }
-    Ok(Some(before.id))
-}
-
-async fn has_same_bytes(
-    storage: &RuntimeStorage,
-    file: &files::Model,
-    upload: &Upload,
-) -> PluginResult<bool> {
-    let before = storage.open_file(PLUGIN_NAME, &file.id).await?;
-    let now = tokio::fs::File::open(upload.file.path()).await.map_err(unreadable)?;
-    same_bytes(before, now).await.map_err(unreadable)
-}
-
-fn unreadable(error: std::io::Error) -> PluginError {
-    tracing::error!(%error, "Could not read a file of an inquiry");
-    PluginError::internal()
-}
-
-async fn same_bytes(
-    one: impl AsyncRead + Unpin,
-    other: impl AsyncRead + Unpin,
-) -> std::io::Result<bool> {
-    let size = 64 * 1024;
-    let (mut one, mut other) = (one.take(u64::MAX), other.take(u64::MAX));
-    loop {
-        let (mut first, mut second) = (Vec::with_capacity(size), Vec::with_capacity(size));
-        (&mut one).take(size as u64).read_to_end(&mut first).await?;
-        (&mut other).take(size as u64).read_to_end(&mut second).await?;
-        if first != second {
-            return Ok(false);
-        }
-        if first.is_empty() {
-            return Ok(true);
-        }
-    }
+    let own = files::Entity::find().filter(files::Column::EntryId.eq(&before.id)).all(db).await?;
+    let own = own.iter().map(|file| Earlier {
+        key: &file.id,
+        part: FILES,
+        name: &file.name,
+        size_bytes: file.size_bytes,
+    });
+    let is_same = are_same(storage, PLUGIN_NAME, own.collect(), uploads).await?;
+    Ok(is_same.then_some(before.id))
 }
 
 /// Nobody else writes until the transaction is done, so no number is given twice.
@@ -400,7 +349,7 @@ mod tests {
     use std::io::Write;
 
     use rstest::rstest;
-    use sea_orm::{Database, DatabaseConnection};
+    use sea_orm::{Database, DatabaseConnection, QueryOrder};
     use vespera::tempfile::{tempdir, NamedTempFile, TempDir};
     use yeollin_plugin::yeollin_core::{migrate_core, requested_as};
 

@@ -5,8 +5,9 @@
 
 use axum::extract::multipart::{Multipart, MultipartError};
 use serde::de::DeserializeOwned;
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use vespera::tempfile::NamedTempFile;
+use yeollin_core::RuntimeStorage;
 
 use crate::{
     format::{safe_file_name, Format},
@@ -119,5 +120,70 @@ fn broken(error: MultipartError) -> PluginError {
 
 fn failed(error: std::io::Error) -> PluginError {
     tracing::error!(%error, "Could not write an uploaded temporary file");
+    PluginError::internal()
+}
+
+/// A file that came with an earlier request, and is in the storage.
+pub struct Earlier<'a> {
+    pub key: &'a str,
+    /// Name of its part.
+    pub part: &'a str,
+    pub name: &'a str,
+    pub size_bytes: i64,
+}
+
+/// Whether someone has sent the same files once more, in any order. It reads them only if
+/// everything else is the same.
+pub async fn are_same(
+    storage: Option<&RuntimeStorage>,
+    namespace: &str,
+    mut earlier: Vec<Earlier<'_>>,
+    uploads: &[(String, Upload)],
+) -> PluginResult<bool> {
+    if earlier.len() != uploads.len() {
+        return Ok(false);
+    }
+    for (_, upload) in uploads {
+        let Some(storage) = storage else { return Ok(false) };
+        let mut found = None;
+        for (index, own) in earlier.iter().enumerate() {
+            let looks_same = own.part == upload.field_id
+                && own.name == upload.name
+                && own.size_bytes == upload.size_bytes;
+            if looks_same {
+                let before = storage.open_file(namespace, own.key).await?;
+                let now = tokio::fs::File::open(upload.file.path()).await.map_err(unreadable)?;
+                if same_bytes(before, now).await.map_err(unreadable)? {
+                    found = Some(index);
+                    break;
+                }
+            }
+        }
+        let Some(index) = found else { return Ok(false) };
+        earlier.swap_remove(index);
+    }
+    Ok(true)
+}
+
+async fn same_bytes(
+    mut one: impl AsyncRead + Unpin,
+    mut other: impl AsyncRead + Unpin,
+) -> std::io::Result<bool> {
+    const SIZE: u64 = 64 * 1024;
+    loop {
+        let (mut first, mut second) = (vec![], vec![]);
+        (&mut one).take(SIZE).read_to_end(&mut first).await?;
+        (&mut other).take(SIZE).read_to_end(&mut second).await?;
+        if first != second {
+            return Ok(false);
+        }
+        if first.is_empty() {
+            return Ok(true);
+        }
+    }
+}
+
+fn unreadable(error: std::io::Error) -> PluginError {
+    tracing::error!(%error, "Could not read a file that someone sent");
     PluginError::internal()
 }

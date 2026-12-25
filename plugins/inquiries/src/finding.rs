@@ -43,6 +43,10 @@ fn has(text: &str) -> Condition {
 }
 
 impl InquiryConditions {
+    pub(crate) fn is_search(&self) -> bool {
+        self.search.as_deref().is_some_and(|text| !text.trim().is_empty())
+    }
+
     /// The latest first.
     pub(crate) fn find(&self, clock: &Clock) -> PluginResult<Select<entries::Entity>> {
         let text = self.search.as_deref().unwrap_or_default().trim();
