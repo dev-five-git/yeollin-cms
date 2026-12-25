@@ -1,5 +1,6 @@
 //! What administrators do with inquiries.
 
+pub mod answers;
 pub mod files;
 pub mod notes;
 pub mod public;
@@ -27,6 +28,7 @@ use crate::{
     settings::Consent,
     state::{change_to, InquiryState, ReplyState},
 };
+use answers::all_replies;
 use notes::InquiryNote;
 
 const DEFAULT_PAGE_SIZE: u64 = 20;
@@ -119,6 +121,18 @@ pub struct InquiryReply {
     pub created_at: String,
 }
 
+impl From<replies::Model> for InquiryReply {
+    fn from(own: replies::Model) -> Self {
+        Self {
+            state: ReplyState::of(&own),
+            created_at: own.created_at.to_rfc3339(),
+            id: own.id,
+            body: own.body,
+            author: own.author,
+        }
+    }
+}
+
 /// An answer that nobody has sent yet. All administrators write the same one.
 #[derive(Debug, Serialize, Schema)]
 #[serde(rename_all = "camelCase")]
@@ -193,12 +207,7 @@ pub async fn get_inquiry(
         .order_by_asc(stored_files::Column::Name)
         .all(db)
         .await?;
-    let answers = replies::Entity::find()
-        .filter(replies::Column::EntryId.eq(&id))
-        .order_by_asc(replies::Column::CreatedAt)
-        .order_by_asc(replies::Column::Id)
-        .all(db)
-        .await?;
+    let replies = all_replies(db, &id).await?;
     let notes = stored_notes::Entity::find()
         .filter(stored_notes::Column::EntryId.eq(&id))
         .order_by_asc(stored_notes::Column::Id)
@@ -224,16 +233,7 @@ pub async fn get_inquiry(
             .into_iter()
             .map(|file| InquiryFile { id: file.id, name: file.name, size_bytes: file.size_bytes })
             .collect(),
-        replies: answers
-            .into_iter()
-            .map(|reply| InquiryReply {
-                state: ReplyState::of(&reply),
-                created_at: reply.created_at.to_rfc3339(),
-                id: reply.id,
-                body: reply.body,
-                author: reply.author,
-            })
-            .collect(),
+        replies: replies.into_iter().map(InquiryReply::from).collect(),
         notes: notes.into_iter().map(InquiryNote::from).collect(),
         people: names_of(db).await?,
         assignees: assignees(db).await?,

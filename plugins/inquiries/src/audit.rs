@@ -66,6 +66,26 @@ pub(crate) struct StateChanged {
 
 about_an_inquiry!(StateChanged, "inquiries.state_changed", Change);
 
+/// Someone sent an answer. What it says is not here.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ReplySent {
+    pub(crate) actor: String,
+    pub(crate) number: i32,
+}
+
+about_an_inquiry!(ReplySent, "inquiries.answered", Change);
+
+/// The mail with it had failed.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ReplySentAgain {
+    pub(crate) actor: String,
+    pub(crate) number: i32,
+}
+
+about_an_inquiry!(ReplySentAgain, "inquiries.answered_again", Change);
+
 /// Someone else looks after it now, or nobody.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
