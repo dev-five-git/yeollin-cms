@@ -17,14 +17,10 @@ import {
   type Errors,
   type FieldsProps,
 } from '@/components/entry/EntryEditor'
-import type { EntryRequest } from '@/components/entry/request'
+import { type EntryRequest, SavedInPart } from '@/components/entry/request'
 import { ErrorPage } from '@/components/error/ErrorPage'
 import { PageBody } from '@/components/layout/PageBody'
-import {
-  ContentRequestError,
-  type ContentTranslation,
-  type LanguageState,
-} from '@/lib/content'
+import type { ContentTranslation, LanguageState } from '@/lib/content'
 import { isEmpty } from '@/lib/content-draft'
 import { nativeName } from '@/lib/content-edit'
 import { todayAt } from '@/lib/days'
@@ -69,86 +65,63 @@ const [consent] = Object.values(consents)
  * Whether people have to agree again is up to the plugin that asks them. It has to know
  * before the version takes effect, which may be as soon as the version has a day.
  */
-const withConsent = (): EntryRequest => {
-  /** One that was only saved in part. Saving again goes on with it. */
-  let begun: undefined | Version
-  const send: EntryRequest = async <T,>(
-    path: string,
-    method = 'GET',
-    body?: object,
-  ): Promise<T> => {
-    const isVersion = /^\/[^/]+$/.test(path)
-    if (!consent || (path !== '' && !isVersion) || method === 'DELETE') {
-      return versionRequest<T>(path, method, body)
-    }
-    if (method === 'GET') {
-      const id = path.slice(1)
-      const [version, asksAgain] = await Promise.all([
-        versionRequest<Version>(path),
-        consent.readVersion(id),
-      ])
-      return { ...version, asksAgain } as T
-    }
-    const { asksAgain, effectiveOn, ...rest } = body as Partial<Shared>
-    const changesDay = effectiveOn !== undefined && { effectiveOn }
-    if (path !== '') {
-      if (asksAgain !== undefined)
-        await consent.saveVersion(path.slice(1), asksAgain)
-      const version =
-        changesDay || Object.keys(rest).some((name) => name !== 'base')
-          ? await versionRequest<Version>(path, method, {
-              ...rest,
-              ...changesDay,
-            })
-          : await versionRequest<Version>(path)
-      return {
-        ...version,
-        asksAgain: asksAgain ?? (await consent.readVersion(version.id)),
-      } as T
-    }
-    if (begun) {
-      const { contentEdit, id, optionsEdit } = begun
-      try {
-        const { fields } = rest as { fields?: PolicyFields }
-        const version = await send<T>(`/${id}`, 'PUT', {
-          asksAgain: asksAgain !== false,
-          base: {
-            content: contentEdit.revision,
-            options: optionsEdit.revision,
-          },
-          effectiveOn: effectiveOn ?? '',
-          fields,
-        })
-        begun = undefined
-        return version
-      } catch (cause) {
-        const isGone =
-          cause instanceof ContentRequestError && cause.status === 404
-        if (!isGone) throw cause
-        // Someone has deleted it since.
-        begun = undefined
-      }
-    }
-    // Every version asks again unless someone says otherwise.
-    if (asksAgain !== false) {
-      const version = await versionRequest<Version>('', method, {
-        ...rest,
-        ...changesDay,
-      })
-      return { ...version, asksAgain: true } as T
-    }
-    let version = await versionRequest<Version>('', method, rest)
-    begun = version
+const request: EntryRequest = async <T,>(
+  path: string,
+  method = 'GET',
+  body?: object,
+): Promise<T> => {
+  const isVersion = /^\/[^/]+$/.test(path)
+  if (!consent || (path !== '' && !isVersion) || method === 'DELETE') {
+    return versionRequest<T>(path, method, body)
+  }
+  if (method === 'GET') {
+    const id = path.slice(1)
+    const [version, asksAgain] = await Promise.all([
+      versionRequest<Version>(path),
+      consent.readVersion(id),
+    ])
+    return { ...version, asksAgain } as T
+  }
+  const { asksAgain, effectiveOn, ...rest } = body as Partial<Shared>
+  const changesDay = effectiveOn !== undefined && { effectiveOn }
+  if (path !== '') {
+    if (asksAgain !== undefined)
+      await consent.saveVersion(path.slice(1), asksAgain)
+    const version =
+      changesDay || Object.keys(rest).some((name) => name !== 'base')
+        ? await versionRequest<Version>(path, method, {
+            ...rest,
+            ...changesDay,
+          })
+        : await versionRequest<Version>(path)
+    return {
+      ...version,
+      asksAgain: asksAgain ?? (await consent.readVersion(version.id)),
+    } as T
+  }
+  // Every version asks again unless someone says otherwise.
+  if (asksAgain !== false) {
+    const version = await versionRequest<Version>('', method, {
+      ...rest,
+      ...changesDay,
+    })
+    return { ...version, asksAgain: true } as T
+  }
+  const version = await versionRequest<Version>('', method, rest)
+  let saved = { ...version, asksAgain: true }
+  try {
     await consent.saveVersion(version.id, false)
+    saved = { ...saved, asksAgain: false }
     if (effectiveOn) {
-      version = await versionRequest<Version>(`/${version.id}`, 'PUT', {
+      const planned = await versionRequest<Version>(`/${version.id}`, 'PUT', {
         effectiveOn,
       })
+      saved = { ...planned, asksAgain: false }
     }
-    begun = undefined
-    return { ...version, asksAgain: false } as T
+  } catch (cause) {
+    throw new SavedInPart(saved, cause)
   }
-  return send
+  return saved as T
 }
 
 /** Writes a version of a policy, or shows it. Figma: SI-05 (10:36855). */
@@ -234,7 +207,6 @@ function Editor({
   const owner = useQuery(siteLanguagesQuery).data?.[0] ?? 'ko'
   const today = todayAt(site?.timeZone ?? 'Asia/Seoul')
   const [asked, setAsked] = useState<Asked>()
-  const [request] = useState(withConsent)
 
   const { inForce, next } = kind
   const status = saved?.status ?? 'draft'
