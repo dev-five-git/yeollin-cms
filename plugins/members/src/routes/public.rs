@@ -215,7 +215,7 @@ pub async fn public_members(
 
 /// Join with a password. The person is signed in afterwards.
 #[vespera::route(post, path = "/join", tags = ["members"])]
-pub async fn join(
+pub async fn join_site(
     Extension(events): Extension<EventBus>,
     Json(request): Json<JoinRequest>,
 ) -> Result<Json<SignedInResponse>, PluginError> {
@@ -253,7 +253,7 @@ pub async fn join(
 
 /// Sign in with a password. People who are restricted get no token, but the reason.
 #[vespera::route(post, path = "/sign-in", tags = ["members"])]
-pub async fn sign_in(
+pub async fn sign_in_member(
     Extension(events): Extension<EventBus>,
     Json(request): Json<SignInRequest>,
 ) -> Result<Json<SignedInResponse>, PluginError> {
@@ -292,7 +292,7 @@ pub async fn sign_in(
 
 /// End the session of the token. Nothing happens if it has ended already.
 #[vespera::route(post, path = "/sign-out", tags = ["members"])]
-pub async fn sign_out(
+pub async fn sign_out_member(
     Extension(events): Extension<EventBus>,
     headers: HeaderMap,
 ) -> Result<Json<DoneResponse>, PluginError> {
@@ -328,7 +328,7 @@ async fn shown(db: &impl ConnectionTrait, member: accounts::Model) -> PluginResu
 
 /// Read what is known about whoever is signed in.
 #[vespera::route(get, path = "/me", tags = ["members"])]
-pub async fn me(
+pub async fn read_own_member(
     Extension(events): Extension<EventBus>,
     headers: HeaderMap,
 ) -> Result<Json<MemberResponse>, PluginError> {
@@ -338,7 +338,7 @@ pub async fn me(
 
 /// Change the name, the phone number, or the language of mails.
 #[vespera::route(patch, path = "/me", tags = ["members"])]
-pub async fn update_me(
+pub async fn update_own_member(
     Extension(events): Extension<EventBus>,
     headers: HeaderMap,
     Json(request): Json<UpdateMemberRequest>,
@@ -381,7 +381,7 @@ pub async fn update_me(
 
 /// Change the email, with the password once more.
 #[vespera::route(post, path = "/email", tags = ["members"])]
-pub async fn change_email(
+pub async fn change_member_email(
     Extension(events): Extension<EventBus>,
     headers: HeaderMap,
     Json(request): Json<ChangeEmailRequest>,
@@ -420,7 +420,7 @@ pub async fn change_email(
 
 /// Choose another password. Every session ends, and the person gets a new one.
 #[vespera::route(post, path = "/password", tags = ["members"])]
-pub async fn change_password(
+pub async fn change_member_password(
     Extension(events): Extension<EventBus>,
     headers: HeaderMap,
     Json(request): Json<ChangePasswordRequest>,
@@ -466,7 +466,7 @@ pub async fn leave_site(
 
 /// Ask for a link to choose another password. The answer is always the same.
 #[vespera::route(post, path = "/forgot", tags = ["members"])]
-pub async fn forgot(
+pub async fn forgot_member_password(
     Extension(events): Extension<EventBus>,
     Extension(mailer): Extension<Mailer>,
     Json(request): Json<ForgotRequest>,
@@ -483,7 +483,7 @@ pub async fn forgot(
 
 /// Choose another password with the link of a mail. It works once, and ends every session.
 #[vespera::route(post, path = "/reset", tags = ["members"])]
-pub async fn reset(
+pub async fn reset_member_password(
     Extension(events): Extension<EventBus>,
     Json(request): Json<ResetRequest>,
 ) -> Result<Json<DoneResponse>, PluginError> {
