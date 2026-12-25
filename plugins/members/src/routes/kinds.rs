@@ -198,7 +198,8 @@ fn arranged(
             .with_code("NO_DEFAULT"));
     }
     if after.len() > MOST_KINDS {
-        return Err(PluginError::bad_request(format!("There can be {MOST_KINDS} kinds")));
+        return Err(PluginError::bad_request(format!("There can be {MOST_KINDS} kinds"))
+            .with_code("TOO_MANY_KINDS"));
     }
     if !ordered {
         after.sort_by_key(|own| places.get(&own.id).copied().unwrap_or(i32::MAX));
@@ -423,6 +424,14 @@ mod tests {
     #[case::twice(vec![old("a", "일반", None), old("a", "기타", None)])]
     fn lists_that_cannot_be(#[case] inputs: Vec<MemberKindInput>) {
         assert!(arranged(before(), inputs, true).is_err());
+    }
+
+    #[rstest]
+    #[case::as_many_as_there_can_be(MOST_KINDS - 2, true)]
+    #[case::one_more(MOST_KINDS - 1, false)]
+    fn there_can_be_so_many(#[case] added: usize, #[case] expected: bool) {
+        let inputs = (0..added).map(|own| new(&format!("kind-{own}"), &format!("유형 {own}")));
+        assert_eq!(arranged(before(), inputs.collect(), false).is_ok(), expected);
     }
 
     #[test]

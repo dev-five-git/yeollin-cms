@@ -4,6 +4,9 @@ import { keptWhileEditing } from '@/lib/settings'
 
 import { membersKey, request, type Service, type Usernames } from './api'
 
+/** The server refuses more. */
+export const MOST_KINDS = 50
+
 export interface Settings {
   /** Whether the list hides parts of names, emails, and phone numbers. */
   maskList: boolean

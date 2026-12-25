@@ -10,7 +10,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useState } from 'react'
 
 import { Button } from '@/components/common/Button'
-import { CannotSendAgain } from '@/components/common/CannotSendAgain'
+import { OffButton } from '@/components/common/OffButton'
 import { Question } from '@/components/common/Question'
 import { listText } from '@/components/list/list-text'
 import { ListMessage } from '@/components/list/ListMessage'
@@ -139,7 +139,12 @@ export function MailHistory() {
         : text.again.notSetUp
     if (reason) {
       return (
-        <CannotSendAgain reason={reason}>{text.again.label}</CannotSendAgain>
+        <OffButton
+          icon={<ArrowCounterClockwiseIcon aria-hidden="true" size={16} />}
+          reason={reason}
+        >
+          {text.again.label}
+        </OffButton>
       )
     }
     return (

@@ -2,6 +2,7 @@ import type { Locale } from '@/lib/locale'
 import { listed, listedInEnglish, toward } from '@/lib/particles'
 
 import type { Service } from './api'
+import { MOST_KINDS } from './settings-api'
 
 interface ServiceWords {
   /** Where to enter the address that people come back to. */
@@ -71,6 +72,7 @@ const TEXT = {
           `Kinds with members cannot be deleted (${count.toLocaleString()})`,
       },
       menuOf: (name: string) => `Actions for ${name}`,
+      most: `There can be ${MOST_KINDS} kinds`,
       title: 'Kinds of members',
       up: 'Move up',
     },
@@ -292,6 +294,7 @@ const TEXT = {
           `회원이 있는 유형은 지울 수 없습니다 (${count.toLocaleString()}명)`,
       },
       menuOf: (name: string) => `${name} 관리`,
+      most: `유형은 ${MOST_KINDS}개까지 만들 수 있습니다`,
       title: '회원 유형',
       up: '위로 옮기기',
     },
