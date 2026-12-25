@@ -58,6 +58,8 @@ The project is pre-1.0, so breaking changes can appear in any release.
 ### Added
 
 - `yeollin.lock` keeps the versions of the packages that the screens are built with, so the same commit gives the same admin again. `yeollin build --locked` installs exactly these, and fails if the file is missing or out of date.
+- `needs` of a plugin names others that it cannot do without. `yeollin build` refuses an application without them.
+- Mails that are only of use for a while, such as with a link for another password, go out before all others.
 - **The `members` plugin lets people join a site**, sign in, and leave, through the public API. It comes without pages in the admin for now. See [Members](docs/members.md).
 - `PluginError::invalid_fields` tells everything that is wrong with what someone entered, by field, in `problems`.
 - `Erasure::remember` for plugins that erase personal data. The server lists what is gone in `erasures.jsonl` in the runtime storage, beside the database, so that it can stay gone after someone restores a backup.

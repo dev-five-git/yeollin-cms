@@ -106,6 +106,10 @@ pub struct PluginInfo {
     /// Whether it shows who did what with personal data.
     #[serde(default)]
     pub shows_activity: bool,
+    /// Names of plugins that it cannot do without.
+    #[serde(default)]
+    #[schema(default = "[]")]
+    pub needs: Vec<String>,
     /// Whether it serves the images that content refers to.
     #[serde(default)]
     pub serves_images: bool,

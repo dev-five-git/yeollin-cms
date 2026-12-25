@@ -651,6 +651,7 @@ impl YeollinAppBuilder {
                 sends_mail: plugin.takes_mail.is_some(),
                 personal_data: plugin.personal_data,
                 shows_activity: plugin.shows_activity,
+                needs: plugin.needs.iter().map(|name| name.to_string()).collect(),
                 serves_images: plugin.serves_images,
                 needs_images: plugin.needs_images,
                 // Known once the menu is built below.
