@@ -25,7 +25,7 @@ use yeollin_core::{
     SubscriberRegistration, EXPORT_ENV_VAR, EXPORT_SCHEMA_VERSION,
 };
 use yeollin_plugin::{
-    AdminPages, ClientIp, CommandContext, JobContext, PluginCommand, PluginJob, PluginMetadata, RedirectResolver, ShortcutRegistry, Trash, TrashKind,
+    AdminPages, ClientIp, CommandContext, JobContext, NameTables, PluginCommand, PluginJob, PluginMetadata, RedirectResolver, ShortcutRegistry, Trash, TrashKind,
     TrashKinds, TrustedProxies, WidgetRegistry, WidgetText,
 };
 
@@ -539,6 +539,7 @@ impl YeollinAppBuilder {
         let mut widgets = vec![];
         let mut shortcuts = vec![];
         let mut trash_kinds = vec![];
+        let mut name_tables = vec![];
         let mut images = Images::Missing;
         let mut shapes = vec![];
         let mut request_body_limit = None;
@@ -705,6 +706,7 @@ impl YeollinAppBuilder {
                 TrashKind::content(collection.name(), title)
             }));
             trash_kinds.extend(plugin.trash_kinds);
+            name_tables.extend(plugin.name_tables);
 
             jobs.extend(plugin.jobs.into_iter().map(|job| (plugin.name, job)));
             commands.extend(
@@ -816,6 +818,7 @@ impl YeollinAppBuilder {
             .layer(Extension(WidgetRegistry::new(widgets)))
             .layer(Extension(ShortcutRegistry::new(shortcuts)))
             .layer(Extension(TrashKinds::new(trash_kinds)))
+            .layer(Extension(NameTables::new(name_tables)))
             .layer(Extension(trash))
             .layer(Extension(images))
             .layer(Extension(ContentCollections::new(shapes, images)))

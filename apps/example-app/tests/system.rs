@@ -3554,6 +3554,65 @@ async fn assembled_system_tells_who_is_behind_the_site() {
 }
 
 #[tokio::test]
+async fn assembled_system_keeps_names_in_another_default_language() {
+    use reqwest::Method;
+    use serde_json::json;
+
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let (admin, _) = sign_in(&client, &server, ADMIN).await;
+    let done = async |method: Method, path: &str, body: Value| {
+        let request = client.request(method, server.url(path)).bearer_auth(&admin).json(&body);
+        let response = request.send().await.unwrap();
+        let code = response.status().as_u16();
+        let answer = response.json::<Value>().await.unwrap_or_default();
+        assert_eq!(code, 200, "{path}: {answer}");
+        answer
+    };
+    let lacking = async || {
+        let progress = done(Method::GET, "/api/site/languages/progress", Value::Null).await;
+        progress["lacking"].clone()
+    };
+    let settings = "/api/site/settings";
+    let languages = json!([{ "code": "en", "public": true }, { "code": "ja", "public": true }]);
+    done(Method::PATCH, settings, json!({ "languages": languages })).await;
+    assert_eq!(lacking().await, json!([]), "nothing has a name yet");
+
+    // Japanese comes before Korean, so that a guess by the order of the codes is wrong.
+    let board = async |slug: &str, names: Value| {
+        let board = json!({
+            "slug": slug, "names": names, "categoriesEnabled": true,
+            "addCategories": [{ "names": { "ja": "行事", "ko": "행사" } }],
+        });
+        let board = done(Method::POST, "/api/boards", board).await;
+        format!("/api/boards/{}", board["id"].as_str().unwrap())
+    };
+    let notices = board("notices", json!({ "ja": "お知らせ", "ko": "공지" })).await;
+    let news = board("news", json!({ "en": "News", "ja": "ニュース", "ko": "소식" })).await;
+    let deleted = board("press", json!({ "ja": "報道", "ko": "보도자료" })).await;
+    done(Method::DELETE, &deleted, Value::Null).await;
+    let category = json!({ "names": { "ja": "会員", "ko": "회원" } });
+    done(Method::POST, "/api/faq/categories", category).await;
+    assert_eq!(lacking().await, json!(["en"]));
+
+    done(Method::PATCH, settings, json!({ "defaultLocale": "en" })).await;
+    let names = async |board: &str| {
+        let board = done(Method::GET, board, Value::Null).await;
+        json!([board["names"]["en"], board["categories"][0]["names"]["en"]])
+    };
+    assert_eq!(names(&notices).await, json!(["공지", "행사"]));
+    assert_eq!(names(&news).await, json!(["News", "행사"]), "someone has written that name");
+    let faq = client.get(server.url("/api/faq/public")).send().await.unwrap();
+    assert_eq!(faq.json::<Value>().await.unwrap()["categories"][0]["name"], "회원");
+    assert_eq!(lacking().await, json!([]), "Korean has every name");
+
+    // It was in the trash when the language changed.
+    let id = deleted.rsplit('/').next().unwrap();
+    done(Method::POST, "/api/trash/restore", json!({ "ids": [id] })).await;
+    assert_eq!(names(&deleted).await, json!(["보도자료", "행사"]));
+}
+
+#[tokio::test]
 async fn assembled_system_throttles_setup_keys() {
     let server = start_with(&[("YEOLLIN_SETUP_KEY", SETUP_KEY)]).await;
     let client = reqwest::Client::new();

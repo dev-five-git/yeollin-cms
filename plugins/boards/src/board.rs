@@ -93,6 +93,18 @@ impl Board {
         Ok(())
     }
 
+    /// Give it and its categories a name in a language that has become the default one.
+    pub fn follow(&mut self, before: &str, after: &str) -> PluginResult<()> {
+        let categories = self.categories.iter_mut().map(|category| &mut category.names);
+        for stored in std::iter::once(&mut self.board.names).chain(categories) {
+            let mut names = names::read(stored)?;
+            if names::take_over(&mut names, before, after) {
+                *stored = serde_json::to_value(names).map_err(names::unreadable)?;
+            }
+        }
+        Ok(())
+    }
+
     /// The category that someone chose for a post. An empty ID is none.
     pub fn category(&self, id: String) -> PluginResult<Option<String>> {
         if id.is_empty() {

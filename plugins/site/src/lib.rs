@@ -103,6 +103,16 @@ impl SiteSettings {
         texts
     }
 
+    /// Whether a language would take over something of the default one in its place.
+    pub(crate) fn lacks(&self, locale: &str) -> bool {
+        let own = self.texts.get(locale).cloned().unwrap_or_default();
+        let mut filled = own.clone();
+        if let Some(default) = self.texts.get(&self.default_locale) {
+            filled.fill(default);
+        }
+        filled != own
+    }
+
     /// Bring `name` and the texts in line with each other and with the languages.
     fn settle(&mut self, before: &Self) -> Result<(), PluginError> {
         let languages = self.content_languages().codes();
@@ -204,7 +214,7 @@ impl<'de> Deserialize<'de> for SiteSettings {
 /// Bring the content in line with the languages, or refuse a default language that
 /// some of it is not finished in.
 async fn check(change: SettingsChange<'_, SiteSettings>) -> Result<(), PluginError> {
-    let SettingsChange { transaction, before, after, collections, trash } = change;
+    let SettingsChange { transaction, before, after, collections, trash, names } = change;
     if after.default_locale != before.default_locale
         && !after.languages.iter().any(|language| language.code == before.default_locale)
     {
@@ -216,6 +226,9 @@ async fn check(change: SettingsChange<'_, SiteSettings>) -> Result<(), PluginErr
     }
     after.settle(before)?;
     let (before, after) = (before.content_languages(), after.content_languages());
+    if before.default != after.default {
+        names.follow(transaction.connection(), &before.default, &after.default).await?;
+    }
     change_languages(transaction, collections, trash, &before, &after).await?;
     Ok(())
 }
@@ -378,6 +391,18 @@ mod tests {
         let english = &after.texts["en"];
         assert_eq!((english.address.as_str(), english.copyright.as_str()), ("Jongno-gu, Seoul", "© 한빛"));
         assert_eq!(after.texts["ko"], before.texts["ko"]);
+    }
+
+    #[rstest]
+    #[case::some("en", true)]
+    #[case::everything("fr", true)]
+    #[case::default("ko", false)]
+    fn tells_what_a_language_lacks(#[case] locale: &str, #[case] expected: bool) {
+        let mut site = site();
+        assert_eq!(site.lacks(locale), expected);
+        let default = site.texts["ko"].clone();
+        site.texts.entry(locale.to_string()).or_default().fill(&default);
+        assert!(!site.lacks(locale));
     }
 
     #[rstest]
