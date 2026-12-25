@@ -9,6 +9,8 @@ pub struct Model {
     pub id: i64,
     /// As the plugin calls it that had the data
     pub kind: String,
+    /// What people called it then, by language, as the plugin may be gone one day
+    pub title: Option<Json>,
     /// How many there were
     pub items: i32,
     /// expired, left, request, unneeded, or other

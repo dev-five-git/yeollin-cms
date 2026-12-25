@@ -61,8 +61,8 @@ const TEXT = {
         overdue: (title: string, count: number) =>
           `The period of ${count.toLocaleString()} of them (${title}) is over already. They are deleted at the next 3 a.m., which cannot be undone.`,
         stays:
-          'A day that is set stays, also if you choose another period later.',
-        title: (title: string) => `This is for existing data, too: ${title}`,
+          'Scheduled dates stay the same even if you change the period later.',
+        title: (title: string) => `Also applies to existing data: ${title}`,
       },
       label: 'Retention periods',
       note: 'Choose the periods that your privacy policy says. Look at what the law requires, too.',
@@ -87,7 +87,7 @@ const TEXT = {
       request: 'Request of the person',
       unneeded: 'No longer needed',
     } satisfies Record<PastDisposal['reason'], string>,
-    tabs: { history: 'History', upcoming: 'Due' },
+    tabs: { history: 'History', upcoming: 'Scheduled' },
     title: 'Data disposal',
     within: (period: string, after: string) => `${period} ${after}`,
   },

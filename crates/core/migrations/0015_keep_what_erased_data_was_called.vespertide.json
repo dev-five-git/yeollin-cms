@@ -1,0 +1,20 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/migration.schema.json",
+  "actions": [
+    {
+      "column": {
+        "comment": "What people called it then, by language, as the plugin may be gone one day",
+        "name": "title",
+        "nullable": true,
+        "type": "json"
+      },
+      "fill_with": null,
+      "table": "disposals",
+      "type": "add_column"
+    }
+  ],
+  "comment": "keep what erased data was called",
+  "created_at": "2026-12-25T20:07:35Z",
+  "id": "8857b062-c704-4917-b876-af7e8c90a433",
+  "version": 15
+}

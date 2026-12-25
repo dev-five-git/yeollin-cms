@@ -9,7 +9,7 @@ use std::{future::Future, pin::Pin, sync::Arc};
 
 use chrono::NaiveDate;
 use sea_orm::DatabaseConnection;
-use yeollin_core::{EventTransaction, Period, RuntimeStorage};
+use yeollin_core::{Disposal, DisposalReason, EventTransaction, Period, RuntimeStorage};
 
 use crate::{Mailer, PluginError, WidgetText};
 
@@ -184,6 +184,17 @@ impl DisposalKind {
 
     pub fn name(&self) -> &'static str {
         self.name
+    }
+
+    /// Something of it that is gone, for the history.
+    pub fn disposed(&self, items: u32, reason: DisposalReason, actor: Option<String>) -> Disposal {
+        Disposal {
+            kind: self.name.to_string(),
+            title: serde_json::to_value(&self.words.title).ok(),
+            items,
+            reason,
+            actor,
+        }
     }
 
     pub fn words(&self) -> &DisposalWords {

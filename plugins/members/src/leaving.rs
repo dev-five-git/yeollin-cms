@@ -219,7 +219,7 @@ pub(crate) async fn leave(
 /// Tell that one member is gone. Belongs into the transaction of [`erase`], as it is often
 /// the only record that someone has left.
 pub(crate) fn disposal(reason: DisposalReason, actor: Option<String>) -> Disposal {
-    Disposal { kind: DISPOSALS.to_string(), items: 1, reason, actor }
+    crate::disposing::kind().disposed(1, reason, actor)
 }
 
 /// Until when the person with this value cannot join again, if that is so.

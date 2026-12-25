@@ -50,7 +50,6 @@ import {
   FormRequestError,
   formsQuery,
   loadForm,
-  type Outlook,
   sitePeriodQuery,
   updateForm,
 } from './api'
@@ -80,7 +79,7 @@ import { defaultsFor, type FormText, formText } from './form-text'
 import { KIND_ICONS } from './kinds'
 import { NotifyField } from './NotifyField'
 import { PERIOD, PeriodField } from './PeriodField'
-import { usePeriodOutlook } from './use-period-outlook'
+import { type PeriodNotice, usePeriodNotice } from './use-period-notice'
 
 interface FormEditorProps {
   /** Empty for a new form. */
@@ -193,7 +192,8 @@ function Editor({
     items: FormConflict[]
   } | null>(null)
   const [deletion, setDeletion] = useState<ContentDeletion | null>(null)
-  const [saving, setSaving] = useState(false)
+  /** The numbers have to be there before it can be saved. */
+  const [saving, setSaving] = useState<'checking' | 'saving'>()
   const sending = useRef(false)
 
   const before = changesOf(start, languages)
@@ -203,10 +203,11 @@ function Editor({
   const mistakes = mistakesIn(draft, owner, taken)
   const isAdmin = useCurrentUser()?.role === 'admin'
   const sitePeriod = useQuery({ ...sitePeriodQuery, enabled: !form })
-  const { isCounting, outlook, query } = usePeriodOutlook(
+  const { isSeen, notice } = usePeriodNotice(
     form,
     start.period,
     draft.period,
+    text.period,
   )
   const errorOf = (id: string) => {
     const mistake = mistakes.find((item) => item.id === id)
@@ -233,11 +234,16 @@ function Editor({
   const send = async (seen: FormConflict[] = []) => {
     if (sending.current) return
     sending.current = true
-    setSaving(true)
+    setSaving('checking')
     setConflict(null)
     try {
-      // The numbers may be missing because the server did not answer.
-      if (query) await client.fetchQuery(query)
+      if (!(await isSeen())) {
+        showPeriod()
+        sending.current = false
+        setSaving(undefined)
+        return
+      }
+      setSaving('saving')
       if (!form) await createForm(changes)
       else if (changed) {
         const base = Object.fromEntries(
@@ -267,9 +273,17 @@ function Editor({
         showToast(text.saveFailed, 'error')
       }
       sending.current = false
-      setSaving(false)
+      setSaving(undefined)
     }
   }
+
+  /** What is about it comes up below the field, which may be far from the button. */
+  const showPeriod = () =>
+    requestAnimationFrame(() =>
+      document
+        .getElementById(`${PERIOD}-part`)
+        ?.scrollIntoView({ block: 'center' }),
+    )
 
   /** The first response was faster, and responses that are gone do not come back. */
   const giveBackPeriod = async (id: string) => {
@@ -280,9 +294,7 @@ function Editor({
       change({ period })
       setOutrun(parts.length > 1 ? 'withOthers' : 'alone')
     })
-    document
-      .getElementById(`${PERIOD}-part`)
-      ?.scrollIntoView({ block: 'center' })
+    showPeriod()
   }
 
   /** True if a dialog explains why it was not saved. */
@@ -351,8 +363,12 @@ function Editor({
   }
 
   const saveButton = (
-    <Button aria-busy={saving} disabled={saving || isCounting} onClick={save}>
-      {text.save}
+    <Button
+      aria-busy={Boolean(saving)}
+      disabled={Boolean(saving)}
+      onClick={save}
+    >
+      {saving === 'checking' ? text.checking : text.save}
     </Button>
   )
   const noFields = errorOf('add-field')
@@ -488,9 +504,9 @@ function Editor({
             errorOf={errorOf}
             language={language}
             languages={languages}
+            notice={notice}
             onChange={change}
             onLanguage={setLanguage}
-            outlook={outlook}
             outrun={outrun}
             periodLocked={
               Boolean(outrun) || (!isAdmin && Boolean(form?.submissionCount))
@@ -553,7 +569,7 @@ function Settings({
   languages,
   onChange,
   onLanguage,
-  outlook,
+  notice,
   outrun,
   periodLocked,
   siteMonths,
@@ -565,7 +581,7 @@ function Settings({
   languages: string[]
   onChange: (next: Partial<FormDraft>) => void
   onLanguage: (language: string) => void
-  outlook?: Outlook & { begins: boolean }
+  notice?: PeriodNotice
   outrun?: 'alone' | 'withOthers'
   periodLocked: boolean
   siteMonths: number | null
@@ -643,8 +659,8 @@ function Settings({
       />
       <PeriodField
         locked={periodLocked}
+        notice={notice}
         onChange={(period) => onChange({ period })}
-        outlook={outlook}
         outrun={outrun}
         siteMonths={siteMonths}
         text={text}

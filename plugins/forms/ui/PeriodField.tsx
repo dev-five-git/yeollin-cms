@@ -1,6 +1,7 @@
 'use client'
 
 import { Box, VStack } from '@devup-ui/react'
+import { useEffect, useRef } from 'react'
 
 import { Alert } from '@/components/common/Alert'
 import { SelectField } from '@/components/common/SelectField'
@@ -8,32 +9,13 @@ import { useChoosesPeriods } from '@/components/layout/build-context'
 import { useLocale } from '@/lib/locale'
 import { RETENTION_MONTHS, retentionName } from '@/lib/retention'
 
-import type { FormPeriod, Outlook } from './api'
+import type { FormPeriod } from './api'
 import type { FormText } from './form-text'
+import type { PeriodNotice } from './use-period-notice'
 
 export const PERIOD = 'form-period'
 const OF_SITE = 'site'
 const ENDLESS = 'endless'
-
-/** What to know about the responses that are there. */
-function noticeOf(
-  outlook: (Outlook & { begins: boolean }) | undefined,
-  { first, off }: FormText['period'],
-) {
-  if (!outlook) return
-  const { begins, overdue, planned } = outlook
-  if (!begins) {
-    return planned > 0
-      ? { description: off.text, title: off.title(planned) }
-      : undefined
-  }
-  return overdue > 0
-    ? {
-        description: `${first.text} ${first.stays}`,
-        title: first.title(overdue),
-      }
-    : { description: first.stays, title: first.none }
-}
 
 /**
  * For how long the responses of a form stay. Figma: 10:14499, 292:162622, 292:162657,
@@ -41,8 +23,8 @@ function noticeOf(
  */
 export function PeriodField({
   locked,
+  notice: seen,
   onChange,
-  outlook,
   outrun,
   siteMonths,
   text,
@@ -51,7 +33,8 @@ export function PeriodField({
   /** Only administrators change it once there are responses. */
   locked: boolean
   onChange: (period: FormPeriod) => void
-  outlook?: Outlook & { begins: boolean }
+  /** What happens to the responses that are there. */
+  notice?: PeriodNotice
   /** The first response came in while someone was changing it. */
   outrun?: 'alone' | 'withOthers'
   siteMonths: number | null
@@ -78,7 +61,14 @@ export function PeriodField({
             : `${words.outrun.text} ${words.outrun.others}`,
         title: words.outrun.title,
       }
-    : noticeOf(outlook, words)
+    : seen
+  const box = useRef<HTMLDivElement>(null)
+  const said = notice && `${notice.title} ${notice.description}`
+  // On mobile it comes up behind the bar with the button that it is about.
+  useEffect(() => {
+    if (said) box.current?.scrollIntoView({ block: 'nearest' })
+  }, [said])
+
   return (
     <VStack gap="8px" id={`${PERIOD}-part`}>
       <SelectField
@@ -105,7 +95,12 @@ export function PeriodField({
         value={chosen}
       />
       {notice && (
-        <Box>
+        <Box
+          ref={box}
+          // Below the header, and above the bar.
+          scrollMarginBottom="calc(var(--above-bar, 0px) + 8px)"
+          scrollMarginTop="72px"
+        >
           <Alert {...notice} tone="warning" />
         </Box>
       )}

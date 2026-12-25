@@ -57,6 +57,8 @@ export interface PastDisposal {
   items: number
   kind: string
   reason: 'expired' | 'left' | EraseReason
+  /** What it was called then. */
+  title: Words | null
 }
 
 interface Page<Item> {

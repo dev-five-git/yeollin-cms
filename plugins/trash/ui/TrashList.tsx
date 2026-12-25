@@ -20,6 +20,7 @@ import { ListTools } from '@/components/list/ListTools'
 import { SelectionBar } from '@/components/list/SelectionBar'
 import { accountNameQuery } from '@/lib/content-edit'
 import { timeAt } from '@/lib/days'
+import { focusAt } from '@/lib/focus'
 import { PAGE_SIZES } from '@/lib/list-query'
 import { useLocale } from '@/lib/locale'
 import { siteQuery } from '@/lib/site'
@@ -237,7 +238,9 @@ export function TrashList() {
     try {
       const { purged } = await purgeItems(targets.map(({ id }) => id))
       setSelected([])
+      const index = rows.findIndex(({ id }) => id === targets[0].id)
       await reload()
+      focusAt('[data-purge]', index, '#trash-empty')
       if (purged > 0) showToast(text.purged(purged))
       else showToast(text.gone, 'info')
     } catch {
@@ -287,7 +290,11 @@ export function TrashList() {
           </Button>
         </ListMessage>
       ) : (
-        <ListMessage icon={<FolderIcon size={24} />} title={text.empty} />
+        <ListMessage
+          icon={<FolderIcon size={24} />}
+          title={text.empty}
+          titleId="trash-empty"
+        />
       )
     ) : null
 

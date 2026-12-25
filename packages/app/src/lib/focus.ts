@@ -20,3 +20,27 @@ export function focusFirst(selectors: string[]) {
     }),
   )
 }
+
+/** About a second, for a page that loads again. */
+const MOST_FRAMES = 60
+
+/**
+ * Goes to what has moved to the place of something that is gone, or to the last one, or to
+ * `otherwise` if nothing is left. Waits for dialogs, which give the focus back when they
+ * close, to a button that may be gone by then.
+ */
+export function focusAt(selector: string, index: number, otherwise: string) {
+  const visible = (wanted: string) =>
+    [...document.querySelectorAll<HTMLElement>(wanted)].filter((element) =>
+      element.checkVisibility(),
+    )
+  const look = (frames: number) =>
+    requestAnimationFrame(() => {
+      if (document.querySelector('dialog[open]')) return look(frames)
+      const all = visible(selector)
+      const next = all[index] ?? all.at(-1) ?? visible(otherwise)[0]
+      if (next) next.focus()
+      else if (frames > 0) look(frames - 1)
+    })
+  look(MOST_FRAMES)
+}

@@ -17,6 +17,7 @@ const TEXT = {
     addOption: 'Add option',
     back: 'Back to the forms',
     cancel: 'Cancel',
+    checking: 'Checking',
     check: (count: number) => `Check what you entered (${count})`,
     closed: 'Closed',
     columns: {
@@ -131,10 +132,10 @@ const TEXT = {
     options: 'Options',
     period: {
       first: {
-        none: 'This is for existing responses, too',
+        none: 'Also applies to existing responses',
         stays:
-          'A day that is set stays, also if you choose another period later.',
-        text: 'This is for existing responses, too. Once you save, they are deleted at the next 3 a.m., which cannot be undone.',
+          'Scheduled dates stay the same even if you change the period later.',
+        text: 'This also applies to existing responses. Once you save, they are deleted at the next 3 a.m., which cannot be undone.',
         title: (count: number) =>
           count === 1
             ? 'The period of 1 response is over, so it is deleted'
@@ -193,6 +194,7 @@ const TEXT = {
     addOption: '선택지 추가',
     back: '폼 목록으로',
     cancel: '취소',
+    checking: '확인하는 중',
     check: (count: number) => `입력 내용을 확인하세요 (${count}개)`,
     closed: '닫힘',
     columns: {

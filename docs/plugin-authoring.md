@@ -1199,10 +1199,10 @@ yeollin_plugin::yeollin_plugin! {
 Your job tells the history itself, in the transaction that erases:
 
 ```rust
-use yeollin_plugin::yeollin_core::{Disposal, DisposalReason};
+use yeollin_plugin::yeollin_core::DisposalReason;
 
-let reason = DisposalReason::Expired;
-let gone = Disposal { kind: "orders".to_string(), items, reason, actor: None };
+// `kind()` is the `DisposalKind` that the plugin declares.
+let gone = kind().disposed(items, DisposalReason::Expired, None);
 gone.record_since(&transaction, began).await?;
 ```
 

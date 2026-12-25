@@ -10,6 +10,7 @@ import { Skeleton } from '@/components/common/Skeleton'
 import { cell, head } from '@/components/list/table'
 import { accountNameQuery } from '@/lib/content-edit'
 import { timeAt } from '@/lib/days'
+import { useLocale } from '@/lib/locale'
 import { siteQuery } from '@/lib/site'
 
 import type { PastDisposal } from './api'
@@ -29,9 +30,10 @@ export function HistoryRows({
   /** Nothing while they load. */
   rows?: PastDisposal[]
   text: DisposalText
-  /** What each kind is called. */
+  /** What each kind is called now, for entries without a name. */
   titles: Record<string, string>
 }) {
+  const locale = useLocale()
   const timeZone = useQuery(siteQuery).data?.timeZone ?? 'Asia/Seoul'
   const words = text.history
   const people = [
@@ -45,6 +47,9 @@ export function HistoryRows({
   }
   const reasonOf = ({ detail, reason }: PastDisposal) =>
     detail ? `${text.reasons[reason]}: ${detail}` : text.reasons[reason]
+  /** The plugin with the data may be gone by now. */
+  const titleOf = ({ kind, title }: PastDisposal) =>
+    title?.[locale] ?? titles[kind] ?? kind
   const badge = ({ byItself }: PastDisposal) => (
     <Badge tone={byItself ? 'neutral' : 'warning'}>
       {byItself ? words.byItself : words.byAdministrator}
@@ -149,7 +154,7 @@ export function HistoryRows({
                     {timeAt(row.at, timeZone)}
                   </Box>
                   <Box {...cell} as="td" wordBreak="keep-all">
-                    {titles[row.kind] ?? row.kind}
+                    {titleOf(row)}
                   </Box>
                   <Box {...cell} as="td" textAlign="right">
                     {row.items.toLocaleString()}
@@ -224,7 +229,7 @@ export function HistoryRows({
                 wordBreak="keep-all"
               >
                 {[
-                  `${text.kind} ${titles[row.kind] ?? row.kind}`,
+                  `${text.kind} ${titleOf(row)}`,
                   words.itemsOf(row.items),
                   reasonOf(row),
                   `${words.actor} ${actorOf(row)}`,

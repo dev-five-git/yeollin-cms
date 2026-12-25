@@ -6,8 +6,7 @@ use serde::{Deserialize, Serialize};
 use vespera::Schema;
 use yeollin_plugin::{
     yeollin_core::{
-        disposals, period_of, set_period, Disposal, DisposalReason, Disposed, Period,
-        FORGOTTEN_ACTOR,
+        disposals, period_of, set_period, DisposalReason, Disposed, Period, FORGOTTEN_ACTOR,
     },
     Authorize, CurrentUser, DisposalKind, DisposalKinds, Disposing, EventBus, Mailer, PluginError,
     PluginResult, RuntimeStorage, Upcoming, WidgetText, WithoutPeriod,
@@ -354,16 +353,12 @@ pub async fn erase_now(
         // The night or someone else was faster.
         return Err(PluginError::not_found("It is gone already").with_code("GONE_ALREADY"));
     }
+    let actor = current.sub.clone();
+    kind.disposed(items, reason, Some(actor.clone()))
+        .record(transaction.connection())
+        .await?;
     let title = kind.words().title.clone();
-    let (actor, kind) = (current.sub.clone(), request.kind);
-    Disposal {
-        kind: kind.clone(),
-        items,
-        reason,
-        actor: Some(actor.clone()),
-    }
-    .record(transaction.connection())
-    .await?;
+    let kind = request.kind;
     transaction
         .emit(&DataDisposed {
             actor,
@@ -414,6 +409,8 @@ pub enum PastReason {
 pub struct PastDisposal {
     pub at: String,
     pub kind: String,
+    /// What it was called then. The plugin with the data may be gone by now.
+    pub title: Option<WidgetText>,
     pub items: u32,
     pub reason: PastReason,
     pub detail: Option<String>,
@@ -435,6 +432,9 @@ impl From<Disposed> for PastDisposal {
         Self {
             at: at.to_rfc3339(),
             kind: what.kind,
+            title: what
+                .title
+                .and_then(|title| serde_json::from_value(title).ok()),
             items: what.items,
             reason,
             detail,
@@ -696,6 +696,11 @@ mod tests {
             .map(|own| (own.reason, own.detail.as_deref()))
             .collect();
         assert_eq!(told, expected.into_iter().collect::<Vec<_>>());
+        let title = past.first().and_then(|own| own.title.as_ref());
+        assert_eq!(
+            title.map(|title| title.ko.as_str()),
+            expected.map(|_| "forms")
+        );
         assert!(past.iter().all(|own| {
             (own.items, own.by_itself, own.actor.as_deref()) == (2, false, Some("haneul"))
         }));

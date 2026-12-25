@@ -46,7 +46,7 @@ data goes in the night after the last day:
 
 ## The history
 
-It tells the kind, how many, when, why, and who did it, but never whose data it was. Nobody can
+It tells the kind as it was called then, how many, when, why, and who did it, but never whose data it was. Nobody can
 delete it. Tell administrators to leave names and contacts out of `detail`.
 
 - People who leave a site that keeps nothing are one entry for each day.

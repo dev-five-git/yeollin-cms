@@ -18,6 +18,12 @@
       "comment": "As the plugin calls it that had the data"
     },
     {
+      "name": "title",
+      "type": "json",
+      "nullable": true,
+      "comment": "What people called it then, by language, as the plugin may be gone one day"
+    },
+    {
       "name": "items",
       "type": "integer",
       "nullable": false,

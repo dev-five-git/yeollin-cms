@@ -65,7 +65,7 @@ export function demoDisposal(state: {
           return period && !period.ofSite && period.months !== months
         }).length,
       counted: {
-        en: 'different in {count} forms',
+        en: 'forms with their own period: {count}',
         ko: '다르게 정한 폼 {count}개',
       },
       note: {

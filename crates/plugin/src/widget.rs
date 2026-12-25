@@ -9,12 +9,12 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use sea_orm::DatabaseConnection;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use vespera::Schema;
 use yeollin_core::Trash;
 
 /// The same text in every language of the admin.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Schema)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize, Schema)]
 pub struct WidgetText {
     pub en: String,
     pub ko: String,
