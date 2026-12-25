@@ -215,16 +215,6 @@ pub(crate) async fn clean(db: &impl ConnectionTrait, now: DateTime<Utc>) -> Resu
     Ok(())
 }
 
-/// An address that says little about whose it is, such as `sk***@example.com`.
-pub(crate) fn masked(address: &str) -> String {
-    let Some((name, domain)) = address.rsplit_once('@') else {
-        return "***".to_string();
-    };
-    // At least one letter stays hidden.
-    let shown = name.chars().count().saturating_sub(1).min(2);
-    format!("{}***@{domain}", name.chars().take(shown).collect::<String>())
-}
-
 #[cfg(test)]
 mod tests {
     use rstest::rstest;
@@ -356,15 +346,5 @@ mod tests {
         let now = Utc::now();
         let after = |minutes: Option<i64>| minutes.map(|minutes| now + Duration::minutes(minutes));
         assert_eq!(next_attempt(attempts, lasting, after(useful_minutes), now), after(pause));
-    }
-
-    #[rstest]
-    #[case::usual("skylark@example.com", "sk***@example.com")]
-    #[case::two_letters("ab@example.com", "a***@example.com")]
-    #[case::one_letter("a@example.com", "***@example.com")]
-    #[case::korean("하늘이@example.com", "하늘***@example.com")]
-    #[case::none("nobody", "***")]
-    fn addresses_are_shown_in_part(#[case] address: &str, #[case] expected: &str) {
-        assert_eq!(masked(address), expected);
     }
 }
