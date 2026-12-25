@@ -618,7 +618,9 @@ export function ContentEditor({
       const latest =
         before && sentBefore && (await loadEntry(apiPath, before.id, parse))
       const known =
-        latest && sentBefore ? withArrived(before, latest, sentBefore) : before
+        before && latest && sentBefore
+          ? withArrived(before, latest, sentBefore)
+          : before
       // The question below is about the address that visitors know.
       if (before && known && known.slug !== before.slug) {
         const { oldSlugs, slug: moved, slugEdit } = known
