@@ -1,10 +1,15 @@
 import { Box } from '@devup-ui/react'
 import type { ChangeEvent } from 'react'
 
-import { describedBy, Field, type FieldProps } from './Field'
+import {
+  describedBy as describedByField,
+  Field,
+  type FieldProps,
+} from './Field'
 
 /** Several lines of plain text. */
 export function TextArea({
+  describedBy,
   error,
   height = '88px',
   help,
@@ -18,6 +23,8 @@ export function TextArea({
   value,
   warning,
 }: FieldProps & {
+  /** Ids of texts outside of the field, instead of its own. */
+  describedBy?: string
   /** To start with. People can make it larger. */
   height?: string
   maxLength?: number
@@ -36,7 +43,7 @@ export function TextArea({
             : 'inset 0 0 0 1px $primary',
         }}
         _placeholder={{ color: '$caption' }}
-        aria-describedby={describedBy(field)}
+        aria-describedby={describedBy ?? describedByField(field)}
         aria-invalid={error ? true : undefined}
         aria-label={hideLabel ? label : undefined}
         as="textarea"

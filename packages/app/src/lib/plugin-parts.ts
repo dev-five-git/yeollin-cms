@@ -3,6 +3,7 @@ import type { ComponentType } from 'react'
 import type { DemoServer, DemoTrashKind } from './demo'
 import type { Locale } from './locale'
 import type { LiveLinks } from './menu'
+import type { Names } from './names'
 import type { Plugin } from './plugins'
 
 /**
@@ -147,6 +148,8 @@ export interface DemoAnswers {
   ) => Promise<Response> | Response | null | undefined
   /** Entries that can be searched, and that can refer to files. */
   documents?: () => DemoDocument[]
+  /** Names that follow the default language, to be changed in place. */
+  names?: () => Names[]
   people?: () => People
   /** For the activity log. */
   records?: DemoRecord[]
@@ -244,6 +247,8 @@ export interface PluginMenu {
    * with `liveLinks`.
    */
   live?: LiveLinks
+  /** What it has with a name in every language, which follows the default one. */
+  named?: Record<Locale, string>[]
   /** What goes on as before. */
   stays: Record<Locale, string>
 }

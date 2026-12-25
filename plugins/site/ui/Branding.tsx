@@ -170,7 +170,10 @@ export function Branding() {
                 onKeyDown={({ key, nativeEvent }) => {
                   if (key === 'Enter' && !nativeEvent.isComposing) void save()
                 }}
-                placeholder={adminNameOf(data?.name, locale)}
+                placeholder={adminNameOf(
+                  data?.texts[locale]?.name || data?.name,
+                  locale,
+                )}
                 value={draft}
               />
             </Box>

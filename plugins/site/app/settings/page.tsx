@@ -1,5 +1,5 @@
-import { SiteSettings } from '@/plugins/site/SiteSettings'
+import { BasicInfo } from '@/plugins/site/BasicInfo'
 
-export default function SiteSettingsPage() {
-  return <SiteSettings />
+export default function BasicInfoPage() {
+  return <BasicInfo />
 }

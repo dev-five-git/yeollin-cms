@@ -1,4 +1,5 @@
 import type { Locale } from './locale'
+import type { Names } from './names'
 import type {
   DemoDocument,
   DemoRecord,
@@ -61,6 +62,8 @@ export interface DemoServer {
   documents: () => DemoDocument[]
   /** Whether a plugin of the build brings back what people delete. */
   keepsDeleted: () => boolean
+  /** Those of every plugin that follow the default language. */
+  names: () => Names[]
   /** A number that no other item has. */
   next: () => number
   people: () => People

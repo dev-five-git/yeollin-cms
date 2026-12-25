@@ -178,6 +178,7 @@ export const demo: PluginDemo = (server) => {
 
   return {
     ...questions.answers,
+    names: () => categories.map(({ names }) => names),
     answer: (request) => {
       const { body, method, path, url } = request
       if (!/^\/api\/faq(\/|$)/.test(path)) return
