@@ -89,13 +89,11 @@ const on: ActivityTools['on'] = (
 function configured(
   kind: string,
   title: string,
-  all: SettingChange[],
+  changes: SettingChange[],
   words: (key: string) => SettingWords | undefined,
   locale: Locale,
 ): Described {
   const wordsOf = ({ key }: SettingChange) => words(key) ?? { label: key }
-  // Some say the same as another one.
-  const changes = all.filter((change) => !wordsOf(change).hidden?.(all))
   const notes = changes.flatMap(
     (change) =>
       wordsOf(change).notes?.(change) ?? [

@@ -102,10 +102,6 @@ const PARTS: Record<
   },
 }
 
-/** The texts of the default language have the name as well. */
-const hasNames = (all: SettingChange[]) =>
-  all.some(({ key }) => /^texts\..+\.name$/.test(key))
-
 export const activity: PluginActivity = {
   settingIn: (key, locale) => {
     const [part, ...path] = key.split('.')
@@ -130,7 +126,7 @@ export const activity: PluginActivity = {
             label: '번역이 없을 때',
             notes: missingNotes(TEXT.ko),
           },
-          name: { hidden: hasNames, label: '사이트 이름' },
+          name: { label: '사이트 이름' },
           timeZone: { label: '시간대' },
         }
       : {
@@ -143,7 +139,7 @@ export const activity: PluginActivity = {
             label: 'Without a translation',
             notes: missingNotes(TEXT.en),
           },
-          name: { hidden: hasNames, label: 'Site name' },
+          name: { label: 'Site name' },
           timeZone: { label: 'Time zone' },
         },
   // The title of the plugin already says that these are settings.

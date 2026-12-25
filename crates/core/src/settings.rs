@@ -278,7 +278,7 @@ impl SettingsChanged {
     ) -> Result<Option<Self>, SettingsError> {
         let before = serde_json::to_value(before).map_err(SettingsError::Serialize)?;
         let after = serde_json::to_value(after).map_err(SettingsError::Serialize)?;
-        let changes = SettingChange::deep(&before, &after);
+        let changes = SettingChange::once(SettingChange::deep(&before, &after));
         Ok((!changes.is_empty()).then(|| Self {
             plugin: plugin.to_string(),
             titles: titles.iter().map(|title| (*title).to_string()).collect(),
@@ -310,21 +310,53 @@ impl SettingChange {
     /// The same, but of an object it only has what is different in it, with a key such as
     /// `texts.en.address`.
     fn deep(before: &Value, after: &Value) -> Vec<Self> {
+        let is_open = |value: &Value| value.is_object() || value.is_null();
         let changes = Self::all(before, after).into_iter();
         changes
             .flat_map(|change| {
-                if !change.after.is_object() {
+                if !is_open(&change.before) || !is_open(&change.after) {
                     return vec![change];
                 }
                 let inside = Self::deep(&change.before, &change.after).into_iter();
                 inside
-                    .map(|own| Self {
-                        key: format!("{}.{}", change.key, own.key),
-                        ..own
-                    })
+                    .map(|own| own.inside(&change.key))
+                    .filter(|own| own.before != own.after)
                     .collect()
             })
             .collect()
+    }
+
+    /// As part of an object, which may not have been there at all. A text was empty then.
+    fn inside(self, object: &str) -> Self {
+        let text = |value: Value, other: &Value| match value {
+            Value::Null if other.is_string() => Value::from(""),
+            value => value,
+        };
+        let before = text(self.before, &self.after);
+        Self {
+            key: format!("{object}.{}", self.key),
+            after: text(self.after, &before),
+            before,
+        }
+    }
+
+    /// Without the one inside of an object that only repeats a setting of the same name,
+    /// such as the name of the site in its default language.
+    fn once(mut changes: Vec<Self>) -> Vec<Self> {
+        let settings: Vec<_> =
+            changes.iter().filter(|change| !change.key.contains('.')).cloned().collect();
+        for setting in settings {
+            let repeats = |change: &Self| {
+                let name = change.key.rsplit_once('.').map(|(_, name)| name);
+                name == Some(setting.key.as_str())
+                    && (&change.before, &change.after) == (&setting.before, &setting.after)
+            };
+            // Someone may have changed several of them in the same way.
+            if changes.iter().filter(|change| repeats(change)).count() == 1 {
+                changes.retain(|change| !repeats(change));
+            }
+        }
+        changes
     }
 }
 
@@ -379,7 +411,9 @@ async fn write(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rstest::rstest;
     use serde::{Deserialize, Serialize};
+    use serde_json::json;
     use vespera::Schema;
 
     #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, Schema)]
@@ -408,6 +442,41 @@ mod tests {
         };
         assert_eq!(changed.changes, [label]);
         assert!(changed.subject().unwrap().contains("예제 설정"));
+    }
+
+    #[rstest]
+    #[case::one_text(json!({ "en": { "name": "Hanbit", "note": "Open" } }), &["texts.en.name"])]
+    #[case::all_of_a_language(json!({}), &["texts.en.name", "texts.en.note"])]
+    #[case::another_language(
+        json!({ "en": { "name": "Site", "note": "Open" }, "ja": { "name": "サイト", "note": "" } }),
+        &["texts.ja.name"]
+    )]
+    fn a_change_in_an_object_tells_what_differs_there(
+        #[case] after: Value,
+        #[case] expected: &[&str],
+    ) {
+        let before = json!({ "texts": { "en": { "name": "Site", "note": "Open" } } });
+        let changes = SettingChange::deep(&before, &json!({ "texts": after }));
+        let mut keys: Vec<_> = changes.iter().map(|change| change.key.as_str()).collect();
+        keys.sort_unstable();
+        assert_eq!(keys, expected);
+        assert!(changes.iter().all(|change| change.before.is_string() && change.after.is_string()));
+    }
+
+    #[rstest]
+    #[case::repeated(json!({ "ko": { "name": "한빛" } }), &["name"])]
+    #[case::another_value(json!({ "en": { "name": "Hanbit" } }), &["name", "texts.en.name"])]
+    #[case::several(
+        json!({ "en": { "name": "한빛" }, "ko": { "name": "한빛" } }),
+        &["name", "texts.en.name", "texts.ko.name"]
+    )]
+    fn a_change_is_told_once(#[case] texts: Value, #[case] expected: &[&str]) {
+        let before = json!({ "name": "", "texts": {} });
+        let after = json!({ "name": "한빛", "texts": texts });
+        let changes = SettingChange::once(SettingChange::deep(&before, &after));
+        let mut keys: Vec<_> = changes.iter().map(|change| change.key.as_str()).collect();
+        keys.sort_unstable();
+        assert_eq!(keys, expected);
     }
 
     fn registration() -> SettingsRegistration {

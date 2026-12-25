@@ -55,8 +55,6 @@ export interface SettingNote {
 
 /** How to put a setting into words. */
 export interface SettingWords {
-  /** Whether another one of the changes already says the same. */
-  hidden?: (all: SettingChange[]) => boolean
   label: string
   /** Several notes, for a list whose items came and went. */
   notes?: (change: SettingChange) => SettingNote[]
