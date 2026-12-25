@@ -1350,6 +1350,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "disposal"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "rstest",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "tokio",
+ "vespera",
+ "yeollin-plugin",
+]
+
+[[package]]
 name = "dotenvy"
 version = "0.15.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
