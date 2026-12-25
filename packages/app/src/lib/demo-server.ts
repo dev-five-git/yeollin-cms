@@ -27,6 +27,8 @@ function start() {
     changeDefaultLanguage: (from, to) =>
       all().forEach((plugin) => plugin.changeDefaultLanguage?.(from, to)),
     deleted: [],
+    disposalKinds: () => all().flatMap((plugin) => plugin.disposalKinds ?? []),
+    disposed: [],
     documents: () => all().flatMap((plugin) => plugin.documents?.() ?? []),
     keepsDeleted: () => all().some((plugin) => plugin.restoresDeleted),
     mails: () => all().flatMap((plugin) => plugin.mails ?? []),

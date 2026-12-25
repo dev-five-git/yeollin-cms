@@ -1,0 +1,7 @@
+{
+  "label": "Data disposal",
+  "labelKo": "개인정보 파기",
+  "group": "security",
+  "adminOnly": true,
+  "order": 40
+}

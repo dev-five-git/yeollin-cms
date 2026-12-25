@@ -1,7 +1,7 @@
 //! What the activity log keeps of the work of administrators here. Never whose data it was.
 
 use serde::Serialize;
-use yeollin_plugin::{AuditKind, Event};
+use yeollin_plugin::{AuditKind, Event, WidgetText};
 
 /// Someone erased personal data before its day.
 #[derive(Serialize)]
@@ -9,6 +9,8 @@ use yeollin_plugin::{AuditKind, Event};
 pub(crate) struct DataDisposed {
     pub(crate) actor: String,
     pub(crate) kind: String,
+    /// What it was called then.
+    pub(crate) title: WidgetText,
     pub(crate) items: u32,
     /// `request`, `unneeded`, or `other`.
     pub(crate) reason: &'static str,
@@ -33,6 +35,8 @@ impl Event for DataDisposed {
 pub(crate) struct PeriodChanged {
     pub(crate) actor: String,
     pub(crate) kind: String,
+    /// What it was called then.
+    pub(crate) title: WidgetText,
     pub(crate) before: Option<i32>,
     pub(crate) after: Option<i32>,
 }

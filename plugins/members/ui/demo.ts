@@ -1,5 +1,5 @@
-import { daysBefore, todayAt } from '@/lib/days'
-import { DEMO_USER, json } from '@/lib/demo'
+import { daysBefore, eraseDay, todayAt } from '@/lib/days'
+import { DEMO_USER, type DemoDisposalKind, json } from '@/lib/demo'
 import type { Names } from '@/lib/names'
 import type { DemoRecord, DemoRequest, PluginDemo } from '@/lib/plugin-parts'
 
@@ -76,6 +76,48 @@ export const demo: PluginDemo = (server) => {
     service('google', '104857600123-demo.apps.googleusercontent.com'),
     service('apple'),
   ]
+
+  const gone = ({ name, username }: DemoMember, nameless: string) =>
+    `${name ? maskedName(name) : nameless}${username ? ` (${username})` : ''}`
+  const disposal: DemoDisposalKind = {
+    after: { en: 'after leaving', ko: '탈퇴 후' },
+    atOnce: { en: 'Deleted as soon as they leave', ko: '탈퇴하면 바로 파기' },
+    endless: null,
+    erase: (id) => {
+      const before = members.length
+      members = members.filter((own) => own.id !== id || !own.eraseOn)
+      return before - members.length
+    },
+    // Everyone who has left has a day.
+    foresee: () => ({
+      overdue: 0,
+      planned: members.filter(({ eraseOn }) => eraseOn).length,
+    }),
+    from: { en: 'From the day they leave', ko: '탈퇴한 날부터' },
+    list: () =>
+      members.flatMap((own) => {
+        if (!own.eraseOn) return []
+        const name = { en: gone(own, 'No name'), ko: gone(own, '이름 없음') }
+        return {
+          id: own.id,
+          items: 1,
+          name,
+          on: own.eraseOn,
+          until: null,
+          warning: {
+            en: `This deletes the data of ${name.en} before the day (${own.eraseOn}). The history keeps neither the name nor how to reach the person.`,
+            ko: `${name.ko} 회원의 정보를 예정일(${own.eraseOn})보다 먼저 파기합니다. 파기 내역에는 이름과 연락처를 남기지 않습니다.`,
+          },
+        }
+      }),
+    months: 6,
+    name: 'members',
+    schedule: () => undefined,
+    title: { en: 'Members who left', ko: '탈퇴 회원 정보' },
+  }
+  /** On which day the data of someone goes who leaves today. */
+  const eraseOn = () =>
+    disposal.months ? eraseDay(todayAt(ZONE), disposal.months) : null
 
   const settings = () => server.settings.members as unknown as Settings
   const people = () =>
@@ -181,7 +223,7 @@ export const demo: PluginDemo = (server) => {
                 ? barred.until
                 : inAYear
               : null,
-            eraseOn: null,
+            eraseOn: eraseOn(),
           },
       left: own.left,
       logins: own.logins,
@@ -231,11 +273,32 @@ export const demo: PluginDemo = (server) => {
     if (!own) return refuse('UNKNOWN_MEMBER', 404)
     if (action === 'leave' && method === 'POST') {
       if (own.left) return refuse('HAS_LEFT', 409)
-      members = members.filter((one) => one !== own)
+      const day = eraseOn()
+      // This is how it looks if a service does not answer.
+      const stillConnected =
+        own.logins.length > 1 ? [own.logins[0].provider] : []
+      if (day) {
+        own.eraseOn = day
+        own.left = {
+          at: now(),
+          by: DEMO_USER,
+          reason: body.reason as string,
+        }
+      } else {
+        members = members.filter((one) => one !== own)
+        server.disposed.unshift({
+          actor: DEMO_USER,
+          at: now(),
+          byItself: false,
+          detail: null,
+          items: 1,
+          kind: disposal.name,
+          reason: 'left',
+        })
+      }
       return json({
-        eraseOn: null,
-        // This is how it looks if a service does not answer.
-        stillConnected: own.logins.length > 1 ? [own.logins[0].provider] : [],
+        eraseOn: day,
+        stillConnected,
       })
     }
     return json(detail(own))
@@ -564,6 +627,7 @@ export const demo: PluginDemo = (server) => {
         hours: 52,
       },
     ],
+    disposalKinds: [disposal],
     settings: {
       maskList: true,
       passwordSignUp: true,

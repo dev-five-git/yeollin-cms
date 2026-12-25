@@ -72,11 +72,67 @@ export interface DemoDeleted {
   sizeBytes?: number
 }
 
+/** Personal data that goes together on one day. */
+export interface DemoUpcoming {
+  id: string
+  items: number
+  name: Record<Locale, string>
+  on: string
+  /** To erase only what the line stands for. */
+  until: number | null
+  /** What to know before someone erases it. */
+  warning: Record<Locale, string>
+}
+
+/** One kind of personal data that goes once its period is over. */
+export interface DemoDisposalKind {
+  /** Right beside a period, such as "after leaving". */
+  after: Record<Locale, string>
+  /** What to call it if the data goes at once. Null if it can stay without an end. */
+  atOnce: Record<Locale, string> | null
+  /** What to say to someone who turns the period off. */
+  endless: Record<Locale, string> | null
+  /** Answers how much is gone. */
+  erase: (id: string, until: number | null) => number
+  /** Data with a period of its own. */
+  exceptions?: {
+    count: (months: number | null) => number
+    counted: Record<Locale, string>
+    note: Record<Locale, string>
+  }
+  /** What another period would change. */
+  foresee: (months: number | null) => { overdue: number; planned: number }
+  from: Record<Locale, string>
+  list: () => DemoUpcoming[]
+  /** For how long it stays. 0 is at once, and null until someone erases it. */
+  months: number | null
+  name: string
+  /** Gives a day to what has none. */
+  schedule: () => void
+  title: Record<Locale, string>
+}
+
+/** Personal data that is gone. */
+export interface DemoDisposed {
+  /** Username. */
+  actor: string | null
+  at: string
+  byItself: boolean
+  detail: string | null
+  items: number
+  kind: string
+  reason: string
+}
+
 /** What the plugins of the demo know of each other. */
 export interface DemoServer {
   changeDefaultLanguage: (from: string, to: string) => void
   /** What was deleted, for a plugin that brings it back. */
   deleted: DemoDeleted[]
+  /** Personal data of the plugins of the build that goes one day. */
+  disposalKinds: () => DemoDisposalKind[]
+  /** What is gone of it, newest first. */
+  disposed: DemoDisposed[]
   documents: () => DemoDocument[]
   /** What the plugins of the build send by mail. */
   mails: () => DemoMail[]

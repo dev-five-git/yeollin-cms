@@ -1,6 +1,6 @@
 import type { ComponentType } from 'react'
 
-import type { DemoServer, DemoTrashKind } from './demo'
+import type { DemoDisposalKind, DemoServer, DemoTrashKind } from './demo'
 import type { Locale } from './locale'
 import type { LiveLinks } from './menu'
 import type { Names } from './names'
@@ -180,6 +180,8 @@ export interface DemoAnswers {
   answer?: (
     request: DemoRequest,
   ) => Promise<Response> | Response | null | undefined
+  /** Its personal data that goes one day. */
+  disposalKinds?: DemoDisposalKind[]
   /** Entries that can be searched, and that can refer to files. */
   documents?: () => DemoDocument[]
   /** Names that follow the default language, to be changed in place. */

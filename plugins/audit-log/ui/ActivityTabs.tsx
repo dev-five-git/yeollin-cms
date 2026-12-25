@@ -1,9 +1,11 @@
 'use client'
 
-import { Tab, TabList, TabPanel, TabTrigger } from '@devup-ui/components'
+import { Tab, TabPanel } from '@devup-ui/components'
 import { css, Flex, Text } from '@devup-ui/react'
 import { ClockIcon } from '@phosphor-icons/react/dist/ssr/Clock'
 import type { ReactNode } from 'react'
+
+import { TabRow } from '@/components/common/TabRow'
 
 import type { ActivityText } from './activity-text'
 import { RECORD_KINDS, type RecordKind } from './api'
@@ -34,40 +36,13 @@ export function ActivityTabs({
         flexDirection={['column', 'row']}
         gap="24px"
       >
-        <TabList
-          aria-label={text.title}
-          className={css({
-            backgroundImage: 'none',
-            flex: ['none', '1'],
-            gap: '24px',
-            m: '-3px',
-            minW: '0',
-          })}
-          colors={{
-            primaryText: 'var(--link)',
-            text: 'var(--caption)',
-          }}
-        >
-          {RECORD_KINDS.map((kind) => (
-            <TabTrigger
-              key={kind}
-              className={css({
-                fontSize: '15px',
-                fontWeight: '600',
-                h: '46px',
-                letterSpacing: 'inherit',
-                pb: '2px',
-                pt: '0',
-                px: '4px',
-                typography: 'body600',
-                whiteSpace: 'nowrap',
-              })}
-              value={kind}
-            >
-              {text.kinds[kind]}
-            </TabTrigger>
-          ))}
-        </TabList>
+        <TabRow
+          label={text.title}
+          tabs={RECORD_KINDS.map((kind) => ({
+            label: text.kinds[kind],
+            value: kind,
+          }))}
+        />
         <Flex
           alignItems="center"
           color="$caption"

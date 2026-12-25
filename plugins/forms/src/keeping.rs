@@ -19,8 +19,8 @@ use site::Clock;
 use vespera::Schema;
 use yeollin_plugin::{
     yeollin_core::{period_of, Disposal, DisposalReason, Erasure, EventTransaction, Period},
-    DisposalKind, Disposing, EventBus, JobContext, Outlook, PluginError, PluginResult,
-    RuntimeStorage, Upcoming, WidgetText,
+    DisposalKind, DisposalWords, Disposing, EventBus, JobContext, Outlook, PluginError,
+    PluginResult, RuntimeStorage, Upcoming, WidgetText, WithoutPeriod,
 };
 
 use crate::{
@@ -277,7 +277,15 @@ async fn erase_due(events: &EventBus, storage: &RuntimeStorage) -> PluginResult<
 pub(crate) fn kind() -> DisposalKind {
     DisposalKind::new(
         DISPOSALS,
-        WidgetText::new("Form responses", "폼 응답"),
+        DisposalWords {
+            title: WidgetText::new("Form responses", "폼 응답"),
+            from: WidgetText::new("From the day they come in", "제출한 날부터"),
+            after: WidgetText::new("after the response", "제출 후"),
+            without: WithoutPeriod::Endless(WidgetText::new(
+                "Only responses that come in after you save stay until someone deletes them.",
+                "저장한 뒤 들어오는 응답만 자동으로 파기하지 않습니다.",
+            )),
+        },
         BEGIN,
         (
             |db, most| Box::pin(list(db, most)),
@@ -290,7 +298,14 @@ pub(crate) fn kind() -> DisposalKind {
             |transaction, what| Box::pin(dispose(transaction, what)),
         ),
     )
-    .with_exceptions(|db, site| Box::pin(count_others(db, site)))
+    .with_exceptions(
+        |db, site| Box::pin(count_others(db, site)),
+        WidgetText::new(
+            "Each form can have another one",
+            "폼마다 다르게 정할 수 있습니다",
+        ),
+        WidgetText::new("different in {count} forms", "다르게 정한 폼 {count}개"),
+    )
 }
 
 /// How many forms have another period than the site.
@@ -341,16 +356,25 @@ async fn list(db: &DatabaseConnection, most: u64) -> PluginResult<(Vec<Upcoming>
         .collect();
     let line = |(form, night, items, latest): (String, DateTime<Utc>, i64, i32)| {
         let name = names.get(&form).map_or("", String::as_str);
+        let on = clock.day_of(night);
+        let counted = if items == 1 { "response" } else { "responses" };
         Upcoming {
-            name: WidgetText::new(
+            warning: WidgetText::new(
                 format!(
-                    "{name}: {items} {}",
-                    if items == 1 { "response" } else { "responses" }
+                    "This deletes {items} {counted} to {name} with the files before the day \
+                     ({on}). The history does not keep what was answered."
                 ),
+                format!(
+                    "{name}의 응답 {items}건과 첨부 파일을 예정일({on})보다 먼저 파기합니다. \
+                     파기 내역에는 응답 내용을 남기지 않습니다."
+                ),
+            ),
+            name: WidgetText::new(
+                format!("{name}: {items} {counted}"),
                 format!("{name} 응답 {items}건"),
             ),
             id: format!("{form}@{}", night.timestamp()),
-            on: clock.day_of(night),
+            on,
             items: u32::try_from(items).unwrap_or(u32::MAX),
             until: Some(latest.into()),
         }

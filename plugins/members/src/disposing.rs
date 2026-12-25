@@ -8,7 +8,8 @@ use site::Clock;
 use yeollin_plugin::{
     masked_name,
     yeollin_core::{EventTransaction, Period},
-    DisposalKind, Disposing, Mailer, Outlook, PluginError, PluginResult, Upcoming, WidgetText,
+    DisposalKind, DisposalWords, Disposing, Mailer, Outlook, PluginError, PluginResult, Upcoming,
+    WidgetText, WithoutPeriod,
 };
 
 use crate::{
@@ -19,7 +20,15 @@ use crate::{
 pub(crate) fn kind() -> DisposalKind {
     DisposalKind::new(
         DISPOSALS,
-        WidgetText::new("Members who left", "탈퇴 회원 정보"),
+        DisposalWords {
+            title: WidgetText::new("Members who left", "탈퇴 회원 정보"),
+            from: WidgetText::new("From the day they leave", "탈퇴한 날부터"),
+            after: WidgetText::new("after leaving", "탈퇴 후"),
+            without: WithoutPeriod::AtOnce(WidgetText::new(
+                "Deleted as soon as they leave",
+                "탈퇴하면 바로 파기",
+            )),
+        },
         BEGIN,
         (
             |db, most| Box::pin(list(db, most)),
@@ -57,9 +66,22 @@ async fn list(db: &DatabaseConnection, most: u64) -> PluginResult<(Vec<Upcoming>
         .order_by_asc(Column::Id)
         .limit(most);
     let line = |member: Model| {
+        let (name, on) = (shown(&member), clock.day_of(member.erase_at?.to_utc()));
         Some(Upcoming {
-            name: shown(&member),
-            on: clock.day_of(member.erase_at?.to_utc()),
+            warning: WidgetText::new(
+                format!(
+                    "This deletes the data of {} before the day ({on}). The history keeps \
+                     neither the name nor how to reach the person.",
+                    name.en
+                ),
+                format!(
+                    "{} 회원의 정보를 예정일({on})보다 먼저 파기합니다. 파기 내역에는 이름과 \
+                     연락처를 남기지 않습니다.",
+                    name.ko
+                ),
+            ),
+            name,
+            on,
             id: member.id,
             items: 1,
             until: None,
