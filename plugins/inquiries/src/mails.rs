@@ -55,16 +55,16 @@ pub(crate) fn reply() -> MailTemplate {
         REPLY,
         WidgetText::new("Answer to an inquiry", "문의 답변"),
         WidgetText::new(
-            "Goes to whoever asked, once an administrator sends an answer.",
-            "관리자가 답변을 보내면 문의한 사람에게 갑니다.",
+            "Goes to whoever asked, once you send an answer to the inquiry.",
+            "1:1 문의에 답변을 보내면 문의한 사람에게 갑니다.",
         ),
         FirstWords {
             subject: "[{{site-name}}] Our answer to {{inquiry-title}}",
-            body: "<p>Hello {{name}},</p><p>{{answer}}</p><p>If you have more questions, please reply to this email.</p>",
+            body: "<p>Hello {{name}},</p><p>{{answer}}</p><p>If you have more questions, please send us a new inquiry.</p>",
         },
         FirstWords {
             subject: "[{{site-name}}] {{inquiry-title}} 답변드립니다",
-            body: "<p>{{name}} 님, 안녕하세요.</p><p>{{answer}}</p><p>더 궁금한 점은 이 메일에 답장해 주세요.</p>",
+            body: "<p>{{name}} 님, 안녕하세요.</p><p>{{answer}}</p><p>더 궁금한 점이 있으면 다시 문의해 주세요.</p>",
         },
     )
     .with(MailValue::new(
