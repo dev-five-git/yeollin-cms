@@ -28,6 +28,8 @@ pub(crate) enum Problem {
     Taken,
     /// It is about something that has changed since.
     Outdated,
+    /// The day is over already.
+    Past,
 }
 
 impl Problem {
@@ -42,6 +44,7 @@ impl Problem {
             Self::SameAsAccount => "sameAsAccount",
             Self::Taken => "taken",
             Self::Outdated => "outdated",
+            Self::Past => "past",
         }
     }
 }
@@ -69,6 +72,16 @@ pub(crate) fn name(text: &str) -> Result<String, Problem> {
         0 => Err(Problem::Missing),
         length if length > MAX_NAME_CHARS => Err(Problem::TooLong),
         _ => Ok(name),
+    }
+}
+
+/// Something that an administrator writes, in as many lines as it takes.
+pub(crate) fn text(text: &str, most: usize) -> Result<String, Problem> {
+    let text = text.trim();
+    match text.chars().count() {
+        0 => Err(Problem::Missing),
+        length if length > most => Err(Problem::TooLong),
+        _ => Ok(text.to_string()),
     }
 }
 
@@ -158,6 +171,16 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
+
+    #[rstest]
+    #[case::plain(" spam ", Ok("spam"))]
+    #[case::two_lines("one\n\ntwo", Ok("one\n\ntwo"))]
+    #[case::only_space(" \n ", Err(Problem::Missing))]
+    #[case::as_long_as_it_can_be("가나다라마바사아자차", Ok("가나다라마바사아자차"))]
+    #[case::too_long("가나다라마바사아자차카", Err(Problem::TooLong))]
+    fn words_of_administrators(#[case] written: &str, #[case] expected: Result<&str, Problem>) {
+        assert_eq!(text(written, 10), expected.map(str::to_string));
+    }
 
     #[rstest]
     #[case::plain("sky1004", Ok("sky1004"))]

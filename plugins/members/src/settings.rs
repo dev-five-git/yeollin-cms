@@ -18,7 +18,7 @@ pub enum Usernames {
     Email,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Schema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Schema)]
 #[serde(rename_all = "camelCase", default)]
 pub struct MemberSettings {
     /// Whether people can join with a password
@@ -27,6 +27,19 @@ pub struct MemberSettings {
     pub usernames: Usernames,
     /// Page of your site where people choose another password. Mails lead there
     pub reset_url: String,
+    /// Whether the list hides parts of names, emails, and phone numbers
+    pub mask_list: bool,
+}
+
+impl Default for MemberSettings {
+    fn default() -> Self {
+        Self {
+            password_sign_up: false,
+            usernames: Usernames::default(),
+            reset_url: String::new(),
+            mask_list: true,
+        }
+    }
 }
 
 impl MemberSettings {

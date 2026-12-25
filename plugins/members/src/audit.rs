@@ -1,7 +1,99 @@
 //! What administrators do with members, for the activity log.
+//!
+//! The log is kept for years, also of people who have left and are erased. So it knows members
+//! by their ID only, which is random and tells nothing once the person is gone.
 
+use chrono::NaiveDate;
 use serde::Serialize;
-use yeollin_plugin::{Event, SettingChange};
+use yeollin_plugin::{AuditKind, Event, ExportReason, SettingChange};
+
+use crate::finding::MemberStatus;
+
+macro_rules! about_a_member {
+    ($event:ident, $name:literal, $kind:ident) => {
+        impl Event for $event {
+            const NAME: &'static str = $name;
+            const AUDIT: bool = true;
+            const AUDIT_KIND: AuditKind = AuditKind::$kind;
+
+            fn actor(&self) -> Option<String> {
+                Some(self.actor.clone())
+            }
+
+            fn subject(&self) -> Option<String> {
+                Some(self.member_id.clone())
+            }
+        }
+    };
+}
+
+/// Someone opened everything that is known about a member.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct MemberViewed {
+    pub(crate) actor: String,
+    pub(crate) member_id: String,
+}
+
+about_a_member!(MemberViewed, "members.viewed", Personal);
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct MemberRestricted {
+    pub(crate) actor: String,
+    pub(crate) member_id: String,
+    /// Last day. Nothing without an end.
+    pub(crate) until: Option<NaiveDate>,
+}
+
+about_a_member!(MemberRestricted, "members.restricted", Change);
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RestrictionLifted {
+    pub(crate) actor: String,
+    pub(crate) member_id: String,
+}
+
+about_a_member!(RestrictionLifted, "members.restriction_lifted", Change);
+
+/// An administrator ended a membership. People who leave by themselves are no event.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct MembershipEnded {
+    pub(crate) actor: String,
+    pub(crate) member_id: String,
+    pub(crate) reason: String,
+    /// Day on which the rest is deleted. Nothing if that was at once.
+    pub(crate) erase_on: Option<NaiveDate>,
+}
+
+about_a_member!(MembershipEnded, "members.ended", Personal);
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct MembersExported {
+    pub(crate) actor: String,
+    pub(crate) reason: ExportReason,
+    pub(crate) reason_detail: Option<String>,
+    pub(crate) status: Option<MemberStatus>,
+    pub(crate) from: Option<NaiveDate>,
+    pub(crate) to: Option<NaiveDate>,
+    /// Whether a search narrowed the members. The text itself is not kept, as people search
+    /// for names and phone numbers.
+    pub(crate) searched: bool,
+    pub(crate) count: usize,
+}
+
+impl Event for MembersExported {
+    const NAME: &'static str = "members.exported";
+    const AUDIT: bool = true;
+    const AUDIT_KIND: AuditKind = AuditKind::Personal;
+
+    fn actor(&self) -> Option<String> {
+        Some(self.actor.clone())
+    }
+}
 
 /// Someone changed what members are asked about a policy.
 #[derive(Serialize)]

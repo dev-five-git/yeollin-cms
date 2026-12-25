@@ -7,6 +7,7 @@ mod audit;
 mod consent;
 mod digest;
 mod erasing;
+mod finding;
 mod joining;
 mod leaving;
 mod mails;
@@ -70,4 +71,5 @@ async fn initialize(db: DatabaseConnection) -> anyhow::Result<()> {
 }
 
 pub use consent::{Answer, Asks};
+pub use finding::{MemberConditions, MemberRow, MemberStatus};
 pub use settings::{MemberSettings, Usernames};

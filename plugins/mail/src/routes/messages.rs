@@ -11,12 +11,12 @@ use serde::{Deserialize, Serialize};
 use site::Clock;
 use vespera::Schema;
 use yeollin_plugin::{
-    Authorize, CurrentUser, EventBus, MailTemplates, PluginError, Seal, WidgetText,
+    masked_email, Authorize, CurrentUser, EventBus, MailTemplates, PluginError, Seal, WidgetText,
 };
 
 use crate::{
     audit::SentAgain,
-    message::{masked, MailStatus},
+    message::MailStatus,
     models::messages,
     server::{needs_password, saved},
     smtp::Reason,
@@ -99,7 +99,7 @@ fn shown(message: messages::Model, all: &MailTemplates) -> MailResponse {
     let status = MailStatus::of(&message);
     let gone = status == MailStatus::Failed && message.values.is_none();
     MailResponse {
-        recipient: masked(&message.recipient),
+        recipient: masked_email(&message.recipient),
         template: all.get(&message.template).map(|template| template.title().clone()),
         status,
         attempts: message.attempts,
@@ -216,7 +216,7 @@ pub async fn send_mail_again(
     let message = again.update(db).await?;
     let event = SentAgain {
         actor: current.sub,
-        recipient: masked(&message.recipient),
+        recipient: masked_email(&message.recipient),
         template: message.template.clone(),
         title: all.get(&message.template).map(|template| template.title().clone()),
     };

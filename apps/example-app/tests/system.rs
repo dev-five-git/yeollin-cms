@@ -8262,3 +8262,173 @@ async fn assembled_system_asks_members_to_agree() {
     begin(&draft(&rules).await, "2023-01-01").await;
     assert_eq!(waits(&enter().await), ["rules 1"]);
 }
+
+/// Administrators find members, look at them, keep them out for a while, and let them go.
+#[tokio::test]
+async fn assembled_system_lets_administrators_look_after_members() {
+    use reqwest::Method;
+    use serde_json::json;
+
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let (admin, _) = sign_in(&client, &server, ADMIN).await;
+    add_user(&client, &server, &admin, "helper").await;
+    let (helper, _) = sign_in(&client, &server, "helper").await;
+    let send = async |method: Method, path: &str, token: &str, body: Value| {
+        let mut request = client.request(method, server.url(path)).json(&body);
+        if !token.is_empty() {
+            request = request.bearer_auth(token);
+        }
+        let response = request.send().await.unwrap();
+        (response.status().as_u16(), response.json::<Value>().await.unwrap_or_default())
+    };
+    let post = async |path: &str, token: &str, body: Value| {
+        send(Method::POST, &format!("/api/members{path}"), token, body).await
+    };
+    let settings = "/api/members/settings";
+    let on = json!({ "passwordSignUp": true, "resetUrl": "https://www.example.com/reset" });
+    assert_eq!(send(Method::PATCH, settings, &admin, on).await.0, 200);
+    let join = async |username: &str, name: &str, phone: &str| {
+        let person = json!({
+            "username": username, "name": name, "email": format!("{username}@example.com"),
+            "phone": phone, "password": "blue-door 27", "isAdult": true,
+        });
+        post("/public/join", "", person).await
+    };
+    let mut tokens = vec![];
+    for (username, name, phone) in
+        [("sky1", "김하늘", "010-1234-5678"), ("rain", "이비", ""), ("snow", "남궁눈", "010-1111-2222")]
+    {
+        let (code, joined) = join(username, name, phone).await;
+        assert_eq!(code, 200, "{joined}");
+        tokens.push(joined["token"].as_str().unwrap().to_string());
+    }
+
+    // The list hides what it takes to know someone, until an administrator wants to see it.
+    let search = async |token: &str, conditions: Value| {
+        let (code, found) = post("/accounts/search", token, json!({ "conditions": conditions })).await;
+        assert_eq!(code, 200, "{found}");
+        found
+    };
+    let names = |found: &Value| {
+        let members = found["members"].as_array().unwrap().iter();
+        let mut names: Vec<_> = members.map(|own| own["name"].as_str().unwrap().to_string()).collect();
+        names.sort();
+        names
+    };
+    assert_eq!(post("/accounts/search", "", json!({})).await.0, 401);
+    assert_eq!(post("/accounts/search", &tokens[0], json!({})).await.0, 401, "no administrator");
+    let found = search(&helper, json!({})).await;
+    assert_eq!((names(&found), &found["total"]), (vec!["김*늘".into(), "남*눈".into(), "이*".into()], &3.into()));
+    let found = search(&helper, json!({ "search": "5678" })).await;
+    let sky = &found["members"][0];
+    assert_eq!((&found["total"], &sky["email"], &sky["phone"]), (&1.into(), &"sk***@example.com".into(), &"010-****-5678".into()));
+    assert_eq!((&sky["username"], &sky["status"], &sky["password"]), (&"sky1".into(), &"active".into(), &true.into()));
+    assert_eq!(found["kinds"][0]["slug"], "general");
+    let sky = sky["id"].as_str().unwrap().to_string();
+    let id_of = async |name: &str| {
+        search(&helper, json!({ "search": name })).await["members"][0]["id"].as_str().unwrap().to_string()
+    };
+    let (rain, snow) = (id_of("이비").await, id_of("snow").await);
+    let unmasked = json!({ "maskList": false });
+    assert_eq!(send(Method::PATCH, settings, &admin, unmasked).await.0, 200);
+    assert_eq!(names(&search(&helper, json!({ "search": "RAIN@" })).await), ["이비"]);
+
+    // Whoever opens a member is on record, but the record does not say who the member is.
+    let open = async |token: &str, id: &str| {
+        send(Method::GET, &format!("/api/members/accounts/{id}"), token, Value::Null).await
+    };
+    let (code, detail) = open(&helper, &sky).await;
+    assert_eq!((code, &detail["member"]["email"]), (200, &"sky1@example.com".into()));
+    assert_eq!((&detail["leaving"], &detail["hasKinds"]), (&Value::Null, &false.into()));
+    assert!(detail["adultAt"].is_string());
+    let now = json!({ "eraseOn": null, "barredUntil": null });
+    assert_eq!(open(&admin, &sky).await.1["leaving"], now);
+    assert_eq!(open(&helper, "nobody").await.0, 404);
+    let logged = async |name: &str| {
+        let path = format!("/api/audit-log?eventName={name}");
+        send(Method::GET, &path, &admin, Value::Null).await.1["events"].clone()
+    };
+    let views = logged("members.viewed").await;
+    assert_eq!(views.as_array().unwrap().len(), 2);
+    assert_eq!((&views[1]["actor"], &views[1]["payload"]["memberId"]), (&"helper".into(), &sky.as_str().into()));
+    assert!(!views.to_string().contains("sky1") && !views.to_string().contains("하늘"));
+
+    // Being kept out ends every session at once. The person hears why when signing in.
+    let (code, answer) = post("/restrictions", &helper, json!({ "ids": [sky], "until": "2020-01-01" })).await;
+    assert_eq!((code, &answer["problems"]), (400, &json!({ "reason": "missing", "until": "past" })));
+    let (_, answer) = post("/restrictions", &helper, json!({ "ids": [sky], "reason": "광고" })).await;
+    assert_eq!(answer["problems"], json!({ "until": "missing" }));
+    let some = json!({ "ids": [sky, rain], "reason": "광고", "until": "2999-01-31" });
+    let (_, answer) = post("/restrictions", &helper, some).await;
+    assert_eq!(answer, json!({ "restricted": 2, "skipped": 0 }));
+    let more = json!({ "ids": [sky, snow, "nobody"], "reason": "비방", "endless": true });
+    let (_, answer) = post("/restrictions", &helper, more).await;
+    assert_eq!(answer, json!({ "restricted": 1, "skipped": 2 }));
+    assert_eq!(send(Method::GET, "/api/members/public/me", &tokens[0], Value::Null).await.0, 401);
+    let enter = async |username: &str| {
+        post("/public/sign-in", "", json!({ "username": username, "password": "blue-door 27" })).await.1
+    };
+    let refused = enter("sky1").await;
+    assert_eq!((&refused["token"], &refused["restriction"]["reason"]), (&Value::Null, &"광고".into()));
+    assert_eq!(search(&helper, json!({ "status": "restricted" })).await["total"], 3);
+    assert_eq!(search(&helper, json!({ "status": "active" })).await["total"], 0);
+    let (_, detail) = open(&helper, &sky).await;
+    let restriction = &detail["restrictions"][0];
+    assert_eq!((&restriction["status"], &restriction["until"]), (&"current".into(), &"2999-01-31".into()));
+    let lift = json!({ "memberId": sky });
+    assert_eq!(post("/restrictions/lift", &helper, lift.clone()).await.0, 200);
+    assert_eq!(post("/restrictions/lift", &helper, lift).await.1["code"], "NOT_RESTRICTED");
+    assert!(enter("sky1").await["token"].is_string());
+    let (_, detail) = open(&helper, &sky).await;
+    let restriction = &detail["restrictions"][0];
+    assert_eq!((&restriction["status"], &restriction["liftedBy"]), (&"lifted".into(), &"helper".into()));
+
+    // Everyone reads a note, and only its author changes it.
+    let (_, answer) = post("/notes", &helper, json!({ "memberId": sky, "text": " " })).await;
+    assert_eq!(answer["problems"], json!({ "text": "missing" }));
+    let (code, note) = post("/notes", &helper, json!({ "memberId": sky, "text": "전화함" })).await;
+    assert_eq!((code, &note["author"], &note["editedAt"]), (200, &"helper".into(), &Value::Null));
+    let note = format!("/api/members/notes/{}", note["id"]);
+    let other = json!({ "text": "메일 보냄" });
+    assert_eq!(send(Method::PATCH, &note, &admin, other.clone()).await.1["code"], "NOT_YOURS");
+    assert_eq!(send(Method::DELETE, &note, &admin, Value::Null).await.1["code"], "NOT_YOURS");
+    let (_, changed) = send(Method::PATCH, &note, &helper, other).await;
+    assert_eq!((&changed["text"], changed["editedAt"].is_string()), (&"메일 보냄".into(), true));
+    assert_eq!(open(&admin, &sky).await.1["notes"][0]["text"], "메일 보냄");
+    assert_eq!(send(Method::DELETE, &note, &helper, Value::Null).await.0, 200);
+    assert_eq!(open(&admin, &sky).await.1["notes"], json!([]));
+
+    // Files have everything, once the reason is on record. The text of a search is not.
+    assert_ne!(post("/accounts/export", &helper, json!({})).await.0, 200);
+    let export = json!({ "conditions": { "search": "sky1" }, "reason": "work" });
+    let (code, file) = post("/accounts/export", &helper, export).await;
+    assert_eq!((code, &file["members"][0]["phone"]), (200, &"01012345678".into()));
+    let exports = logged("members.exported").await;
+    let payload = &exports[0]["payload"];
+    assert_eq!((&payload["searched"], &payload["count"]), (&true.into(), &1.into()));
+    assert!(!exports.to_string().contains("sky1"));
+
+    // Only administrators end a membership, as nobody can take that back.
+    let leave = async |token: &str, id: &str, reason: &str| {
+        post(&format!("/accounts/{id}/leave"), token, json!({ "reason": reason })).await
+    };
+    assert_eq!(leave(&helper, &sky, "본인 요청").await.0, 403);
+    assert_eq!(leave(&admin, &sky, "").await.1["problems"], json!({ "reason": "missing" }));
+    assert_eq!(leave(&admin, &sky, "본인 요청").await, (200, json!({ "eraseOn": null })));
+    assert_eq!(open(&admin, &sky).await.0, 404);
+    let ended = logged("members.ended").await;
+    assert_eq!(ended[0]["payload"]["reason"], "본인 요청");
+    assert_eq!(join("sky2", "김하늘", "").await.0, 200);
+    let again = json!({ "username": "sky3", "name": "김하늘", "email": "sky1@example.com", "password": "blue-door 27", "isAdult": true });
+    assert_eq!(post("/public/join", "", again).await.0, 200, "the address is free again");
+
+    // Whoever is kept out does not come back by leaving. A year is the longest.
+    let barred = open(&admin, &snow).await.1["leaving"]["barredUntil"].clone();
+    let until: chrono::NaiveDate = barred.as_str().unwrap().parse().unwrap();
+    let days = (until - chrono::Utc::now().date_naive()).num_days();
+    assert!((363..=366).contains(&days), "{days}");
+    assert_eq!(leave(&admin, &snow, "본인 요청").await.0, 200);
+    let again = json!({ "username": "snow2", "name": "남궁눈", "email": "snow@example.com", "password": "blue-door 27", "isAdult": true });
+    assert_eq!(post("/public/join", "", again).await.1["problems"], json!({ "email": "taken" }));
+}
