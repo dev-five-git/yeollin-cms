@@ -1,0 +1,109 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/migration.schema.json",
+  "actions": [
+    {
+      "columns": [
+        {
+          "name": "id",
+          "nullable": false,
+          "primary_key": true,
+          "type": "text"
+        },
+        {
+          "comment": "Sites ask for the policy by it",
+          "name": "slug",
+          "nullable": false,
+          "type": "text",
+          "unique": true
+        },
+        {
+          "comment": "By language",
+          "name": "names",
+          "nullable": false,
+          "type": "json"
+        },
+        {
+          "comment": "Order in the list",
+          "default": 0,
+          "name": "place",
+          "nullable": false,
+          "type": "integer"
+        }
+      ],
+      "constraints": [],
+      "table": "kinds",
+      "type": "create_table"
+    },
+    {
+      "columns": [
+        {
+          "comment": "The content entry with the text",
+          "name": "entry_id",
+          "nullable": false,
+          "primary_key": true,
+          "type": "text"
+        },
+        {
+          "index": true,
+          "name": "kind_id",
+          "nullable": false,
+          "type": "text"
+        },
+        {
+          "comment": "Counted from 1 in its kind",
+          "name": "number",
+          "nullable": false,
+          "type": "integer"
+        },
+        {
+          "comment": "First day in force. Null while someone is writing it",
+          "name": "effective_on",
+          "nullable": true,
+          "type": "date"
+        },
+        {
+          "comment": "Since when nobody can change it. It never goes back to null",
+          "name": "started_at",
+          "nullable": true,
+          "type": "timestamptz"
+        },
+        {
+          "comment": "Last day in force, once another version has taken its place",
+          "name": "ended_on",
+          "nullable": true,
+          "type": "date"
+        },
+        {
+          "comment": "Languages that sites had it in when it ended, the default one of then first",
+          "name": "shown_in",
+          "nullable": true,
+          "type": "json"
+        },
+        {
+          "comment": "Goes up when someone changes the day",
+          "default": 0,
+          "name": "options_edit",
+          "nullable": false,
+          "type": "integer"
+        },
+        {
+          "name": "options_edited_at",
+          "nullable": true,
+          "type": "timestamptz"
+        },
+        {
+          "name": "options_edited_by",
+          "nullable": true,
+          "type": "text"
+        }
+      ],
+      "constraints": [],
+      "table": "versions",
+      "type": "create_table"
+    }
+  ],
+  "comment": "create_policies",
+  "created_at": "2026-12-25T01:56:16Z",
+  "id": "08bfae2e-07c5-4e46-a620-b79d26fa0f43",
+  "version": 1
+}

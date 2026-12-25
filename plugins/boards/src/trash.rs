@@ -296,6 +296,7 @@ async fn without_board(db: &DatabaseTransaction, board: &str) -> PluginResult<Bl
                 "이 글이 있던 게시판이 영구 삭제되었습니다.",
             ),
             first: None,
+            open: None,
         });
     };
     Ok(Blocked {
@@ -311,5 +312,6 @@ async fn without_board(db: &DatabaseTransaction, board: &str) -> PluginResult<Bl
             ),
         ),
         first: Some((board.id, WidgetText::new("Restore the board", "게시판 복원"))),
+        open: None,
     })
 }

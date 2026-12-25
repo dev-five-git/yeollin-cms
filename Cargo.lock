@@ -1470,6 +1470,7 @@ dependencies = [
  "hmac",
  "include_dir",
  "media",
+ "policies",
  "popups",
  "redirects",
  "reqwest",
@@ -3044,6 +3045,23 @@ checksum = "4b3eba432a00a1f6c16f39147847a870e94e2e9b992759b503e330efec778cbe"
 dependencies = [
  "once_cell",
  "regex",
+]
+
+[[package]]
+name = "policies"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "chrono",
+ "rstest",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "site",
+ "vespera",
+ "vespertide",
+ "yeollin-plugin",
 ]
 
 [[package]]

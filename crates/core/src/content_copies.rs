@@ -6,11 +6,11 @@
 
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseTransaction, EntityTrait,
-    IntoActiveModel, QueryFilter,
+    IntoActiveModel, QueryFilter, Set,
 };
 
 use crate::{
-    content::random_id,
+    content::{random_id, source_revision},
     language_change::load,
     models::{content_entries, content_translations},
     ContentError, ContentStatus,
@@ -122,6 +122,61 @@ pub async fn take_over_copy(db: &DatabaseTransaction, copy: &str) -> Result<(), 
 pub async fn drop_copy(db: &DatabaseTransaction, copy: &str) -> Result<(), ContentError> {
     let (copy, _) = read(db, copy).await?;
     forget(db, &copy.id).await
+}
+
+/// Keep an entry only for the record, such as an old version of something. It has the same
+/// ID among the copies from then on: nothing lists it, and it need not be finished when
+/// the site gets another default language. What it says stays in every language, and so
+/// do its images.
+pub async fn retire_entry(db: &DatabaseTransaction, entry: &str) -> Result<(), ContentError> {
+    let (entry, _) = read(db, entry).await?;
+    let collection = format!("{}{COPY_SUFFIX}", entry.collection);
+    let slug = entry.id.clone();
+    let mut active = entry.into_active_model();
+    active.collection = Set(collection);
+    active.slug = Set(slug);
+    active.update(db).await?;
+    Ok(())
+}
+
+/// Give an entry the translations of another one that says the same in the default
+/// language. Those that were older than that still are.
+pub async fn copy_translations(
+    db: &DatabaseTransaction,
+    from: &str,
+    to: &str,
+) -> Result<(), ContentError> {
+    let (source, translations) = read(db, from).await?;
+    let (entry, _) = read(db, to).await?;
+    let (old, now) = (source_revision(&source), source_revision(&entry));
+    let translations = translations
+        .into_iter()
+        .map(|translation| content_translations::Model {
+            source_revision: if translation.source_revision < old { now - 1 } else { now },
+            ..translation
+        })
+        .collect();
+    move_translations(db, translations, to).await
+}
+
+/// Call an entry something else whose title only tells administrators what it is. No
+/// translation is older for it, and nobody's edit is in the way.
+pub async fn rename_entry(
+    db: &DatabaseTransaction,
+    entry: &str,
+    title: &str,
+) -> Result<(), ContentError> {
+    let (entry, translations) = read(db, entry).await?;
+    let mut active = entry.into_active_model();
+    active.title = Set(title.to_string());
+    active.updated_at = Set(chrono::Utc::now().into());
+    active.update(db).await?;
+    for translation in translations {
+        let mut active = translation.into_active_model();
+        active.title = Set(title.to_string());
+        active.update(db).await?;
+    }
+    Ok(())
 }
 
 type Entry = (content_entries::Model, Vec<content_translations::Model>);

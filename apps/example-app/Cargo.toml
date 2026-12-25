@@ -37,6 +37,7 @@ popups = { path = "../../plugins/popups" }
 boards = { path = "../../plugins/boards" }
 redirects = { path = "../../plugins/redirects" }
 site = { path = "../../plugins/site" }
+policies = { path = "../../plugins/policies" }
 dashboard = { path = "../../plugins/dashboard" }
 
 [dev-dependencies]

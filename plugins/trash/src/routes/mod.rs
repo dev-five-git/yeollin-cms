@@ -108,6 +108,16 @@ pub struct BlockedItem {
     /// Another item of the trash that has to come back before. Nothing if this one can
     /// never come back.
     pub first: Option<FirstItem>,
+    /// What is in the way, if someone can do something about it.
+    pub open: Option<InTheWay>,
+}
+
+#[derive(Debug, Serialize, Schema)]
+pub struct InTheWay {
+    /// Address in the admin.
+    pub href: String,
+    /// What to call going there.
+    pub label: WidgetText,
 }
 
 #[derive(Debug, Serialize, Schema)]
@@ -279,6 +289,7 @@ pub async fn restore_deleted(
                     title: blocked.title,
                     note: blocked.note,
                     first,
+                    open: blocked.open.map(|(href, label)| InTheWay { href, label }),
                 });
             }
         }

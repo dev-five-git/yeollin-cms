@@ -1,0 +1,67 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/model.schema.json",
+  "name": "versions",
+  "description": "What a version of a policy has besides its text",
+  "columns": [
+    {
+      "name": "entry_id",
+      "type": "text",
+      "nullable": false,
+      "primary_key": true,
+      "comment": "The content entry with the text"
+    },
+    {
+      "name": "kind_id",
+      "type": "text",
+      "nullable": false,
+      "index": true
+    },
+    {
+      "name": "number",
+      "type": "integer",
+      "nullable": false,
+      "comment": "Counted from 1 in its kind"
+    },
+    {
+      "name": "effective_on",
+      "type": "date",
+      "nullable": true,
+      "comment": "First day in force. Null while someone is writing it"
+    },
+    {
+      "name": "started_at",
+      "type": "timestamptz",
+      "nullable": true,
+      "comment": "Since when nobody can change it. It never goes back to null"
+    },
+    {
+      "name": "ended_on",
+      "type": "date",
+      "nullable": true,
+      "comment": "Last day in force, once another version has taken its place"
+    },
+    {
+      "name": "shown_in",
+      "type": "json",
+      "nullable": true,
+      "comment": "Languages that sites had it in when it ended, the default one of then first"
+    },
+    {
+      "name": "options_edit",
+      "type": "integer",
+      "nullable": false,
+      "default": 0,
+      "comment": "Goes up when someone changes the day"
+    },
+    {
+      "name": "options_edited_at",
+      "type": "timestamptz",
+      "nullable": true
+    },
+    {
+      "name": "options_edited_by",
+      "type": "text",
+      "nullable": true
+    }
+  ]
+}
