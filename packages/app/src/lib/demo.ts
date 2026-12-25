@@ -103,6 +103,16 @@ export interface DemoDisposalKind {
   /** What another period would change. */
   foresee: (months: number | null) => { overdue: number; planned: number }
   from: Record<Locale, string>
+  /** What to say of data that keeps the period of the day on which it came in. */
+  intake?: Record<
+    | 'changed'
+    | 'changedNote'
+    | 'first'
+    | 'firstNote'
+    | 'firstOverdue'
+    | 'off',
+    Record<Locale, string>
+  >
   list: () => DemoUpcoming[]
   /** For how long it stays. 0 is at once, and null until someone erases it. */
   months: number | null

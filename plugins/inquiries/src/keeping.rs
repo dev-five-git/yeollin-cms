@@ -15,8 +15,8 @@ use site::Clock;
 use yeollin_plugin::{
     masked_name,
     yeollin_core::{DisposalReason, EventTransaction, Period},
-    DisposalKind, DisposalWords, Disposing, EventBus, JobContext, Mailer, Outlook, PluginError,
-    PluginResult, RuntimeStorage, Upcoming, UpcomingLines, WidgetText, WithoutPeriod,
+    DisposalKind, DisposalWords, Disposing, EventBus, IntakeWords, JobContext, Mailer, Outlook,
+    PluginError, PluginResult, RuntimeStorage, Upcoming, UpcomingLines, WidgetText, WithoutPeriod,
 };
 
 use crate::{
@@ -90,7 +90,7 @@ pub(crate) fn kind() -> DisposalKind {
         DisposalWords {
             title: WidgetText::new("Inquiries", "1:1 문의"),
             from: WidgetText::new("From the day they are done", "처리를 마친 날부터"),
-            after: WidgetText::new("after they are done", "처리를 마친 뒤"),
+            after: WidgetText::new("after they are done", "처리 후"),
             without: WithoutPeriod::Endless(WidgetText::new(
                 "Only inquiries that come in after you save stay until someone deletes them.",
                 "저장한 뒤 접수하는 문의만 자동으로 파기하지 않습니다.",
@@ -108,6 +108,32 @@ pub(crate) fn kind() -> DisposalKind {
             |transaction, what| Box::pin(dispose(transaction, what)),
         ),
     )
+    .from_intake(IntakeWords {
+        changed: WidgetText::new(
+            "The inquiries that are there keep their period",
+            "이미 접수한 문의의 기간은 바뀌지 않습니다",
+        ),
+        changed_note: WidgetText::new(
+            "Another period is only for inquiries that come in after you save. Check the period in the consent of the inquiry settings, too.",
+            "바꾼 기간은 저장한 뒤 접수하는 문의부터 적용됩니다. 문의 설정의 동의 문구에 적힌 기간도 확인하세요.",
+        ),
+        off: WidgetText::new(
+            "Inquiries that are still deleted after the period they came in with: {count}",
+            "이미 접수한 문의 {count}건은 접수할 때의 기간대로 파기합니다",
+        ),
+        first: WidgetText::new(
+            "Also applies to inquiries that came in without a period",
+            "기간 없이 접수한 문의에도 적용합니다",
+        ),
+        first_overdue: WidgetText::new(
+            "The period of {count} of them is over already. They are deleted at the next 3 a.m., which cannot be undone.",
+            "기간이 벌써 지난 문의 {count}건은 다음 새벽 3시에 파기하고, 되돌릴 수 없습니다.",
+        ),
+        first_note: WidgetText::new(
+            "They keep this period even if you choose another one later.",
+            "이 기간은 나중에 바꿔도 이미 접수한 문의에는 그대로 적용됩니다.",
+        ),
+    })
 }
 
 async fn list(db: &DatabaseConnection, most: u64) -> PluginResult<UpcomingLines> {
@@ -119,15 +145,15 @@ async fn list(db: &DatabaseConnection, most: u64) -> PluginResult<UpcomingLines>
         let on = clock.day_of(own.erase_at?.to_utc());
         let (name, number) = (masked_name(&own.name), own.number);
         Some(Upcoming {
-            name: WidgetText::new(format!("{name} (#{number})"), format!("{name} ({number}번)")),
+            name: WidgetText::new(format!("{name} (#{number})"), format!("{name} (#{number})")),
             warning: WidgetText::new(
                 format!(
-                    "This deletes the inquiry of {name} with its files and answers before the day \
-                     ({on}). The history does not keep who asked or what."
+                    "This deletes the inquiry of {name} (#{number}) with its files, answers, and \
+                     notes before the day ({on}). The history does not keep who asked or what."
                 ),
                 format!(
-                    "{name} 님의 문의를 첨부 파일, 답변과 함께 예정일({on})보다 먼저 파기합니다. \
-                     파기 내역에는 이름과 내용을 남기지 않습니다."
+                    "{name} 님의 문의(#{number})를 첨부 파일, 답변, 메모와 함께 예정일({on})보다 먼저 \
+                     파기합니다. 파기 내역에는 이름과 문의 내용을 남기지 않습니다."
                 ),
             ),
             id: own.id,
@@ -305,7 +331,7 @@ mod tests {
         keep(&site, "group", Some(36)).await;
         end(&site, "group", 0).await;
         let lines = list(site.db(), 5).await.unwrap();
-        assert_eq!((lines.lines, lines.next[0].name.ko.as_str()), (1, "김*늘 (2번)"));
+        assert_eq!((lines.lines, lines.next[0].name.ko.as_str()), (1, "김*늘 (#2)"));
         assert!(!format!("{lines:?}").contains("단체 관람"));
     }
 }
