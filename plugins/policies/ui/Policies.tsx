@@ -220,9 +220,6 @@ function PolicyList() {
           languages={languages}
           onClose={close}
           onSave={(names, slug, choice) => save(names, slug, choice, renamed)}
-          taken={(kinds ?? [])
-            .filter((one) => one !== renamed)
-            .map(({ slug }) => slug)}
           text={text}
         />
       )}

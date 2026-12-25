@@ -40,7 +40,6 @@ export function KindDialog({
   languages,
   onClose,
   onSave,
-  taken,
   text,
 }: {
   /** Left out for a new one. */
@@ -50,8 +49,6 @@ export function KindDialog({
   onClose: () => void
   /** Answers whether the slug is free. `choice` is what people are asked, if it changes. */
   onSave: (names: Names, slug: string, choice?: string) => Promise<boolean>
-  /** Slugs of the others. */
-  taken: string[]
   text: PoliciesText
 }) {
   const words = text.kind
@@ -75,9 +72,7 @@ export function KindDialog({
       ? words.slugMissing
       : !isSlug(wanted)
         ? words.slugFormat
-        : taken.includes(wanted)
-          ? words.slugTaken
-          : undefined
+        : undefined
     const found = {
       ...(!names[owner]?.trim() && { name: words.missing }),
       ...(!locked && wrong && { slug: wrong }),

@@ -90,7 +90,12 @@ pub async fn edit_member_note(
     current.require_staff()?;
     let text = written(request.text)?;
     let db = events.database();
-    let mut note = own_note(db, id, &current).await?.into_active_model();
+    let note = own_note(db, id, &current).await?;
+    // Such as one that comes again, because only the answer got lost.
+    if note.text == text {
+        return Ok(Json(note.into()));
+    }
+    let mut note = note.into_active_model();
     note.text = Set(text);
     note.edited_at = Set(Some(Utc::now().fixed_offset()));
     Ok(Json(note.update(db).await?.into()))
