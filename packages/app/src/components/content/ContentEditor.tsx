@@ -131,14 +131,15 @@ const withArrived = (
   now: ContentEntry,
   sent: Unsure[],
 ): ContentEntry => {
-  const keys = [
-    ...new Set(sent.flatMap(({ values }) => Object.keys(values ?? {}))),
-  ]
   const theirs = now.own?.values ?? {}
-  const arrived = keys.filter((key) =>
+  const isMine = (key: string) =>
     sent.some(
       ({ values }) => values && key in values && same(values[key], theirs[key]),
-    ),
+    )
+  const arrived = Object.keys(theirs).filter(isMine)
+  // One number counts the edits of all of them, also those of someone else.
+  const isAllMine = Object.keys(theirs).every(
+    (key) => same(theirs[key], entry.own?.values[key]) || isMine(key),
   )
   return {
     ...entry,
@@ -159,7 +160,7 @@ const withArrived = (
       arrived.length > 0 && {
         own: {
           ...entry.own,
-          edit: arrived.length === keys.length ? now.own.edit : entry.own.edit,
+          edit: isAllMine ? now.own.edit : entry.own.edit,
           values: {
             ...entry.own.values,
             ...Object.fromEntries(arrived.map((key) => [key, theirs[key]])),

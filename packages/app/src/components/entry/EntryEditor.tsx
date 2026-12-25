@@ -604,14 +604,16 @@ export function EntryEditor<
     if (!sent) return { ...nothing, current: before }
     const current = await request<Item>(`/${before.id}`)
     const now = kind.sharedOf(current)
-    const names = [
-      ...new Set(sent.flatMap((one) => Object.keys(one.shared ?? {}))),
-    ] as (keyof Shared)[]
-    const arrived = names.filter((name) =>
+    const names = Object.keys(now) as (keyof Shared)[]
+    const isMine = (name: keyof Shared) =>
       sent.some(
         ({ shared: own }) => own && name in own && same(now[name], own[name]),
-      ),
-    )
+      )
+    const arrived = names.filter(isMine)
+    // One number counts the edits of all of them, also those of someone else.
+    const isAllMine =
+      sent.some(({ shared: own }) => own && Object.keys(own).length > 0) &&
+      names.every((name) => same(now[name], start[name]) || isMine(name))
     const text = writtenOf(current)
     return {
       // Without what it had, someone else may have changed it.
@@ -619,8 +621,7 @@ export function EntryEditor<
         ? current
         : before,
       current,
-      options:
-        names.length > 0 && arrived.length === names.length ? current : before,
+      options: isAllMine ? current : before,
       shared: {
         ...start,
         ...Object.fromEntries(arrived.map((name) => [name, now[name]])),
