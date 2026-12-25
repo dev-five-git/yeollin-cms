@@ -5,32 +5,38 @@ const TEXT = {
     again: 'Sent again',
     answer: 'Answer',
     assignee: 'Assignee',
+    consents: 'Privacy consent',
     file: 'Attached file',
     inquiries: (count: number) =>
       `${count.toLocaleString()} ${count === 1 ? 'inquiry' : 'inquiries'}`,
     inquiry: 'Inquiry',
     nobody: 'Nobody',
+    notify: 'Addresses to notify',
     state: 'State',
     states: {
       done: 'Done',
       received: 'Received',
       working: 'In progress',
     } as Record<string, string>,
+    unassigned: 'Nobody',
   },
   ko: {
     again: '다시 보냄',
     answer: '답변',
     assignee: '담당자',
+    consents: '개인정보 동의 문구',
     file: '첨부 파일',
     inquiries: (count: number) => `${count.toLocaleString()}건`,
     inquiry: '1:1 문의',
-    nobody: '담당자 없음',
+    nobody: '없음',
+    notify: '알림 받을 주소',
     state: '상태',
     states: {
       done: '완료',
       received: '접수',
       working: '처리 중',
     } as Record<string, string>,
+    unassigned: '담당자 없음',
   },
 }
 
@@ -63,7 +69,7 @@ export const activity: PluginActivity = {
           conditions: [
             text.states[string(payload.state)] ?? '',
             payload.assignee ? person(payload.assignee) : '',
-            payload.unassigned ? text.nobody : '',
+            payload.unassigned ? text.unassigned : '',
           ].filter(Boolean),
           count: text.inquiries,
         })
@@ -75,6 +81,12 @@ export const activity: PluginActivity = {
         ])
     }
   },
+  // The text itself is too long for a record, whichever part of it is another one.
+  settingIn: (key, locale) => {
+    if (key.split('.')[0] !== 'consents') return
+    const label = TEXT[locale].consents
+    return { label, notes: () => [{ label, value: '' }] }
+  },
   settings: (locale) => {
     const text = TEXT[locale]
     return {
@@ -82,6 +94,7 @@ export const activity: PluginActivity = {
         label: text.assignee,
         words: (value) => string(value) || text.nobody,
       },
+      notify: { label: text.notify },
       state: {
         label: text.state,
         words: (value) => text.states[string(value)] ?? string(value),
