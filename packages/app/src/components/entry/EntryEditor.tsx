@@ -134,6 +134,14 @@ export interface Editing<Item, Shared> {
   values: Shared
 }
 
+/** Why the server has not saved something. */
+export interface Refusal<Shared> {
+  /** What to show below the fields. Without any, people already know. */
+  errors: Errors
+  /** What cannot stay as someone has chosen it. */
+  shared?: Partial<Shared>
+}
+
 /** A kind of thing that people write with this editor. */
 export interface EntryKind<
   Item extends EntryItem,
@@ -154,8 +162,10 @@ export interface EntryKind<
     mine: { shared: Shared; written: Written },
     latest: { shared: Shared; written: Written },
   ) => Difference[]
-  /** What some codes of the server say about the default language. */
-  failures?: Record<string, Errors>
+  /** What a code of the server means for the default language, if it is a known one. */
+  failure?: (
+    code: string,
+  ) => Promise<Refusal<Shared> | undefined> | Refusal<Shared> | undefined
   /** Begins the IDs of the fields. */
   id: string
   /** Whether visitors can see it. */
@@ -454,9 +464,11 @@ export function EntryEditor<
       })
       return true
     }
-    const reason = kind.failures?.[String(body.code)]
-    if (reason) {
-      refuse(owner, reason)
+    const refusal = await kind.failure?.(String(body.code))
+    if (refusal) {
+      const { errors: found, shared: instead } = refusal
+      if (instead) setShared((current) => ({ ...current, ...instead }))
+      if (Object.keys(found).length > 0) refuse(owner, found)
       return true
     }
     if (body.code === 'INCOMPLETE' && Array.isArray(body.missing)) {

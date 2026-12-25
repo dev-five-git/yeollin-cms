@@ -1,7 +1,7 @@
 'use client'
 
 import { Box, Flex, Text, VStack } from '@devup-ui/react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { Alert } from '@/components/common/Alert'
 import { Badge } from '@/components/common/Badge'
@@ -14,6 +14,7 @@ import { RichTextEditor } from '@/components/editor/RichTextEditor'
 import {
   EntryEditor,
   type EntryKind,
+  type Errors,
   type FieldsProps,
   type SharedProps,
 } from '@/components/entry/EntryEditor'
@@ -22,6 +23,7 @@ import { type Locale, useLocale } from '@/lib/locale'
 import { nameOf } from '@/lib/names'
 import { plainText, type RichText } from '@/lib/rich-text'
 import { siteLanguagesQuery } from '@/lib/site'
+import { showToast } from '@/lib/toast'
 
 import {
   categoriesQuery,
@@ -51,6 +53,7 @@ const questionKind = (
   text: FaqText,
   begin: Shared,
   categoryName: (id: string) => string,
+  reload: () => Promise<Category[]>,
 ): EntryKind<Question, Written, Shared> => ({
   begin,
   blank: BLANK,
@@ -75,7 +78,15 @@ const questionKind = (
       part: 'options',
     },
   ],
-  failures: { UNKNOWN_CATEGORY: { categoryId: text.category.gone } },
+  failure: async (code) => {
+    if (code !== 'UNKNOWN_CATEGORY') return
+    // Someone has deleted it. Without any other, there is no field to say so.
+    const left = await reload()
+    const errors: Errors = {}
+    if (left.length > 0) errors.categoryId = text.category.gone
+    else showToast(text.category.gone, 'error')
+    return { errors, shared: { categoryId: '' } }
+  },
   id: 'question',
   isShown: (question) => question.public,
   locked: ({ answer, title }) =>
@@ -126,6 +137,7 @@ export function QuestionEditor({
 }) {
   const locale = useLocale()
   const text = faqText(locale)
+  const client = useQueryClient()
   const categories = useQuery(categoriesQuery).data?.categories ?? []
   const owner = useQuery(siteLanguagesQuery).data?.[0] ?? 'ko'
   const called = ({ names }: Category) => nameOf(names, locale, owner)
@@ -147,6 +159,7 @@ export function QuestionEditor({
           const found = categories.find((one) => one.id === id)
           return found ? called(found) : text.category.none
         },
+        async () => (await client.fetchQuery(categoriesQuery)).categories,
       )}
       shared={(shared, question) => (
         <PublicCard

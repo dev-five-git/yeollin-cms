@@ -36,7 +36,7 @@ export interface ShownKind<
   EntryKind<Item, Written, Shared>,
   | 'atOnce'
   | 'begin'
-  | 'failures'
+  | 'failure'
   | 'isShown'
   | 'placeOf'
   | 'settles'
@@ -102,7 +102,10 @@ export function ShownEditor<
         part: 'options',
       },
     ],
-    failures: { END_TOO_EARLY: { endsOn: text.period.error } },
+    failure: (code) =>
+      code === 'END_TOO_EARLY'
+        ? { errors: { endsOn: text.period.error } }
+        : undefined,
     isShown: ({ showing }) => showing === 'shown',
     // The first day is in the same field, and it is not what is wrong.
     placeOf: { endsOn: 'lastDay' },

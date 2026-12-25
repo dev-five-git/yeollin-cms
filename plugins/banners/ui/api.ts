@@ -54,7 +54,10 @@ export const positionsQuery = queryOptions({
   staleTime: 0,
 })
 
-/** Positions with a banner that is not finished in the language. */
+/**
+ * Positions with a banner that is not finished in the language. Only asked for when
+ * someone arrives: finishing or deleting the last one must not change the tab.
+ */
 export const unfinishedQuery = (language: string) =>
   queryOptions({
     queryFn: async () =>
@@ -63,8 +66,9 @@ export const unfinishedQuery = (language: string) =>
           `/positions?${new URLSearchParams({ incomplete: language })}`,
         )
       ).positions,
-    queryKey: [...bannersKey, 'positions', language],
-    staleTime: 0,
+    gcTime: 0,
+    queryKey: ['unfinished-banners', language],
+    staleTime: Number.POSITIVE_INFINITY,
   })
 
 /** A page of a position. The last one stays on screen until the next arrives. */

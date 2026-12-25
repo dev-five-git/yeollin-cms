@@ -40,7 +40,7 @@ const ko = {
   },
   category: {
     all: '전체',
-    gone: '지워진 분류입니다. 다시 고르세요.',
+    gone: "고른 분류가 지워져 '분류 없음'으로 바꿨습니다. 확인하고 저장하세요.",
     label: '분류',
     none: '분류 없음',
     of: (name: string) => `분류 ${name}`,
@@ -111,7 +111,7 @@ const en: typeof ko = {
   },
   category: {
     all: 'All',
-    gone: 'Someone deleted this category. Choose another one.',
+    gone: 'Someone deleted the category you chose, so there is none now. Check this and save.',
     label: 'Category',
     none: 'No category',
     of: (name) => `Category: ${name}`,
