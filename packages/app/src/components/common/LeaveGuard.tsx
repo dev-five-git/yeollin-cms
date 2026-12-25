@@ -1,7 +1,7 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { LeaveDialog, type LeaveText } from '@/components/common/LeaveDialog'
 import { LEAVING } from '@/lib/leave'
@@ -15,9 +15,13 @@ export function LeaveGuard({ text }: { text?: LeaveText }) {
   const router = useRouter()
   const [target, setTarget] = useState<string | null>(null)
   const [goingBack, setGoingBack] = useState(false)
+  // The next page may open anew, which the browser would ask about once more.
+  const agreed = useRef(false)
 
   useEffect(() => {
-    const onUnload = (event: BeforeUnloadEvent) => event.preventDefault()
+    const onUnload = (event: BeforeUnloadEvent) => {
+      if (!agreed.current) event.preventDefault()
+    }
     // Runs before the router sees the click.
     const onClick = (event: MouseEvent) => {
       const link =
@@ -88,11 +92,15 @@ export function LeaveGuard({ text }: { text?: LeaveText }) {
     return () => window.removeEventListener('popstate', onBack, true)
   }, [])
 
+  const leave = (go: () => void) => () => {
+    agreed.current = true
+    go()
+  }
   if (goingBack) {
     return (
       <LeaveDialog
         // Past the second entry and this page.
-        onLeave={() => window.history.go(-2)}
+        onLeave={leave(() => window.history.go(-2))}
         onStay={() => setGoingBack(false)}
         text={text}
       />
@@ -101,7 +109,7 @@ export function LeaveGuard({ text }: { text?: LeaveText }) {
   if (target === null) return null
   return (
     <LeaveDialog
-      onLeave={() => router.push(target)}
+      onLeave={leave(() => router.push(target))}
       onStay={() => setTarget(null)}
       text={text}
     />
