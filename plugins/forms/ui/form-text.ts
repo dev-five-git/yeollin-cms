@@ -55,6 +55,7 @@ const TEXT = {
     edit: (name: string) => `Edit ${name}`,
     empty: 'No forms yet',
     errors: {
+      address: 'Check the format of the email address.',
       consentMissing: 'Enter what people agree to.',
       detailsMissing: 'Enter the full text.',
       labelMissing: 'Enter a name for the field.',
@@ -65,6 +66,7 @@ const TEXT = {
       noFields: 'Add at least one field.',
       optionMissing: 'Enter the option or remove it.',
       optionTwice: 'This option is there already.',
+      tooManyAddresses: 'There can be up to 10 addresses.',
     } satisfies Record<Reason, string>,
     failed: 'Could not load the form',
     fields: 'Fields',
@@ -103,6 +105,23 @@ const TEXT = {
     needsCheck: 'Needs attention',
     newForm: 'New form',
     noFields: 'No fields yet',
+    notify: {
+      forAdmins: {
+        needsPassword:
+          'Enter the password again in Plugins > Mail [Settings]. You can write the addresses before.',
+        notSetUp:
+          'Connect one in Plugins > Mail [Settings]. You can write the addresses before.',
+      },
+      forOthers: {
+        needsPassword: 'No mails can be sent now.',
+        notSetUp: 'Mails cannot be sent yet.',
+        text: 'Ask a super administrator to set up mails. You can write the addresses before.',
+      },
+      help: 'They get a mail for every new response. Write one address in each line, or none to send no mails. What people answered is not in the mail.',
+      label: 'Notify by mail',
+      needsPassword: 'No mails can be sent now',
+      notSetUp: 'Mails are only sent once a mail server is connected.',
+    },
     open: 'Accept responses',
     openHelp: 'If it is off, the form takes no new responses.',
     openSwitch: 'Take responses through the public API',
@@ -183,6 +202,7 @@ const TEXT = {
     edit: (name: string) => `${name} 편집`,
     empty: '아직 만든 폼이 없습니다',
     errors: {
+      address: '이메일 주소 형식이 맞는지 확인하세요.',
       consentMissing: '동의 문구를 입력하세요.',
       detailsMissing: '자세한 내용을 입력하세요.',
       labelMissing: '항목 이름을 입력하세요.',
@@ -193,6 +213,7 @@ const TEXT = {
       noFields: '입력 항목을 하나 이상 넣으세요.',
       optionMissing: '선택지를 입력하거나 빼세요.',
       optionTwice: '같은 선택지가 이미 있습니다.',
+      tooManyAddresses: '주소는 10개까지 넣을 수 있습니다.',
     } satisfies Record<Reason, string>,
     failed: '폼을 불러오지 못했습니다',
     fields: '입력 항목',
@@ -232,6 +253,23 @@ const TEXT = {
     needsCheck: '확인 필요',
     newForm: '새 폼',
     noFields: '아직 입력 항목이 없습니다',
+    notify: {
+      forAdmins: {
+        needsPassword:
+          '플러그인 > 메일 [설정]에서 비밀번호를 다시 넣어 주세요. 주소는 미리 적어 둘 수 있습니다.',
+        notSetUp:
+          '플러그인 > 메일 [설정]에서 연결하세요. 주소는 미리 적어 둘 수 있습니다.',
+      },
+      forOthers: {
+        needsPassword: '지금 메일을 보낼 수 없습니다.',
+        notSetUp: '아직 메일을 보낼 수 없습니다.',
+        text: '최고 관리자에게 메일 설정을 부탁하세요. 주소는 미리 적어 둘 수 있습니다.',
+      },
+      help: '새 응답이 들어오면 메일로 알립니다. 한 줄에 하나씩 쓰고, 비우면 보내지 않습니다. 응답 내용은 메일에 넣지 않습니다.',
+      label: '알림 받을 주소',
+      needsPassword: '지금 메일을 보낼 수 없습니다',
+      notSetUp: '메일 서버를 연결해야 알림이 나갑니다.',
+    },
     open: '공개 허용',
     openHelp: '끄면 새 응답을 받지 않습니다.',
     openSwitch: '공개 API로 제출 받기',

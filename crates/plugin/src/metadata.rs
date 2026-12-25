@@ -1,7 +1,7 @@
 //! Plugin metadata definitions
 
 use crate::{
-    ClientIp, FrontendAssets, MailTemplate, NameTable, PluginJob, ShortcutSource, TakeMail, TrashKind,
+    ClientIp, FrontendAssets, MailTemplate, NameTable, PluginJob, ShortcutSource, MailCarrier, TrashKind,
     Widget,
 };
 use axum::Router;
@@ -202,7 +202,7 @@ pub struct PluginMetadata {
     /// Kinds of mail that the plugin sends.
     pub mail_templates: Vec<MailTemplate>,
     /// Of the plugin that sends the mails of all plugins.
-    pub takes_mail: Option<TakeMail>,
+    pub takes_mail: Option<MailCarrier>,
     /// Whether people can bring deleted things back with this plugin.
     pub restores_trash: bool,
     /// Whether it serves the images that content refers to.
@@ -292,7 +292,7 @@ pub struct PluginMetadataBuilder {
     trash_kinds: Vec<TrashKind>,
     name_tables: Vec<NameTable>,
     mail_templates: Vec<MailTemplate>,
-    takes_mail: Option<TakeMail>,
+    takes_mail: Option<MailCarrier>,
     restores_trash: bool,
     serves_images: bool,
     needs_images: bool,
@@ -498,8 +498,8 @@ impl PluginMetadataBuilder {
     }
 
     /// Send the mails of all plugins. An application has one plugin for that.
-    pub fn takes_mail(mut self, take: TakeMail) -> Self {
-        self.takes_mail = Some(take);
+    pub fn takes_mail(mut self, carrier: MailCarrier) -> Self {
+        self.takes_mail = Some(carrier);
         self
     }
 

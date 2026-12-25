@@ -2,6 +2,7 @@
 
 use crate::dev_proxy::dev_proxy_router;
 use crate::hidden_menus::{get_hidden_menus, show_in_menu};
+use crate::mail_state::get_mail_state;
 use crate::server::{Server, TRUSTED_PROXIES_VAR};
 use crate::state::AppState;
 use crate::static_files::static_router;
@@ -763,6 +764,7 @@ impl YeollinAppBuilder {
                             .min()
                             .unwrap_or(50),
                         access: RouteAccess::Authenticated,
+                        admin_only: false,
                         // An index of the collections below, which the menu
                         // already lists.
                         menu: false,
@@ -787,6 +789,7 @@ impl YeollinAppBuilder {
                         icon: None,
                         order: collection.order(),
                         access: RouteAccess::Authenticated,
+                        admin_only: false,
                         menu: true,
                     });
                 }
@@ -830,6 +833,7 @@ impl YeollinAppBuilder {
             .route("/api/menus", axum::routing::get(get_menus))
             .route("/api/menus/hidden", axum::routing::get(get_hidden_menus))
             .route("/api/plugins", axum::routing::get(get_plugins))
+            .route("/api/mail-state", axum::routing::get(get_mail_state))
             .route("/api/plugins/{name}/menu", axum::routing::put(show_in_menu))
             .layer(Extension(shared_menus))
             .layer(Extension(shared_plugins))

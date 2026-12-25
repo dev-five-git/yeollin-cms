@@ -2,6 +2,7 @@ import type { Locale } from './locale'
 import type { Names } from './names'
 import type {
   DemoDocument,
+  DemoMail,
   DemoRecord,
   DemoShortcut,
   DemoWidget,
@@ -77,6 +78,8 @@ export interface DemoServer {
   /** What was deleted, for a plugin that brings it back. */
   deleted: DemoDeleted[]
   documents: () => DemoDocument[]
+  /** What the plugins of the build send by mail. */
+  mails: () => DemoMail[]
   /** Whether a plugin of the build brings back what people delete. */
   keepsDeleted: () => boolean
   /** Those of every plugin that follow the default language. */

@@ -27,6 +27,7 @@ pub(crate) fn received() -> MailTemplate {
             body: "<p>{{form-name}}에 새 응답이 들어왔습니다.</p><p>응답 번호: {{response-number}} / 접수 시각: {{received-at}}</p><p>아래 주소에서 확인하세요. {{response-link}}</p>",
         },
     )
+    .in_default_language()
     .with(MailValue::site_name())
     .with(MailValue::new(
         FORM_NAME,

@@ -46,8 +46,8 @@ are tried again after 1 minute, 10 minutes, and 1 hour. Then they have failed, a
 once if trying again is of no use, such as with an address that does not exist.
 
 `POST /api/mail/messages/search` has the history of the last 90 days. Addresses are only shown in
-part. The whole address finds the mails of someone, always in all of the 90 days; it is in the body
-of the request, so that it does not end up in logs.
+part. The whole address finds the mails of someone, in all of the 90 days unless `days` says less; it is in
+the body of the request, so that it does not end up in logs.
 
 What a mail said is forgotten as soon as it is sent. That of a failed mail is kept for 7 days, in
 which `POST /api/mail/messages/{id}/send` sends it again. Mails that were of use for some time
@@ -59,6 +59,10 @@ If the server stops while it hands over a mail, that one may go out twice.
 
 A form has up to 10 addresses in `notify`. They get a mail for every response, with its number and
 a link to it, but not with what the visitor wrote.
+
+Everyone who writes forms can choose the addresses, but only administrators have to do with the
+server. `GET /api/mail-state` therefore tells everyone who is signed in whether mails can go out:
+`ready`, `notSetUp`, `needsPassword`, or nothing if no plugin sends mails.
 
 ## Mails of your own plugin
 

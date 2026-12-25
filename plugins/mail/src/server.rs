@@ -1,10 +1,14 @@
 //! The server that sends the mails, and who they are from.
 
+use std::{future::Future, pin::Pin};
+
 use reqwest::Url;
-use sea_orm::{ActiveModelTrait, ConnectionTrait, EntityTrait, IntoActiveModel};
+use sea_orm::{
+    ActiveModelTrait, ConnectionTrait, DatabaseConnection, EntityTrait, IntoActiveModel,
+};
 use serde::{Deserialize, Serialize};
 use vespera::Schema;
-use yeollin_plugin::{yeollin_core::is_email, PluginError, PluginResult, Seal};
+use yeollin_plugin::{yeollin_core::is_email, MailState, PluginError, PluginResult, Seal};
 
 use crate::models::servers;
 
@@ -63,10 +67,6 @@ pub struct SaveMailSettingsRequest {
     pub password: Option<String>,
 }
 
-pub(crate) async fn is_set_up(db: &impl ConnectionTrait) -> PluginResult<bool> {
-    Ok(servers::Entity::find_by_id(ONLY).one(db).await?.is_some())
-}
-
 /// The settings with the password itself. It is empty if nobody can read it anymore, see
 /// [`needs_password`].
 pub(crate) async fn saved(
@@ -87,6 +87,20 @@ pub(crate) async fn saved(
 /// than when it was saved.
 pub(crate) fn needs_password(server: &servers::Model) -> bool {
     !server.username.is_empty() && server.password.is_empty()
+}
+
+/// For the plugins that send something, whoever is using them.
+pub(crate) fn state<'a>(
+    db: &'a DatabaseConnection,
+    seal: &'a Seal,
+) -> Pin<Box<dyn Future<Output = PluginResult<MailState>> + Send + 'a>> {
+    Box::pin(async move {
+        Ok(match saved(db, seal).await? {
+            None => MailState::NotSetUp,
+            Some(server) if needs_password(&server) => MailState::NeedsPassword,
+            Some(_) => MailState::Ready,
+        })
+    })
 }
 
 /// The settings after a change, which may not be saved yet.
@@ -120,6 +134,8 @@ pub(crate) fn changed(
     let is_page = Url::parse(&admin_url).is_ok_and(|url| {
         matches!(url.scheme(), "http" | "https")
             && url.has_host()
+            && url.username().is_empty()
+            && url.password().is_none()
             && url.query().is_none()
             && url.fragment().is_none()
     });
@@ -217,6 +233,7 @@ mod tests {
     #[case::host_with_a_path(json!({ "host": "smtp.example.com/x" }), Err("INVALID_HOST"))]
     #[case::port(json!({ "port": 70000 }), Err("INVALID_PORT"))]
     #[case::script(json!({ "adminUrl": "javascript:alert(1)" }), Err("INVALID_ADMIN_URL"))]
+    #[case::account_in_the_admin(json!({ "adminUrl": "https://a:b@example.com" }), Err("INVALID_ADMIN_URL"))]
     #[case::no_admin(json!({ "adminUrl": "" }), Err("INVALID_ADMIN_URL"))]
     fn a_change_keeps_the_password_to_its_server(
         #[case] changes: Value,

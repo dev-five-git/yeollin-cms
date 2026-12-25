@@ -5,11 +5,14 @@ import type { ReactNode } from 'react'
 export function Blocks({
   children,
   writing = false,
+  low = false,
   tall = false,
 }: {
   children: ReactNode
   /** Leaves room to click into. */
   writing?: boolean
+  /** For texts of a few lines. */
+  low?: boolean
   /** For texts that are longer than usual. */
   tall?: boolean
 }) {
@@ -18,7 +21,7 @@ export function Blocks({
       color="$text"
       selectors={{
         '& .ProseMirror': {
-          minHeight: writing ? (tall ? '360px' : '320px') : '0',
+          minHeight: writing ? (low ? '200px' : tall ? '360px' : '320px') : '0',
           outline: 'none',
           overflowWrap: 'anywhere',
           padding: writing ? '20px 24px 24px' : '0',
@@ -31,6 +34,7 @@ export function Blocks({
           float: 'left',
           height: '0',
           pointerEvents: 'none',
+          whiteSpace: 'pre-line',
         },
         '& .ProseMirror a': {
           color: '$link',

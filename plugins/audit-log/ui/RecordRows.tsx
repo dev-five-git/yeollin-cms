@@ -38,6 +38,7 @@ const TONES: Record<AuditAction, BadgeProps['tone']> = {
   renamed: 'primary',
   roleChanged: 'primary',
   secondStepFailed: 'warning',
+  sent: 'info',
   settingsChanged: 'primary',
   signedIn: 'success',
   signedOut: 'neutral',

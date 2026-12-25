@@ -7574,6 +7574,9 @@ async fn assembled_system_sends_mails_of_plugins() {
     let (mail, settings, search) = ("/api/mail", "/api/mail/settings", "/api/mail/messages/search");
 
     // Only administrators have to do with mails.
+    let menus = done(Method::GET, "/api/menus", Value::Null).await;
+    let entries: Vec<_> = menus.as_array().expect("menus").iter().filter(|menu| menu["plugin"] == "mail").collect();
+    assert_eq!(entries[0]["items"][0]["adminOnly"], true, "{menus}");
     for (method, path) in [
         (Method::GET, mail),
         (Method::GET, "/api/mail/forms-received"),
@@ -7608,6 +7611,7 @@ async fn assembled_system_sends_mails_of_plugins() {
     let list = done(Method::GET, mail, Value::Null).await;
     let template = &list["templates"][0];
     assert_eq!((&list["isSetUp"], &template["id"]), (&false.into(), &"forms-received".into()));
+    assert_eq!(template["inDefaultLanguage"], true, "it goes to administrators");
     let states: Vec<_> =
         template["languages"].as_array().unwrap().iter().map(|own| &own["state"]).collect();
     assert_eq!(states, ["complete", "complete", "missing"]);
@@ -7618,12 +7622,13 @@ async fn assembled_system_sends_mails_of_plugins() {
     assert_eq!(done(Method::PUT, received, first).await["contentEdit"], template["contentEdit"]);
     for (title, body, reason) in [
         ("{{폼이름}}", "<p>{{응답 링크}}</p>", "UNKNOWN_VALUE"),
+        ("New", "<p>{{폼 이름}</p><p>{{응답 링크}}</p>", "UNKNOWN_VALUE"),
         ("New", "<p>{{폼 이름}}</p>", "VALUE_NEEDED"),
         ("", "<p>{{응답 링크}}</p>", "INCOMPLETE"),
     ] {
         assert_eq!(refused(Method::PUT, received, words(title, body)).await, is(400, reason));
     }
-    let ours = words("[{{Site name}}] {{폼 이름}}", "<p>Number {{응답 번호}} at {{Response link}}</p>");
+    let ours = words("[{{Site name}}] {{폼 이름}}", "<p>Number {{응답 <strong>번호</strong>}} at {{Response link}}</p>");
     let saved = done(Method::PUT, received, ours).await;
     assert_eq!(saved["title"], "[{{site-name}}] {{form-name}}");
     assert_eq!(saved["fields"]["body"]["html"], "<p>Number {{response-number}} at {{response-link}}</p>");
@@ -7738,7 +7743,11 @@ async fn assembled_system_sends_mails_of_plugins() {
     assert_eq!(widget["number"]["value"].as_f64(), failed["total"].as_f64(), "{widget}");
 
     // The activity log knows who did it, but neither the password nor a whole address.
-    let log = done(Method::GET, "/api/audit-log?pageSize=100", Value::Null).await.to_string();
+    let log = done(Method::GET, "/api/audit-log?pageSize=100", Value::Null).await;
+    for record in log["events"].as_array().expect("events") {
+        assert!(!record["action"].is_null(), "nobody can look for {record} by what was done");
+    }
+    let log = log.to_string();
     for event in ["mail.settings_changed", "mail.template_changed", "mail.tested", "mail.sent_again"] {
         assert!(log.contains(event), "{event} is not in {log}");
     }
@@ -7847,6 +7856,9 @@ async fn assembled_system_stores_secrets_encrypted() {
             assert!(!found, "{} has a secret", path.display());
         }
     }
+    // Everyone may know whether mails go out, to choose who gets one.
+    let (code, state) = send(&server, Method::GET, "/api/mail-state", Value::Null).await;
+    assert_eq!((code, &state["state"]), (200, &"ready".into()));
     // The same secret again is no change.
     let path = format!("/api/webhooks/{}", webhook["id"].as_str().unwrap());
     let same = json!({ "secret": SIGNING_SECRET });
@@ -7881,14 +7893,28 @@ async fn assembled_system_stores_secrets_encrypted() {
     assert_eq!((&shown["username"], &shown["hasPassword"]), (&"sender".into(), &false.into()));
     let (code, answer) = send(&server, Method::PATCH, settings, json!({ "port": 2 })).await;
     assert_eq!((code, &answer["code"]), (400, &"PASSWORD_REQUIRED".into()));
+    let (_, templates) = send(&server, Method::GET, "/api/mail", Value::Null).await;
+    assert_eq!((&templates["isSetUp"], &templates["needsPassword"]), (&true.into(), &true.into()));
+    let (_, state) = send(&server, Method::GET, "/api/mail-state", Value::Null).await;
+    assert_eq!(state["state"], "needsPassword");
+    let again = format!("/api/mail/messages/{}/send", later["id"].as_str().unwrap());
+    let (code, answer) = send(&server, Method::POST, &again, Value::Null).await;
+    assert_eq!((code, &answer["code"]), (409, &"NO_PASSWORD".into()));
     assert!(publish(&server, "third").await.is_none(), "sent without a signature");
     let (_, list) = send(&server, Method::GET, "/api/webhooks", Value::Null).await;
     assert_eq!(list["webhooks"][0]["latestDelivery"]["failure"], "secret_unreadable", "{list}");
+    assert_eq!(list["webhooks"][0]["needsSecret"], true);
+    // It can be turned off without the secret, but does not forget that it needs one.
+    let (code, webhook) = send(&server, Method::PATCH, &path, json!({ "timeoutSeconds": 3 })).await;
+    assert_eq!((code, &webhook["needsSecret"]), (200, &true.into()));
 
     let again = json!({ "password": PASSWORD_FOR_MAILS });
     let (code, shown) = send(&server, Method::PATCH, settings, again).await;
     assert_eq!((code, &shown["hasPassword"]), (200, &true.into()));
     let again = json!({ "secret": SIGNING_SECRET });
-    assert_eq!(send(&server, Method::PATCH, &path, again).await.0, 200);
+    let (code, webhook) = send(&server, Method::PATCH, &path, again).await;
+    assert_eq!((code, &webhook["needsSecret"]), (200, &false.into()));
+    let (_, found) = send(&server, Method::POST, "/api/mail/messages/search", json!({})).await;
+    assert_eq!(found["needsPassword"], false);
     is_signed(publish(&server, "fourth").await);
 }

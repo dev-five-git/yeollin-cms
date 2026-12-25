@@ -21,10 +21,17 @@ import {
   useEditor,
   useEditorState,
 } from '@tiptap/react'
-import { useEffect, useRef, useState } from 'react'
+import {
+  type Ref,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from 'react'
 import { createPortal } from 'react-dom'
 
 import { Button } from '@/components/common/Button'
+import { finishSyllable } from '@/lib/finish-syllable'
 import { ImagePicker } from '@/lib/images'
 import { useLocale } from '@/lib/locale'
 import type { RichText } from '@/lib/rich-text'
@@ -84,6 +91,13 @@ function Divider() {
   return <Box bg="$border" flexShrink={0} h="20px" w="1px" />
 }
 
+/** What the page around the editor can do with it. */
+export interface EditorHandle {
+  focus: () => void
+  /** Puts a text where the cursor is. */
+  insert: (text: string) => void
+}
+
 /**
  * Writes formatted text. Shared by every screen with a body.
  * Figma: 본문 편집기 (230:54118).
@@ -92,8 +106,10 @@ export function RichTextEditor({
   disabled = false,
   invalid = false,
   labelledBy,
+  low = false,
   onChange,
   placeholder,
+  ref,
   suggestAlt = false,
   tall = false,
   value,
@@ -102,9 +118,12 @@ export function RichTextEditor({
   invalid?: boolean
   /** Id of the visible label. */
   labelledBy: string
+  /** For texts of a few lines. */
+  low?: boolean
   onChange: (value: RichText) => void
   /** Shown while there is no text. */
   placeholder?: string
+  ref?: Ref<EditorHandle>
   /** Images bring the description of the library, for the default language. */
   suggestAlt?: boolean
   /** For texts that are longer than usual. */
@@ -162,13 +181,30 @@ export function RichTextEditor({
     },
     parseOptions: { preserveWhitespace: true },
   })
+  useImperativeHandle(
+    ref,
+    () => ({
+      focus: () => void editor?.commands.focus(),
+      insert: (words) =>
+        finishSyllable(
+          () =>
+            void editor
+              ?.chain()
+              .focus()
+              .insertContent({ text: words, type: 'text' })
+              .run(),
+        ),
+    }),
+    [editor],
+  )
   // As high as the empty editor, so nothing moves.
-  if (!editor) return <Box h={tall ? '407px' : '367px'} />
+  if (!editor) return <Box h={low ? '247px' : tall ? '407px' : '367px'} />
   return (
     <EditorFrame
       disabled={disabled}
       editor={editor}
       invalid={invalid}
+      low={low}
       suggestAlt={suggestAlt}
       tall={tall}
     />
@@ -180,12 +216,14 @@ function EditorFrame({
   disabled,
   editor,
   invalid,
+  low,
   suggestAlt,
   tall,
 }: {
   disabled: boolean
   editor: Editor
   invalid: boolean
+  low: boolean
   suggestAlt: boolean
   tall: boolean
 }) {
@@ -427,7 +465,7 @@ function EditorFrame({
           ))}
         </Flex>
       )}
-      <Blocks tall={tall} writing>
+      <Blocks low={low} tall={tall} writing>
         <EditorContent editor={editor} />
       </Blocks>
 

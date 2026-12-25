@@ -104,6 +104,7 @@ export const demo: PluginDemo = (server) => {
       id,
       latestDelivery: own[0] ?? null,
       name,
+      needsSecret: false,
     }
   }
   /** Code of the first thing that is wrong, as the server tells it. */

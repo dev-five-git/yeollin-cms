@@ -18,7 +18,17 @@ export function CannotSendAgain({
 }) {
   return (
     <VStack alignItems="flex-start" gap="4px">
-      <Tooltip className={css({ display: ['none', 'flex'] })} content={reason}>
+      <Tooltip
+        className={css({
+          selectors: {
+            // Not while it is hidden, or it would never be.
+            '&:is(:not([hidden]), [data-closing])': {
+              display: ['none', 'flex'],
+            },
+          },
+        })}
+        content={reason}
+      >
         <Plain
           _focusVisible={{
             boxShadow: '0 0 0 2px $containerBackground, 0 0 0 4px $primary',

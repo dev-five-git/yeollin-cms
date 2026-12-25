@@ -40,6 +40,8 @@ export interface Form {
   id: string
   maxSubmissionsPerHour: number
   name: string
+  /** Addresses that get a mail for every response. */
+  notify: string[]
   submissionCount: number
   successMessage: string
   successMessageTranslations: Record<string, string>
@@ -168,6 +170,7 @@ export type FormChanges = Pick<
   | 'fields'
   | 'maxSubmissionsPerHour'
   | 'name'
+  | 'notify'
   | 'successMessage'
   | 'successMessageTranslations'
 >

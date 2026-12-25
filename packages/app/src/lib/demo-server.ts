@@ -29,6 +29,7 @@ function start() {
     deleted: [],
     documents: () => all().flatMap((plugin) => plugin.documents?.() ?? []),
     keepsDeleted: () => all().some((plugin) => plugin.restoresDeleted),
+    mails: () => all().flatMap((plugin) => plugin.mails ?? []),
     names: () => all().flatMap((plugin) => plugin.names?.() ?? []),
     next: () => ++last,
     people: () =>
@@ -55,6 +56,8 @@ function start() {
   /** What the server does for every plugin. */
   const own = ({ body, method, path }: DemoRequest) => {
     if (path === '/api/menus/hidden') return json(hiddenMenus)
+    // The plugin that sends mails answers it, if there is one.
+    if (path === '/api/mail-state') return json({ state: null })
     const hidden = path.match(/^\/api\/plugins\/([^/]+)\/menu$/)?.[1]
     if (hidden && method === 'PUT') {
       hiddenMenus = hiddenMenus.filter((name) => name !== hidden)

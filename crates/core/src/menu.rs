@@ -34,6 +34,9 @@ pub struct MenuItem {
     /// Menu section. Entries without one are listed on their own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<MenuGroup>,
+    /// Hidden from standard users, who are refused on this page and the ones below it.
+    #[serde(default)]
+    pub admin_only: bool,
     /// Icon name (optional)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,

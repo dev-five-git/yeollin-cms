@@ -5,6 +5,7 @@ import { ArrowCounterClockwiseIcon } from '@phosphor-icons/react/dist/ssr/ArrowC
 import { useQuery } from '@tanstack/react-query'
 import { type FormEvent, useState } from 'react'
 
+import { Alert } from '@/components/common/Alert'
 import { Button } from '@/components/common/Button'
 import { Field, FieldError } from '@/components/common/Field'
 import { LabeledCheckbox } from '@/components/common/LabeledCheckbox'
@@ -122,7 +123,7 @@ function WebhookForm({
       : wanted.eventNames
     const found = problemsOf(wanted, {
       events,
-      isNew: !webhook,
+      isNew: !webhook || webhook.needsSecret,
       needsEvents: draft.enabled || typed.eventNames !== undefined,
     })
     if (found.length > 0) return refuse(found)
@@ -152,6 +153,13 @@ function WebhookForm({
   return (
     <VStack as="form" gap="24px" noValidate onSubmit={submit}>
       <VStack gap="16px">
+        {webhook?.needsSecret && (
+          <Alert
+            description={words.secretLost.text}
+            title={words.secretLost.title}
+            tone="error"
+          />
+        )}
         <TextField
           autoComplete="off"
           error={errorAt(FIELDS.NAME_INVALID)}
@@ -212,7 +220,11 @@ function WebhookForm({
         <SecretField
           error={errorAt(FIELDS.SECRET_INVALID)}
           onChange={(secret) => change({ secret }, 'SECRET_INVALID')}
-          placeholder={webhook && words.secretKept}
+          placeholder={
+            webhook?.needsSecret
+              ? words.secretLost.placeholder
+              : webhook && words.secretKept
+          }
           text={text}
           value={draft.secret}
         />

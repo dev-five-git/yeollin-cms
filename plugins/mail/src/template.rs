@@ -218,7 +218,7 @@ pub(crate) async fn words_for(
         body: fields.body,
     };
     let languages = ContentLanguages::load(db).await?;
-    if let Some(locale) = wanted {
+    if let Some(locale) = wanted.filter(|_| !template.is_in_default_language()) {
         if *locale != languages.default && languages.shows(locale) {
             let own = translation(db, repository, template, locale).await?;
             if own.complete {

@@ -19,6 +19,8 @@ import { pluginText } from './plugin-text'
 /** Settings with one button that saves all of them. */
 export function SettingsBody({
   action,
+  actionBelow = false,
+  back,
   changed,
   children,
   failed,
@@ -31,6 +33,10 @@ export function SettingsBody({
 }: {
   /** Next to the button that saves, or alone at the top on mobile. */
   action?: ReactNode
+  /** On mobile it is next to the button that saves as well, at the bottom. */
+  actionBelow?: boolean
+  /** Where people came from, if not from the list of plugins. */
+  back?: { href: string; label: string }
   /** Whether something would be lost by leaving. */
   changed: boolean
   children: ReactNode
@@ -53,12 +59,18 @@ export function SettingsBody({
     <PageBody
       action={
         <Flex flexShrink={0} gap="12px">
-          {action}
+          {action && (
+            <Flex display={[actionBelow ? 'none' : 'flex', 'flex']}>
+              {action}
+            </Flex>
+          )}
           <Flex display={['none', 'flex']}>{saveButton}</Flex>
         </Flex>
       }
       back={
-        inMenu ? undefined : { href: '/settings/plugins', label: text.back }
+        inMenu
+          ? undefined
+          : (back ?? { href: '/settings/plugins', label: text.back })
       }
       narrow
       title={title}
@@ -87,7 +99,10 @@ export function SettingsBody({
           <Skeleton height="160px" width="100%" />
         </VStack>
       )}
-      <BottomBar>{saveButton}</BottomBar>
+      <BottomBar>
+        {actionBelow && action}
+        {saveButton}
+      </BottomBar>
     </PageBody>
   )
 }

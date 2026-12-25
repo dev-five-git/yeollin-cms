@@ -16,12 +16,12 @@ use yeollin_plugin::{
         TranslationInput,
     },
     Authorize, ContentBase, ContentError, ContentPatch, ContentStatus, CurrentUser, EventBus,
-    MailTemplate, MailTemplates, PluginError, PluginResult, WidgetText,
+    MailTemplate, MailTemplates, PluginError, PluginResult, Seal, WidgetText,
 };
 
 use crate::{
     audit::TemplateChanged,
-    server::is_set_up,
+    server::{needs_password, saved},
     template::{current, entry_for, find, parts, repository, translation, Current, MailFields},
     words::{check_needed, with_keys, Mistake},
 };
@@ -52,6 +52,8 @@ pub struct MailTemplateResponse {
     pub name: WidgetText,
     /// Who gets it and when.
     pub note: WidgetText,
+    /// Whether it is sent in the default language to everyone.
+    pub in_default_language: bool,
     pub values: Vec<MailValueResponse>,
     /// What it said before anyone changed it, by language.
     pub first_words: BTreeMap<String, FirstWordsResponse>,
@@ -83,6 +85,7 @@ impl MailTemplateResponse {
             id: template.name().to_string(),
             name: template.title().clone(),
             note: template.note().clone(),
+            in_default_language: template.is_in_default_language(),
             values: template
                 .values()
                 .iter()
@@ -112,6 +115,9 @@ pub struct ListMailTemplatesResponse {
     pub templates: Vec<MailTemplateResponse>,
     /// Whether there is a server. Mails fail without one.
     pub is_set_up: bool,
+    /// Whether someone has to enter the password of the server again, as nobody can read it
+    /// anymore. Mails fail until then.
+    pub needs_password: bool,
 }
 
 /// Revisions that were on screen. A part left out is not checked.
@@ -226,6 +232,7 @@ pub async fn list_mail_templates(
     Extension(db): Extension<DatabaseConnection>,
     Extension(images): Extension<Images>,
     Extension(all): Extension<MailTemplates>,
+    Extension(seal): Extension<Seal>,
     Extension(user): Extension<CurrentUser>,
 ) -> Result<Json<ListMailTemplatesResponse>, PluginError> {
     user.require_role("admin")?;
@@ -235,8 +242,12 @@ pub async fn list_mail_templates(
         let own = current(&db, &repository, template).await?;
         templates.push(MailTemplateResponse::new(template, own));
     }
-    let is_set_up = is_set_up(&db).await?;
-    Ok(Json(ListMailTemplatesResponse { templates, is_set_up }))
+    let server = saved(&db, &seal).await?;
+    Ok(Json(ListMailTemplatesResponse {
+        templates,
+        is_set_up: server.is_some(),
+        needs_password: server.as_ref().is_some_and(needs_password),
+    }))
 }
 
 /// Read a template.

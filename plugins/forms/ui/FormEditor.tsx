@@ -75,6 +75,7 @@ import {
 } from './form-draft'
 import { defaultsFor, type FormText, formText } from './form-text'
 import { KIND_ICONS } from './kinds'
+import { NotifyField } from './NotifyField'
 
 interface FormEditorProps {
   /** Empty for a new form. */
@@ -196,9 +197,9 @@ function Editor({
   const mistakes = mistakesIn(draft, owner, taken)
   const errorOf = (id: string) => {
     const mistake = mistakes.find((item) => item.id === id)
-    return mistake && refused.includes(id)
-      ? text.errors[mistake.reason]
-      : undefined
+    if (!mistake || !refused.includes(id)) return
+    const { reason, value } = mistake
+    return text.errors[reason] + (value ? ` '${value}'` : '')
   }
 
   const change = (next: Partial<FormDraft>) =>
@@ -589,6 +590,12 @@ function Settings({
           value={draft.messages[language] ?? ''}
         />
       </VStack>
+      <NotifyField
+        error={errorOf('form-notify')}
+        onChange={(notify) => onChange({ notify })}
+        text={text}
+        value={draft.notify}
+      />
       <Field {...limit}>
         <Flex alignItems="center" gap="8px">
           <Box w="96px">

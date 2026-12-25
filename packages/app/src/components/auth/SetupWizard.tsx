@@ -12,6 +12,7 @@ import { Button } from '@/components/common/Button'
 import { PasswordField } from '@/components/common/PasswordField'
 import { SelectField } from '@/components/common/SelectField'
 import { TextField } from '@/components/common/TextField'
+import { isEmail } from '@/lib/email'
 import { LOCALES, useLocale } from '@/lib/locale'
 import { storeTokens } from '@/lib/session'
 import {
@@ -98,8 +99,7 @@ export function SetupWizard() {
     if (!/^[a-z0-9]{4,32}$/.test(values.username))
       found.username = text.errors.username
     if (!values.name.trim()) found.name = text.errors.name
-    if (!/^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(values.email.trim()))
-      found.email = text.errors.email
+    if (!isEmail(values.email)) found.email = text.errors.email
     if ([...values.password].length < 12) found.password = text.errors.password
     else if (values.password !== values.confirm)
       found.confirm = text.errors.confirm

@@ -16,6 +16,8 @@ export type MenuGroup =
 
 /** One entry of the generated menus.json. */
 export interface MenuEntry {
+  /** Goes for the pages below it too. */
+  adminOnly?: boolean
   children?: MenuEntry[]
   group?: MenuGroup
   id: string
@@ -32,6 +34,8 @@ export type MenuLabel = Record<Locale, string>
 export type MenuIconName = MenuGroup | 'home' | 'other' | 'plugins'
 
 export interface MenuLink {
+  /** Hidden from standard users like a whole section that is. */
+  adminOnly?: boolean
   label: MenuLabel
   path: string
   plugin?: string
@@ -96,9 +100,15 @@ const labelOf = (entry: MenuEntry): MenuLabel => ({
   ko: entry.labelKo ?? entry.label,
 })
 
-const linksOf = (entry: MenuEntry, plugin = entry.plugin): MenuLink[] => [
-  { label: labelOf(entry), path: entry.path, plugin },
-  ...(entry.children ?? []).flatMap((child) => linksOf(child, plugin)),
+const linksOf = (
+  entry: MenuEntry,
+  plugin = entry.plugin,
+  adminOnly = entry.adminOnly,
+): MenuLink[] => [
+  { adminOnly, label: labelOf(entry), path: entry.path, plugin },
+  ...(entry.children ?? []).flatMap((child) =>
+    linksOf(child, plugin, adminOnly || child.adminOnly),
+  ),
 ]
 
 /** Arrange what the installed plugins contribute into the fixed admin menu. */
@@ -156,13 +166,14 @@ export const liveLinks = <Answer, Key extends QueryKey>(
 
 /** The menu with links in place of the first page of a plugin. */
 export function withLinks(menu: Menu, plugin: string, links: MenuLink[]): Menu {
-  const own = links.map((link) => ({ ...link, plugin }))
   const put = (sections: MenuSection[]) =>
     sections.flatMap((section) => {
       const place = section.links.findIndex(
         (link) => link.plugin === plugin && link.path === `/${plugin}`,
       )
       if (place < 0) return [section]
+      const { adminOnly } = section.links[place]
+      const own = links.map((link) => ({ adminOnly, ...link, plugin }))
       const all = section.links.toSpliced(place, 1, ...own)
       return all.length > 0 ? [{ ...section, links: all }] : []
     })
@@ -211,9 +222,10 @@ export function isAdminOnly(menu: Menu, pathname: string): boolean {
   if (/^\/settings(\/|$)|\/settings$/.test(pathname)) return true
 
   const active = activePath(menu, pathname)
-  return [...menu.main, ...menu.settings, ...menu.pinned].some(
-    (section) =>
-      section.adminOnly && section.links.some((link) => link.path === active),
+  return [...menu.main, ...menu.settings, ...menu.pinned].some((section) =>
+    section.links.some(
+      (link) => link.path === active && (section.adminOnly || link.adminOnly),
+    ),
   )
 }
 
@@ -242,10 +254,14 @@ export function withoutPlugins(menu: Menu, hidden: string[]): Menu {
 
 export function visibleTo(menu: Menu, isAdmin: boolean): Menu {
   if (isAdmin) return menu
-  const visible = (section: MenuSection) => !section.adminOnly
+  const visible = (sections: MenuSection[]) =>
+    sections.flatMap((section) => {
+      const links = section.links.filter(({ adminOnly }) => !adminOnly)
+      return section.adminOnly || !links.length ? [] : [{ ...section, links }]
+    })
   return {
-    main: menu.main.filter(visible),
-    pinned: menu.pinned.filter(visible),
-    settings: menu.settings.filter(visible),
+    main: visible(menu.main),
+    pinned: visible(menu.pinned),
+    settings: visible(menu.settings),
   }
 }

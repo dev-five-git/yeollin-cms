@@ -93,6 +93,7 @@ function nameOf(part: string, languages: string[], locale: Locale) {
           fields: 'the fields',
           maxSubmissionsPerHour: 'the responses per hour',
           name: 'the name',
+          notify: 'the addresses for notifications',
         }[part] ?? part)
     return { changed: name, saved: name }
   }
@@ -110,6 +111,10 @@ function nameOf(part: string, languages: string[], locale: Locale) {
       maxSubmissionsPerHour: text.limit,
       name: text.name,
     }[part] ?? part
+  if (part === 'notify') {
+    const { label } = text.notify
+    return { changed: `${label}를`, saved: `${label}와` }
+  }
   return { changed: `${name}을`, saved: `${name}과` }
 }
 
@@ -198,6 +203,7 @@ export function differencesIn(
     if (part === 'maxSubmissionsPerHour') {
       return values.responses(form.maxSubmissionsPerHour)
     }
+    if (part === 'notify') return form.notify.join('\n')
     return part === 'description' ? form.description : form.name
   }
   const labels: Record<string, string> = {
@@ -205,6 +211,7 @@ export function differencesIn(
     enabled: text.open,
     maxSubmissionsPerHour: text.limit,
     name: text.name,
+    notify: text.notify.label,
     ...Object.fromEntries(
       languages.map((code) => [
         messagePart(code),

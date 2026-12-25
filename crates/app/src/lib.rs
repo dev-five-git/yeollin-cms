@@ -22,6 +22,7 @@
 mod app;
 mod dev_proxy;
 mod hidden_menus;
+mod mail_state;
 mod server;
 mod state;
 mod static_files;
