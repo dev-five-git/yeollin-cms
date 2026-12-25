@@ -13,6 +13,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 - **Plugins of your own that use vespertide should take 0.5**: a migration that adds a constraint with 0.3 can delete valid rows, and leaves the checks of a model out of new tables. Tables that exist do not get those checks by themselves.
 - **Commit the `yeollin.lock` that the next build writes next to your application**, and deploy with `yeollin build --locked`. Until then a build takes the latest packages that fit, as before.
 - `takes_mail` of a plugin that sends mails is a `MailCarrier` with `take` and `state` now, instead of a function.
+- `takes_mail` of a plugin that sends mails is a `MailCarrier` with `take`, `forget`, and `state` now, instead of a function. A `Mail` needs `person`, and a `JobContext` has a `mailer`.
 - **Changing `JWT_SECRET` now also means entering the password for mails and the signing secrets of webhooks again.** So does restoring a backup on a server with another one. Until then mails fail and webhooks stop, and their history says why. The first start after the upgrade encrypts the secrets of the webhooks that exist. Older backups still have them readable. A `JobContext` has `seal` now.
 - `restore` functions of a `TrashKind` take one `Restoring` with `item`, `actor`, and `slug` instead of three arguments, and answer `Restored::Done` instead of nothing.
 - `GET /api/search` looks in every language. `q` needs at least two letters. Results have `languages` instead of `subject`, `url`, and `relevance`, and `language` takes the place of `collection` among the conditions. Sign-in names of administrators, slugs, and references to files are no longer found. The first search after a start reads all content once. Plugins that called `list_content_snapshots` can use `content_texts`.
@@ -58,6 +59,10 @@ The project is pre-1.0, so breaking changes can appear in any release.
 ### Added
 
 - `yeollin.lock` keeps the versions of the packages that the screens are built with, so the same commit gives the same admin again. `yeollin build --locked` installs exactly these, and fails if the file is missing or out of date.
+- `needs` of a plugin names others that it cannot do without. `yeollin build` refuses an application without them.
+- Mails that are only of use for a while, such as with a link for another password, go out before all others.
+- **The `members` plugin lets people join a site**, sign in, and leave, through the public API. It comes without pages in the admin for now. See [Members](docs/members.md).
+- `PluginError::invalid_fields` tells everything that is wrong with what someone entered, by field, in `problems`.
 - `Erasure::remember` for plugins that erase personal data. The server lists what is gone in `erasures.jsonl` in the runtime storage, beside the database, so that it can stay gone after someone restores a backup.
 - An application can live in a repository of its own and take the framework and its plugins from git. `yeollin plugin add <name>` adds a plugin of the framework from the same place as `yeollin-app`, `yeollin plugin doctor` knows such plugins, and `yeollin init` finds the types of the project it runs in. See [Your own repository](docs/your-own-repository.md).
 - `yeollin dev` passes on what you save in `ui/` and `app/` of a plugin. Only the pages of the application itself did so before.

@@ -686,6 +686,7 @@ struct PluginDef {
     own_content: Vec<Expr>,
     subscribers: Vec<Expr>,
     public_api_routes: Vec<LitStr>,
+    needs: Vec<LitStr>,
     runtime_storage: bool,
     request_body_limit: Option<Expr>,
     redirect_resolver: Option<Expr>,
@@ -728,6 +729,7 @@ impl Parse for PluginDef {
         let mut own_content = vec![];
         let mut subscribers = vec![];
         let mut public_api_routes = vec![];
+        let mut needs = vec![];
         let mut runtime_storage = false;
         let mut request_body_limit = None;
         let mut redirect_resolver = None;
@@ -830,6 +832,13 @@ impl Parse for PluginDef {
                         Punctuated::<LitStr, Token![,]>::parse_terminated(&content)?
                             .into_iter()
                             .collect();
+                }
+                "needs" => {
+                    let content;
+                    bracketed!(content in input);
+                    needs = Punctuated::<LitStr, Token![,]>::parse_terminated(&content)?
+                        .into_iter()
+                        .collect();
                 }
                 "runtime_storage" => {
                     let val: LitBool = input.parse()?;
@@ -954,6 +963,7 @@ impl Parse for PluginDef {
             own_content,
             subscribers,
             public_api_routes,
+            needs,
             runtime_storage,
             request_body_limit,
             redirect_resolver,
@@ -1417,6 +1427,7 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
     let needs_content_setter = def.needs_content.then(|| quote! { .needs_content() });
     let personal_data_setter = def.personal_data.then(|| quote! { .personal_data() });
     let shows_activity_setter = def.shows_activity.then(|| quote! { .shows_activity() });
+    let needs_setters = def.needs.iter().map(|name| quote! { .needs(#name) });
     let always_in_menu_setter = def.always_in_menu.then(|| quote! { .always_in_menu() });
 
     let expanded = quote! {
@@ -1465,6 +1476,7 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
                 #needs_content_setter
                 #personal_data_setter
                 #shows_activity_setter
+                #(#needs_setters)*
                 .build()
         }
     };

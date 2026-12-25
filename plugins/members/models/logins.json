@@ -1,0 +1,39 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/model.schema.json",
+  "name": "logins",
+  "description": "Accounts of other services that members sign in with",
+  "columns": [
+    {
+      "name": "id",
+      "type": "big_int",
+      "nullable": false,
+      "primary_key": {
+        "auto_increment": true
+      }
+    },
+    {
+      "name": "member_id",
+      "type": "text",
+      "nullable": false,
+      "index": true
+    },
+    {
+      "name": "provider",
+      "type": "text",
+      "nullable": false
+    },
+    {
+      "name": "subject_key",
+      "type": "text",
+      "nullable": true,
+      "comment": "The provider and its ID of the person. Null once the person has left",
+      "unique": true
+    },
+    {
+      "name": "connected_at",
+      "type": "timestamptz",
+      "nullable": false,
+      "default": "NOW()"
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/model.schema.json",
+  "name": "salts",
+  "description": "What makes the values that tell nothing different on every site",
+  "columns": [
+    {
+      "name": "purpose",
+      "type": "text",
+      "nullable": false,
+      "primary_key": true
+    },
+    {
+      "name": "salt",
+      "type": "text",
+      "nullable": false
+    }
+  ]
+}

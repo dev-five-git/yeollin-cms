@@ -121,6 +121,7 @@ collected automatically.
 | `needs_content` | no | bool literal | The pages of the plugin are of no use without content, so they stay out of the menu of an application without content collections. |
 | `personal_data` | no | bool literal | The plugin handles personal data of visitors. An application with it cannot be assembled without a plugin that shows who used the data. |
 | `shows_activity` | no | bool literal | This plugin shows who did what with personal data. For the `audit-log` plugin, or one that takes its place. |
+| `needs` | no | string-literal list | Names of plugins that this one cannot do without, such as `mail`. An application without one of them cannot be assembled. |
 | `trash` | no | expression list | Kinds of things that the plugin deletes into the trash. See [The trash](#the-trash). |
 | `names` | no | expression list | Tables with names that people write in each language, such as `NameTable::of::<categories::Entity>()`. Each has a text column `id` and a JSON column `names`. When the default language changes, rows without a name in the new one take over the one they had. Things in the trash do not: keep the default language with them, and call `names::take_over` when they come back. |
 | `jobs` | no | expression list | Work that goes on while the server runs. See [Jobs](#jobs). |
@@ -957,6 +958,7 @@ pub async fn answer(Extension(mailer): Extension<Mailer>, /* … */) -> /* … *
         locale: ticket.locale,
         values: vec![("answer", MailText::Formatted(answer))],
         until: None,
+        person: Some(ticket.author_id),
     };
     mailer.send(transaction.connection(), mail).await?;
     transaction.commit().await?;
@@ -968,6 +970,9 @@ pub async fn answer(Extension(mailer): Extension<Mailer>, /* … */) -> /* … *
   whether someone still has to connect a server.
 - Set `until` for a mail with a link that ends. It is not tried after that, nobody can send it
   again by hand, and the link is forgotten as soon as the mail is sent or has failed.
+- Set `person` to a random ID of whoever gets it, unless that is an administrator. When you erase
+  the person, `Mailer::forget` deletes every mail with it from the history, whatever the address
+  was. Jobs have a `mailer` in their `JobContext`.
 - `MailTemplate::in_default_language` is for mails to administrators, whose language nobody
   knows. They are in the default language of the site whatever `locale` says.
 - `MailText::AdminPage` is a page of the admin, such as `/tickets?edit=1`.

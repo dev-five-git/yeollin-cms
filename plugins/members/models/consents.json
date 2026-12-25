@@ -1,0 +1,51 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/model.schema.json",
+  "name": "consents",
+  "description": "What members agreed to, or did not, one row each time",
+  "columns": [
+    {
+      "name": "id",
+      "type": "big_int",
+      "nullable": false,
+      "primary_key": {
+        "auto_increment": true
+      }
+    },
+    {
+      "name": "member_id",
+      "type": "text",
+      "nullable": false,
+      "index": true
+    },
+    {
+      "name": "kind_id",
+      "type": "text",
+      "nullable": false,
+      "index": true,
+      "comment": "Kind of policy"
+    },
+    {
+      "name": "version_id",
+      "type": "text",
+      "nullable": false
+    },
+    {
+      "name": "number",
+      "type": "integer",
+      "nullable": false,
+      "comment": "Of the version, as the person saw it"
+    },
+    {
+      "name": "decision",
+      "type": "text",
+      "nullable": false,
+      "comment": "agreed, refused, or withdrawn"
+    },
+    {
+      "name": "decided_at",
+      "type": "timestamptz",
+      "nullable": false,
+      "default": "NOW()"
+    }
+  ]
+}

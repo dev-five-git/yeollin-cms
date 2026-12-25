@@ -62,6 +62,7 @@ pub(crate) fn take<'a>(
             id: Set(random_id()),
             template: Set(mail.template.to_string()),
             recipient: Set(mail.to.trim().to_string()),
+            person: Set(mail.person),
             locale: Set(mail.locale),
             values: Set(Some(serde_json::to_value(&mail.values).map_err(unreadable)?)),
             status: Set(MailStatus::Sending.name().to_string()),
@@ -78,7 +79,22 @@ pub(crate) fn take<'a>(
     })
 }
 
-/// Those whose time has come, the oldest first.
+/// Deletes the mails to someone who is erased, whatever became of them.
+pub(crate) fn forget<'a>(
+    db: &'a DatabaseTransaction,
+    person: &'a str,
+) -> Pin<Box<dyn Future<Output = Result<(), PluginError>> + Send + 'a>> {
+    Box::pin(async move {
+        messages::Entity::delete_many()
+            .filter(messages::Column::Person.eq(person))
+            .exec(db)
+            .await?;
+        Ok(())
+    })
+}
+
+/// Those whose time has come, the oldest first. Mails that are only of use for a while go
+/// before all others: a link for half an hour cannot wait behind a thousand notifications.
 pub(crate) async fn due(
     db: &impl ConnectionTrait,
     now: DateTime<Utc>,
@@ -87,6 +103,7 @@ pub(crate) async fn due(
     messages::Entity::find()
         .filter(messages::Column::Status.eq(MailStatus::Sending.name()))
         .filter(messages::Column::NextAttemptAt.lte(now))
+        .order_by_asc(messages::Column::UsefulUntil.is_null())
         .order_by_asc(messages::Column::NextAttemptAt)
         .order_by_asc(messages::Column::CreatedAt)
         .limit(most)
@@ -230,6 +247,7 @@ mod tests {
             id: Set(id.to_string()),
             template: Set("test".to_string()),
             recipient: Set("skylark@example.com".to_string()),
+            person: Set(Some(format!("of-{id}"))),
             locale: Set(None),
             values: Set(Some(serde_json::to_value(values).unwrap())),
             status: Set(MailStatus::Sending.name().to_string()),
@@ -247,6 +265,35 @@ mod tests {
 
     async fn found(db: &DatabaseConnection, id: &str) -> messages::Model {
         messages::Entity::find_by_id(id).one(db).await.unwrap().unwrap()
+    }
+
+    #[tokio::test]
+    async fn what_cannot_wait_goes_first() {
+        let db = database().await;
+        for id in ["alert-1", "alert-2", "reset"] {
+            waiting(&db, id, id == "reset").await;
+        }
+        let first = due(&db, Utc::now(), 2).await.unwrap();
+        let ids: Vec<_> = first.iter().map(|message| message.id.as_str()).collect();
+        assert_eq!(ids, ["reset", "alert-1"]);
+    }
+
+    #[tokio::test]
+    async fn nothing_is_left_of_mails_to_someone_who_is_erased() {
+        use sea_orm::TransactionTrait;
+
+        let db = database().await;
+        for id in ["waits", "sent", "other"] {
+            waiting(&db, id, false).await;
+        }
+        note(&db, &found(&db, "sent").await, Ok(()), Utc::now()).await.unwrap();
+        let transaction = db.begin().await.unwrap();
+        for person in ["of-waits", "of-sent"] {
+            forget(&transaction, person).await.unwrap();
+        }
+        transaction.commit().await.unwrap();
+        let left = messages::Entity::find().all(&db).await.unwrap();
+        assert_eq!(left.iter().map(|own| own.id.as_str()).collect::<Vec<_>>(), ["other"]);
     }
 
     #[tokio::test]

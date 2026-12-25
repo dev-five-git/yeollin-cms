@@ -1,0 +1,130 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/model.schema.json",
+  "name": "accounts",
+  "description": "People who joined the site",
+  "columns": [
+    {
+      "name": "id",
+      "type": "text",
+      "nullable": false,
+      "primary_key": true,
+      "comment": "Random and never used again"
+    },
+    {
+      "name": "username",
+      "type": "text",
+      "nullable": true,
+      "comment": "Chosen by the person. Null for those who only sign in with another service"
+    },
+    {
+      "name": "username_key",
+      "type": "text",
+      "nullable": true,
+      "comment": "The username while nobody else may have it. Null once the person has left",
+      "unique": true
+    },
+    {
+      "name": "name",
+      "type": "text",
+      "nullable": true
+    },
+    {
+      "name": "email",
+      "type": "text",
+      "nullable": true
+    },
+    {
+      "name": "email_key",
+      "type": "text",
+      "nullable": true,
+      "comment": "The email while it belongs to this member. Null once the person has left",
+      "unique": true
+    },
+    {
+      "name": "phone",
+      "type": "text",
+      "nullable": true,
+      "comment": "Digits only"
+    },
+    {
+      "name": "password_hash",
+      "type": "text",
+      "nullable": true
+    },
+    {
+      "name": "failures",
+      "type": "integer",
+      "nullable": false,
+      "default": 0,
+      "comment": "Wrong passwords since the last right one"
+    },
+    {
+      "name": "locked_until",
+      "type": "timestamptz",
+      "nullable": true,
+      "comment": "Nobody can sign in with a password before"
+    },
+    {
+      "name": "kind_id",
+      "type": "text",
+      "nullable": false,
+      "index": true
+    },
+    {
+      "name": "language",
+      "type": "text",
+      "nullable": true,
+      "comment": "That mails to the person are in"
+    },
+    {
+      "name": "age_checked_at",
+      "type": "timestamptz",
+      "nullable": true,
+      "comment": "When the person said to be 14 or older"
+    },
+    {
+      "name": "joined_at",
+      "type": "timestamptz",
+      "nullable": false,
+      "default": "NOW()",
+      "index": true
+    },
+    {
+      "name": "registered_by",
+      "type": "text",
+      "nullable": true,
+      "comment": "The administrator who entered the person. Null for people who joined by themselves"
+    },
+    {
+      "name": "signed_in_at",
+      "type": "timestamptz",
+      "nullable": true,
+      "comment": "Last time"
+    },
+    {
+      "name": "left_at",
+      "type": "timestamptz",
+      "nullable": true,
+      "comment": "Since when the person is no member anymore",
+      "index": true
+    },
+    {
+      "name": "left_by",
+      "type": "text",
+      "nullable": true,
+      "comment": "The administrator. Null if the person did it"
+    },
+    {
+      "name": "left_reason",
+      "type": "text",
+      "nullable": true
+    },
+    {
+      "name": "erase_at",
+      "type": "timestamptz",
+      "nullable": true,
+      "comment": "Fixed when the person left, whatever the settings say later",
+      "index": true
+    }
+  ]
+}

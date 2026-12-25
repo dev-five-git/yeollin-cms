@@ -1,0 +1,69 @@
+//! Members of a site.
+//!
+//! People join, sign in, and leave on the site itself, through the public API. This plugin
+//! is where administrators look after them. Administrators are no members.
+
+mod digest;
+mod erasing;
+mod joining;
+mod leaving;
+mod mails;
+pub mod models;
+mod password;
+pub mod routes;
+mod rules;
+mod session;
+mod settings;
+
+use sea_orm::{DatabaseConnection, EntityTrait, PaginatorTrait, Set};
+use yeollin_plugin::{yeollin_core::random_id, PluginJob};
+
+pub(crate) const PLUGIN_NAME: &str = "members";
+
+yeollin_plugin::yeollin_plugin! {
+    name: "members",
+    author: "DevFive",
+    title: "Members",
+    title_ko: "회원",
+    description: "Lets people join your site, and sign in.",
+    description_ko: "방문자가 사이트에 가입하고 로그인하게 합니다.",
+    settings: MemberSettings,
+    settings_check: settings::check,
+    public_api_routes: [
+        "/public",
+        "/public/join",
+        "/public/sign-in",
+        "/public/sign-out",
+        "/public/me",
+        "/public/email",
+        "/public/password",
+        "/public/leave",
+        "/public/forgot",
+        "/public/reset",
+    ],
+    on_init: initialize,
+    runtime_storage: true,
+    personal_data: true,
+    needs: ["mail", "policies"],
+    mails: [mails::reset()],
+    jobs: [PluginJob::new("erase members who left", erasing::PAUSE, erasing::run)],
+}
+
+/// There is always a kind that new members are of.
+async fn initialize(db: DatabaseConnection) -> anyhow::Result<()> {
+    vespertide::vespertide_migration!(&db).await?;
+    if models::kinds::Entity::find().count(&db).await? == 0 {
+        models::kinds::Entity::insert(models::kinds::ActiveModel {
+            id: Set(random_id()),
+            slug: Set("general".to_string()),
+            name: Set("일반".to_string()),
+            place: Set(0),
+            is_default: Set(true),
+        })
+        .exec_without_returning(&db)
+        .await?;
+    }
+    Ok(())
+}
+
+pub use settings::{MemberSettings, Usernames};

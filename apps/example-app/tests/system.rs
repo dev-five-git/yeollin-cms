@@ -7918,3 +7918,163 @@ async fn assembled_system_stores_secrets_encrypted() {
     assert_eq!(found["needsPassword"], false);
     is_signed(publish(&server, "fourth").await);
 }
+
+/// Someone joins on the site, forgets the password, and leaves.
+#[tokio::test]
+async fn assembled_system_has_members() {
+    use reqwest::Method;
+    use serde_json::json;
+
+    let server = start().await;
+    let post_office = MailServer::start().await;
+    let client = reqwest::Client::new();
+    let (admin, _) = sign_in(&client, &server, ADMIN).await;
+    let send = async |method: Method, path: &str, token: &str, body: Value| {
+        let mut request = client.request(method, server.url(path)).json(&body);
+        if !token.is_empty() {
+            request = request.bearer_auth(token);
+        }
+        let response = request.send().await.unwrap();
+        (response.status().as_u16(), response.json::<Value>().await.unwrap_or_default())
+    };
+    let site = async |path: &str, token: &str, body: Value| {
+        send(Method::POST, &format!("/api/members/public{path}"), token, body).await
+    };
+    let me = async |token: &str| send(Method::GET, "/api/members/public/me", token, Value::Null).await;
+    let someone = |username: &str, email: &str| {
+        json!({
+            "username": username, "name": "김하늘", "email": email, "phone": "010-1234-5678",
+            "password": "blue-door 27", "isFourteenOrOlder": true, "locale": "en",
+        })
+    };
+
+    // Nobody can join before the site has a page for people who forget their password.
+    let sky = someone("Sky1004", "Sky@example.com");
+    let (code, answer) = site("/join", "", sky.clone()).await;
+    assert_eq!((code, &answer["code"]), (403, &"SIGN_UP_OFF".into()));
+    let settings = "/api/members/settings";
+    let on = |url: &str| json!({ "passwordSignUp": true, "resetUrl": url });
+    let (code, answer) = send(Method::PATCH, settings, &admin, on("")).await;
+    assert_eq!((code, &answer["code"]), (400, &"RESET_URL_MISSING".into()));
+    let page = "https://www.example.com/reset";
+    assert_eq!(send(Method::PATCH, settings, &admin, on(page)).await.0, 200);
+
+    // Everything that is wrong comes at once.
+    let wrong = json!({ "username": "하늘", "name": " ", "email": "sky", "password": "1234567890" });
+    let (code, answer) = site("/join", "", wrong).await;
+    assert_eq!((code, &answer["code"]), (400, &"INVALID_FIELDS".into()));
+    let problems = json!({
+        "username": "format", "name": "missing", "email": "format", "password": "obvious",
+        "isFourteenOrOlder": "missing",
+    });
+    assert_eq!(answer["problems"], problems);
+
+    let (code, joined) = site("/join", "", sky).await;
+    assert_eq!(code, 200, "{joined}");
+    let first = joined["token"].as_str().unwrap().to_string();
+    let (code, shown) = me(&first).await;
+    assert_eq!((code, &shown["username"], &shown["kind"]), (200, &"sky1004".into(), &"general".into()));
+    assert_eq!((&shown["email"], &shown["phone"]), (&"Sky@example.com".into(), &"01012345678".into()));
+    assert!(!shown.to_string().contains("argon2"));
+    // A member is no administrator, and the other way around.
+    assert_eq!(send(Method::GET, settings, &first, Value::Null).await.0, 401);
+    assert_eq!(me(&admin).await.0, 401);
+    let (code, answer) = site("/join", "", someone("sky1004", "sky@EXAMPLE.com")).await;
+    assert_eq!((code, &answer["problems"]), (400, &json!({ "username": "taken", "email": "taken" })));
+
+    // Five wrong passwords stop the member for a while, but not a link in a mail.
+    let enter = |password: &str| json!({ "username": "SKY1004", "password": password });
+    assert_eq!(site("/sign-in", "", enter("blue-door 27")).await.0, 200);
+    for attempt in 1..=5 {
+        let (code, answer) = site("/sign-in", "", enter("wrong")).await;
+        let expected = if attempt < 5 { (401, "WRONG_PASSWORD") } else { (429, "LOCKED") };
+        assert_eq!((code, answer["code"].as_str().unwrap()), expected, "attempt {attempt}");
+    }
+    let (code, answer) = site("/sign-in", "", enter("blue-door 27")).await;
+    assert_eq!((code, &answer["lockMinutes"]), (429, &5.into()));
+    let nobody = json!({ "username": "nobody", "password": "wrong" });
+    assert_eq!(site("/sign-in", "", nobody).await.1["code"], "WRONG_PASSWORD");
+
+    let ours = json!({
+        "fromAddress": "no-reply@example.com", "adminUrl": "https://cms.example.com/",
+        "host": "127.0.0.1", "port": post_office.port, "security": "none",
+    });
+    assert_eq!(send(Method::PATCH, "/api/mail/settings", &admin, ours).await.0, 200);
+    let unknown = site("/forgot", "", json!({ "email": "stranger@example.com" })).await;
+    for _ in 0..4 {
+        let known = site("/forgot", "", json!({ "email": "sky@example.com", "locale": "en" })).await;
+        assert_eq!(known, unknown, "nobody learns who is a member");
+    }
+    let links = || {
+        let text = post_office.heard().join("\n").replace("=\n", "").replace("=3D", "=");
+        let found = text.split("https://www.example.com/reset?token=").skip(1);
+        let mut found: Vec<String> = found.map(|rest| rest.chars().take(64).collect()).collect();
+        found.sort();
+        found.dedup();
+        found
+    };
+    for _ in 0..150 {
+        if links().len() >= 3 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    }
+    let sent = links();
+    assert_eq!(sent.len(), 3, "three an hour: {:?}", post_office.heard());
+    let again = |token: &str, password: &str| json!({ "token": token, "password": password });
+    let (code, answer) = site("/reset", "", again(&sent[0], "sky1004")).await;
+    assert_eq!((code, &answer["problems"]["password"]), (400, &"tooShort".into()));
+    assert_eq!(site("/reset", "", again(&sent[0], "green-door 28")).await.0, 200);
+    for link in &sent {
+        let (code, answer) = site("/reset", "", again(link, "green-door 29")).await;
+        assert_eq!((code, &answer["code"]), (400, &"RESET_OVER".into()), "every link is over");
+    }
+    assert_eq!(me(&first).await.0, 401, "every session has ended");
+    let (code, back) = site("/sign-in", "", enter("green-door 28")).await;
+    assert_eq!(code, 200, "the lock is gone: {back}");
+    let token = back["token"].as_str().unwrap();
+
+    // The address changes, but only to one that nobody has, and with the password.
+    let (code, other) = site("/join", "", someone("cloud", "cloud@example.com")).await;
+    assert_eq!(code, 200, "{other}");
+    let change = |email: &str, password: &str| json!({ "email": email, "password": password });
+    // A link that went to the address before is over then.
+    assert_eq!(site("/forgot", "", json!({ "email": "cloud@example.com" })).await.0, 200);
+    let mut to_cloud = None;
+    for _ in 0..150 {
+        to_cloud = links().into_iter().find(|link| !sent.contains(link));
+        if to_cloud.is_some() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    }
+    let to_cloud = to_cloud.expect("a link for the other member");
+    let mails = async |address: &str| {
+        let search = json!({ "recipient": address });
+        send(Method::POST, "/api/mail/messages/search", &admin, search).await.1["total"].clone()
+    };
+    let their = other["token"].as_str().unwrap();
+    assert_eq!(site("/email", their, change("rain@example.com", "blue-door 27")).await.0, 200);
+    assert_eq!(site("/reset", "", again(&to_cloud, "green-door 28")).await.1["code"], "RESET_OVER");
+    assert_eq!(site("/email", their, change("cloud@example.com", "blue-door 27")).await.0, 200);
+    assert_eq!((mails("sky@example.com").await, mails("cloud@example.com").await), (3.into(), 1.into()));
+    let (_, answer) = site("/email", token, change("Cloud@example.com", "green-door 28")).await;
+    assert_eq!(answer["problems"]["email"], "taken");
+    assert_eq!(site("/email", token, change("new@example.com", "wrong")).await.0, 401);
+    let (code, answer) = site("/email", token, change("new@example.com", "green-door 28")).await;
+    assert_eq!((code, &answer["email"]), (200, &"new@example.com".into()));
+    let (code, answer) = send(Method::PATCH, settings, &admin, json!({ "usernames": "email" })).await;
+    assert_eq!((code, &answer["code"]), (400, &"HAS_MEMBERS".into()));
+
+    // Someone who leaves is gone at once. The address is free, but the username is not.
+    assert_eq!(site("/leave", token, json!({ "password": "wrong" })).await.0, 401);
+    assert_eq!(site("/leave", token, json!({ "password": "green-door 28" })).await.0, 200);
+    assert_eq!(me(token).await.0, 401);
+    assert_eq!(site("/sign-in", "", enter("green-door 28")).await.1["code"], "WRONG_PASSWORD");
+    // The history of mails has nothing left of the person, whose address was another one then.
+    assert_eq!((mails("sky@example.com").await, mails("cloud@example.com").await), (0.into(), 1.into()));
+    let (_, answer) = site("/join", "", someone("sky1004", "new@example.com")).await;
+    assert_eq!(answer["problems"], json!({ "username": "taken" }));
+    assert_eq!(site("/join", "", someone("sky1005", "new@example.com")).await.0, 200);
+    assert_eq!(me(other["token"].as_str().unwrap()).await.0, 200, "others stay");
+}

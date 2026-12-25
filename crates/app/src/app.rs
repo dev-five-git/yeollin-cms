@@ -103,6 +103,7 @@ pub struct YeollinApp {
     jobs: Vec<(&'static str, PluginJob)>,
     images: Images,
     mail_templates: MailTemplates,
+    mailer: Mailer,
     seal: Seal,
 }
 
@@ -237,6 +238,7 @@ impl YeollinApp {
                 images: self.images,
                 storage: self.runtime_storage.clone(),
                 mail_templates: self.mail_templates,
+                mailer: self.mailer,
                 seal: self.seal,
             };
             let jobs = self.jobs.into_iter();
@@ -651,6 +653,7 @@ impl YeollinAppBuilder {
                 sends_mail: plugin.takes_mail.is_some(),
                 personal_data: plugin.personal_data,
                 shows_activity: plugin.shows_activity,
+                needs: plugin.needs.iter().map(|name| name.to_string()).collect(),
                 serves_images: plugin.serves_images,
                 needs_images: plugin.needs_images,
                 // Known once the menu is built below.
@@ -823,6 +826,7 @@ impl YeollinAppBuilder {
             false => Trash::Skipped,
         };
         let mail_templates = MailTemplates::new(mail_templates);
+        let mailer = Mailer::new(takes_mail);
         let signing_key = self.auth_config.as_ref().map(|config| config.jwt_secret.as_str());
         let seal = signing_key.map(Seal::new).unwrap_or_default();
         let state = AppState::new(self.host, self.port);
@@ -845,7 +849,7 @@ impl YeollinAppBuilder {
             .layer(Extension(TrashKinds::new(trash_kinds)))
             .layer(Extension(NameTables::new(name_tables)))
             .layer(Extension(mail_templates.clone()))
-            .layer(Extension(Mailer::new(takes_mail)))
+            .layer(Extension(mailer))
             .layer(Extension(trash))
             .layer(Extension(images))
             .layer(Extension(seal.clone()))
@@ -979,6 +983,7 @@ impl YeollinAppBuilder {
             jobs,
             images,
             mail_templates,
+            mailer,
             seal,
         }
     }

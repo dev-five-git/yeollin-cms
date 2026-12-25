@@ -1,0 +1,31 @@
+[package]
+name = "members"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Members of a site, who join, sign in, and leave, for Yeollin CMS"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+yeollin-plugin = { workspace = true }
+yeollin-auth = { workspace = true }
+site = { path = "../site" }
+vespera = { workspace = true }
+vespertide = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+argon2 = { workspace = true }
+axum = { workspace = true }
+chrono = { workspace = true }
+data-encoding = { workspace = true }
+rand = { workspace = true }
+sea-orm = { workspace = true }
+sha2 = { workspace = true }
+tokio = { workspace = true }
+anyhow = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+rstest = { workspace = true }

@@ -1,0 +1,43 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/model.schema.json",
+  "name": "resets",
+  "description": "Links for a new password",
+  "columns": [
+    {
+      "name": "id",
+      "type": "big_int",
+      "nullable": false,
+      "primary_key": {
+        "auto_increment": true
+      }
+    },
+    {
+      "name": "member_id",
+      "type": "text",
+      "nullable": false,
+      "index": true
+    },
+    {
+      "name": "token_hash",
+      "type": "text",
+      "nullable": false,
+      "unique": true
+    },
+    {
+      "name": "created_at",
+      "type": "timestamptz",
+      "nullable": false,
+      "default": "NOW()"
+    },
+    {
+      "name": "expires_at",
+      "type": "timestamptz",
+      "nullable": false
+    },
+    {
+      "name": "used_at",
+      "type": "timestamptz",
+      "nullable": true
+    }
+  ]
+}

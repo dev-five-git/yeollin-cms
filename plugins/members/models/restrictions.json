@@ -1,0 +1,55 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/model.schema.json",
+  "name": "restrictions",
+  "description": "When members could not sign in",
+  "columns": [
+    {
+      "name": "id",
+      "type": "big_int",
+      "nullable": false,
+      "primary_key": {
+        "auto_increment": true
+      }
+    },
+    {
+      "name": "member_id",
+      "type": "text",
+      "nullable": false,
+      "index": true
+    },
+    {
+      "name": "reason",
+      "type": "text",
+      "nullable": false,
+      "comment": "Sites may show it to the person"
+    },
+    {
+      "name": "starts_at",
+      "type": "timestamptz",
+      "nullable": false,
+      "default": "NOW()"
+    },
+    {
+      "name": "ends_at",
+      "type": "timestamptz",
+      "nullable": true,
+      "comment": "Null without an end"
+    },
+    {
+      "name": "created_by",
+      "type": "text",
+      "nullable": false
+    },
+    {
+      "name": "lifted_at",
+      "type": "timestamptz",
+      "nullable": true,
+      "comment": "When someone ended it early"
+    },
+    {
+      "name": "lifted_by",
+      "type": "text",
+      "nullable": true
+    }
+  ]
+}

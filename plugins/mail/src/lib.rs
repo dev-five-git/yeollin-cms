@@ -29,7 +29,11 @@ yeollin_plugin::yeollin_plugin! {
     own_content: [template::content()],
     on_init: initialize,
     personal_data: true,
-    takes_mail: MailCarrier { take: message::take, state: server::state },
+    takes_mail: MailCarrier {
+        take: message::take,
+        forget: message::forget,
+        state: server::state,
+    },
     jobs: [PluginJob::new("waiting mails", deliver::PAUSE, deliver::run)],
     widgets: [widgets::failed_mails()],
 }
