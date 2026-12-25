@@ -1,0 +1,116 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/model.schema.json",
+  "name": "entries",
+  "description": "What visitors ask, and how far the answer is",
+  "columns": [
+    {
+      "name": "id",
+      "type": "text",
+      "nullable": false,
+      "primary_key": true
+    },
+    {
+      "name": "number",
+      "type": "integer",
+      "nullable": false,
+      "unique": true,
+      "comment": "Counts all inquiries of the site from 1. Never used again"
+    },
+    {
+      "name": "name",
+      "type": "text",
+      "nullable": false
+    },
+    {
+      "name": "email",
+      "type": "text",
+      "nullable": false
+    },
+    {
+      "name": "title",
+      "type": "text",
+      "nullable": false
+    },
+    {
+      "name": "body",
+      "type": "text",
+      "nullable": false,
+      "comment": "Every character as it was sent"
+    },
+    {
+      "name": "locale",
+      "type": "text",
+      "nullable": true,
+      "comment": "Language of the person, in which the answer goes out"
+    },
+    {
+      "name": "member_id",
+      "type": "text",
+      "nullable": true,
+      "index": true,
+      "comment": "Of whoever was signed in. Null once the member is erased"
+    },
+    {
+      "name": "consent",
+      "type": "text",
+      "nullable": false,
+      "comment": "What the person agreed to, as it was at that time"
+    },
+    {
+      "name": "state",
+      "type": "text",
+      "nullable": false,
+      "index": true,
+      "comment": "received, working, or done"
+    },
+    {
+      "name": "assignee",
+      "type": "text",
+      "nullable": true,
+      "index": true,
+      "comment": "Username of the administrator who looks after it"
+    },
+    {
+      "name": "draft",
+      "type": "text",
+      "nullable": true,
+      "comment": "An answer that nobody has sent yet"
+    },
+    {
+      "name": "draft_by",
+      "type": "text",
+      "nullable": true
+    },
+    {
+      "name": "draft_at",
+      "type": "timestamptz",
+      "nullable": true
+    },
+    {
+      "name": "draft_revision",
+      "type": "integer",
+      "nullable": false,
+      "default": 0,
+      "comment": "Counts every change of the draft, also when it goes"
+    },
+    {
+      "name": "done_at",
+      "type": "timestamptz",
+      "nullable": true
+    },
+    {
+      "name": "erase_at",
+      "type": "timestamptz",
+      "nullable": true,
+      "index": true,
+      "comment": "Night on which it is erased. Only of those that are done"
+    },
+    {
+      "name": "created_at",
+      "type": "timestamptz",
+      "nullable": false,
+      "default": "NOW()",
+      "index": true
+    }
+  ]
+}

@@ -2323,6 +2323,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "inquiries"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "chrono",
+ "chrono-tz",
+ "rand 0.10.5",
+ "rstest",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "site",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "vespera",
+ "vespertide",
+ "yeollin-plugin",
+]
+
+[[package]]
 name = "ipnet"
 version = "2.12.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
