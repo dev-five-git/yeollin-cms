@@ -179,9 +179,12 @@ struct FormChanged {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct PeriodChange {
     before: FormPeriod,
     after: FormPeriod,
+    /// Of the site by then, which counts with `of_site`.
+    site_months: Option<i32>,
 }
 
 impl Event for FormChanged {
@@ -440,6 +443,7 @@ pub async fn update_form(
             period: has_new_period.then_some(PeriodChange {
                 before: before.period,
                 after: response.period,
+                site_months: site.into(),
             }),
         })
         .await?;

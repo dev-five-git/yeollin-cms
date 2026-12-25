@@ -1,9 +1,8 @@
-import type { Locale } from '@/lib/locale'
-import type { PluginActivity } from '@/lib/plugin-parts'
-import { retentionName } from '@/lib/retention'
+import type { ActivityTools, PluginActivity } from '@/lib/plugin-parts'
 
 import type { FormPeriod } from './api'
 import { formText } from './form-text'
+import { hasSitePeriod, periodName } from './period-name'
 
 const TEXT = {
   en: {
@@ -25,20 +24,25 @@ const TEXT = {
 interface PeriodChange {
   after: FormPeriod
   before: FormPeriod
+  /** Of the site, when someone changed it. */
+  siteMonths?: number | null
 }
 
 /** Such as 응답 보관 기간 3개월 → 1년. */
-function periodNote({ after, before }: PeriodChange, locale: Locale) {
-  const { label, ofSiteShort } = formText(locale).period
-  const nameOf = ({ months, ofSite }: FormPeriod) =>
-    ofSite ? ofSiteShort : retentionName(months, locale)
+function periodNote(
+  { after, before, siteMonths }: PeriodChange,
+  { locale, plugins }: Pick<ActivityTools, 'locale' | 'plugins'>,
+) {
+  const { label } = formText(locale).period
+  const followsSite = hasSitePeriod(plugins, siteMonths)
+  const nameOf = (period: FormPeriod) => periodName(period, followsSite, locale)
   return `${label} ${nameOf(before)} → ${nameOf(after)}`
 }
 
 const string = (value: unknown) => (typeof value === 'string' ? value : '')
 
 export const activity: PluginActivity = {
-  describe: ({ name, payload }, { file, locale, on }) => {
+  describe: ({ name, payload }, { file, locale, on, plugins }) => {
     const text = TEXT[locale]
     const numbered = `${string(payload.formName)} #${payload.number}`
     switch (name) {
@@ -53,7 +57,7 @@ export const activity: PluginActivity = {
         const state = payload.enabled ? text.open : text.closed
         const period = payload.period as PeriodChange | undefined
         if (!period) return on(text.form, string(payload.name), [state])
-        const note = periodNote(period, locale)
+        const note = periodNote(period, { locale, plugins })
         // The list has no room for both.
         return on(text.form, string(payload.name), [note, state], note)
       }

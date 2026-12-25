@@ -98,9 +98,9 @@ export function usePeriodNotice(
       const latest = await client.fetchQuery(query)
       const next = turnWith(latest)
       return (
-        !next ||
-        (JSON.stringify(next) === JSON.stringify(turn) &&
-          monthsOf(after, latest.siteMonths) === monthsOf(after, siteMonths))
+        // The field said something else about the responses that come in from now on.
+        monthsOf(after, latest.siteMonths) === monthsOf(after, siteMonths) &&
+        (!next || JSON.stringify(next) === JSON.stringify(turn))
       )
     },
     notice: turn ?? hint(),
