@@ -26,7 +26,7 @@ use yeollin_core::{
     SubscriberRegistration, EXPORT_ENV_VAR, EXPORT_SCHEMA_VERSION,
 };
 use yeollin_plugin::{
-    AdminPages, ClientIp, CommandContext, JobContext, MailTemplates, Mailer, NameTables, PluginCommand, PluginJob, PluginMetadata, RedirectResolver, ShortcutRegistry, Trash, TrashKind,
+    AdminPages, ClientIp, CommandContext, DisposalKinds, JobContext, MailTemplates, Mailer, NameTables, PluginCommand, PluginJob, PluginMetadata, RedirectResolver, ShortcutRegistry, Trash, TrashKind,
     TrashKinds, TrustedProxies, WidgetRegistry, WidgetText,
 };
 
@@ -549,6 +549,7 @@ impl YeollinAppBuilder {
         let mut widgets = vec![];
         let mut shortcuts = vec![];
         let mut trash_kinds = vec![];
+        let mut disposal_kinds = vec![];
         let mut mail_templates = vec![];
         let mut takes_mail = None;
         let mut name_tables = vec![];
@@ -720,6 +721,7 @@ impl YeollinAppBuilder {
                 TrashKind::content(collection.name(), title)
             }));
             trash_kinds.extend(plugin.trash_kinds);
+            disposal_kinds.extend(plugin.disposal_kinds);
             name_tables.extend(plugin.name_tables);
             mail_templates.extend(plugin.mail_templates);
             if let Some(take) = plugin.takes_mail {
@@ -847,6 +849,7 @@ impl YeollinAppBuilder {
             .layer(Extension(WidgetRegistry::new(widgets)))
             .layer(Extension(ShortcutRegistry::new(shortcuts)))
             .layer(Extension(TrashKinds::new(trash_kinds)))
+            .layer(Extension(DisposalKinds::new(disposal_kinds)))
             .layer(Extension(NameTables::new(name_tables)))
             .layer(Extension(mail_templates.clone()))
             .layer(Extension(mailer))

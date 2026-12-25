@@ -7,6 +7,7 @@ mod audit;
 mod connections;
 mod consent;
 mod digest;
+mod disposing;
 mod erasing;
 mod finding;
 mod importing;
@@ -62,6 +63,7 @@ yeollin_plugin::yeollin_plugin! {
     personal_data: true,
     needs: ["mail", "policies"],
     mails: [mails::reset(), mails::social()],
+    disposals: [disposing::kind()],
     jobs: [
         PluginJob::new("erase members who left", erasing::PAUSE, erasing::run),
         PluginJob::new("forget files of new members", importing::PAUSE, importing::tidy),

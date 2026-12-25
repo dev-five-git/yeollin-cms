@@ -1,7 +1,7 @@
 //! Plugin metadata definitions
 
 use crate::{
-    ClientIp, FrontendAssets, MailTemplate, NameTable, PluginJob, ShortcutSource, MailCarrier, TrashKind,
+    ClientIp, FrontendAssets, MailTemplate, NameTable, PluginJob, ShortcutSource, MailCarrier, TrashKind, DisposalKind,
     Widget,
 };
 use axum::Router;
@@ -197,6 +197,8 @@ pub struct PluginMetadata {
     pub shortcuts: Vec<ShortcutSource>,
     /// What the plugin deletes into the trash, apart from content.
     pub trash_kinds: Vec<TrashKind>,
+    /// Personal data of the plugin that goes once a period is over.
+    pub disposal_kinds: Vec<DisposalKind>,
     /// Tables whose names follow the default language of the site.
     pub name_tables: Vec<NameTable>,
     /// Kinds of mail that the plugin sends.
@@ -250,6 +252,7 @@ impl PluginMetadata {
             widgets: vec![],
             shortcuts: vec![],
             trash_kinds: vec![],
+            disposal_kinds: vec![],
             name_tables: vec![],
             mail_templates: vec![],
             takes_mail: None,
@@ -293,6 +296,7 @@ pub struct PluginMetadataBuilder {
     widgets: Vec<Widget>,
     shortcuts: Vec<ShortcutSource>,
     trash_kinds: Vec<TrashKind>,
+    disposal_kinds: Vec<DisposalKind>,
     name_tables: Vec<NameTable>,
     mail_templates: Vec<MailTemplate>,
     takes_mail: Option<MailCarrier>,
@@ -489,6 +493,12 @@ impl PluginMetadataBuilder {
         self
     }
 
+    /// Let administrators see when personal data goes, and choose how long it stays.
+    pub fn disposal_kind(mut self, kind: DisposalKind) -> Self {
+        self.disposal_kinds.push(kind);
+        self
+    }
+
     /// Let the names in a table follow the default language of the site.
     pub fn name_table(mut self, table: NameTable) -> Self {
         self.name_tables.push(table);
@@ -580,6 +590,7 @@ impl PluginMetadataBuilder {
             widgets: self.widgets,
             shortcuts: self.shortcuts,
             trash_kinds: self.trash_kinds,
+            disposal_kinds: self.disposal_kinds,
             name_tables: self.name_tables,
             mail_templates: self.mail_templates,
             takes_mail: self.takes_mail,
