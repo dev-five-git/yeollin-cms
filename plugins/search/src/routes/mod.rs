@@ -101,7 +101,7 @@ async fn find(
     update(db, collections, &site.default).await?;
     let names: Vec<_> = collections
         .iter()
-        .filter(|shape| is_admin || !shape.admin_only)
+        .filter(|shape| shape.searched && (is_admin || !shape.admin_only))
         .map(|shape| shape.name)
         .collect();
     let found = matches(db, &names, &site.default, &languages, &words, query.status).await?;

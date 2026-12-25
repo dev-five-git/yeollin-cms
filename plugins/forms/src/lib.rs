@@ -1,6 +1,7 @@
 //! Public forms with a privacy-conscious administrator submission inbox.
 
 mod fields;
+mod mails;
 pub mod models;
 pub mod routes;
 mod submit;
@@ -21,6 +22,7 @@ yeollin_plugin::yeollin_plugin! {
     personal_data: true,
     request_body_limit: uploads::REQUEST_BODY_BYTES,
     widgets: [widgets::new_responses(), widgets::response_trend()],
+    mails: [mails::received()],
 }
 
 pub use models::{definition, submission};

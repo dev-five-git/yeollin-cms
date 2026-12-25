@@ -30,6 +30,7 @@ mod export_reason;
 pub mod format;
 mod frontend;
 mod job;
+mod mail;
 mod metadata;
 mod name_tables;
 /// Names that people write in each language of the site, such as those of categories.
@@ -48,6 +49,7 @@ pub use error::*;
 pub use export_reason::*;
 pub use frontend::*;
 pub use job::*;
+pub use mail::*;
 pub use metadata::*;
 pub use name_tables::*;
 pub use order::*;

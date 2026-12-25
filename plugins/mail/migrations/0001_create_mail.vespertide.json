@@ -1,0 +1,180 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/migration.schema.json",
+  "actions": [
+    {
+      "columns": [
+        {
+          "name": "id",
+          "nullable": false,
+          "primary_key": true,
+          "type": "text"
+        },
+        {
+          "name": "template",
+          "nullable": false,
+          "type": "text"
+        },
+        {
+          "comment": "Address. Only shown in part",
+          "index": true,
+          "name": "recipient",
+          "nullable": false,
+          "type": "text"
+        },
+        {
+          "comment": "Language of the recipient, if it is known",
+          "name": "locale",
+          "nullable": true,
+          "type": "text"
+        },
+        {
+          "comment": "What stands in the template. Null once nobody can send it anymore",
+          "name": "values",
+          "nullable": true,
+          "type": "json"
+        },
+        {
+          "index": true,
+          "name": "status",
+          "nullable": false,
+          "type": "text"
+        },
+        {
+          "default": 0,
+          "name": "attempts",
+          "nullable": false,
+          "type": "integer"
+        },
+        {
+          "comment": "Why the last attempt failed",
+          "name": "reason",
+          "nullable": true,
+          "type": "text"
+        },
+        {
+          "name": "next_attempt_at",
+          "nullable": true,
+          "type": "timestamptz"
+        },
+        {
+          "comment": "Later it is of no use, such as with a link that has ended",
+          "name": "useful_until",
+          "nullable": true,
+          "type": "timestamptz"
+        },
+        {
+          "default": "NOW()",
+          "index": true,
+          "name": "created_at",
+          "nullable": false,
+          "type": "timestamptz"
+        },
+        {
+          "name": "finished_at",
+          "nullable": true,
+          "type": "timestamptz"
+        }
+      ],
+      "constraints": [],
+      "table": "messages",
+      "type": "create_table"
+    },
+    {
+      "columns": [
+        {
+          "name": "id",
+          "nullable": false,
+          "primary_key": true,
+          "type": "integer"
+        },
+        {
+          "comment": "Empty for the name of the site",
+          "name": "from_name",
+          "nullable": false,
+          "type": "text"
+        },
+        {
+          "name": "from_address",
+          "nullable": false,
+          "type": "text"
+        },
+        {
+          "comment": "Empty for the address of the sender",
+          "name": "reply_to",
+          "nullable": false,
+          "type": "text"
+        },
+        {
+          "comment": "Where links to the admin lead",
+          "name": "admin_url",
+          "nullable": false,
+          "type": "text"
+        },
+        {
+          "name": "host",
+          "nullable": false,
+          "type": "text"
+        },
+        {
+          "name": "port",
+          "nullable": false,
+          "type": "integer"
+        },
+        {
+          "name": "security",
+          "nullable": false,
+          "type": "text"
+        },
+        {
+          "comment": "Empty to connect without an account",
+          "name": "username",
+          "nullable": false,
+          "type": "text"
+        },
+        {
+          "name": "password",
+          "nullable": false,
+          "type": "text"
+        },
+        {
+          "default": "NOW()",
+          "name": "updated_at",
+          "nullable": false,
+          "type": "timestamptz"
+        },
+        {
+          "name": "updated_by",
+          "nullable": false,
+          "type": "text"
+        }
+      ],
+      "constraints": [],
+      "table": "servers",
+      "type": "create_table"
+    },
+    {
+      "columns": [
+        {
+          "name": "entry_id",
+          "nullable": false,
+          "primary_key": true,
+          "type": "text"
+        },
+        {
+          "comment": "As the plugin that sends it calls it",
+          "name": "name",
+          "nullable": false,
+          "type": "text",
+          "unique": true
+        }
+      ],
+      "constraints": [],
+      "table": "templates",
+      "type": "create_table"
+    }
+  ],
+  "comment": "create_mail",
+  "created_at": "2026-12-25T03:43:34Z",
+  "id": "78ee68ca-8a52-4850-b337-fd23ac6bf984",
+  "version": 1
+}

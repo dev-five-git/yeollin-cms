@@ -25,7 +25,7 @@ use yeollin_core::{
     SubscriberRegistration, EXPORT_ENV_VAR, EXPORT_SCHEMA_VERSION,
 };
 use yeollin_plugin::{
-    AdminPages, ClientIp, CommandContext, JobContext, NameTables, PluginCommand, PluginJob, PluginMetadata, RedirectResolver, ShortcutRegistry, Trash, TrashKind,
+    AdminPages, ClientIp, CommandContext, JobContext, MailTemplates, Mailer, NameTables, PluginCommand, PluginJob, PluginMetadata, RedirectResolver, ShortcutRegistry, Trash, TrashKind,
     TrashKinds, TrustedProxies, WidgetRegistry, WidgetText,
 };
 
@@ -101,6 +101,7 @@ pub struct YeollinApp {
     /// Work that goes on while the server runs, by plugin name.
     jobs: Vec<(&'static str, PluginJob)>,
     images: Images,
+    mail_templates: MailTemplates,
 }
 
 impl YeollinApp {
@@ -230,6 +231,7 @@ impl YeollinApp {
                 events,
                 images: self.images,
                 storage: self.runtime_storage.clone(),
+                mail_templates: self.mail_templates,
             };
             let jobs = self.jobs.into_iter();
             tasks.extend(jobs.map(|(plugin, job)| job.start(plugin, context.clone())));
@@ -539,6 +541,8 @@ impl YeollinAppBuilder {
         let mut widgets = vec![];
         let mut shortcuts = vec![];
         let mut trash_kinds = vec![];
+        let mut mail_templates = vec![];
+        let mut takes_mail = None;
         let mut name_tables = vec![];
         let mut images = Images::Missing;
         let mut shapes = vec![];
@@ -638,6 +642,7 @@ impl YeollinAppBuilder {
                 description_ko: plugin.description_ko.map(|s| s.to_string()),
                 always_in_menu: plugin.always_in_menu,
                 restores_trash: plugin.restores_trash,
+                sends_mail: plugin.takes_mail.is_some(),
                 personal_data: plugin.personal_data,
                 shows_activity: plugin.shows_activity,
                 serves_images: plugin.serves_images,
@@ -707,6 +712,14 @@ impl YeollinAppBuilder {
             }));
             trash_kinds.extend(plugin.trash_kinds);
             name_tables.extend(plugin.name_tables);
+            mail_templates.extend(plugin.mail_templates);
+            if let Some(take) = plugin.takes_mail {
+                assert!(
+                    takes_mail.replace(take).is_none(),
+                    "plugin `{}` would send mails as well; only one plugin may do that",
+                    plugin.name
+                );
+            }
 
             jobs.extend(plugin.jobs.into_iter().map(|job| (plugin.name, job)));
             commands.extend(
@@ -801,6 +814,7 @@ impl YeollinAppBuilder {
             true => Trash::Kept,
             false => Trash::Skipped,
         };
+        let mail_templates = MailTemplates::new(mail_templates);
         let state = AppState::new(self.host, self.port);
         let shared_menus = SharedMenus(Arc::new(menus.clone()));
         let shared_plugins = SharedPlugins(Arc::new(plugins.clone()));
@@ -819,6 +833,8 @@ impl YeollinAppBuilder {
             .layer(Extension(ShortcutRegistry::new(shortcuts)))
             .layer(Extension(TrashKinds::new(trash_kinds)))
             .layer(Extension(NameTables::new(name_tables)))
+            .layer(Extension(mail_templates.clone()))
+            .layer(Extension(Mailer::new(takes_mail)))
             .layer(Extension(trash))
             .layer(Extension(images))
             .layer(Extension(ContentCollections::new(shapes, images)))
@@ -950,6 +966,7 @@ impl YeollinAppBuilder {
             commands,
             jobs,
             images,
+            mail_templates,
         }
     }
 }

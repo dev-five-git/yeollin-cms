@@ -1,0 +1,78 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/model.schema.json",
+  "name": "messages",
+  "description": "Mails that were sent, wait to be sent, or could not be",
+  "columns": [
+    {
+      "name": "id",
+      "type": "text",
+      "nullable": false,
+      "primary_key": true
+    },
+    {
+      "name": "template",
+      "type": "text",
+      "nullable": false
+    },
+    {
+      "name": "recipient",
+      "type": "text",
+      "nullable": false,
+      "index": true,
+      "comment": "Address. Only shown in part"
+    },
+    {
+      "name": "locale",
+      "type": "text",
+      "nullable": true,
+      "comment": "Language of the recipient, if it is known"
+    },
+    {
+      "name": "values",
+      "type": "json",
+      "nullable": true,
+      "comment": "What stands in the template. Null once nobody can send it anymore"
+    },
+    {
+      "name": "status",
+      "type": "text",
+      "nullable": false,
+      "index": true
+    },
+    {
+      "name": "attempts",
+      "type": "integer",
+      "nullable": false,
+      "default": 0
+    },
+    {
+      "name": "reason",
+      "type": "text",
+      "nullable": true,
+      "comment": "Why the last attempt failed"
+    },
+    {
+      "name": "next_attempt_at",
+      "type": "timestamptz",
+      "nullable": true
+    },
+    {
+      "name": "useful_until",
+      "type": "timestamptz",
+      "nullable": true,
+      "comment": "Later it is of no use, such as with a link that has ended"
+    },
+    {
+      "name": "created_at",
+      "type": "timestamptz",
+      "nullable": false,
+      "default": "NOW()",
+      "index": true
+    },
+    {
+      "name": "finished_at",
+      "type": "timestamptz",
+      "nullable": true
+    }
+  ]
+}

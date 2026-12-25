@@ -53,6 +53,8 @@ pub struct OwnContentInfo {
     pub label_ko: Option<String>,
     /// Whether only administrators find it in the search.
     pub admin_only: bool,
+    /// Whether the search finds it.
+    pub searched: bool,
     /// Address of the list.
     pub page_path: String,
 }
@@ -95,6 +97,9 @@ pub struct PluginInfo {
     /// Whether people can bring deleted things back with the plugin.
     #[serde(default)]
     pub restores_trash: bool,
+    /// Whether it sends the mails of all plugins.
+    #[serde(default)]
+    pub sends_mail: bool,
     /// Whether it handles personal data of visitors.
     #[serde(default)]
     pub personal_data: bool,

@@ -8,15 +8,18 @@ use sea_orm::{
     QuerySelect, Set,
 };
 use serde::Serialize;
+use site::Clock;
 use yeollin_plugin::{
-    yeollin_core::ContentLanguages, Event, EventBus, PluginError, PluginResult, RuntimeStorage,
+    yeollin_core::ContentLanguages, Event, EventBus, Mail, MailText, Mailer, PluginError,
+    PluginResult, RuntimeStorage,
 };
 
 use crate::{
     fields::validate_answers,
+    mails,
     models::{definition, file, submission},
     routes::{
-        canonical_id, decode_fields, message_for, random_id, SubmitFormRequest, SubmitFormResponse,
+        canonical_id, decode_addresses, decode_fields, message_for, random_id, SubmitFormRequest, SubmitFormResponse,
     },
     uploads::Upload,
     PLUGIN_NAME,
@@ -85,6 +88,7 @@ pub(crate) async fn open_form(
 /// Store a response whose files are in the storage under these ids.
 pub(crate) async fn save(
     events: &EventBus,
+    mailer: Mailer,
     request: SubmitFormRequest,
     uploads: &[(String, Upload)],
 ) -> PluginResult<SubmitFormResponse> {
@@ -135,6 +139,25 @@ pub(crate) async fn save(
         .insert(transaction.connection())
         .await?;
     }
+    if mailer.is_there() {
+        let clock = Clock::read(transaction.connection()).await?;
+        for address in decode_addresses(form.notify)? {
+            let page = format!("/forms/submissions?form={}&response={submission_id}", form.id);
+            let mail = Mail {
+                template: mails::RECEIVED,
+                to: address,
+                locale: None,
+                values: vec![
+                    (mails::FORM_NAME, MailText::Plain(form.name.clone())),
+                    (mails::NUMBER, MailText::Plain(number.to_string())),
+                    (mails::RECEIVED_AT, MailText::Plain(clock.shown(now))),
+                    (mails::LINK, MailText::AdminPage(page)),
+                ],
+                until: None,
+            };
+            mailer.send(transaction.connection(), mail).await?;
+        }
+    }
     transaction
         .emit(&FormSubmitted {
             form_id: form.id,
@@ -157,6 +180,7 @@ pub(crate) async fn save(
 /// that belong to nothing.
 pub(crate) async fn save_with_files(
     events: EventBus,
+    mailer: Mailer,
     storage: RuntimeStorage,
     request: SubmitFormRequest,
     uploads: Vec<Upload>,
@@ -172,7 +196,7 @@ pub(crate) async fn save_with_files(
                     .store_file(PLUGIN_NAME, id, upload.file.path())
                     .await?;
             }
-            save(&events, request, &uploads).await
+            save(&events, mailer, request, &uploads).await
         }
         .await;
         if result.is_err() {

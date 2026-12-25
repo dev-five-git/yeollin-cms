@@ -1,6 +1,9 @@
 //! Plugin metadata definitions
 
-use crate::{ClientIp, FrontendAssets, NameTable, PluginJob, ShortcutSource, TrashKind, Widget};
+use crate::{
+    ClientIp, FrontendAssets, MailTemplate, NameTable, PluginJob, ShortcutSource, TakeMail, TrashKind,
+    Widget,
+};
 use axum::Router;
 use sea_orm::DatabaseConnection;
 use std::future::Future;
@@ -196,6 +199,10 @@ pub struct PluginMetadata {
     pub trash_kinds: Vec<TrashKind>,
     /// Tables whose names follow the default language of the site.
     pub name_tables: Vec<NameTable>,
+    /// Kinds of mail that the plugin sends.
+    pub mail_templates: Vec<MailTemplate>,
+    /// Of the plugin that sends the mails of all plugins.
+    pub takes_mail: Option<TakeMail>,
     /// Whether people can bring deleted things back with this plugin.
     pub restores_trash: bool,
     /// Whether it serves the images that content refers to.
@@ -242,6 +249,8 @@ impl PluginMetadata {
             shortcuts: vec![],
             trash_kinds: vec![],
             name_tables: vec![],
+            mail_templates: vec![],
+            takes_mail: None,
             restores_trash: false,
             serves_images: false,
             needs_images: false,
@@ -282,6 +291,8 @@ pub struct PluginMetadataBuilder {
     shortcuts: Vec<ShortcutSource>,
     trash_kinds: Vec<TrashKind>,
     name_tables: Vec<NameTable>,
+    mail_templates: Vec<MailTemplate>,
+    takes_mail: Option<TakeMail>,
     restores_trash: bool,
     serves_images: bool,
     needs_images: bool,
@@ -480,6 +491,18 @@ impl PluginMetadataBuilder {
         self
     }
 
+    /// Send a kind of mail. Administrators can change what it says.
+    pub fn mail_template(mut self, template: MailTemplate) -> Self {
+        self.mail_templates.push(template);
+        self
+    }
+
+    /// Send the mails of all plugins. An application has one plugin for that.
+    pub fn takes_mail(mut self, take: TakeMail) -> Self {
+        self.takes_mail = Some(take);
+        self
+    }
+
     /// Keep what people delete, because this plugin brings it back.
     pub fn restores_trash(mut self) -> Self {
         self.restores_trash = true;
@@ -548,6 +571,8 @@ impl PluginMetadataBuilder {
             shortcuts: self.shortcuts,
             trash_kinds: self.trash_kinds,
             name_tables: self.name_tables,
+            mail_templates: self.mail_templates,
+            takes_mail: self.takes_mail,
             restores_trash: self.restores_trash,
             serves_images: self.serves_images,
             needs_images: self.needs_images,

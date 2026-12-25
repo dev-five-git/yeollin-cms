@@ -13,6 +13,8 @@ export interface Collection {
   name: string
   /** Address of its list. */
   pagePath: string
+  /** Whether the search finds it. True if left out. */
+  searched?: boolean
 }
 
 /** What every screen knows about the plugins of the build. */

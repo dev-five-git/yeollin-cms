@@ -437,7 +437,7 @@ Treat it and any configured runtime storage root as the application state:
 - Copy it with a SQLite-aware method rather than a naive file copy of a live
   database, so you do not capture a torn write.
 - Store backups encrypted. They contain password hashes and refresh-token
-  hashes.
+  hashes, and the password of the [server for mails](mail.md).
 - Pin the working directory in your service definition. A relative path means a
   different launch directory silently creates a second, empty database.
 

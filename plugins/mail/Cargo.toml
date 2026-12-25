@@ -1,0 +1,28 @@
+[package]
+name = "mail"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Mails of every plugin, with templates and a history, for Yeollin CMS"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+yeollin-plugin = { workspace = true }
+site = { path = "../site" }
+vespera = { workspace = true }
+vespertide = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+axum = { workspace = true }
+chrono = { workspace = true }
+sea-orm = { workspace = true }
+tokio = { workspace = true }
+anyhow = { workspace = true }
+tracing = { workspace = true }
+lettre = { workspace = true }
+reqwest = { workspace = true }
+
+[dev-dependencies]
+rstest = { workspace = true }

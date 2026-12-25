@@ -1,0 +1,73 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/model.schema.json",
+  "name": "servers",
+  "description": "The server that sends the mails, in one row",
+  "columns": [
+    {
+      "name": "id",
+      "type": "integer",
+      "nullable": false,
+      "primary_key": true
+    },
+    {
+      "name": "from_name",
+      "type": "text",
+      "nullable": false,
+      "comment": "Empty for the name of the site"
+    },
+    {
+      "name": "from_address",
+      "type": "text",
+      "nullable": false
+    },
+    {
+      "name": "reply_to",
+      "type": "text",
+      "nullable": false,
+      "comment": "Empty for the address of the sender"
+    },
+    {
+      "name": "admin_url",
+      "type": "text",
+      "nullable": false,
+      "comment": "Where links to the admin lead"
+    },
+    {
+      "name": "host",
+      "type": "text",
+      "nullable": false
+    },
+    {
+      "name": "port",
+      "type": "integer",
+      "nullable": false
+    },
+    {
+      "name": "security",
+      "type": "text",
+      "nullable": false
+    },
+    {
+      "name": "username",
+      "type": "text",
+      "nullable": false,
+      "comment": "Empty to connect without an account"
+    },
+    {
+      "name": "password",
+      "type": "text",
+      "nullable": false
+    },
+    {
+      "name": "updated_at",
+      "type": "timestamptz",
+      "nullable": false,
+      "default": "NOW()"
+    },
+    {
+      "name": "updated_by",
+      "type": "text",
+      "nullable": false
+    }
+  ]
+}
