@@ -18,7 +18,7 @@ use yeollin_core::ExportEnvelope;
 
 use super::bun_command;
 use super::prebuild::{
-    copied_to, detect_crate_dir, detect_current_app, export_metadata, find_binary_path, run_prebuild,
+    copied_to, detect_crate_dir, detect_current_app, export_metadata, find_binary_path, frontend_of_plugins, run_prebuild,
     AppFrontend,
 };
 
@@ -93,6 +93,8 @@ pub async fn run(args: DevArgs) -> Result<()> {
         }
         None => None,
     };
+
+    let frontend = frontend.or_else(|| frontend_of_plugins(&current_dir, metadata.as_ref()));
 
     // 3. Run prebuild if not skipped and we have frontend
     let yeollin_app_dir = current_dir.join(".yeollin").join("app");
@@ -373,11 +375,13 @@ async fn run_file_watcher(
         })?;
 
     // Watch the app/ directory
-    watcher.watch(&frontend.app_path, RecursiveMode::Recursive)?;
-    info!(
-        "Watching {} for file changes...",
-        frontend.app_path.display()
-    );
+    if frontend.app_path.is_dir() {
+        watcher.watch(&frontend.app_path, RecursiveMode::Recursive)?;
+        info!(
+            "Watching {} for file changes...",
+            frontend.app_path.display()
+        );
+    }
     // Their files are copies, so also a change in one has to be passed on.
     for dir in plugin_dirs(metadata.as_ref()) {
         watcher.watch(&dir, RecursiveMode::Recursive)?;

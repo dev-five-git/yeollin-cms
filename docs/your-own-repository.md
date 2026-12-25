@@ -16,7 +16,7 @@ apps/admin/
   build.rs              # as in apps/example-app
   src/main.rs           # yeollin_app! { plugins: [...] }
   src/routes/mod.rs     # may be empty, but has to be there
-  app/                  # pages of the application itself, may hold only a .gitkeep
+  app/                  # only if the application has pages of its own
 plugins/<name>/         # your features
 ```
 
