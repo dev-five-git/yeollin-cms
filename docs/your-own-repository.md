@@ -34,6 +34,16 @@ Commit `Cargo.lock`. It holds the exact commit of the framework, which only chan
 run `cargo update` or add another plugin from git. Every entry has to name the same branch,
 or Cargo builds the framework twice and the types do not match.
 
+Until vespera 0.11, tell it where Cargo builds. Otherwise the API of a plugin from git is
+written into the directory that Cargo has downloaded it to, and the application fails with
+`failed to read child spec`:
+
+```toml
+# .cargo/config.toml
+[env]
+VESPERA_TARGET_DIR = { value = "target", relative = true }
+```
+
 ## The command
 
 The CLI brings the frontend template with it, so it has to be of the same commit as the
