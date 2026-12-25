@@ -1,5 +1,7 @@
 //! site plugin routes, mounted under the plugin API namespace.
 
+use std::collections::BTreeMap;
+
 use axum::{
     body::Body,
     extract::{Path, Query},
@@ -54,7 +56,10 @@ impl From<Logo> for PublicLogo {
 #[derive(Debug, Serialize, Schema)]
 #[serde(rename_all = "camelCase")]
 pub struct PublicSite {
+    /// In the language asked for.
     pub name: String,
+    /// By language, without those that have none of their own.
+    pub names: BTreeMap<String, String>,
     /// What the admin calls itself. Empty to call it after the site.
     pub admin_name: String,
     pub default_locale: String,
@@ -65,6 +70,44 @@ pub struct PublicSite {
     pub logo_light: Option<PublicLogo>,
     /// For dark backgrounds.
     pub logo_dark: Option<PublicLogo>,
+    /// The language asked for, or the default one if visitors cannot choose that. It has
+    /// `name`, `info`, and `search`. The default language stands in for what is empty.
+    pub locale: String,
+    pub info: PublicSiteInfo,
+    pub search: PublicSiteSearch,
+}
+
+/// For the footer and for pages about the organization. Whatever nobody has written is
+/// empty.
+#[derive(Debug, Serialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub struct PublicSiteInfo {
+    /// The organization or company behind the site.
+    pub organization: String,
+    pub representative: String,
+    /// Such as `123-45-67890`.
+    pub registration_number: String,
+    pub address: String,
+    pub phone: String,
+    pub fax: String,
+    pub email: String,
+    pub copyright: String,
+    /// Anything else. It can have several lines.
+    pub note: String,
+}
+
+/// For search engines, on pages without a title or a description of their own.
+#[derive(Debug, Serialize, Schema)]
+pub struct PublicSiteSearch {
+    /// The name of the site if nobody has written one.
+    pub title: String,
+    pub description: String,
+}
+
+#[derive(Debug, Deserialize, Schema)]
+pub struct PublicSiteQuery {
+    /// Language code. The default language when left out.
+    pub locale: Option<String>,
 }
 
 /// Site identity for anyone, including the sign-in page
@@ -72,19 +115,44 @@ pub struct PublicSite {
 pub async fn public_site(
     Extension(db): Extension<DatabaseConnection>,
     Extension(settings): Extension<SettingsStore>,
+    Query(query): Query<PublicSiteQuery>,
 ) -> Result<Json<PublicSite>, PluginError> {
     let mut site = settings.get::<SiteSettings>(PLUGIN_NAME).await?;
     let default = site.default_locale.clone();
     site.languages.retain(|language| language.public && language.code != default);
+    let is_public =
+        |code: &String| *code == default || site.languages.iter().any(|other| other.code == *code);
+    let locale = query.locale.filter(is_public).unwrap_or_else(|| default.clone());
+    let names = site.texts.iter().filter(|(code, texts)| is_public(code) && !texts.name.is_empty());
+    let names = names.map(|(code, texts)| (code.clone(), texts.name.clone())).collect();
+    let texts = site.texts_in(&locale);
+    let contact = site.contact;
     let logos = Logos::load(&db).await?;
     Ok(Json(PublicSite {
-        name: site.name,
+        name: texts.name,
+        names,
         admin_name: site.admin_name,
         default_locale: site.default_locale,
         languages: site.languages,
         time_zone: site.time_zone,
         logo_light: logos.light.map(PublicLogo::from),
         logo_dark: logos.dark.map(PublicLogo::from),
+        locale,
+        info: PublicSiteInfo {
+            organization: texts.organization,
+            representative: texts.representative,
+            registration_number: contact.registration_number,
+            address: texts.address,
+            phone: contact.phone,
+            fax: contact.fax,
+            email: contact.email,
+            copyright: texts.copyright,
+            note: texts.note,
+        },
+        search: PublicSiteSearch {
+            title: texts.search_title,
+            description: texts.search_description,
+        },
     }))
 }
 

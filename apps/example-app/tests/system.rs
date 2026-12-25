@@ -3466,6 +3466,94 @@ async fn assembled_system_creates_the_first_administrator_once() {
 }
 
 #[tokio::test]
+async fn assembled_system_tells_who_is_behind_the_site() {
+    use reqwest::Method;
+    use serde_json::json;
+
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let (admin, _) = sign_in(&client, &server, ADMIN).await;
+    add_user(&client, &server, &admin, "member").await;
+    let (member, _) = sign_in(&client, &server, "member").await;
+    let change = async |token: &str, changes: Value| {
+        let request = client.request(Method::PATCH, server.url("/api/site/settings"));
+        let response = request.bearer_auth(token).json(&changes).send().await.unwrap();
+        (response.status().as_u16(), response.json::<Value>().await.unwrap_or_default())
+    };
+    // Without an account.
+    let ask = async |query: &str| {
+        let path = format!("/api/site/public{query}");
+        let response = client.get(server.url(&path)).send().await.unwrap();
+        response.json::<Value>().await.unwrap()
+    };
+    let blank = json!({
+        "organization": "", "representative": "", "registrationNumber": "", "address": "",
+        "phone": "", "fax": "", "email": "", "copyright": "", "note": "",
+    });
+    let empty = ask("").await;
+    assert_eq!((&empty["name"], &empty["names"], &empty["info"]), (&"".into(), &json!({}), &blank));
+    assert_eq!(empty["search"], json!({ "title": "", "description": "" }));
+
+    // The first setup only knows one name.
+    let setup = json!({
+        "name": "한빛문화재단", "languages": [
+            { "code": "en", "public": true }, { "code": "ja", "public": false },
+        ],
+    });
+    let (code, saved) = change(&admin, setup).await;
+    assert_eq!((code, &saved["texts"]["ko"]["name"]), (200, &"한빛문화재단".into()));
+    let info = json!({
+        "contact": { "phone": "02-123-4567~8", "registrationNumber": "1238212345" },
+        "texts": {
+            "ko": { "address": "서울시 종로구", "note": "평일 9시~18시\n주말 휴무" },
+            "en": { "name": "Hanbit Foundation" },
+        },
+    });
+    assert_eq!(change(&member, info.clone()).await.0, 403);
+    assert_eq!(change(&admin, info).await.0, 200);
+
+    // Two people write in the same language, and neither undoes what the other did.
+    let address = json!({ "texts": { "en": { "address": "Jongno-gu, Seoul" } } });
+    let (_, saved) = change(&admin, address).await;
+    assert_eq!(saved["texts"]["en"]["name"], "Hanbit Foundation");
+    let fax = json!({ "contact": { "fax": "02-123-4569" }, "texts": { "ja": { "name": "ハンビッ" } } });
+    let (_, saved) = change(&admin, fax).await;
+    assert_eq!(saved["contact"]["phone"], "02-123-4567~8");
+
+    let english = ask("?locale=en").await;
+    assert_eq!((&english["name"], &english["locale"]), (&"Hanbit Foundation".into(), &"en".into()));
+    // Not Japanese, which is not public yet.
+    assert_eq!(english["names"], json!({ "en": "Hanbit Foundation", "ko": "한빛문화재단" }));
+    let told = &english["info"];
+    assert_eq!(told["registrationNumber"], "123-82-12345");
+    assert_eq!((&told["address"], &told["note"]), (&"Jongno-gu, Seoul".into(), &"평일 9시~18시\n주말 휴무".into()));
+    assert_eq!(english["search"]["title"], "Hanbit Foundation");
+    for query in ["", "?locale=ja", "?locale=fr"] {
+        let site = ask(query).await;
+        assert_eq!((&site["name"], &site["locale"]), (&"한빛문화재단".into(), &"ko".into()), "{query}");
+    }
+
+    for (changes, expected) in [
+        (json!({ "name": " " }), "NAME_REQUIRED"),
+        (json!({ "texts": { "ko": { "name": "" } } }), "NAME_REQUIRED"),
+        (json!({ "texts": { "fr": { "name": "Hanbit" } } }), "BAD_REQUEST"),
+        (json!({ "contact": { "email": "help" } }), "BAD_REQUEST"),
+        (json!({ "contact": { "registrationNumber": "123" } }), "BAD_REQUEST"),
+        (json!({ "contact": { "mobile": "010" } }), "BAD_REQUEST"),
+    ] {
+        let (code, answer) = change(&admin, changes.clone()).await;
+        assert_eq!((code, &answer["code"]), (400, &expected.into()), "{changes}");
+    }
+
+    // Nothing disappears from the site when the default language is another one.
+    let (code, saved) = change(&admin, json!({ "defaultLocale": "en" })).await;
+    assert_eq!((code, &saved["name"]), (200, &"Hanbit Foundation".into()));
+    let site = ask("").await;
+    assert_eq!((&site["info"]["address"], &site["info"]["note"]), (&"Jongno-gu, Seoul".into(), &"평일 9시~18시\n주말 휴무".into()));
+    assert_eq!(ask("?locale=ko").await["info"]["address"], "서울시 종로구");
+}
+
+#[tokio::test]
 async fn assembled_system_throttles_setup_keys() {
     let server = start_with(&[("YEOLLIN_SETUP_KEY", SETUP_KEY)]).await;
     let client = reqwest::Client::new();

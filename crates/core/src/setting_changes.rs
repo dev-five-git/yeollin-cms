@@ -26,7 +26,8 @@ struct ListChanges {
 /// `changes` is an object with the settings that are different. A setting that is
 /// one of `lists`, which pairs it with the property that names its items, takes
 /// `{ "set": [items], "remove": [names], "order": [names] }`, so that items others
-/// changed stay as well. An array replaces a list as a whole.
+/// changed stay as well. An array replaces a list as a whole. In a setting that is an
+/// object, what `changes` does not name stays too, however deep it is.
 pub fn change_settings<T>(
     stored: &T,
     changes: Value,
@@ -48,10 +49,21 @@ where
             (Some((_, property)), Value::Array(items), change @ Value::Object(_)) => {
                 change_list(items, serde_json::from_value(change).map_err(invalid)?, property)?;
             }
-            (_, setting, change) => *setting = change,
+            (_, setting, change) => merge(setting, change),
         }
     }
     serde_json::from_value(settings).map_err(invalid)
+}
+
+fn merge(setting: &mut Value, change: Value) {
+    match (setting, change) {
+        (Value::Object(setting), Value::Object(changes)) => {
+            for (name, change) in changes {
+                merge(setting.entry(name).or_insert(Value::Null), change);
+            }
+        }
+        (setting, change) => *setting = change,
+    }
 }
 
 fn change_list(
@@ -89,6 +101,8 @@ fn invalid(error: serde_json::Error) -> SettingsError {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use rstest::rstest;
     use serde_json::json;
 
@@ -100,6 +114,9 @@ mod tests {
         idle_minutes: u32,
         languages: Vec<Language>,
         tags: Vec<String>,
+        /// By language.
+        #[serde(default)]
+        texts: BTreeMap<String, BTreeMap<String, String>>,
     }
 
     #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -118,6 +135,7 @@ mod tests {
                 { "code": "zh", "public": true },
             ],
             "tags": ["a"],
+            "texts": { "ko": { "name": "한빛", "address": "서울" }, "en": { "name": "Hanbit" } },
         }))
         .unwrap()
     }
@@ -154,6 +172,22 @@ mod tests {
             .collect();
         assert_eq!((settings.idle_minutes, shown.join(" ").as_str()), (idle_minutes, languages));
         assert_eq!(settings.tags, ["a"]);
+    }
+
+    #[rstest]
+    #[case::one_of_them(json!({ "ko": { "address": "부산" } }), "부산", Some("Hanbit"), 2)]
+    #[case::another_language(json!({ "ja": { "name": "ハンビッ" } }), "서울", Some("Hanbit"), 3)]
+    #[case::emptied(json!({ "en": { "name": "" } }), "서울", Some(""), 2)]
+    fn what_nobody_named_stays_in_objects(
+        #[case] texts: Value,
+        #[case] address: &str,
+        #[case] english: Option<&str>,
+        #[case] languages: usize,
+    ) {
+        let texts = changed(json!({ "texts": texts })).unwrap().texts;
+        assert_eq!((texts["ko"]["name"].as_str(), texts["ko"]["address"].as_str()), ("한빛", address));
+        assert_eq!(texts["en"].get("name").map(String::as_str), english);
+        assert_eq!(texts.len(), languages);
     }
 
     #[rstest]

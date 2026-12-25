@@ -89,11 +89,13 @@ const on: ActivityTools['on'] = (
 function configured(
   kind: string,
   title: string,
-  changes: SettingChange[],
-  words: Record<string, SettingWords>,
+  all: SettingChange[],
+  words: (key: string) => SettingWords | undefined,
   locale: Locale,
 ): Described {
-  const wordsOf = ({ key }: SettingChange) => words[key] ?? { label: key }
+  const wordsOf = ({ key }: SettingChange) => words(key) ?? { label: key }
+  // Some say the same as another one.
+  const changes = all.filter((change) => !wordsOf(change).hidden?.(all))
   const notes = changes.flatMap(
     (change) =>
       wordsOf(change).notes?.(change) ?? [
@@ -144,7 +146,11 @@ export function describe(
   const { name, payload } = record
   const text = TEXT[locale]
   const own = name.split('.')[0]
-  const wordsOf = (plugin: string) => parts[plugin]?.settings?.(locale) ?? {}
+  const wordsOf = (plugin: string) => {
+    const words = parts[plugin]?.settings?.(locale) ?? {}
+    return (key: string) =>
+      words[key] ?? parts[plugin]?.settingIn?.(key, locale)
+  }
 
   if (name === 'settings.changed') {
     const plugin = string(payload.plugin)
@@ -155,7 +161,7 @@ export function describe(
       title ? text.settingsOf(title) : settingsIn(record, locale),
       '',
       (payload.changes ?? []) as SettingChange[],
-      { menu: MENU[locale], ...wordsOf(plugin) },
+      (key) => wordsOf(plugin)(key) ?? { menu: MENU[locale] }[key],
       locale,
     )
   }

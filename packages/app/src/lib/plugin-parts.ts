@@ -55,6 +55,8 @@ export interface SettingNote {
 
 /** How to put a setting into words. */
 export interface SettingWords {
+  /** Whether another one of the changes already says the same. */
+  hidden?: (all: SettingChange[]) => boolean
   label: string
   /** Several notes, for a list whose items came and went. */
   notes?: (change: SettingChange) => SettingNote[]
@@ -113,6 +115,8 @@ export interface PluginActivity {
   ) => Described | undefined
   /** By collection, for the content of this plugin. Its events come from the core. */
   entries?: Record<string, EntryWords>
+  /** Those inside of another one, such as `texts.en.address`. */
+  settingIn?: (key: string, locale: Locale) => SettingWords | undefined
   /** By key, for its settings and what else it tells with `configured`. */
   settings?: (locale: Locale) => Record<string, SettingWords>
   /** What the settings are of, where the title of the plugin would not fit. */

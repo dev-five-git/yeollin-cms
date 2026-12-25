@@ -278,7 +278,7 @@ impl SettingsChanged {
     ) -> Result<Option<Self>, SettingsError> {
         let before = serde_json::to_value(before).map_err(SettingsError::Serialize)?;
         let after = serde_json::to_value(after).map_err(SettingsError::Serialize)?;
-        let changes = SettingChange::all(&before, &after);
+        let changes = SettingChange::deep(&before, &after);
         Ok((!changes.is_empty()).then(|| Self {
             plugin: plugin.to_string(),
             titles: titles.iter().map(|title| (*title).to_string()).collect(),
@@ -292,7 +292,12 @@ impl SettingChange {
     /// Every key of an object that has another value than before.
     pub fn all(before: &Value, after: &Value) -> Vec<Self> {
         let value = |settings: &Value, key: &str| settings.get(key).cloned().unwrap_or_default();
-        let keys = after.as_object().into_iter().flatten().map(|(key, _)| key);
+        let keys_of = |settings: &'_ Value| -> Vec<String> {
+            settings.as_object().into_iter().flatten().map(|(key, _)| key.clone()).collect()
+        };
+        let mut keys = keys_of(after);
+        keys.extend(keys_of(before).into_iter().filter(|key| after.get(key).is_none()));
+        let keys = keys.iter();
         keys.map(|key| Self {
             key: key.clone(),
             before: value(before, key),
@@ -300,6 +305,26 @@ impl SettingChange {
         })
         .filter(|change| change.before != change.after)
         .collect()
+    }
+
+    /// The same, but of an object it only has what is different in it, with a key such as
+    /// `texts.en.address`.
+    fn deep(before: &Value, after: &Value) -> Vec<Self> {
+        let changes = Self::all(before, after).into_iter();
+        changes
+            .flat_map(|change| {
+                if !change.after.is_object() {
+                    return vec![change];
+                }
+                let inside = Self::deep(&change.before, &change.after).into_iter();
+                inside
+                    .map(|own| Self {
+                        key: format!("{}.{}", change.key, own.key),
+                        ..own
+                    })
+                    .collect()
+            })
+            .collect()
     }
 }
 

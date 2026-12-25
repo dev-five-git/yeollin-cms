@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashSet};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use vespera::Schema;
-use yeollin_plugin::{PluginError, PluginResult};
+use yeollin_plugin::{yeollin_core::is_email, PluginError, PluginResult};
 
 const MAX_FIELDS: usize = 20;
 const MAX_FIELD_ID_CHARS: usize = 64;
@@ -118,7 +118,7 @@ impl FormField {
             return Err(self.refuse(format!("must be at most {most} characters")));
         }
         match self.kind {
-            FormFieldKind::Email if !is_email(text) => {
+            FormFieldKind::Email if !is_email(text) || text.chars().count() > MAX_EMAIL_CHARS => {
                 Err(self.refuse("must be a valid email address"))
             }
             FormFieldKind::Phone if !is_phone(text) => {
@@ -344,18 +344,6 @@ fn is_field_id(id: &str) -> bool {
                     .bytes()
                     .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
         })
-}
-
-fn is_email(text: &str) -> bool {
-    let Some((local, domain)) = text.rsplit_once('@') else {
-        return false;
-    };
-    !local.is_empty()
-        && !domain.starts_with('.')
-        && !domain.ends_with('.')
-        && domain.contains('.')
-        && text.chars().count() <= MAX_EMAIL_CHARS
-        && !text.chars().any(char::is_whitespace)
 }
 
 /// Digits with the usual marks between them. Countries differ in the rest.
