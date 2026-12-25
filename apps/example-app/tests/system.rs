@@ -8128,8 +8128,10 @@ async fn assembled_system_asks_members_to_agree() {
     let at = |id: &str| format!("{documents}/{id}");
     assert_eq!(send(Method::GET, documents, &helper, Value::Null).await.0, 403);
     let list = done(Method::GET, documents, Value::Null).await;
-    let first: Vec<_> = list["documents"].as_array().unwrap().iter().map(|own| &own["asks"]).collect();
-    assert_eq!((&list["members"], first), (&0.into(), vec!["required", "nothing", "nothing"]));
+    let first = list["documents"].as_array().unwrap().iter();
+    let first: Vec<_> = first.map(|own| own["asks"].as_str().unwrap()).collect();
+    assert_eq!(first, ["required", "nothing", "nothing"]);
+    assert_eq!(list["members"], 0);
     let terms = list["documents"][0]["kindId"].as_str().unwrap();
     let privacy = list["documents"][1]["kindId"].as_str().unwrap();
     let optional = json!({ "asks": "optional" });
