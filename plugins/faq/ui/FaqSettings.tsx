@@ -145,7 +145,7 @@ export function FaqSettings() {
             onSelect: () => setAsking({ category, what: 'delete' }),
           },
         ]}
-        columns={{ count: text.noun, name: text.category.label }}
+        columns={{ count: words.column, name: text.category.label }}
         empty={
           <ListMessage icon={<FolderIcon size={24} />} title={words.empty}>
             {addButton}

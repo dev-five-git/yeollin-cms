@@ -33,6 +33,7 @@ const ko = {
       string,
       string
     >,
+    column: '질문',
     questions: (count: number) => `${count}개`,
     questionsOf: (count: number) => `질문 ${count}개`,
     taken: '이미 있는 분류입니다.',
@@ -103,6 +104,7 @@ const en: typeof ko = {
     missing: 'Enter a name for the category.',
     name: 'Name',
     placeholders: { en: 'Such as Facilities', ko: 'Such as 시설 이용' },
+    column: 'Questions',
     questions: (count) => String(count),
     questionsOf: (count) =>
       `${count} ${count === 1 ? 'question' : 'questions'}`,
@@ -111,7 +113,7 @@ const en: typeof ko = {
   },
   category: {
     all: 'All',
-    gone: 'Someone deleted the category you chose, so there is none now. Check this and save.',
+    gone: 'Someone deleted the category you chose, so this is now set to No category. Check it and save.',
     label: 'Category',
     none: 'No category',
     of: (name) => `Category: ${name}`,

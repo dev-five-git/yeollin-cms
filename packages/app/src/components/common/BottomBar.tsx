@@ -18,10 +18,14 @@ export function BottomBar({
   useAboveBar(bar, 16)
   return (
     <>
-      {/* Lets the last card scroll out from behind the bar. */}
+      {/* Lets the last card scroll out from behind the bar, and a toast above it. */}
       <Box
         display={['block', 'none']}
-        h={note ? 'var(--above-bar, 72px)' : '72px'}
+        h={
+          note
+            ? 'calc(var(--above-bar, 72px) + var(--toast-room, 0px))'
+            : 'calc(72px + var(--toast-room, 0px))'
+        }
       />
       <Flex
         ref={bar}

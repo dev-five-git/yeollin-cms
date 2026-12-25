@@ -70,17 +70,21 @@ export function QuestionRows({
   const link = (question: Question) => (
     <Link
       className={css({
+        WebkitBoxOrient: 'vertical',
+        // Next to the menu one line would only have room for a few words.
+        WebkitLineClamp: ['none', '2'],
         _focusVisible: { boxShadow: '0 0 0 2px $primary', outline: 'none' },
         _hover: { textDecoration: 'underline' },
         borderRadius: '4px',
         color: '$title',
-        display: 'block',
+        display: ['block', '-webkit-box', null, 'block'],
         overflow: 'hidden',
         overflowWrap: 'anywhere',
         textDecoration: 'none',
         textOverflow: 'ellipsis',
         typography: 'body600',
-        whiteSpace: ['normal', 'nowrap'],
+        whiteSpace: ['normal', null, null, 'nowrap'],
+        wordBreak: 'keep-all',
       })}
       href={addressOf(question)}
       title={question.title}
@@ -223,7 +227,13 @@ export function QuestionRows({
                   </Box>
                   {sorted && (
                     <Box {...cell} as="td">
-                      <Text {...oneLine} color="$text" typography="body">
+                      <Text
+                        {...oneLine}
+                        color="$text"
+                        display="block"
+                        title={categoryOf(question)}
+                        typography="body"
+                      >
                         {categoryOf(question) ?? '-'}
                       </Text>
                     </Box>

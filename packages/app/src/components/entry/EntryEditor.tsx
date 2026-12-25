@@ -414,12 +414,11 @@ export function EntryEditor<
       const place = document.getElementById(
         `${kind.id}-${kind.placeOf?.[first ?? ''] ?? first}`,
       )
-      const control =
-        place instanceof HTMLInputElement
-          ? place
-          : place?.querySelector<HTMLElement>(
-              'button, input, [contenteditable=true]',
-            )
+      // The buttons of the formats come before the text that they are for.
+      const control = place?.matches('input, select')
+        ? place
+        : (place?.querySelector<HTMLElement>('[contenteditable=true]') ??
+          place?.querySelector<HTMLElement>('button, input, select'))
       control?.focus({ preventScroll: true })
       place?.scrollIntoView({ block: 'center' })
     })
