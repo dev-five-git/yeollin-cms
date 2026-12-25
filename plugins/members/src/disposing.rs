@@ -1,14 +1,14 @@
 //! People who have left, for the screen that shows what goes when.
 
 use sea_orm::{
-    ColumnTrait, DatabaseConnection, EntityTrait, PaginatorTrait, QueryFilter, QueryOrder,
-    QuerySelect,
+    ColumnTrait, DatabaseConnection, DatabaseTransaction, EntityTrait, PaginatorTrait, QueryFilter,
+    QueryOrder, QuerySelect,
 };
 use site::Clock;
 use yeollin_plugin::{
     masked_name,
     yeollin_core::{EventTransaction, Period},
-    DisposalKind, Disposing, Outlook, PluginError, PluginResult, Upcoming, WidgetText,
+    DisposalKind, Disposing, Mailer, Outlook, PluginError, PluginResult, Upcoming, WidgetText,
 };
 
 use crate::{
@@ -83,24 +83,33 @@ async fn foresee(db: &DatabaseConnection, _: Period) -> PluginResult<Outlook> {
 }
 
 async fn dispose(transaction: &mut EventTransaction, what: Disposing) -> PluginResult<u32> {
-    let db = transaction.connection();
-    let own = Entity::find_by_id(&what.id)
+    let is_gone = erase_one(transaction.connection(), what.mailer, &what.id).await?;
+    Ok(u32::from(is_gone))
+}
+
+/// Erase someone who has left. Answers whether there was anyone.
+pub(crate) async fn erase_one(
+    db: &DatabaseTransaction,
+    mailer: Mailer,
+    id: &str,
+) -> PluginResult<bool> {
+    let own = Entity::find_by_id(id)
         .filter(Column::EraseAt.is_not_null())
         .one(db)
         .await?;
-    let Some(member) = own else { return Ok(0) };
+    let Some(member) = own else { return Ok(false) };
     let left_at = member.left_at.ok_or_else(PluginError::internal)?;
     let leaving = Leaving {
         left_at,
         erase_at: None,
         barred_until: None,
     };
-    erase(db, what.mailer, &member.id, leaving).await?;
-    Ok(1)
+    erase(db, mailer, &member.id, leaving).await?;
+    Ok(true)
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use rstest::rstest;
     use sea_orm::{Database, Set};
     use yeollin_plugin::{
@@ -110,7 +119,7 @@ mod tests {
 
     use super::*;
 
-    async fn site() -> DatabaseConnection {
+    pub(crate) async fn site() -> DatabaseConnection {
         let db = Database::connect("sqlite::memory:").await.unwrap();
         migrate_core(&db).await.unwrap();
         vespertide::vespertide_migration!(&db).await.unwrap();
@@ -118,7 +127,7 @@ mod tests {
     }
 
     /// Someone who is erased that many days from now, or a member.
-    async fn add(db: &DatabaseConnection, id: &str, days: Option<i64>) {
+    pub(crate) async fn add(db: &DatabaseConnection, id: &str, days: Option<i64>) {
         let now = chrono::Utc::now().fixed_offset();
         let member = crate::models::accounts::ActiveModel {
             id: Set(id.to_string()),

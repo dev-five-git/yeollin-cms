@@ -208,7 +208,40 @@ async fn seed_first_admin(db: &DatabaseConnection) -> anyhow::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use chrono::{Duration as Days, Utc};
+    use sea_orm::Database;
+    use yeollin_plugin::yeollin_core::{
+        disposals, migrate_core, Disposal, DisposalReason, FORGOTTEN_ACTOR,
+    };
+
     use super::*;
+
+    #[tokio::test]
+    async fn the_history_of_erasures_forgets_deleted_accounts_as_well() {
+        let db = Database::connect("sqlite::memory:").await.unwrap();
+        migrate_core(&db).await.unwrap();
+        vespertide::vespertide_migration!(&db).await.unwrap();
+        let now = Utc::now().fixed_offset();
+        for (username, days) in [("long-gone", 400), ("just-gone", 1)] {
+            let own = retired_username::ActiveModel {
+                username: Set(username.to_string()),
+                name: Set(None),
+                retired_at: Set(now - Days::days(days)),
+            };
+            own.insert(&db).await.unwrap();
+            let reason = DisposalReason::Request;
+            let actor = Some(username.to_string());
+            let disposal = Disposal { kind: "members".to_string(), items: 1, reason, actor };
+            disposal.record(&db).await.unwrap();
+        }
+        let before = now - Days::days(365);
+        for forgotten in [1, 0] {
+            assert_eq!(forget_deleted_accounts(&db, before).await.unwrap(), forgotten);
+        }
+        let (entries, _) = disposals(&db, 1, 20).await.unwrap();
+        let actors: Vec<_> = entries.iter().map(|own| own.what.actor.as_deref()).collect();
+        assert_eq!(actors, [Some("just-gone"), Some(FORGOTTEN_ACTOR)]);
+    }
 
     #[test]
     fn a_username_is_trimmed_and_lowercased() {
