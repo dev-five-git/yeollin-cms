@@ -4,13 +4,20 @@ import { keptWhileEditing, saveSettings } from '@/lib/settings'
 import type { Site } from '@/lib/site'
 
 import type { MissingTranslation, SiteLanguage } from './language-draft'
+import { complete, type SiteContact, type SiteTexts } from './site-info'
 
 /** Everything that is set about the site, for administrators. */
-export interface SiteSettings extends Omit<Site, 'logoDark' | 'logoLight'> {
+export interface SiteSettings extends Omit<
+  Site,
+  'logoDark' | 'logoLight' | 'names'
+> {
   adminName: string
+  contact: SiteContact
   /** The default one may be among them, for its place. */
   languages: SiteLanguage[]
   missingTranslation: MissingTranslation
+  /** By language. */
+  texts: Record<string, SiteTexts>
 }
 
 async function answerOf<T>(path: string, init?: RequestInit): Promise<T> {
@@ -21,7 +28,7 @@ async function answerOf<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const siteSettingsQuery = queryOptions({
   ...keptWhileEditing,
-  queryFn: () => answerOf<SiteSettings>('/settings'),
+  queryFn: async () => complete(await answerOf<SiteSettings>('/settings')),
   queryKey: ['site-settings'],
 })
 
@@ -30,7 +37,12 @@ export const saveSiteSettings = <Shown extends Partial<SiteSettings>>(
   opened: Shown,
   now: Partial<Shown>,
 ) =>
-  saveSettings('/api/site/settings', opened, now) as Promise<{
+  saveSettings(
+    '/api/site/settings',
+    opened,
+    now,
+    (answer) => complete(answer as unknown as SiteSettings) as unknown as Shown,
+  ) as unknown as Promise<{
     others: boolean
     settings: SiteSettings
   }>
@@ -61,6 +73,8 @@ export interface LanguageProgress {
 export interface LanguagesProgress {
   /** Whatever language they are in. */
   entriesInTrash: number
+  /** Codes of those that would take over what they lack from the default language. */
+  lacking: string[]
   /** The default language first, and those taken off the site at the end. */
   languages: LanguageProgress[]
 }

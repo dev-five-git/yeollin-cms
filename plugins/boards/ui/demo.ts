@@ -230,6 +230,11 @@ export const demo: PluginDemo = (server) => {
     },
     changeDefaultLanguage: posts.changeDefaultLanguage,
     documents: posts.documents,
+    names: () =>
+      boards.flatMap(({ categories, names }) => [
+        names,
+        ...categories.map((category) => category.names),
+      ]),
     shortcutHelp: {
       en: 'A new board brings “New post in …”, which is off at first and goes with the board.',
       ko: '게시판을 만들면 ‘○○ 새 글 쓰기’가 꺼진 채 생기고, 게시판을 지우면 함께 사라집니다.',

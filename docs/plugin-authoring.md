@@ -1277,7 +1277,7 @@ of the application, and those it does not find are left out.
 | `demo.ts` | `PluginDemo` | Answers in place of the server for the demo in the browser, with what it adds to the dashboard, the activity log, the trash, and the search. |
 | `home.ts` | `PluginHome` | What the first page of the admin is called. The page itself is `app/home/page.tsx`. |
 | `images.ts` | `ImageLibrary` | Where content gets its images from. The editor has no button for images without one. |
-| `menu.ts` | `PluginMenu` | What goes on as before when someone hides the plugin from the menu. |
+| `menu.ts` | `PluginMenu` | What goes on as before when someone hides the plugin from the menu, and in `named` what has a name in every language, for the question before the default language changes. |
 
 ```ts
 // ui/menu.ts

@@ -35,6 +35,10 @@ const ordered = (_: string, value: unknown) =>
 const same = (a: unknown, b: unknown) =>
   JSON.stringify(a, ordered) === JSON.stringify(b, ordered)
 
+/** Settings that belong together, of which each can change by itself. */
+const isGroup = (value: unknown): value is Item =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
 const byName = (items: unknown, id: string) =>
   new Map(((items ?? []) as Item[]).map((item) => [String(item[id]), item]))
 
@@ -52,7 +56,12 @@ export function changedSettings<T extends object>(
       .filter(([name, value]) => !same(before[name], value))
       .map(([name, value]) => {
         const id = SETTING_LISTS[name]
-        return [name, id ? changedItems(before[name], value, id) : value]
+        const old = before[name]
+        if (id) return [name, changedItems(old, value, id)]
+        return [
+          name,
+          isGroup(old) && isGroup(value) ? changedSettings(old, value) : value,
+        ]
       }),
   )
 }
@@ -86,7 +95,9 @@ export function withChanges<T extends object>(
   for (const [name, change] of Object.entries(changes)) {
     const id = SETTING_LISTS[name]
     if (!id || Array.isArray(change)) {
-      settings[name] = change
+      const old = settings[name]
+      settings[name] =
+        isGroup(old) && isGroup(change) ? withChanges(old, change) : change
       continue
     }
     const { order = [], remove = [], set = [] } = change as ListChanges
@@ -113,7 +124,15 @@ export function othersChanged<T extends object>(
     const after = (saved as Item)[name]
     if (!(name in changes)) return !same(before, after)
     const id = SETTING_LISTS[name]
-    if (!id) return false
+    if (!id) {
+      const mine = changes[name]
+      return (
+        isGroup(before) &&
+        isGroup(after) &&
+        isGroup(mine) &&
+        othersChanged(before, after, mine)
+      )
+    }
     const { order, remove = [], set = [] } = changes[name] as ListChanges
     const mine = new Set([...remove, ...set.map((item) => String(item[id]))])
     const rest = (items: unknown) => {
@@ -142,6 +161,8 @@ export async function saveSettings<T extends object>(
   path: string,
   opened: T,
   now: Partial<T>,
+  /** Brings the answer into the form that `opened` has. */
+  read = (answer: T) => answer,
 ): Promise<{ others: boolean; settings: T }> {
   const changes = changedSettings(opened, now)
   const response = await fetch(path, {
@@ -153,6 +174,6 @@ export async function saveSettings<T extends object>(
     const { code } = await response.json().catch(() => ({}))
     throw new SettingsError(response.status, code)
   }
-  const settings: T = await response.json()
+  const settings = read(await response.json())
   return { others: othersChanged(opened, settings, changes), settings }
 }

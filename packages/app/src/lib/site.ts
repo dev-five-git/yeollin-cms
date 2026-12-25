@@ -19,7 +19,10 @@ export interface Site {
   /** One logo stands in for both backgrounds if there is no other. */
   logoDark?: Logo | null
   logoLight?: Logo | null
+  /** In the default language. */
   name: string
+  /** By language, where someone has written one. */
+  names?: Record<string, string>
   timeZone: string
 }
 
@@ -51,6 +54,10 @@ export interface Brand {
   title: string
 }
 
+/** In the language of the admin, if visitors can see that one already. */
+export const siteNameOf = (site: Site | undefined, locale: Locale) =>
+  site?.names?.[locale] || site?.name
+
 /** What the admin is called without a name of its own. */
 export const adminNameOf = (site: string | undefined, locale: Locale) =>
   locale === 'en'
@@ -59,12 +66,12 @@ export const adminNameOf = (site: string | undefined, locale: Locale) =>
 
 /** Name and logo of the admin. Unnamed sites use the product name. */
 export function useBrand(locale: Locale): Brand {
-  const { adminName, logoDark, logoLight, name } =
-    useQuery(siteQuery).data ?? {}
+  const site = useQuery(siteQuery).data
+  const { adminName, logoDark, logoLight, name } = site ?? {}
   return {
     dark: logoDark ?? logoLight ?? undefined,
     light: logoLight ?? logoDark ?? undefined,
     mark: name?.[0] ?? { en: 'Y', ko: '열' }[locale],
-    title: adminName || adminNameOf(name, locale),
+    title: adminName || adminNameOf(siteNameOf(site, locale), locale),
   }
 }

@@ -12,7 +12,7 @@ import { pluginText } from '@/components/settings/plugin-text'
 import { savedNotice } from '@/components/settings/saved-notice'
 import { SettingsBody } from '@/components/settings/SettingsBody'
 import { useLocale } from '@/lib/locale'
-import { adminNameOf, siteQuery } from '@/lib/site'
+import { adminNameOf, siteNameOf, siteQuery } from '@/lib/site'
 import { showToast } from '@/lib/toast'
 
 import {
@@ -56,6 +56,8 @@ export function Branding() {
   const client = useQueryClient()
   const settings = useQuery(siteSettingsQuery)
   const logos = useQuery(logosQuery)
+  // The name that the header has as well.
+  const site = useQuery(siteQuery).data
   // Nothing until someone changes something.
   const [name, setName] = useState<string>()
   const [choices, setChoices] = useState<Choices>({})
@@ -170,7 +172,7 @@ export function Branding() {
                 onKeyDown={({ key, nativeEvent }) => {
                   if (key === 'Enter' && !nativeEvent.isComposing) void save()
                 }}
-                placeholder={adminNameOf(data?.name, locale)}
+                placeholder={adminNameOf(siteNameOf(site, locale), locale)}
                 value={draft}
               />
             </Box>

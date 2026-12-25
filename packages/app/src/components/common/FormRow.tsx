@@ -14,6 +14,7 @@ export function FormRow({
   help,
   id,
   label,
+  roomy = false,
   tight = false,
   top = false,
 }: {
@@ -23,6 +24,8 @@ export function FormRow({
   help?: string
   id: string
   label: string
+  /** As much room around the control as in a row with a help text. */
+  roomy?: boolean
   /** A switch as low as the other rows of plugin settings. */
   tight?: boolean
   /** Keep the name at the top of a high row. */
@@ -69,7 +72,9 @@ export function FormRow({
             ? '14px'
             : help
               ? '12px'
-              : ['14px', '7px']
+              : roomy
+                ? ['12px', '14px']
+                : ['14px', '7px']
         }
       >
         {help && (

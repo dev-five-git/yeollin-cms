@@ -1,5 +1,5 @@
 import type { Locale } from '@/lib/locale'
-import { asObject, listed } from '@/lib/particles'
+import { asObject, listed, listedInEnglish } from '@/lib/particles'
 
 const TEXT = {
   en: {
@@ -11,7 +11,7 @@ const TEXT = {
     hidden: 'Hidden from the menu',
     menu: 'Menu',
     menuHelp: (names: string[], kept: string) =>
-      `If this is off, the menu does not show ${names.join(' and ')}. ${kept}`,
+      `If this is off, the menu does not show ${listedInEnglish(names)}. ${kept}`,
     menus: 'In the menu',
     menuShown: 'Show in the menu',
     none: 'None',

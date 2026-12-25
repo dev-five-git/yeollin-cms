@@ -1,4 +1,5 @@
 import type { Locale } from '@/lib/locale'
+import { listedInEnglish } from '@/lib/particles'
 
 const TEXT = {
   en: {
@@ -62,6 +63,8 @@ const TEXT = {
     },
     switching: {
       confirm: 'Change',
+      fills: (to: string, from: string, named: string[]) =>
+        `Empty ${to} fields in the basic information${named.length > 0 ? ` and in the names of ${listedInEnglish(named)}` : ''} are filled with the ${from} text.`,
       note: (to: string, from: string) =>
         `From now on ${to} content is the source, and ${from} content is a translation. What is written stays in both languages.`,
       publicNote: (count: number) =>
@@ -133,6 +136,8 @@ const TEXT = {
     },
     switching: {
       confirm: '바꾸기',
+      fills: (to: string, from: string, named: string[]) =>
+        `기본 정보${named.length > 0 ? `와 ${named.join('·')} 이름` : ''}에서 비어 있는 ${to} 칸은 ${from} 내용으로 채웁니다.`,
       note: (to: string, from: string) =>
         `앞으로는 ${to} 내용이 원문이 되고, ${from} 내용은 번역이 됩니다. 이미 쓴 내용은 두 언어 모두 그대로 남습니다.`,
       publicNote: (count: number) =>

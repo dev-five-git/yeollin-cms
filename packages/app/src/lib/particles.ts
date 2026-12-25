@@ -12,14 +12,12 @@ export const asObject = (word: string) =>
 export const toward = (word: string) =>
   `${word}${endsInConsonant(word) ? '으로' : '로'}`
 
-/** 브랜딩과 언어 */
+/** 브랜딩과 언어, or 기본 정보, 브랜딩, 언어 */
 export const listed = (words: string[]) =>
-  words
-    .map((word, index) =>
-      index === words.length - 1
-        ? word
-        : index === words.length - 2
-          ? `${word}${endsInConsonant(word) ? '과' : '와'} `
-          : `${word}, `,
-    )
-    .join('')
+  words.length === 2
+    ? `${words[0]}${endsInConsonant(words[0]) ? '과' : '와'} ${words[1]}`
+    : words.join(', ')
+
+/** Branding and Languages, or Basic information, Branding, and Languages */
+export const listedInEnglish = (words: string[]) =>
+  new Intl.ListFormat('en').format(words)

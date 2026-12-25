@@ -5,7 +5,7 @@ import { nativeName } from '@/lib/content-edit'
 
 import { StateIcon } from './LanguageMarks'
 
-/** Languages of an entry with how far each one is. Figma: MD-07. */
+/** Languages of an entry with how far each one is, if that matters. Figma: MD-07. */
 export function LanguageTabs({
   label,
   onChange,
@@ -16,8 +16,9 @@ export function LanguageTabs({
 }: {
   label: string
   onChange: (locale: string) => void
-  states: Record<LanguageState, string>
-  tabs: { locale: string; state: LanguageState }[]
+  /** What the states are called. */
+  states?: Record<LanguageState, string>
+  tabs: { locale: string; state?: LanguageState }[]
   value: string
   /** Goes on in the next row where there is no room, instead of scrolling. */
   wrap?: boolean
@@ -60,21 +61,23 @@ export function LanguageTabs({
             <Text color={selected ? '$link' : '$text'} typography="body600">
               {nativeName(locale)}
             </Text>
-            <Flex
-              alignItems="center"
-              color={
-                {
-                  complete: '$success',
-                  draft: '$warning',
-                  missing: '$caption',
-                  outdated: '$error',
-                }[state]
-              }
-              gap="4px"
-            >
-              <StateIcon size={16} state={state} />
-              <Text typography="caption600">{states[state]}</Text>
-            </Flex>
+            {state && states && (
+              <Flex
+                alignItems="center"
+                color={
+                  {
+                    complete: '$success',
+                    draft: '$warning',
+                    missing: '$caption',
+                    outdated: '$error',
+                  }[state]
+                }
+                gap="4px"
+              >
+                <StateIcon size={16} state={state} />
+                <Text typography="caption600">{states[state]}</Text>
+              </Flex>
+            )}
           </Button>
         )
       })}

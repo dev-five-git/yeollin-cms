@@ -14,7 +14,14 @@ import type { LanguagesText } from './languages-text'
 /** What a dialog asks or tells about a language. */
 export type LanguageQuestion =
   | { count: number; kind: 'remove'; name: string; row: string }
-  | { from: string; kind: 'switch'; name: string; published?: number }
+  | {
+      /** What the empty texts are filled with, and which names among them. */
+      fills?: { from: string; named: string[] }
+      from: string
+      kind: 'switch'
+      name: string
+      published?: number
+    }
   | {
       /** Address of the entries that are left. */
       href: string
@@ -155,6 +162,15 @@ function Question({
             title={text.switching.publicTitle(question.name)}
             tone="warning"
           />
+        )}
+        {question.kind === 'switch' && question.fills && (
+          <Text color="$caption" typography="caption" wordBreak="keep-all">
+            {text.switching.fills(
+              question.name,
+              question.fills.from,
+              question.fills.named,
+            )}
+          </Text>
         )}
         {question.kind === 'switch' && standsIn && (
           <Text color="$caption" typography="caption" wordBreak="keep-all">

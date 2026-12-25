@@ -1,5 +1,6 @@
 {
-  "label": "Site settings",
-  "labelKo": "사이트 설정",
-  "menu": false
+  "label": "Basic information",
+  "labelKo": "기본 정보",
+  "group": "site",
+  "order": 10
 }

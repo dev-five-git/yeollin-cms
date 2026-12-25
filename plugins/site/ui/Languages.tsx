@@ -14,11 +14,12 @@ import { savedNotice } from '@/components/settings/saved-notice'
 import { SettingsBody } from '@/components/settings/SettingsBody'
 import { contentKey } from '@/lib/content'
 import { nativeName } from '@/lib/content-edit'
-import { useLocale } from '@/lib/locale'
+import { type Locale, useLocale } from '@/lib/locale'
 import { OVERVIEW_KEY } from '@/lib/overview'
 import { SettingsError } from '@/lib/settings'
 import { siteQuery } from '@/lib/site'
 import { showToast } from '@/lib/toast'
+import { parts } from '@/plugin-parts/menu'
 
 import { AddLanguage } from './AddLanguage'
 import {
@@ -42,6 +43,19 @@ import { languagesText } from './languages-text'
 interface Asked {
   apply: () => void
   question: LanguageQuestion
+}
+
+/**
+ * What the plugins of the build have with a name in every language. Categories of one
+ * plugin go without saying where another one has categories of any kind.
+ */
+const namedIn = (locale: Locale) => {
+  const names = Object.values(parts).flatMap(({ named = [] }) =>
+    named.map((name) => name[locale]),
+  )
+  return [...new Set(names)].filter(
+    (name) => !names.some((other) => name.endsWith(` ${other}`)),
+  )
 }
 
 /** Languages of the content, and which of them the site shows. Figma: SI-03 (10:18305). */
@@ -169,6 +183,11 @@ export function Languages() {
           ),
         }),
       question: {
+        // The server knows nothing yet of a language that is not saved.
+        fills:
+          now.lacking.includes(code) || !progressOf(code, now)
+            ? { from: nativeName(opened.defaultLocale), named: namedIn(locale) }
+            : undefined,
         from: nativeName(draft.defaultLocale),
         kind: 'switch',
         name: nativeName(code),
@@ -219,6 +238,10 @@ export function Languages() {
       // Lists and editors have a tab or a mark for each language.
       void client.invalidateQueries({ queryKey: siteQuery.queryKey })
       void client.invalidateQueries({ queryKey: OVERVIEW_KEY })
+      // Names all over the admin have taken over what they lacked.
+      if (saved.defaultLocale !== opened.defaultLocale) {
+        void client.invalidateQueries()
+      }
       client.removeQueries({ queryKey: contentKey, type: 'inactive' })
     } catch (cause) {
       const now =
