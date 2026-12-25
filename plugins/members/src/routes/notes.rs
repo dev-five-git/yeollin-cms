@@ -62,17 +62,19 @@ pub async fn add_member_note(
     current.require_staff()?;
     let text = written(request.text)?;
     let transaction = events.begin().await?;
+    transaction.expect_new("members/notes", &current.sub).await?;
     let db = transaction.connection();
     let member = find_member(db, &request.member_id).await?;
     let note = notes::ActiveModel {
         member_id: Set(member.id),
-        author: Set(current.sub),
+        author: Set(current.sub.clone()),
         text: Set(text),
         created_at: Set(Utc::now().fixed_offset()),
         ..Default::default()
     }
     .insert(db)
     .await?;
+    transaction.made("members/notes", &current.sub, &note.id.to_string()).await?;
     transaction.commit().await?;
     Ok(Json(note.into()))
 }

@@ -90,6 +90,7 @@ pub async fn create_policy(
     current.require_role("admin")?;
     let texts = Texts::new(db, images);
     let mut transaction = events.begin().await?;
+    transaction.expect_new("policies", &current.sub).await?;
     let db = transaction.connection();
     let languages = ContentLanguages::load(db).await?;
     let names = names::change(Names::new(), request.names, &languages)?;
@@ -106,6 +107,7 @@ pub async fn create_policy(
     .await?;
     let name = called(&kind, &languages)?;
     let response = PolicyKindResponse::load(db, &texts, kind).await?;
+    transaction.made("policies", &current.sub, &id).await?;
     transaction.emit(&KindCreated { actor: current.sub, id, name }).await?;
     transaction.commit().await?;
     Ok(Json(response))

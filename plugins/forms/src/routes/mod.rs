@@ -264,6 +264,7 @@ pub async fn create_form(
 ) -> Result<Json<FormResponse>, PluginError> {
     current.require_staff()?;
     let mut transaction = events.begin().await?;
+    transaction.expect_new("forms", &current.sub).await?;
     let languages = ContentLanguages::load(transaction.connection()).await?;
     let values = FormValues::new(request, &[], &languages)?;
     ensure_name_available(transaction.connection(), &values.name, None).await?;
@@ -289,6 +290,7 @@ pub async fn create_form(
     .await?;
     let site = period_of_site(transaction.connection()).await?;
     let response = FormResponse::new(model, 0, &languages, site)?;
+    transaction.made("forms", &current.sub, &response.id).await?;
     transaction
         .emit(&FormChanged {
             actor: current.sub,

@@ -245,6 +245,7 @@ pub async fn create_popup(
     let actor = current.sub;
     let repository = repository(db, images);
     let mut transaction = events.begin().await?;
+    transaction.expect_new("popups", &actor).await?;
     let db = transaction.connection();
     let clock = Clock::read(db).await?;
     let (starts_on, ends_on) = (request.starts_on.as_deref(), request.ends_on.as_deref());
@@ -270,6 +271,7 @@ pub async fn create_popup(
     let mut popup = Popup { own };
     let record = popup.publish(db, &repository, &clock, &actor).await?;
     let content = popup.tell(repository.snapshot(&record)?, false);
+    transaction.made("popups", &actor, &record.id).await?;
     transaction.emit(&ContentCreated { actor, content }).await?;
     if showing(&popup.own, &clock) == Showing::Shown {
         let content = popup.tell(repository.snapshot(&record)?, true);

@@ -360,6 +360,7 @@ pub async fn create_post(
     current.require_staff()?;
     let repository = repository(db, images);
     let mut transaction = events.begin().await?;
+    transaction.expect_new("boards/posts", &current.sub).await?;
     let db = transaction.connection();
     let clock = Clock::read(db).await?;
     let board = Board::find(db, &request.board_id).await?;
@@ -395,6 +396,7 @@ pub async fn create_post(
     .await?;
     let (files, _) = assign(db, &board.board, &record.id, vec![], &request.attachments).await?;
     let mut post = Post { own, board, files, edit: None };
+    transaction.made("boards/posts", &current.sub, &record.id).await?;
     transaction
         .emit(&ContentCreated {
             actor: current.sub,

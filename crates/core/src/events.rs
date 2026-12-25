@@ -320,6 +320,9 @@ pub enum EventError {
     InlineEmission,
     #[error("event transaction cannot commit after a failed emit")]
     FailedTransaction,
+    /// Carries the ID of what is there.
+    #[error("the same request has already made `{0}`")]
+    AlreadyMade(String),
     #[error("invalid subscriber registration: {0}")]
     InvalidRegistration(String),
 }

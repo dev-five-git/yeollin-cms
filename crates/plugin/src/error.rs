@@ -87,6 +87,9 @@ pub struct ErrorBody {
     /// With the code `DELETED`, if it can come back from the trash.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub restorable: Option<bool>,
+    /// What the same request has made before, with the code `ALREADY_MADE`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub made_id: Option<String>,
 }
 
 /// A failure from a plugin route handler.
@@ -116,6 +119,7 @@ struct ErrorDetails {
     deleted_by: Option<String>,
     deleted_at: Option<String>,
     restorable: Option<bool>,
+    made_id: Option<String>,
 }
 
 impl PluginError {
@@ -286,6 +290,7 @@ impl IntoResponse for PluginError {
                 deleted_by: self.details.deleted_by,
                 deleted_at: self.details.deleted_at,
                 restorable: self.details.restorable,
+                made_id: self.details.made_id,
             }),
         )
             .into_response()
@@ -327,6 +332,12 @@ impl From<yeollin_core::EventError> for PluginError {
     fn from(error: yeollin_core::EventError) -> Self {
         match error {
             yeollin_core::EventError::Database(error) => Self::from(error),
+            yeollin_core::EventError::AlreadyMade(id) => {
+                let mut error = Self::conflict("This request has already made it")
+                    .with_code("ALREADY_MADE");
+                error.details.made_id = Some(id);
+                error
+            }
             error => {
                 tracing::error!(%error, "plugin event transaction failed");
                 Self::internal()

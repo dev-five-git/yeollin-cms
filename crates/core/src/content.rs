@@ -800,7 +800,9 @@ where
         input: NewContent<T>,
     ) -> Result<ContentRecord<T>, ContentError> {
         let mut transaction = events.begin().await?;
+        transaction.expect_new(self.collection, actor).await?;
         let record = self.create_in(transaction.connection(), actor, input).await?;
+        transaction.made(self.collection, actor, &record.id).await?;
         transaction
             .emit(&ContentCreated {
                 actor: actor.to_string(),

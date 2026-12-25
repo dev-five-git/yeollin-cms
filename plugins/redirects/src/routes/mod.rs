@@ -143,12 +143,14 @@ pub async fn create_redirect(
         updated_at: now,
     };
     let mut transaction = events.begin().await?;
+    transaction.expect_new("redirects", &current.sub).await?;
     check(transaction.connection(), &admin_pages, &mut wanted).await?;
     let created = wanted
         .into_active_model()
         .reset_all()
         .insert(transaction.connection())
         .await?;
+    transaction.made("redirects", &current.sub, &created.id).await?;
     transaction
         .emit(&RedirectCreated {
             actor: current.sub,

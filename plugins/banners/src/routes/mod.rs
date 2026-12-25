@@ -245,6 +245,7 @@ pub async fn create_banner(
     let actor = current.sub;
     let repository = repository(db, images);
     let mut transaction = events.begin().await?;
+    transaction.expect_new("banners", &actor).await?;
     let db = transaction.connection();
     let clock = Clock::read(db).await?;
     let position = find_position(db, &request.position_id).await?;
@@ -272,6 +273,7 @@ pub async fn create_banner(
     let mut banner = Banner { own, position };
     let record = banner.publish(db, &repository, &clock, &actor).await?;
     let content = banner.tell(repository.snapshot(&record)?, false);
+    transaction.made("banners", &actor, &record.id).await?;
     transaction.emit(&ContentCreated { actor, content }).await?;
     if showing(&banner.own, &clock) == Showing::Shown {
         let content = banner.tell(repository.snapshot(&record)?, true);

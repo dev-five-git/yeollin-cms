@@ -162,6 +162,7 @@ pub async fn create_board(
 ) -> Result<Json<BoardResponse>, PluginError> {
     current.require_role("admin")?;
     let mut transaction = events.begin().await?;
+    transaction.expect_new("boards", &current.sub).await?;
     let db = transaction.connection();
     let languages = ContentLanguages::load(db).await?;
     let slug = normalize_slug(request.slug.as_deref().unwrap_or_default())?;
@@ -171,6 +172,7 @@ pub async fn create_board(
     let request = SaveBoardRequest { slug: None, ..request };
     change(db, &mut board, request, &languages).await?;
     board.insert(db).await?;
+    transaction.made("boards", &current.sub, &board.board.id).await?;
     transaction
         .emit(&BoardCreated {
             actor: current.sub,

@@ -257,6 +257,7 @@ pub async fn create_webhook(
     current.require_role("admin")?;
     let now = chrono::Utc::now();
     let mut transaction = events.begin().await?;
+    transaction.expect_new("webhooks", &current.sub).await?;
     let id = random_id();
     let model = endpoints::ActiveModel {
         name: Set(free_name(transaction.connection(), &request.name, &id).await?),
@@ -272,6 +273,7 @@ pub async fn create_webhook(
     }
     .insert(transaction.connection())
     .await?;
+    transaction.made("webhooks", &current.sub, &model.id).await?;
     transaction
         .emit(&WebhookCreated {
             actor: current.sub,

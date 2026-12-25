@@ -131,6 +131,7 @@ pub async fn create_faq_category(
 ) -> Result<Json<FaqCategoryResponse>, PluginError> {
     current.require_role("admin")?;
     let mut transaction = events.begin().await?;
+    transaction.expect_new("faq/categories", &current.sub).await?;
     let db = transaction.connection();
     let languages = ContentLanguages::load(db).await?;
     let names = names::change(Names::new(), request.names, &languages)?;
@@ -145,6 +146,7 @@ pub async fn create_faq_category(
     .insert(db)
     .await?;
     let name = called(&category, &languages)?;
+    transaction.made("faq/categories", &current.sub, &id).await?;
     transaction.emit(&CategoryCreated { actor: current.sub, id, name }).await?;
     transaction.commit().await?;
     Ok(Json(FaqCategoryResponse::new(category, 0)?))

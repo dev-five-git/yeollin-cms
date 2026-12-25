@@ -172,6 +172,7 @@ pub async fn create_position(
     let name = read_name(&request.name)?;
     let slug = normalize_slug(&request.slug)?;
     let mut transaction = events.begin().await?;
+    transaction.expect_new("banners/positions", &current.sub).await?;
     let db = transaction.connection();
     let taken = positions::Entity::find().filter(positions::Column::Slug.eq(&slug));
     if taken.count(db).await? > 0 {
@@ -187,6 +188,7 @@ pub async fn create_position(
     .insert(db)
     .await?;
     let id = position.id.clone();
+    transaction.made("banners/positions", &current.sub, &id).await?;
     transaction.emit(&PositionCreated { actor: current.sub, id, name, slug }).await?;
     transaction.commit().await?;
     Ok(Json(PositionResponse::new(position, &Counts::default())))
