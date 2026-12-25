@@ -64,6 +64,8 @@ pub struct Blocked {
     /// ID of the item that has to come back before, and what to call doing so. Nothing
     /// if this one can never come back.
     pub first: Option<(String, WidgetText)>,
+    /// Address of what is in the way in the admin, and what to call going there.
+    pub open: Option<(String, WidgetText)>,
 }
 
 #[derive(Clone, Debug)]

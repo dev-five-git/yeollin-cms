@@ -3576,7 +3576,15 @@ async fn assembled_system_keeps_names_in_another_default_language() {
     let settings = "/api/site/settings";
     let languages = json!([{ "code": "en", "public": true }, { "code": "ja", "public": true }]);
     done(Method::PATCH, settings, json!({ "languages": languages })).await;
-    assert_eq!(lacking().await, json!([]), "nothing has a name yet");
+    // Every site begins with these, in English and Korean.
+    assert_eq!(lacking().await, json!(["ja"]));
+    let policies = done(Method::GET, "/api/policies", Value::Null).await;
+    for policy in policies["policies"].as_array().unwrap() {
+        let path = format!("/api/policies/{}", policy["id"].as_str().unwrap());
+        let names = json!({ "names": { "en": policy["names"]["en"], "ja": "規約" } });
+        done(Method::PATCH, &path, names).await;
+    }
+    assert_eq!(lacking().await, json!([]));
 
     // Japanese comes before Korean, so that a guess by the order of the codes is wrong.
     let board = async |slug: &str, names: Value| {
@@ -6542,6 +6550,247 @@ async fn assembled_system_answers_frequent_questions() {
 }
 
 #[tokio::test]
+async fn assembled_system_keeps_versions_of_policies() {
+    use reqwest::Method;
+    use serde_json::json;
+
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let (admin, _) = sign_in(&client, &server, ADMIN).await;
+    add_user(&client, &server, &admin, "member").await;
+    let (member, _) = sign_in(&client, &server, "member").await;
+    let send = async |method: Method, path: &str, token: &str, body: Value| {
+        let request = client.request(method, server.url(path)).bearer_auth(token).json(&body);
+        let response = request.send().await.unwrap();
+        (response.status().as_u16(), response.json::<Value>().await.unwrap_or_default())
+    };
+    let done = async |method: Method, path: &str, body: Value| {
+        let (code, answer) = send(method, path, &admin, body).await;
+        assert_eq!(code, 200, "{path}: {answer}");
+        answer
+    };
+    let refused = async |method: Method, path: &str, body: Value| {
+        let (code, answer) = send(method, path, &admin, body).await;
+        (code, answer["code"].as_str().unwrap_or_default().to_string())
+    };
+    // Without an account.
+    let ask = async |query: &str| {
+        let path = format!("/api/policies/public{query}");
+        let response = client.get(server.url(&path)).send().await.unwrap();
+        (response.status().as_u16(), response.json::<Value>().await.unwrap())
+    };
+    let is = |code: u16, reason: &str| (code, reason.to_string());
+    let says = |words: &str| json!({ "body": { "html": format!("<p>{words}</p>") } });
+    let states = |version: &Value| {
+        let languages = version["languages"].as_array().unwrap().iter();
+        languages.map(|language| language["state"].clone()).collect::<Vec<_>>()
+    };
+    let settings = "/api/site/settings";
+    done(Method::PATCH, settings, json!({ "languages": [{ "code": "en", "public": true }] })).await;
+
+    // Most sites need these two.
+    let policies = "/api/policies";
+    assert_eq!(send(Method::GET, policies, &member, Value::Null).await.0, 403);
+    let list = done(Method::GET, policies, Value::Null).await["policies"].clone();
+    let slugs: Vec<_> = list.as_array().unwrap().iter().map(|kind| &kind["slug"]).collect();
+    assert_eq!(slugs, ["terms", "privacy"]);
+    let terms = list[0]["id"].as_str().unwrap();
+    let at_terms = format!("{policies}/{terms}");
+    assert_eq!(ask("").await, (200, json!({ "policies": [] })));
+
+    // Nobody outside gets a version without a day, and none without a text has a day.
+    let versions = "/api/policies/versions";
+    let blank = json!({ "kindId": terms, "effectiveOn": "2020-01-01" });
+    assert_eq!(refused(Method::POST, versions, blank).await, is(400, "INCOMPLETE"));
+    let first = done(Method::POST, versions, json!({ "kindId": terms, "fields": says("처음") })).await;
+    assert_eq!((&first["number"], &first["status"]), (&1.into(), &"draft".into()));
+    let at_first = format!("{versions}/{}", first["id"].as_str().unwrap());
+    assert_eq!(ask("/policy?slug=terms&version=1").await.0, 404);
+    let another = json!({ "kindId": terms });
+    assert_eq!(refused(Method::POST, versions, another.clone()).await, is(409, "VERSION_EXISTS"));
+
+    // On a day that has come it is in force at once, and stays as it is.
+    let started = done(Method::PUT, &at_first, json!({ "effectiveOn": "2020-01-01" })).await;
+    assert_eq!(started["status"], "inForce");
+    for (method, path, body, reason) in [
+        (Method::PUT, &at_first, json!({ "fields": says("다르게") }), "IN_FORCE"),
+        (Method::PUT, &at_first, json!({ "effectiveOn": "" }), "IN_FORCE"),
+        (Method::DELETE, &at_first, Value::Null, "IN_FORCE"),
+        (Method::PATCH, &at_terms, json!({ "slug": "agreement" }), "SLUG_LOCKED"),
+        (Method::DELETE, &at_terms, Value::Null, "HAS_VERSIONS"),
+    ] {
+        assert_eq!(refused(method, path, body.clone()).await, is(409, reason), "{path} {body}");
+    }
+    let english = async |version: &str, words: &str, complete: bool| {
+        let body = json!({ "fields": says(words), "complete": complete });
+        send(Method::PUT, &format!("{version}/translations/en"), &admin, body).await
+    };
+    let shown = async |query: &str| {
+        let (code, policy) = ask(&format!("/policy?slug=terms{query}")).await;
+        assert_eq!(code, 200, "{query}: {policy}");
+        let words = policy["body"]["html"].as_str().unwrap().to_string();
+        (words, policy["locale"].as_str().unwrap().to_string(), policy["translated"] == true)
+    };
+    let text = |words: &str, locale: &str, translated: bool| {
+        (format!("<p>{words}</p>"), locale.to_string(), translated)
+    };
+    // A translation can still come until visitors have read it.
+    assert_eq!(shown("&locale=en").await, text("처음", "ko", false));
+    assert_eq!(english(&at_first, "Fir", false).await.1["locked"], false);
+    assert_eq!(english(&at_first, "First", true).await.1["locked"], true);
+    assert_eq!(english(&at_first, "Other", true).await.1["code"], "IN_FORCE");
+    assert_eq!(shown("&locale=en").await, text("First", "en", true));
+
+    // The next one begins with every language, but its translation is an old one now.
+    let next = json!({ "kindId": terms, "fields": says("다음"), "effectiveOn": "2019-12-31" });
+    assert_eq!(refused(Method::POST, versions, next).await, is(400, "NOT_AFTER_CURRENT"));
+    let next = json!({ "kindId": terms, "fields": says("다음"), "effectiveOn": "2999-01-01" });
+    let second = done(Method::POST, versions, next).await;
+    assert_eq!((&second["number"], &second["status"]), (&2.into(), &"planned".into()));
+    assert_eq!(states(&second), ["complete", "outdated"]);
+    let at_second = format!("{versions}/{}", second["id"].as_str().unwrap());
+    assert_eq!(shown("&version=2&locale=en").await, text("다음", "ko", false));
+    let (_, public) = ask("?locale=en").await;
+    let days = json!({ "version": 2, "effectiveOn": "2999-01-01", "endedOn": null });
+    assert_eq!((&public["policies"][0]["name"], &public["policies"][0]["next"]), (&"Terms of service".into(), &days));
+    assert_eq!(english(&at_second, "Second", true).await.0, 200);
+    assert_eq!(shown("&version=2&locale=en").await, text("Second", "en", true));
+    assert_eq!(shown("").await, text("처음", "ko", true));
+
+    // Two people set the day at the same time.
+    let seen = json!({ "effectiveOn": "2999-02-01", "base": { "options": 0 } });
+    assert_eq!(refused(Method::PUT, &at_second, seen).await, is(409, "EDIT_CONFLICT"));
+    let draft = done(Method::PUT, &at_second, json!({ "effectiveOn": "" })).await;
+    assert_eq!((&draft["status"], &draft["effectiveOn"]), (&"draft".into(), &Value::Null));
+    assert_eq!(ask("/policy?slug=terms&version=2").await.0, 404);
+
+    // It comes back from the trash if no other version is in the way.
+    done(Method::PUT, &at_second, json!({ "effectiveOn": "2999-01-01" })).await;
+    done(Method::DELETE, &at_second, Value::Null).await;
+    let other = done(Method::POST, versions, another).await;
+    assert_eq!((&other["number"], states(&other)), (&2.into(), vec!["complete".into(), "complete".into()]));
+    let restore = json!({ "ids": [second["id"]] });
+    let answer = done(Method::POST, "/api/trash/restore", restore.clone()).await;
+    let href = format!("/policies?edit={}", other["id"].as_str().unwrap());
+    assert_eq!(answer["blocked"][0]["open"]["href"], href, "{answer}");
+    done(Method::DELETE, &format!("{versions}/{}", other["id"].as_str().unwrap()), Value::Null).await;
+    done(Method::POST, "/api/trash/restore", restore).await;
+    let restored = done(Method::GET, &at_second, Value::Null).await;
+    assert_eq!((&restored["status"], &restored["effectiveOn"]), (&"draft".into(), &Value::Null));
+
+    // The version before stays for the record, also in another default language.
+    done(Method::PUT, &at_second, json!({ "effectiveOn": "2021-01-01" })).await;
+    let past = done(Method::GET, &at_first, Value::Null).await;
+    assert_eq!((&past["status"], &past["endedOn"]), (&"past".into(), &"2020-12-31".into()));
+    let (_, policy) = ask("/policy?slug=terms").await;
+    let numbers: Vec<_> =
+        policy["versions"].as_array().unwrap().iter().map(|own| &own["version"]).collect();
+    assert_eq!((&policy["version"], numbers), (&2.into(), vec![&2.into(), &1.into()]));
+    assert_eq!(english(&at_first, "Other", true).await.1["code"], "IN_FORCE");
+    let third = json!({ "kindId": terms, "fields": says("한국어만"), "effectiveOn": "2022-01-01" });
+    let third = done(Method::POST, versions, third).await;
+    let default = json!({ "defaultLocale": "en" });
+    let reason = "DEFAULT_LANGUAGE_INCOMPLETE";
+    assert_eq!(refused(Method::PATCH, settings, default.clone()).await, is(409, reason));
+    let fourth = json!({ "kindId": terms, "fields": says("넷째"), "effectiveOn": "2023-01-01" });
+    let fourth = done(Method::POST, versions, fourth).await;
+    let at_fourth = format!("{versions}/{}", fourth["id"].as_str().unwrap());
+    assert_eq!(english(&at_fourth, "Fourth", true).await.0, 200);
+    // The third one never got its translation, and nobody has to write it now.
+    done(Method::PATCH, settings, default).await;
+    assert_eq!(shown("").await, text("Fourth", "en", true));
+    assert_eq!(shown("&version=1").await, text("First", "en", true));
+    assert_eq!(shown("&version=1&locale=ko").await, text("처음", "ko", true));
+    assert_eq!(shown("&version=3").await, text("한국어만", "ko", false));
+    let third = done(Method::GET, &format!("{versions}/{}", third["id"].as_str().unwrap()), Value::Null).await;
+    assert_eq!((&third["shownIn"], states(&third)), (&json!(["ko"]), vec!["outdated".into(), "complete".into()]));
+    let listed = done(Method::GET, &format!("{versions}?kind={terms}&before=4&pageSize=2"), Value::Null).await;
+    assert_eq!((&listed["total"], &listed["versions"][0]["number"]), (&3.into(), &3.into()));
+
+    // Someone goes back to an earlier version. Its English was never on the site.
+    let back = json!({ "kindId": terms, "from": third["id"], "fields": says("Third") });
+    let back = done(Method::POST, versions, back).await;
+    assert_eq!((&back["number"], states(&back)), (&5.into(), vec!["complete".into(), "outdated".into()]));
+    let gone = json!({ "kindId": list[1]["id"], "from": third["id"] });
+    assert_eq!(refused(Method::POST, versions, gone).await, is(404, "NOT_FOUND"));
+    // A kind takes the version with it that nobody has set a day for.
+    let location = json!({ "names": { "en": "Location terms" }, "slug": "location" });
+    let location = done(Method::POST, policies, location).await["id"].clone();
+    let own = json!({ "kindId": location, "fields": says("Where"), "effectiveOn": "2999-01-01" });
+    let own = done(Method::POST, versions, own).await;
+    done(Method::DELETE, &format!("{policies}/{}", location.as_str().unwrap()), Value::Null).await;
+    assert_eq!(ask("/policy?slug=location&version=1").await.0, 404);
+    done(Method::POST, "/api/trash/restore", json!({ "ids": [location] })).await;
+    let own = done(Method::GET, &format!("{versions}/{}", own["id"].as_str().unwrap()), Value::Null).await;
+    assert_eq!((&own["status"], &own["fields"]), (&"draft".into(), &says("Where")));
+}
+
+#[tokio::test]
+async fn assembled_system_tells_webhooks_of_versions_of_policies() {
+    use reqwest::Method;
+    use serde_json::json;
+
+    let mut receiver = start_webhook_receiver().await;
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let (admin, _) = sign_in(&client, &server, ADMIN).await;
+    let done = async |method: Method, path: &str, body: Value| {
+        let request = client.request(method, server.url(path)).bearer_auth(&admin).json(&body);
+        let response = request.send().await.unwrap();
+        let (code, answer) = (response.status().as_u16(), response.json::<Value>().await.unwrap());
+        assert_eq!(code, 200, "{path}: {answer}");
+        answer
+    };
+    let says = |words: &str| json!({ "body": { "html": format!("<p>{words}</p>") } });
+    let zone = async |name: &str| {
+        done(Method::PATCH, "/api/site/settings", json!({ "timeZone": name })).await;
+    };
+    // The last place of the world where a day begins, 25 hours after the first one.
+    zone("Pacific/Pago_Pago").await;
+    let there = chrono::Utc::now() + chrono::Duration::hours(14);
+    let tomorrow = there.date_naive().to_string();
+
+    let kinds = done(Method::GET, "/api/policies", Value::Null).await;
+    let version = json!({ "kindId": kinds["policies"][1]["id"], "fields": says("준비") });
+    let version = done(Method::POST, "/api/policies/versions", version).await;
+    let version = format!("/api/policies/versions/{}", version["id"].as_str().unwrap());
+    let webhook = json!({
+        "name": "사이트", "url": receiver.url, "secret": "0123456789abcdef0123456789abcdef",
+        "eventNames": ["content.deleted", "content.published", "content.unpublished", "content.updated"],
+        "allowPrivateNetworks": true,
+    });
+    done(Method::POST, "/api/webhooks", webhook).await;
+    // The day comes by itself, so this waits for the job that looks for it.
+    let mut told = async || {
+        let message = tokio::time::timeout(Duration::from_secs(20), receiver.captured.recv());
+        let message = message.await.expect("a webhook in time").unwrap();
+        let message: Value = serde_json::from_slice(&message.body).unwrap();
+        let content = &message["payload"]["content"];
+        assert_eq!(content["collection"], "policies");
+        let address = (content["slug"].clone(), content["version"].clone());
+        assert_eq!(address, ("privacy".into(), 1.into()), "{message}");
+        message["name"].as_str().unwrap().to_string()
+    };
+
+    // One save is one message, and nobody outside hears of a draft.
+    done(Method::PUT, &version, json!({ "fields": says("초안") })).await;
+    done(Method::PUT, &version, json!({ "fields": says("내용"), "effectiveOn": "2999-01-01" })).await;
+    assert_eq!(told().await, "content.published");
+    done(Method::PUT, &version, json!({ "fields": says("고침"), "effectiveOn": "2999-02-01" })).await;
+    assert_eq!(told().await, "content.updated");
+    done(Method::PUT, &version, json!({ "effectiveOn": "", "fields": says("다시") })).await;
+    assert_eq!(told().await, "content.unpublished");
+    let planned = done(Method::PUT, &version, json!({ "effectiveOn": tomorrow })).await;
+    assert_eq!((told().await.as_str(), &planned["status"]), ("content.published", &"planned".into()));
+
+    zone("Pacific/Kiritimati").await;
+    assert_eq!(told().await, "content.updated", "it is in force");
+    // Another time zone does not open it again.
+    zone("Pacific/Pago_Pago").await;
+    assert_eq!(done(Method::GET, &version, Value::Null).await["status"], "inForce");
+}
+
+#[tokio::test]
 async fn assembled_system_tells_webhooks_of_public_questions() {
     use reqwest::Method;
     use serde_json::json;
@@ -6667,7 +6916,7 @@ async fn assembled_system_keeps_deleted_things_in_the_trash() {
     let newest = &listed["items"][0];
     assert_eq!((&newest["name"], &newest["deletedBy"]), (&"logo.png".into(), &"haneul".into()));
     let kinds: Vec<_> = listed["kinds"].as_array().unwrap().iter().map(|kind| &kind["name"]).collect();
-    assert_eq!(kinds, ["content.pages", "content.faq", "boards", "content.posts", "content.banners", "content.popups", "media"]);
+    assert_eq!(kinds, ["content.pages", "content.faq", "boards", "content.posts", "content.banners", "content.popups", "media", "policies", "content.policies"]);
     for (query, name) in [("kind=content.pages", "소개"), ("search=LOGO", "logo.png"), ("order=asc", "소개")] {
         let (_, found) = send(Method::GET, &format!("{trash}?{query}"), &admin, Value::Null).await;
         assert_eq!(found["items"][0]["name"], name, "{query}");

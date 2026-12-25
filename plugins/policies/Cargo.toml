@@ -1,0 +1,24 @@
+[package]
+name = "policies"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Terms of service and privacy policies by version for Yeollin CMS"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+yeollin-plugin = { workspace = true }
+site = { path = "../site" }
+vespera = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+axum = { workspace = true }
+chrono = { workspace = true }
+sea-orm = { workspace = true }
+anyhow = { workspace = true }
+vespertide = { workspace = true }
+
+[dev-dependencies]
+rstest = { workspace = true }

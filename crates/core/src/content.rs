@@ -1159,6 +1159,30 @@ where
         Ok((decode_record(stored, attached, &languages)?, true))
     }
 
+    /// What an entry says in a language, also if the site does not have that one anymore.
+    /// Nothing if nobody has finished it there, or if the default language is newer.
+    pub async fn finished_text(
+        &self,
+        db: &impl ConnectionTrait,
+        id: &str,
+        locale: &str,
+    ) -> Result<Option<T>, ContentError> {
+        let model = find_entry(db, self.collection, id).await?;
+        let source: T = serde_json::from_value(model.fields.clone())?;
+        if locale == ContentLanguages::load(db).await?.default {
+            let is_complete = source_state(&model.title, &source)? == LanguageState::Complete;
+            return is_complete.then(|| self.shown(source)).transpose();
+        }
+        let found = content_translations::Entity::find_by_id((id.to_string(), locale.to_string()))
+            .one(db)
+            .await?
+            .filter(|own| own.complete && own.source_revision >= source_revision(&model));
+        let Some(translation) = found else { return Ok(None) };
+        let mut fields: T = serde_json::from_value(translation.fields)?;
+        fields.share_media(&source);
+        Ok(Some(self.shown(fields)?))
+    }
+
     /// The entry as a transaction sees it.
     pub async fn get_in(
         &self,
