@@ -124,6 +124,7 @@ collected automatically.
 | `needs` | no | string-literal list | Names of plugins that this one cannot do without, such as `mail`. An application without one of them cannot be assembled. |
 | `trash` | no | expression list | Kinds of things that the plugin deletes into the trash. See [The trash](#the-trash). |
 | `names` | no | expression list | Tables with names that people write in each language, such as `NameTable::of::<categories::Entity>()`. Each has a text column `id` and a JSON column `names`. When the default language changes, rows without a name in the new one take over the one they had. Things in the trash do not: keep the default language with them, and call `names::take_over` when they come back. |
+| `disposals` | no | expression list | Kinds of personal data that go once a period is over. See [Personal data that goes one day](#personal-data-that-goes-one-day). |
 | `jobs` | no | expression list | Work that goes on while the server runs. See [Jobs](#jobs). |
 | `mails` | no | expression list | Kinds of mail that the plugin sends. See [Mails](#mails). |
 | `takes_mail` | no | `MailCarrier` | Send the mails of all plugins, and tell whether they can go out. For the `mail` plugin, or one that takes its place. |
@@ -1135,6 +1136,63 @@ another slug.
   If `trash` is `Trash::Skipped`, remove the file yourself after the commit.
 - Do not send personal data there that people expect to be gone at once. Responses to
   forms are deleted right away.
+
+## Personal data that goes one day
+
+A plugin with personal data writes down on which day each item goes, and erases it then with a
+[job](#jobs) of its own. So it works in an application without the `disposal` plugin too, which
+only adds the screens for administrators.
+
+Ask for the period when something begins to count, and keep the day with the item:
+
+```rust
+use yeollin_plugin::yeollin_core::{period_of, Period};
+
+let period = period_of(&transaction, "orders", Period::Months(36)).await?;
+let day = period.after(today); // None if it stays until someone erases it
+```
+
+Declare the kind with the same name and the same first period:
+
+```rust
+use yeollin_plugin::{yeollin_core::Period, DisposalKind, WidgetText};
+
+yeollin_plugin::yeollin_plugin! {
+    name: "orders",
+    disposals: [DisposalKind::new(
+        "orders",
+        WidgetText::new("Orders", "주문"),
+        Period::Months(36),
+        (|db, most| Box::pin(list(db, most)), |db, period| Box::pin(foresee(db, period))),
+        (
+            |transaction, period| Box::pin(schedule(transaction, period)),
+            |transaction, what| Box::pin(dispose(transaction, what)),
+        ),
+    )],
+}
+```
+
+- `list` answers the next lines, soonest first, and how many there are. Mask names in them. A line
+  can stand for many items of a day. Then set `until`, such as to the highest number among them.
+- `foresee` answers how many have a day already, and how many have none and would be over by now.
+- `schedule` gives a day to what has none, in the transaction that saves the period. **It leaves
+  every day alone that is set**, as people were told the period before.
+- `dispose` erases a line now, but nothing behind its `until`. It answers how many are gone, which
+  is none if someone else was faster. The `disposal` plugin keeps that in the history.
+
+Your job tells the history itself, in the transaction that erases:
+
+```rust
+use yeollin_plugin::yeollin_core::{Disposal, DisposalReason};
+
+let reason = DisposalReason::Expired;
+let gone = Disposal { kind: "orders".to_string(), items, reason, actor: None };
+gone.record_since(&transaction, began).await?;
+```
+
+`record_since` adds to the entry like it since then, so that a night is one entry. `record` always
+makes a new one. Never tell the history whose data it was. Tell `Erasure::remember` what is gone, so
+that it can stay gone after someone restores a backup.
 
 ## API routes: how URLs are derived
 
