@@ -118,7 +118,8 @@ export function MemberRows({
       },
       key: 'name',
       title: words.name,
-      width: full ? '220px' : undefined,
+      // Below 1400px the email needs the room.
+      width: full ? 'clamp(160px, 100vw - 1180px, 220px)' : undefined,
     },
     {
       cell: ({ email }) => <CellText>{email ?? '-'}</CellText>,

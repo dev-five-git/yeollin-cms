@@ -107,12 +107,12 @@ const TEXT = {
       help: 'After they signed in at a service, members only come back to these addresses of your site. They are never sent anywhere else.',
       inUse:
         'Keep at least one address, as there are members who sign in with other services.',
-      label: 'Address to come back to',
+      label: 'Return URL',
       missing:
         'Enter at least one address, so that people can use other services.',
       remove: 'Remove',
       removeOf: (url: string) => `Remove ${url}`,
-      title: 'Addresses to come back to',
+      title: 'Return URLs',
       twice: 'This address is there already.',
     },
     services: {
@@ -179,7 +179,7 @@ const TEXT = {
       kakao: {
         callback: 'Enter this address in the Redirect URI at Kakao Developers.',
         clientId: {
-          help: 'Copy it from Kakao Developers > My Application > App Keys.',
+          help: 'Copy it from Kakao Developers > App > Platform key > REST API key.',
           label: 'App key (REST API key)',
         },
         received:
@@ -396,15 +396,15 @@ const TEXT = {
         secret: { label: '비밀 키 (클라이언트 보안 비밀번호)' },
       },
       kakao: {
-        callback: '카카오 개발자 사이트의 Redirect URI에 이 주소를 넣으세요.',
+        callback: '카카오 개발자 사이트의 리다이렉트 URI에 이 주소를 넣으세요.',
         clientId: {
-          help: '카카오 개발자 사이트 > 내 애플리케이션 > 앱 키에서 복사해 넣으세요.',
+          help: '카카오 개발자 사이트 > 앱 > 플랫폼 키 > REST API 키에서 복사해 넣으세요.',
           label: '앱 키 (REST API 키)',
         },
         received:
           '카카오 로그인 동의 항목에서 닉네임과 이메일을 켜세요. 이름은 추가 권한을 받은 앱만 켤 수 있습니다.',
         receivedItems: '고유 번호 · 이메일 · 이름(없으면 닉네임)',
-        secret: { label: '비밀 키 (Client Secret)' },
+        secret: { label: '비밀 키 (클라이언트 시크릿)' },
       },
       naver: {
         callback: '네이버 개발자 센터의 Callback URL에 이 주소를 넣으세요.',
