@@ -1,5 +1,7 @@
 //! What administrators do with inquiries.
 
+pub mod public;
+
 use axum::{extract::Path, Extension, Json};
 use chrono::NaiveDate;
 use sea_orm::{ConnectionTrait, EntityTrait};

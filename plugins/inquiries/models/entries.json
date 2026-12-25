@@ -54,7 +54,13 @@
       "name": "consent",
       "type": "text",
       "nullable": false,
-      "comment": "What the person agreed to, as it was at that time"
+      "comment": "What the person agreed to, in the words of that time"
+    },
+    {
+      "name": "consent_details",
+      "type": "text",
+      "nullable": false,
+      "comment": "The long text that came with it"
     },
     {
       "name": "state",

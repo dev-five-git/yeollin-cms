@@ -20,8 +20,10 @@ pub struct Model {
     /// Of whoever was signed in. Null once the member is erased
     #[sea_orm(indexed)]
     pub member_id: Option<String>,
-    /// What the person agreed to, as it was at that time
+    /// What the person agreed to, in the words of that time
     pub consent: String,
+    /// The long text that came with it
+    pub consent_details: String,
     /// received, working, or done
     #[sea_orm(indexed)]
     pub state: String,

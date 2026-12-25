@@ -51,8 +51,14 @@
           "type": "text"
         },
         {
-          "comment": "What the person agreed to, as it was at that time",
+          "comment": "What the person agreed to, in the words of that time",
           "name": "consent",
+          "nullable": false,
+          "type": "text"
+        },
+        {
+          "comment": "The long text that came with it",
+          "name": "consent_details",
           "nullable": false,
           "type": "text"
         },
@@ -267,7 +273,7 @@
     }
   ],
   "comment": "create inquiries",
-  "created_at": "2026-12-25T22:37:45Z",
-  "id": "f6898d67-21ff-4d10-8f13-0d9d569f1de3",
+  "created_at": "2026-12-25T22:46:12Z",
+  "id": "3a19428a-bfea-46bb-8604-8388d9dc17df",
   "version": 1
 }

@@ -195,6 +195,7 @@ mod tests {
             body: Set("Are you open on Sunday?".to_string()),
             member_id: Set(member.map(String::from)),
             consent: Set("I agree".to_string()),
+            consent_details: Set("To answer you".to_string()),
             state: Set(InquiryState::Received.name().to_string()),
             created_at: Set(Utc::now().into()),
             ..Default::default()

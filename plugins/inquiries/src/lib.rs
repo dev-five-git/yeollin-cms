@@ -4,9 +4,13 @@ mod audit;
 mod mails;
 pub mod models;
 pub mod routes;
+mod settings;
 mod state;
+mod submit;
 
-use yeollin_plugin::SubscriberRegistration;
+use yeollin_plugin::{uploads, SubscriberRegistration};
+
+use settings::InquirySettings;
 
 pub(crate) const PLUGIN_NAME: &str = "inquiries";
 
@@ -17,6 +21,10 @@ yeollin_plugin::yeollin_plugin! {
     title_ko: "1:1 문의",
     description: "Takes questions of visitors, and answers them by mail.",
     description_ko: "방문자의 문의를 받고 메일로 답변합니다.",
+    settings: InquirySettings,
+    settings_check: settings::check,
+    public_api_routes: ["/public", "/public/submit", "/public/submit-files"],
+    request_body_limit: uploads::REQUEST_BODY_BYTES,
     runtime_storage: true,
     personal_data: true,
     needs: ["mail"],
