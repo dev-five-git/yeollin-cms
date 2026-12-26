@@ -23,6 +23,7 @@ mod session;
 mod settings;
 mod social;
 mod visits;
+mod widgets;
 
 use sea_orm::{DatabaseConnection, EntityTrait, PaginatorTrait, Set};
 use yeollin_plugin::{yeollin_core::random_id, AccountPlace, PluginJob};
@@ -63,6 +64,7 @@ yeollin_plugin::yeollin_plugin! {
     personal_data: true,
     needs: ["mail", "policies"],
     mails: [mails::reset(), mails::social()],
+    widgets: [widgets::sign_up_trend()],
     disposals: [disposing::kind()],
     knows_visitors: session::VISITORS,
     jobs: [

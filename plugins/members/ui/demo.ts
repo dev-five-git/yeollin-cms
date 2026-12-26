@@ -640,5 +640,17 @@ export const demo: PluginDemo = (server) => {
       services: ['kakao', 'naver'],
       usernames: 'chosen',
     } satisfies Settings,
+    widgets: [
+      {
+        id: 'members.sign-up-trend',
+        note: {
+          en: 'Members who left do not count.',
+          ko: '탈퇴한 회원은 세지 않습니다.',
+        },
+        subject: { en: 'Sign-ups', ko: '가입' },
+        title: { en: 'Sign-up trend', ko: '가입 추이' },
+        unit: { en: 'members', ko: '명' },
+      },
+    ],
   }
 }

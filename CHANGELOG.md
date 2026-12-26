@@ -61,6 +61,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Added
 
+- The dashboard counts the inquiries that nobody has begun with, and offers charts of inquiries and of sign-ups. The number shows at once; an administrator turns the charts on. The details of a chart say what it leaves out: what was deleted or erased, and members who left. Those of form responses say so as well.
 - `yeollin.lock` keeps the versions of the packages that the screens are built with, so the same commit gives the same admin again. `yeollin build --locked` installs exactly these, and fails if the file is missing or out of date.
 - **The `inquiries` plugin takes questions of visitors**, who need no account, and administrators answer them by mail. In the admin, all administrators see who asked what, look after inquiries, write notes, and save and send answers. Two people cannot answer the same one without noticing, and an answer whose mail does not arrive can be corrected and sent again. The settings have who hears of a new inquiry and what people agree to, in every language. Inquiries go 3 years after they are done, or after the period of the site. The page about a member shows what that member has asked. It needs the `mail` plugin, and is only there once an application registers it. See [Inquiries](docs/inquiries.md).
 - `ui/member.tsx` of a plugin adds to the page about a member what the plugin has of that person, and `ui/account.tsx` tells what happens to the work of an administrator before the account is deleted.

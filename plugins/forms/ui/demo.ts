@@ -100,6 +100,10 @@ export const demo: PluginDemo = (server) => {
       },
       {
         id: 'forms.response-trend',
+        note: {
+          en: 'Responses that were deleted or erased do not count.',
+          ko: '지우거나 파기한 응답은 세지 않습니다.',
+        },
         subject: { en: 'Form responses', ko: '폼 응답' },
         title: { en: 'Form response trend', ko: '폼 응답 추이' },
         unit: { en: 'responses', ko: '건' },

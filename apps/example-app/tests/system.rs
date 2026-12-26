@@ -7217,7 +7217,8 @@ async fn assembled_system_arranges_the_dashboard() {
     };
 
     // Numbers show at once. Charts and shortcuts wait for an administrator.
-    let numbers = ["content.draft-pages", "media.usage", "forms.new-responses"];
+    let numbers =
+        ["content.draft-pages", "media.usage", "forms.new-responses", "inquiries.waiting"];
     let (code, first) = get("/api/dashboard", &member).await;
     assert_eq!(code, 200);
     assert_eq!(ids(&first), numbers);
@@ -7251,12 +7252,14 @@ async fn assembled_system_arranges_the_dashboard() {
             "content.draft-pages",
             // Not part of what was saved, so it counts as newly installed.
             "forms.new-responses",
+            "inquiries.waiting",
         ]
     );
     assert_eq!(shown["shortcuts"].as_array().unwrap().len(), 1);
     let (_, every) = get("/api/dashboard/arrangement", &admin).await;
     let last = every["widgets"].as_array().unwrap().last().unwrap();
-    assert_eq!((&last["id"], &last["new"]), (&"mail.failed-mails".into(), &true.into()));
+    assert_eq!((&last["id"], &last["new"]), (&"members.sign-up-trend".into(), &true.into()));
+    assert_eq!(last["shown"], false, "a chart waits for an administrator");
 
     let (_, history) = get("/api/audit-log?eventName=settings.changed", &admin).await;
     assert_eq!(history["total"], 1);
@@ -7321,6 +7324,78 @@ async fn assembled_system_arranges_the_dashboard() {
 
     assert_eq!(get(&format!("{trend}?days=5000"), &member).await.0, 400);
     assert_eq!(get("/api/dashboard/widgets/gone.widget", &member).await.0, 404);
+}
+
+/// Numbers and charts of what goes one day tell what they leave out.
+#[tokio::test]
+async fn assembled_system_counts_inquiries_and_members_on_the_dashboard() {
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let (admin, _) = sign_in(&client, &server, ADMIN).await;
+    add_user(&client, &server, &admin, "haneul").await;
+    let (helper, _) = sign_in(&client, &server, "haneul").await;
+
+    let now = chrono::Utc::now();
+    let ago = |days: i64| (now - chrono::Duration::days(days)).to_rfc3339();
+    let inquiries = [("a", "received", 0), ("b", "received", 3), ("c", "working", 0), ("d", "done", 3)];
+    let members = [("m", 0, None), ("n", 3, None), ("left", 3, Some(1)), ("old", 40, None)];
+    let database = Database::connect(server.writable_database_url()).await.unwrap();
+    let kind = "SELECT id FROM members_kinds LIMIT 1";
+    for (number, (id, state, days)) in inquiries.into_iter().enumerate() {
+        let sql = format!(
+            "INSERT INTO inquiries_entries
+                 (id, number, name, email, title, body, consent, consent_details, state, created_at)
+             VALUES ('{id}', {number}, '김하늘', '{id}@example.com', '주차', '내용', '', '', '{state}', '{}')",
+            ago(days),
+        );
+        database.execute_unprepared(&sql).await.unwrap();
+    }
+    for (id, joined, left) in members {
+        let left = left.map_or("NULL".to_string(), |days| format!("'{}'", ago(days)));
+        let sql = format!(
+            "INSERT INTO members_accounts (id, kind_id, joined_at, left_at)
+             VALUES ('{id}', ({kind}), '{}', {left})",
+            ago(joined),
+        );
+        database.execute_unprepared(&sql).await.unwrap();
+    }
+
+    let widget = async |id: &str| -> Value {
+        let path = server.url(&format!("/api/dashboard/widgets/{id}"));
+        // Whoever works with the lists behind them sees them as well.
+        let response = client.get(path).bearer_auth(&helper).send().await.unwrap();
+        assert_eq!(response.status(), 200, "{id}");
+        response.json().await.unwrap()
+    };
+    let waiting = widget("inquiries.waiting").await;
+    assert_eq!(waiting["number"]["value"], 2.0);
+    assert_eq!(waiting["number"]["note"]["ko"], "오늘 접수 1건");
+    assert_eq!(waiting["number"]["note"]["en"], "1 received today");
+    let listed: Value = client
+        .post(server.url("/api/inquiries/search"))
+        .bearer_auth(&helper)
+        .json(&serde_json::json!({ "conditions": { "state": "received" } }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(listed["total"], 2, "the list that the number leads to");
+
+    for (id, note, expected) in [
+        ("inquiries.inquiry-trend", "지우거나 파기한 문의는 세지 않습니다.", [2, 2]),
+        ("members.sign-up-trend", "탈퇴한 회원은 세지 않습니다.", [1, 1]),
+        ("forms.response-trend", "지우거나 파기한 응답은 세지 않습니다.", [0, 0]),
+    ] {
+        let chart = widget(id).await["chart"].clone();
+        assert_eq!(chart["note"]["ko"], note);
+        let days = chart["days"].as_array().unwrap();
+        let count = |day: usize| days[day]["count"].as_u64().unwrap();
+        assert_eq!([count(26), count(29)], expected, "{id}: {days:?}");
+        let total: u64 = (0..days.len()).map(count).sum();
+        assert_eq!(total, expected.iter().sum::<u64>(), "{id}");
+    }
 }
 
 #[tokio::test]
