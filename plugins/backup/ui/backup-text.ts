@@ -151,6 +151,8 @@ const TEXT = {
       waits: {
         lost: (what: string[]) =>
           `${asBefore(what)} at the time of the backup.`,
+        noFolder: (day: string) =>
+          `What was there before the restore is still on the server. The backup is made by itself once the server can use the folder again, and no other backup can be restored until then. If it cannot be made, this data is deleted after ${day}.`,
         text: (isApart: boolean, day: string) =>
           `What was there before the restore is still on the server. ${isApart ? 'Check the disk for backups and its free space.' : 'Check the free space of the server.'} The backup is made by itself once that works, and no other backup can be restored until then. If it cannot be made, this data is deleted after ${day}.`,
         title: "The 'pre-restore' backup is not made yet",
@@ -428,6 +430,8 @@ const TEXT = {
       waits: {
         lost: (what: string[]) =>
           `${asSubject(listed(what))} 백업할 때로 돌아갔습니다.`,
+        noFolder: (day: string) =>
+          `복원하기 전의 데이터는 서버에 남아 있습니다. 백업 폴더를 다시 쓸 수 있게 되면 저절로 만들고, 그 전에는 다른 백업으로 복원할 수 없습니다. 만들지 못한 채 ${asSubject(day)} 지나면 이 데이터를 지웁니다.`,
         text: (isApart: boolean, day: string) =>
           `복원하기 전의 데이터는 서버에 남아 있습니다. ${isApart ? '백업 디스크의 연결과 빈 공간을' : '서버의 빈 공간을'} 확인하세요. 해결되면 저절로 만들고, 그 전에는 다른 백업으로 복원할 수 없습니다. 만들지 못한 채 ${asSubject(day)} 지나면 이 데이터를 지웁니다.`,
         title: "'복원 직전' 백업을 아직 만들지 못했습니다",

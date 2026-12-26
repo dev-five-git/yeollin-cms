@@ -3,18 +3,18 @@
 import { Alert } from '@/components/common/Alert'
 import { useLocale } from '@/lib/locale'
 
-import type { Aftermath } from './api'
+import type { Aftermath, BackupState } from './api'
 import type { BackupText } from './backup-text'
 
-/** What someone should know after a restore. Figma: 344:203103, 344:203581, and 344:204108. */
+/** What someone should know after a restore. Figma: 344:203103, 344:203581, 344:204108, and
+ * 361:207852. */
 export function RestoreAlerts({
   aftermaths,
-  isApart,
+  folder,
   text: { aftermath: words },
 }: {
   aftermaths: Aftermath[]
-  /** Whether the backups are on another disk. */
-  isApart: boolean
+  folder: BackupState['folder']
   text: BackupText
 }) {
   const locale = useLocale()
@@ -28,7 +28,10 @@ export function RestoreAlerts({
       kept: () => [words.kept.text(what, until ?? undefined)],
       waits: () => [
         what.length > 0 && words.waits.lost(what),
-        words.waits.text(isApart, until ?? ''),
+        // Another alert says what is wrong with the folder.
+        folder.state === 'ready'
+          ? words.waits.text(folder.isApart, until ?? '')
+          : words.waits.noFolder(until ?? ''),
       ],
     }[state]()
     const isGone = state === 'gone' || state === 'damaged'

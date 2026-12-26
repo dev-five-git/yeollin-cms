@@ -51,7 +51,10 @@ backup now and then. If a whole server can be lost, only a copy elsewhere helps.
 - **If the folder becomes read-only later, the backups in it can still be downloaded.** Linux does that
   to a disk with errors, so get them off it. Nobody can make or delete a backup until the server can
   write to the folder again, nor restore one on the page, as there would be no backup of what the site
-  has now. `backup restore` still works.
+  has now. `backup restore` still works, and says so before it does anything: what the site had then
+  stays on the server, and becomes a backup once the server can write to the folder. If the disk cannot
+  be saved, set `YEOLLIN_BACKUP_DIR` to another folder and start the server again. It makes that backup
+  there.
 - **When you choose another folder, move the old backups there or delete them.** They are not in the
   list anymore, and nothing deletes them after 30 days, although they have what was erased since.
 - The server leaves a mark in the folder. If the mark is gone, such as when the disk is not mounted,

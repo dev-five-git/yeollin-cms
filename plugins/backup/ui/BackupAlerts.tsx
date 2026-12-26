@@ -52,7 +52,7 @@ export function BackupAlerts({
       )}
       <RestoreAlerts
         aftermaths={aftermaths.filter(({ state }) => state !== 'waits')}
-        isApart={folder.isApart}
+        folder={folder}
         text={text}
       />
       {failedRestore && (
@@ -95,7 +95,7 @@ export function BackupAlerts({
       )}
       <RestoreAlerts
         aftermaths={aftermaths.filter(({ state }) => state === 'waits')}
-        isApart={folder.isApart}
+        folder={folder}
         text={text}
       />
     </>

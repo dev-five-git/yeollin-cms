@@ -43,9 +43,10 @@ impl Backups {
     }
 
     /// The same, before something in the folder changes. A disk that breaks often only lets
-    /// people read from then on.
+    /// people read from then on. Nobody writes to the folder of another server, whoever may
+    /// read it.
     pub async fn claim_to_write(&self) -> Result<(), BackupError> {
-        let own = self.clone();
+        let own = Self { reads_any: false, ..self.clone() };
         in_background(move || {
             own.claim_now(false)?;
             own.try_to_write()
@@ -233,6 +234,7 @@ mod tests {
         // Looking changes nothing.
         let looking = second.clone().of_any_server();
         assert_eq!(looking.list().await.unwrap(), []);
+        assert!(matches!(looking.claim_to_write().await, Err(BackupError::FolderOfAnother)));
         first.claim().await.unwrap();
         assert!(matches!(second.claim().await, Err(BackupError::FolderOfAnother)));
 

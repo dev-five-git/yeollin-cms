@@ -618,6 +618,57 @@ async fn backups_can_still_be_downloaded_if_nobody_can_write_to_their_folder() {
     site.done("DELETE", &format!("/api/backup/{id}"), &token, Value::Null).await;
 }
 
+/// The last way back if the site is broken as well, and the way out if the disk cannot be saved.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_command_goes_back_even_if_nobody_can_write_to_the_folder() {
+    use std::{fs::Permissions, os::unix::fs::PermissionsExt};
+    let disk = TempDir::new().unwrap();
+    let folder = disk.path().join("backups");
+    let mut site = Site::with(Some(folder.clone())).await;
+    let token = site.sign_in().await;
+    site.done("POST", "/api/backup", &token, Value::Null).await;
+    let made = site.until(&token, |own| own["backups"][0].is_object()).await;
+    let id = made["backups"][0]["id"].as_str().unwrap();
+    let restore = ["backup", "restore", id, "--yes"];
+    let asked = site.command(&restore[..3]).await.unwrap();
+    assert!(!asked.contains("Nobody can write"), "{asked}");
+    site.done("POST", PAGE, &token, page("소개")).await;
+
+    let allow = |mode| std::fs::set_permissions(&folder, Permissions::from_mode(mode)).unwrap();
+    allow(0o500);
+    if std::fs::write(folder.join("probe"), "").is_ok() {
+        // Nothing is forbidden to root, who runs the tests in some containers.
+        return;
+    }
+    let asked = site.command(&restore[..3]).await.unwrap();
+    for part in ["Nobody can write to", "after 30 days it is deleted", "Nothing has changed yet"] {
+        assert!(asked.contains(part), "{part}: {asked}");
+    }
+    let ready = site.command(&restore).await.unwrap();
+    assert!(ready.contains("becomes a backup once the server can write to"), "{ready}");
+    assert!(!ready.contains("as a backup of its own"), "{ready}");
+    site.stop().await;
+    site.start().await;
+    let token = site.sign_in().await;
+    assert_eq!(site.done("GET", PAGE, &token, Value::Null).await["total"], 0);
+    let waits = site.until(&token, |own| own["aftermaths"][0].is_object()).await;
+    assert_eq!(waits["aftermaths"][0]["state"], "waits");
+    assert_eq!(waits["folder"]["state"], "refused");
+    let said = site.command(&restore).await.unwrap_err();
+    for part in ["can write to it", "set YEOLLIN_BACKUP_DIR to another one"] {
+        assert!(said.contains(part), "{part}: {said}");
+    }
+
+    site.stop().await;
+    site.disk = Some(disk.path().join("another"));
+    site.start().await;
+    let kept = site.until(&token, |own| own["backups"][0].is_object()).await;
+    allow(0o700);
+    assert_eq!(kept["backups"][0]["kind"], "beforeRestore");
+    assert_eq!((&kept["folder"]["state"], &kept["aftermaths"]), (&json!("ready"), &json!([])));
+}
+
 /// Someone has lost the old key, and gets the site back all the same.
 #[tokio::test]
 async fn a_server_with_another_key_tells_what_stops_working() {
