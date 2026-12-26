@@ -129,7 +129,7 @@ collected automatically.
 | `jobs` | no | expression list | Work that goes on while the server runs. See [Jobs](#jobs). |
 | `mails` | no | expression list | Kinds of mail that the plugin sends. See [Mails](#mails). |
 | `takes_mail` | no | `MailCarrier` | Send the mails of all plugins, and tell whether they can go out. For the `mail` plugin, or one that takes its place. |
-| `knows_visitors` | no | `FindVisitor` | Tell other plugins who has signed in on the site. For the `members` plugin, or one that takes its place. |
+| `knows_visitors` | no | `VisitorBook` | Tell other plugins who has signed in on the site, and administrators who that is. For the `members` plugin, or one that takes its place. |
 | `commands` | no | expression list | Register tasks an operator runs on the server. See [Server commands](#server-commands). |
 | `public_api_routes` | no | string-literal list | Exact, fixed suffixes below this plugin's API namespace that do not require authentication. |
 | `runtime_storage` | no | bool literal | Require the host to configure a writable `RuntimeStorage` extension. |
@@ -1034,6 +1034,8 @@ pub async fn submit(
 - It answers nothing for requests without a token, and in applications without such a plugin.
 - A session that is over is an error, `401` with the code `SIGNED_OUT`. Nobody should believe to be
   known when that is not so.
+- For administrators, `visitors.show(&db, &id)` has what they know the person by, and the address of
+  the person in the admin. It answers nothing once the person is erased.
 - Only keep the ID. When someone is erased, the event `members.erased` has it as `memberId`. Hear of
   it with `SubscriberRegistration::inline`, which is part of the same transaction: either everyone
   forgets the person, or nobody does.

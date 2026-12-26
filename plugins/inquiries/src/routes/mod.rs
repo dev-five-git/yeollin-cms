@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use site::Clock;
 use vespera::Schema;
 use yeollin_plugin::{
-    Authorize, CurrentUser, EventBus, Mailer, PluginError, PluginResult, RuntimeStorage,
+    Authorize, CurrentUser, EventBus, Mailer, PluginError, PluginResult, RuntimeStorage, Visitors,
 };
 
 use crate::{
@@ -149,6 +149,16 @@ pub struct InquiryDraft {
     pub saved_at: String,
 }
 
+/// The member who asked, while signed in.
+#[derive(Debug, PartialEq, Eq, Serialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub struct InquiryMember {
+    /// What administrators know the person by, such as the username.
+    pub name: String,
+    /// Address of the person in the admin.
+    pub page: String,
+}
+
 #[derive(Debug, Serialize, Schema)]
 #[serde(rename_all = "camelCase")]
 pub struct InquiryDetail {
@@ -162,7 +172,9 @@ pub struct InquiryDetail {
     /// Language in which the answer goes out. The default one of the site without any.
     pub locale: Option<String>,
     /// Nothing for people who are no members, or not anymore.
-    pub member_id: Option<String>,
+    pub member: Option<InquiryMember>,
+    /// Whether people can be members of the site at all.
+    pub has_members: bool,
     /// What the person agreed to.
     pub consent: Consent,
     pub files: Vec<InquiryFile>,
@@ -198,6 +210,7 @@ pub(crate) fn draft_of(entry: &entries::Model) -> Option<InquiryDraft> {
 #[vespera::route(get, path = "/{id}", tags = ["inquiries"])]
 pub async fn get_inquiry(
     Extension(events): Extension<EventBus>,
+    Extension(visitors): Extension<Visitors>,
     Extension(current): Extension<CurrentUser>,
     Path(id): Path<String>,
 ) -> Result<Json<InquiryDetail>, PluginError> {
@@ -223,6 +236,10 @@ pub async fn get_inquiry(
         .all(db)
         .await?;
     let replies = all_replies(db, &id).await?;
+    let member = match &own.member_id {
+        Some(member) => visitors.show(db, member).await?,
+        None => None,
+    };
     let notes = stored_notes::Entity::find()
         .filter(stored_notes::Column::EntryId.eq(&id))
         .order_by_asc(stored_notes::Column::Id)
@@ -241,7 +258,8 @@ pub async fn get_inquiry(
         title: own.title,
         body: own.body,
         locale: own.locale,
-        member_id: own.member_id,
+        member: member.map(|own| InquiryMember { name: own.name, page: own.page }),
+        has_members: visitors.can_sign_in(),
         consent: Consent { label: own.consent, details: own.consent_details },
         assignee: own.assignee,
         files: files
@@ -381,7 +399,7 @@ pub(crate) mod tests {
     use vespera::tempfile::{tempdir, TempDir};
     use yeollin_plugin::{
         yeollin_core::{migrate_core, AuditFilter},
-        SubscriberRegistration,
+        ShownVisitor, SubscriberRegistration, VisitorBook,
     };
 
     use super::*;
@@ -391,6 +409,25 @@ pub(crate) mod tests {
         pub events: EventBus,
         pub storage: RuntimeStorage,
         pub folder: TempDir,
+    }
+
+    /// Whoever sends their own ID as the token, and everyone but `gone` is still there.
+    pub(crate) fn visitors() -> Extension<Visitors> {
+        Extension(Visitors::new(Some(VisitorBook {
+            find: |_, headers| {
+                Box::pin(async move {
+                    Ok(headers.get("authorization").map(|own| own.to_str().unwrap().to_string()))
+                })
+            },
+            show: |_, id| {
+                Box::pin(async move {
+                    Ok((id != "gone").then(|| ShownVisitor {
+                        name: format!("{id}1004"),
+                        page: format!("/members?id={id}"),
+                    }))
+                })
+            },
+        })))
     }
 
     pub(crate) fn kim() -> Extension<CurrentUser> {
@@ -476,7 +513,7 @@ pub(crate) mod tests {
 
         pub(crate) async fn open(&self, id: &str) -> PluginResult<InquiryDetail> {
             let events = Extension(self.events.clone());
-            Ok(get_inquiry(events, kim(), Path(id.to_string())).await?.0)
+            Ok(get_inquiry(events, visitors(), kim(), Path(id.to_string())).await?.0)
         }
 
         /// What the activity log has, the latest first.
@@ -497,6 +534,27 @@ pub(crate) mod tests {
             let events = Extension(self.events.clone());
             change_inquiry_state(events, kim(), Path(id.to_string()), request).await.unwrap().0
         }
+    }
+
+    #[rstest]
+    #[case::member(Some("sky"), Some(("sky1004", "/members?id=sky")))]
+    #[case::someone_who_is_gone(Some("gone"), None)]
+    #[case::visitor(None, None)]
+    #[tokio::test]
+    async fn members_who_ask_have_a_page(
+        #[case] member: Option<&str>,
+        #[case] expected: Option<(&str, &str)>,
+    ) {
+        let site = Site::new().await;
+        let own = entries::ActiveModel {
+            member_id: Set(member.map(String::from)),
+            ..Default::default()
+        };
+        let one = entries::Entity::update_many().set(own).filter(entries::Column::Id.eq("group"));
+        one.exec(site.db()).await.unwrap();
+        let detail = site.open("group").await.unwrap();
+        let shown = detail.member.as_ref().map(|own| (own.name.as_str(), own.page.as_str()));
+        assert_eq!((shown, detail.has_members), (expected, true));
     }
 
     fn looking_for(text: &str) -> InquiryConditions {

@@ -1,7 +1,11 @@
 import { keepPreviousData, queryOptions } from '@tanstack/react-query'
 
 import { requestTo } from '@/components/entry/request'
+import type { Note } from '@/components/notes/NotesCard'
 import type { ExportReason } from '@/lib/export-reason'
+import type { RichText } from '@/lib/rich-text'
+import { saveFile } from '@/lib/save-file'
+import { keptWhileEditing } from '@/lib/settings'
 
 export const INQUIRIES_PATH = '/inquiries'
 
@@ -49,7 +53,7 @@ export interface InquiryPage {
   total: number
 }
 
-export interface InquiryFile {
+export interface ExportedInquiries {
   /** The latest first. */
   inquiries: {
     /** Without formatting, the oldest first. */
@@ -67,6 +71,87 @@ export interface InquiryFile {
   }[]
   people: People
 }
+
+/** Why the mail could not be sent, as the history of mails has it. */
+export type Failure =
+  | 'failed'
+  | 'login'
+  | 'mailboxFull'
+  | 'noAnswer'
+  | 'noPassword'
+  | 'noSettings'
+  | 'refused'
+  | 'restored'
+  | 'sender'
+  | 'unknownAddress'
+  | 'unknownHost'
+  | 'unreachable'
+
+export interface InquiryReply {
+  /** Username. Empty like the others if the account is long gone. */
+  author: string
+  /** HTML. */
+  body: string
+  createdAt: string
+  failure: Failure | null
+  id: string
+  state: 'failed' | 'sending' | 'sent'
+}
+
+/** An answer that nobody has sent yet. All administrators write the same one. */
+export interface InquiryDraft {
+  /** HTML. */
+  body: string
+  savedAt: string
+  /** Username. */
+  savedBy: string
+}
+
+/** What answering changes. */
+export interface AnswerState {
+  /** Username. */
+  assignee: string | null
+  draft: InquiryDraft | null
+  /** Tells the server which draft this screen has. */
+  draftRevision: number
+  /** Day on which it is erased. */
+  eraseOn: string | null
+  /** The oldest first. */
+  replies: InquiryReply[]
+  state: InquiryState
+}
+
+export interface AnswerResponse extends AnswerState {
+  /** With any other than `done`, nothing has changed. */
+  outcome: 'alreadySent' | 'answered' | 'done' | 'draftChanged' | 'lastFailed'
+}
+
+export interface StoredFile {
+  id: string
+  name: string
+  sizeBytes: number
+}
+
+export interface InquiryDetail extends AnswerState {
+  /** Usernames of those who can look after an inquiry. */
+  assignees: string[]
+  /** As the person wrote it, in as many lines. */
+  body: string
+  createdAt: string
+  email: string
+  files: StoredFile[]
+  /** Whether people can be members of the site at all. */
+  hasMembers: boolean
+  id: string
+  member: { name: string; page: string } | null
+  name: string
+  notes: Note[]
+  number: number
+  people: People
+  title: string
+}
+
+export type Handling = Pick<AnswerState, 'assignee' | 'eraseOn' | 'state'>
 
 export const request = requestTo('/api/inquiries')
 
@@ -101,7 +186,7 @@ export const exportInquiries = (
   reason: ExportReason,
   reasonDetail: string,
 ) =>
-  request<InquiryFile>('/export', 'POST', {
+  request<ExportedInquiries>('/export', 'POST', {
     conditions: given(conditions),
     reason,
     reasonDetail,
@@ -109,3 +194,32 @@ export const exportInquiries = (
 
 export const inquiryAddress = (id: string) =>
   `${INQUIRIES_PATH}?${new URLSearchParams({ id })}`
+
+/** The activity log keeps every look, so it only asks when someone opens the page. */
+export const inquiryQuery = (id: string) =>
+  queryOptions({
+    ...keptWhileEditing,
+    gcTime: 0,
+    queryFn: () => request<InquiryDetail>(`/${encodeURIComponent(id)}`),
+    queryKey: [...inquiriesKey, 'detail', id],
+    retry: false,
+    staleTime: Infinity,
+  })
+
+export const saveDraft = (
+  inquiryId: string,
+  body: RichText,
+  draftRevision: number,
+) =>
+  request<AnswerResponse>('/answers/draft', 'PUT', {
+    body,
+    draftRevision,
+    inquiryId,
+  })
+
+/** The activity log keeps it. */
+export async function downloadFile({ id, name }: StoredFile) {
+  const response = await fetch(`/api/inquiries/files/${encodeURIComponent(id)}`)
+  if (!response.ok) throw new Error(`files answered ${response.status}`)
+  saveFile(await response.blob(), name)
+}

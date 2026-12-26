@@ -1,7 +1,7 @@
 import type { BadgeProps } from '@/components/common/Badge'
 import { timeAt } from '@/lib/days'
 
-import type { InquiryFile, InquiryState, People } from './api'
+import type { ExportedInquiries, InquiryState, People } from './api'
 import type { InquiriesText } from './inquiries-text'
 
 export const STATE_TONES: Record<InquiryState, BadgeProps['tone']> = {
@@ -32,7 +32,7 @@ export function personOptions(usernames: string[], people: People) {
 
 /** What the Excel file has, with nothing hidden. */
 export function fileOf(
-  { inquiries, people }: InquiryFile,
+  { inquiries, people }: ExportedInquiries,
   text: InquiriesText,
   timeZone: string,
 ) {

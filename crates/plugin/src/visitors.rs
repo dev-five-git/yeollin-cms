@@ -20,13 +20,37 @@ pub type FindVisitor = for<'a> fn(
     Box<dyn Future<Output = Result<Option<String>, PluginError>> + Send + 'a>,
 >;
 
-/// Tells who sends a request of the public API.
+/// Says to administrators whom an ID belongs to. Nothing if the person is gone.
+pub type ShowVisitor = for<'a> fn(
+    &'a DatabaseConnection,
+    &'a str,
+) -> Pin<
+    Box<dyn Future<Output = Result<Option<ShownVisitor>, PluginError>> + Send + 'a>,
+>;
+
+/// A visitor on the screens of other plugins.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ShownVisitor {
+    /// What administrators know the person by, such as the username.
+    pub name: String,
+    /// Address of the person in the admin, such as `/members?id=…`.
+    pub page: String,
+}
+
+/// What the plugin that knows them does for the others.
+#[derive(Clone, Copy)]
+pub struct VisitorBook {
+    pub find: FindVisitor,
+    pub show: ShowVisitor,
+}
+
+/// Tells who sends a request of the public API, and who that is.
 #[derive(Clone, Copy, Default)]
-pub struct Visitors(Option<FindVisitor>);
+pub struct Visitors(Option<VisitorBook>);
 
 impl Visitors {
-    pub fn new(find: Option<FindVisitor>) -> Self {
-        Self(find)
+    pub fn new(book: Option<VisitorBook>) -> Self {
+        Self(book)
     }
 
     /// Whether anyone can sign in on the site.
@@ -41,7 +65,19 @@ impl Visitors {
         headers: &HeaderMap,
     ) -> Result<Option<String>, PluginError> {
         match self.0 {
-            Some(find) => find(db, headers).await,
+            Some(book) => (book.find)(db, headers).await,
+            None => Ok(None),
+        }
+    }
+
+    /// See [`ShowVisitor`].
+    pub async fn show(
+        &self,
+        db: &DatabaseConnection,
+        id: &str,
+    ) -> Result<Option<ShownVisitor>, PluginError> {
+        match self.0 {
+            Some(book) => (book.show)(db, id).await,
             None => Ok(None),
         }
     }

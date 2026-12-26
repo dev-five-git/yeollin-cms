@@ -1,7 +1,6 @@
 'use client'
 
 import { Flex, Text, VStack } from '@devup-ui/react'
-import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 
 import { Button } from '@/components/common/Button'
@@ -9,48 +8,61 @@ import { Card } from '@/components/common/Card'
 import { LeaveGuard } from '@/components/common/LeaveGuard'
 import { Question } from '@/components/common/Question'
 import { TextArea } from '@/components/common/TextArea'
+import type { EntryRequest } from '@/components/entry/request'
 import { timeAt } from '@/lib/days'
+import { useLocale } from '@/lib/locale'
 import { changedFields, useMakeOnce } from '@/lib/make-once'
 import { useCurrentUser } from '@/lib/session'
 import { showToast } from '@/lib/toast'
 
-import { type MemberDetail, type MemberNote, memberQuery, request } from './api'
-import type { DetailText } from './detail-text'
-import type { MembersText } from './members-text'
+import { notesText } from './notes-text'
 
 const MOST_LETTERS = 1000
 const NEW_NOTE = 'new-note'
 const EDITED_NOTE = 'edited-note'
 
+export interface Note {
+  /** Username. Empty if the account is long gone. */
+  author: string
+  createdAt: string
+  editedAt: string | null
+  id: number
+  text: string
+}
+
 /** What administrators write for each other about someone. Figma: MD-06 (292:155588). */
 export function NotesCard({
-  detail,
-  text,
+  about,
+  notes,
+  onChange,
+  people,
+  request,
   timeZone,
-  words,
 }: {
-  detail: MemberDetail
-  text: MembersText
+  /** What they are about, as the server wants it with a new one. */
+  about: Record<string, string>
+  /** The oldest first. */
+  notes: Note[]
+  /**
+   * Changes them on the screen. Asking the server for all of it once more would be one more
+   * visit in the activity log.
+   */
+  onChange: (next: (notes: Note[]) => Note[]) => void
+  /** Names of administrators, by their usernames. */
+  people: Record<string, string>
+  /** Has them at `/notes`. */
+  request: EntryRequest
   timeZone: string
-  words: DetailText
 }) {
-  const { member, notes, people } = detail
-  const own = words.notes
-  const client = useQueryClient()
+  const text = notesText(useLocale())
   const user = useCurrentUser()
   const [written, setWritten] = useState('')
   const [edited, setEdited] = useState<{ id: number; text: string }>()
-  const [deleting, setDeleting] = useState<MemberNote>()
+  const [deleting, setDeleting] = useState<Note>()
   const [missing, setMissing] = useState<string>()
   const [busy, setBusy] = useState(false)
-  // Asking for the member once more would be one more visit in the activity log.
-  const once = useMakeOnce<{ memberId: string; text: string }>()
+  const once = useMakeOnce<Record<string, string>>()
 
-  /** Without asking for the member once more, which the activity log would keep. */
-  const change = (next: (notes: MemberNote[]) => MemberNote[]) =>
-    client.setQueryData(memberQuery(member.id).queryKey, (now) =>
-      now ? { ...now, notes: next(now.notes) } : now,
-    )
   /** Answers whether it went well. */
   const send = async (work: () => Promise<void>, failed: string) => {
     if (busy) return false
@@ -76,38 +88,38 @@ export function NotesCard({
     if (refuse(NEW_NOTE, written)) return
     const done = await send(async () => {
       const note = await once.make(
-        { memberId: member.id, text: written },
+        { ...about, text: written },
         {
           changed: changedFields,
           create: (wanted, number) =>
-            request<MemberNote>('/notes', 'POST', wanted, number),
+            request<Note>('/notes', 'POST', wanted, number),
           goOn: (id) =>
-            request<MemberNote>(`/notes/${id}`, 'PATCH', { text: written }),
+            request<Note>(`/notes/${id}`, 'PATCH', { text: written }),
         },
       )
       // It may be there already, if only the answer got lost.
-      change((all) => [...all.filter(({ id }) => id !== note.id), note])
-    }, own.addFailed)
+      onChange((all) => [...all.filter(({ id }) => id !== note.id), note])
+    }, text.addFailed)
     if (done) setWritten('')
   }
   const save = async () => {
     if (!edited || refuse(EDITED_NOTE, edited.text)) return
     const done = await send(async () => {
-      const note = await request<MemberNote>(`/notes/${edited.id}`, 'PATCH', {
+      const note = await request<Note>(`/notes/${edited.id}`, 'PATCH', {
         text: edited.text,
       })
-      change((all) => all.map((one) => (one.id === note.id ? note : one)))
-    }, own.saveFailed)
+      onChange((all) => all.map((one) => (one.id === note.id ? note : one)))
+    }, text.saveFailed)
     if (done) setEdited(undefined)
   }
-  const remove = async ({ id }: MemberNote) => {
+  const remove = async ({ id }: Note) => {
     const done = await send(async () => {
       await request(`/notes/${id}`, 'DELETE')
-      change((all) => all.filter((one) => one.id !== id))
-    }, own.deleteFailed)
+      onChange((all) => all.filter((one) => one.id !== id))
+    }, text.deleteFailed)
     if (done) {
       setDeleting(undefined)
-      showToast(own.deleted)
+      showToast(text.deleted)
       document.getElementById(NEW_NOTE)?.focus()
     }
   }
@@ -118,11 +130,11 @@ export function NotesCard({
       edited.text !== notes.find(({ id }) => id === edited.id)?.text)
 
   return (
-    <Card title={own.title}>
+    <Card title={text.title}>
       {changed && !busy && <LeaveGuard />}
       {notes.length === 0 ? (
         <Text color="$caption" typography="body">
-          {own.empty}
+          {text.empty}
         </Text>
       ) : (
         <VStack as="ul" gap="16px" listStyle="none" m="0" p="0">
@@ -143,9 +155,9 @@ export function NotesCard({
                     typography="body600"
                   >
                     {people[note.author] ??
-                      (note.author === user?.username && user.name
-                        ? user.name
-                        : note.author)}
+                      (note.author && note.author === user?.username
+                        ? (user.name ?? note.author)
+                        : note.author || text.goneAccount)}
                   </Text>
                   <Text
                     color="$caption"
@@ -154,7 +166,7 @@ export function NotesCard({
                     wordBreak="keep-all"
                   >
                     {timeAt(note.createdAt, timeZone)}
-                    {note.editedAt && ` · ${own.edited}`}
+                    {note.editedAt && ` · ${text.edited}`}
                   </Text>
                   {note.author === user?.username && !open && (
                     <Flex flexShrink={0} gap="8px">
@@ -167,7 +179,7 @@ export function NotesCard({
                         size="sm"
                         variant="secondary"
                       >
-                        {own.edit}
+                        {text.edit}
                       </Button>
                       <Button
                         aria-haspopup="dialog"
@@ -176,7 +188,7 @@ export function NotesCard({
                         size="sm"
                         variant="dangerSecondary"
                       >
-                        {own.delete}
+                        {text.delete}
                       </Button>
                     </Flex>
                   )}
@@ -186,12 +198,12 @@ export function NotesCard({
                     <TextArea
                       error={
                         missing === EDITED_NOTE && !edited.text.trim()
-                          ? own.missing
+                          ? text.missing
                           : undefined
                       }
                       hideLabel
                       id={EDITED_NOTE}
-                      label={own.label}
+                      label={text.label}
                       maxLength={MOST_LETTERS}
                       onChange={(value) =>
                         setEdited({ id: note.id, text: value })
@@ -210,7 +222,7 @@ export function NotesCard({
                         disabled={busy}
                         onClick={() => void save()}
                       >
-                        {own.save}
+                        {text.save}
                       </Button>
                     </Flex>
                   </>
@@ -232,14 +244,14 @@ export function NotesCard({
       )}
       <TextArea
         error={
-          missing === NEW_NOTE && !written.trim() ? own.missing : undefined
+          missing === NEW_NOTE && !written.trim() ? text.missing : undefined
         }
         hideLabel
         id={NEW_NOTE}
-        label={own.label}
+        label={text.label}
         maxLength={MOST_LETTERS}
         onChange={setWritten}
-        placeholder={own.example}
+        placeholder={text.example}
         value={written}
       />
       <Flex>
@@ -249,18 +261,18 @@ export function NotesCard({
           onClick={() => void add()}
           variant="secondary"
         >
-          {own.add}
+          {text.add}
         </Button>
       </Flex>
       {deleting && (
         <Question
           busy={busy}
           cancel={text.cancel}
-          confirm={own.delete}
+          confirm={text.delete}
           danger
           onClose={() => setDeleting(undefined)}
           onConfirm={() => void remove(deleting)}
-          title={own.deleteTitle}
+          title={text.deleteTitle}
         >
           <Text
             bg="$gray100"
@@ -275,7 +287,7 @@ export function NotesCard({
             {deleting.text}
           </Text>
           <Text color="$text" typography="body" wordBreak="keep-all">
-            {own.deleteText}
+            {text.deleteText}
           </Text>
         </Question>
       )}

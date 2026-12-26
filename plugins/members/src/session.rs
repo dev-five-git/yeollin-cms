@@ -14,7 +14,7 @@ use sea_orm::{
 };
 use sha2::{Digest, Sha256};
 use yeollin_auth::{hash_password, verify_password};
-use yeollin_plugin::{PluginError, PluginResult};
+use yeollin_plugin::{PluginError, PluginResult, ShownVisitor, VisitorBook};
 
 use crate::{
     leaving::restriction_of,
@@ -178,7 +178,7 @@ pub(crate) fn signed_out() -> PluginError {
 }
 
 /// For other plugins, which know members by their ID only.
-pub(crate) fn find_visitor<'a>(
+fn find_visitor<'a>(
     db: &'a DatabaseConnection,
     headers: &'a HeaderMap,
 ) -> Pin<Box<dyn Future<Output = PluginResult<Option<String>>> + Send + 'a>> {
@@ -188,6 +188,22 @@ pub(crate) fn find_visitor<'a>(
         Ok(Some(member.id))
     })
 }
+
+fn show_visitor<'a>(
+    db: &'a DatabaseConnection,
+    id: &'a str,
+) -> Pin<Box<dyn Future<Output = PluginResult<Option<ShownVisitor>>> + Send + 'a>> {
+    Box::pin(async move {
+        let found = accounts::Entity::find_by_id(id).one(db).await?;
+        Ok(found.map(|own| ShownVisitor {
+            page: format!("/members?id={}", own.id),
+            // Whoever came from another service may have told neither.
+            name: own.username.or(own.email).or(own.name).unwrap_or(own.id),
+        }))
+    })
+}
+
+pub(crate) const VISITORS: VisitorBook = VisitorBook { find: find_visitor, show: show_visitor };
 
 /// Who is signed in with this token, if anyone still is.
 pub(crate) async fn member_of(
@@ -288,6 +304,32 @@ mod tests {
         }
         let found = find_visitor(&db, &headers).await.map_err(|_| ());
         assert_eq!(found, expected.map(|id| id.map(String::from)));
+    }
+
+    #[rstest]
+    #[case::username(Some("sky1004"), Some("sky@example.com"), Some("김하늘"), "sky1004")]
+    #[case::email(None, Some("sky@example.com"), Some("김하늘"), "sky@example.com")]
+    #[case::name(None, None, Some("김하늘"), "김하늘")]
+    #[case::nothing(None, None, None, "sky")]
+    #[tokio::test]
+    async fn administrators_see_whom_an_id_belongs_to(
+        #[case] username: Option<&str>,
+        #[case] email: Option<&str>,
+        #[case] name: Option<&str>,
+        #[case] expected: &str,
+    ) {
+        let db = site().await;
+        let own = accounts::ActiveModel {
+            username: Set(username.map(String::from)),
+            email: Set(email.map(String::from)),
+            name: Set(name.map(String::from)),
+            ..Default::default()
+        };
+        let one = accounts::Entity::update_many().set(own).filter(accounts::Column::Id.eq("sky"));
+        one.exec(&db).await.unwrap();
+        let shown = show_visitor(&db, "sky").await.unwrap().unwrap();
+        assert_eq!((shown.name.as_str(), shown.page.as_str()), (expected, "/members?id=sky"));
+        assert_eq!(show_visitor(&db, "nobody").await.unwrap(), None);
     }
 
     #[tokio::test]

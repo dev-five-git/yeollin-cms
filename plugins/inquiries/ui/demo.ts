@@ -1,10 +1,27 @@
-import { json } from '@/lib/demo'
+import type { Note } from '@/components/notes/NotesCard'
+import { eraseDay, todayAt } from '@/lib/days'
+import { DEMO_USER, json } from '@/lib/demo'
 import type { DemoRequest, PluginDemo } from '@/lib/plugin-parts'
 
-import type { InquiryFile, InquiryPage, InquiryRow } from './api'
+import type {
+  AnswerResponse,
+  ExportedInquiries,
+  Handling,
+  InquiryDetail,
+  InquiryPage,
+  InquiryReply,
+  InquiryRow,
+  InquiryState,
+} from './api'
 import { demoInquiries, type DemoInquiry } from './demo-inquiries'
 
 const ZONE = 'Asia/Seoul'
+/** How long a mail is on its way. */
+const MAIL_MS = 4_000
+
+const refuse = (code: string, status = 400) =>
+  json({ code, error: 'The demo refused the request.' }, status)
+const now = () => new Date().toISOString()
 
 const maskedName = (name: string) =>
   name.length < 3
@@ -30,7 +47,7 @@ interface Conditions {
 }
 
 export const demo: PluginDemo = (server) => {
-  const inquiries = demoInquiries()
+  let inquiries = demoInquiries()
 
   const people = () =>
     Object.fromEntries(
@@ -85,7 +102,7 @@ export const demo: PluginDemo = (server) => {
   }
 
   const exported = ({ body }: DemoRequest) => {
-    const answer: InquiryFile = {
+    const answer: ExportedInquiries = {
       inquiries: find(body.conditions as Conditions).map((own) => ({
         answers: own.answers.map((one) => plain(one.body)),
         assignee: own.assignee,
@@ -103,14 +120,191 @@ export const demo: PluginDemo = (server) => {
     return json(answer)
   }
 
+  const move = (own: DemoInquiry, state: InquiryState) => {
+    own.state = state
+    own.eraseOn = state === 'done' ? eraseDay(todayAt(ZONE), 36) : null
+  }
+  const handling = ({ assignee, eraseOn, state }: DemoInquiry): Handling => ({
+    assignee,
+    eraseOn,
+    state,
+  })
+  /** As the plugin with the members has them, if there is one. */
+  const memberOf = async (email: string) => {
+    const response = await fetch('/api/members/accounts/search', {
+      body: JSON.stringify({ conditions: { search: email } }),
+      method: 'POST',
+    })
+    if (!response.ok) return { hasMembers: false, member: null }
+    const { members } = (await response.json()) as {
+      members: { id: string; username: null | string }[]
+    }
+    const [found] = members
+    return {
+      hasMembers: true,
+      member: found
+        ? { name: found.username ?? email, page: `/members?id=${found.id}` }
+        : null,
+    }
+  }
+  const detail = async (own: DemoInquiry): Promise<InquiryDetail> => ({
+    ...handling(own),
+    ...(await memberOf(own.email)),
+    assignees: Object.keys(people()).sort(),
+    body: own.body,
+    createdAt: own.createdAt,
+    draft: own.draft,
+    draftRevision: own.draftRevision,
+    email: own.email,
+    files: own.files,
+    id: own.id,
+    name: own.name,
+    notes: own.notes,
+    number: own.number,
+    people: people(),
+    replies: own.answers,
+    title: own.title,
+  })
+
+  const answered = (
+    own: DemoInquiry,
+    outcome: AnswerResponse['outcome'] = 'done',
+  ) => {
+    const { draft, draftRevision } = own
+    const answer: AnswerResponse = {
+      ...handling(own),
+      draft,
+      draftRevision,
+      outcome,
+      replies: own.answers,
+    }
+    return json(answer)
+  }
+  /** Every mail arrives in the demo. */
+  const mail = (own: DemoInquiry, reply: InquiryReply) => {
+    own.answers = [...own.answers.filter(({ id }) => id !== reply.id), reply]
+    if (own.draft) own.draftRevision += 1
+    own.draft = null
+    move(own, 'done')
+    setTimeout(() => {
+      own.answers = own.answers.map((one) =>
+        one.id === reply.id ? { ...one, state: 'sent' } : one,
+      )
+    }, MAIL_MS)
+    return answered(own)
+  }
+  const newReply = (body: unknown, id: string): InquiryReply => ({
+    author: DEMO_USER,
+    body: (body as { html: string }).html,
+    createdAt: now(),
+    failure: null,
+    id,
+    state: 'sending',
+  })
+
+  const answerAnswers = (
+    { body, method }: DemoRequest,
+    [id, action]: string[],
+  ) => {
+    const byReply = inquiries.find(({ answers }) =>
+      answers.some((one) => one.id === id),
+    )
+    if (action === 'send') {
+      return byReply
+        ? mail(byReply, newReply(body.body, id))
+        : refuse('UNKNOWN_ANSWER', 404)
+    }
+    const wanted = method === 'GET' ? id : body.inquiryId
+    const own = inquiries.find((one) => one.id === wanted)
+    if (!own) return refuse('UNKNOWN_INQUIRY', 404)
+    if (method === 'GET') return answered(own)
+    if (id !== 'draft') {
+      return mail(own, newReply(body.body, `reply-${server.next()}`))
+    }
+    const { html } = body.body as { html: string }
+    const empty = !plain(html)
+    own.draft = empty
+      ? null
+      : { body: html, savedAt: now(), savedBy: DEMO_USER }
+    own.draftRevision += 1
+    if (!empty) move(own, 'working')
+    return answered(own)
+  }
+
+  const answerNotes = ({ body, method }: DemoRequest, id?: string) => {
+    if (method === 'POST') {
+      const own = inquiries.find((one) => one.id === body.inquiryId)
+      if (!own) return refuse('UNKNOWN_INQUIRY', 404)
+      const note: Note = {
+        author: DEMO_USER,
+        createdAt: now(),
+        editedAt: null,
+        id: 100 + server.next(),
+        text: String(body.text).trim(),
+      }
+      own.notes = [...own.notes, note]
+      return json(note)
+    }
+    const has = (note: Note) => String(note.id) === id
+    const own = inquiries.find(({ notes }) => notes.some(has))
+    const note = own?.notes.find(has)
+    if (!own || !note) return refuse('UNKNOWN_NOTE', 404)
+    if (method === 'DELETE') {
+      own.notes = own.notes.filter((one) => one !== note)
+      return json({ deletedId: note.id })
+    }
+    const edited = { ...note, editedAt: now(), text: String(body.text).trim() }
+    own.notes = own.notes.map((one) => (one === note ? edited : one))
+    return json(edited)
+  }
+
+  const answerInquiry = async (
+    { body, method }: DemoRequest,
+    [id, action]: string[],
+  ) => {
+    const own = inquiries.find(
+      (one) => one.id === id || String(one.number) === id,
+    )
+    if (!own) return refuse('UNKNOWN_INQUIRY', 404)
+    if (method === 'DELETE') {
+      inquiries = inquiries.filter((one) => one !== own)
+      return json({ deletedId: own.id })
+    }
+    if (action === 'state') {
+      move(own, body.state as InquiryState)
+      return json(handling(own))
+    }
+    if (action === 'assignee') {
+      own.assignee = (body.assignee as null | string | undefined) ?? null
+      if (own.assignee && own.state === 'received') move(own, 'working')
+      return json(handling(own))
+    }
+    return json(await detail(own))
+  }
+
   return {
     answer: (request) => {
-      switch (request.path) {
-        case '/api/inquiries/search':
-          return search(request)
-        case '/api/inquiries/export':
+      const { path } = request
+      if (!path.startsWith('/api/inquiries/')) return
+      const [part, ...rest] = path.split('/').slice(3)
+      switch (part) {
+        case 'answers':
+          return answerAnswers(request, rest)
+        case 'export':
           return exported(request)
+        case 'files':
+          return new Response('This is a file of the demo.', {
+            headers: { 'Content-Type': 'application/octet-stream' },
+          })
+        case 'notes':
+          return answerNotes(request, rest[0])
+        case 'search':
+          return search(request)
+        // The settings are the same for every plugin.
+        case 'settings':
+          return
       }
+      return answerInquiry(request, [part, ...rest])
     },
     settings: { consents: {}, notify: ['culture@example.com'] },
   }

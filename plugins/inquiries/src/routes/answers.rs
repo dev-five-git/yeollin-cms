@@ -217,6 +217,18 @@ async fn deliver(
     end_now(db, &entry.id).await
 }
 
+/// What has become of the answers to an inquiry, for a screen that waits for its mails. Nothing
+/// here is from whoever asked, so it is not on record like opening the inquiry.
+#[vespera::route(get, path = "/{id}", tags = ["inquiries"])]
+pub async fn get_inquiry_answers(
+    Extension(events): Extension<EventBus>,
+    Extension(current): Extension<CurrentUser>,
+    Path(id): Path<String>,
+) -> Result<Json<AnswerResponse>, PluginError> {
+    current.require_staff()?;
+    answer(events.database(), &id, AnswerOutcome::Done).await
+}
+
 /// Send an answer. With an `Idempotency-Key` the same request sends only one mail.
 #[vespera::route(post, tags = ["inquiries"])]
 pub async fn send_inquiry_answer(
@@ -487,6 +499,21 @@ mod tests {
             let all = mails.order_by_asc(notes::Column::Id).all(self.db()).await;
             all.unwrap().into_iter().map(|own| format!("{}: {}", own.author, own.text)).collect()
         }
+    }
+
+    #[tokio::test]
+    async fn waiting_for_a_mail_is_not_on_record() {
+        let site = Site::new().await;
+        site.reply("group", "answer", "failed", 0).await;
+        let before = site.log().await;
+        let ask = |id: &str| {
+            get_inquiry_answers(Extension(site.events.clone()), who("kim"), Path(id.to_string()))
+        };
+        let now = ask("group").await.unwrap().0;
+        assert_eq!((now.outcome, now.replies.len()), (AnswerOutcome::Done, 1));
+        assert_eq!(now.replies[0].state, ReplyState::Failed);
+        assert!(ask("nothing").await.is_err());
+        assert_eq!(site.log().await, before);
     }
 
     #[tokio::test]

@@ -1,25 +1,27 @@
+import type { Note } from '@/components/notes/NotesCard'
 import { DAY, DEMO_USER } from '@/lib/demo'
 
-import type { InquiryState } from './api'
+import type {
+  InquiryDraft,
+  InquiryReply,
+  InquiryState,
+  StoredFile,
+} from './api'
 
 /** An inquiry as the server keeps it. */
 export interface DemoInquiry {
-  answers: {
-    author: string
-    /** HTML. */
-    body: string
-    createdAt: string
-    failure: string | null
-    id: string
-    state: 'failed' | 'sending' | 'sent'
-  }[]
+  answers: InquiryReply[]
   assignee: string | null
   body: string
   createdAt: string
+  draft: InquiryDraft | null
+  draftRevision: number
   email: string
-  files: { id: string; name: string; sizeBytes: number }[]
+  eraseOn: string | null
+  files: StoredFile[]
   id: string
   name: string
+  notes: Note[]
   number: number
   state: InquiryState
   title: string
@@ -51,10 +53,14 @@ const inquiry = (
   assignee: null,
   body,
   createdAt: at(hours),
+  draft: null,
+  draftRevision: 0,
   email,
+  eraseOn: null,
   files: [],
   id: idOf(number),
   name,
+  notes: [],
   number,
   state: 'received',
   title,
@@ -65,8 +71,8 @@ const answer = (
   number: number,
   hours: number,
   text: string,
-  more: Partial<DemoInquiry['answers'][number]> = {},
-): DemoInquiry['answers'][number] => ({
+  more: Partial<InquiryReply> = {},
+): InquiryReply => ({
   author: DEMO_USER,
   body: `<p>${text}</p>`,
   createdAt: at(hours),
@@ -91,7 +97,7 @@ export const demoInquiries = (): DemoInquiry[] => [
   inquiry(
     811,
     5,
-    ['김하늘', 'sky.kim@example.com'],
+    ['김하늘', 'sky1004@example.com'],
     '단체 관람 예약 문의',
     '중학교 2학년 25명이 11월 14일 오전에 가려고 합니다.\n해설도 함께 신청할 수 있을까요?',
     {
@@ -151,7 +157,32 @@ export const demoInquiries = (): DemoInquiry[] => [
     ['정하린', 'harin.jung@example.com'],
     '전시 도록 구입',
     '지난봄 전시의 도록을 지금도 살 수 있나요?',
-    { assignee: DEMO_USER, state: 'working' },
+    {
+      assignee: DEMO_USER,
+      draft: {
+        body: '<p>지난봄 전시의 도록은 1층 가게에서 사실 수 있습니다.</p>',
+        savedAt: at(70),
+        savedBy: EDITOR,
+      },
+      draftRevision: 1,
+      notes: [
+        {
+          author: EDITOR,
+          createdAt: at(71),
+          editedAt: null,
+          id: 1,
+          text: '가게에 남은 수량을 확인함. 12권.',
+        },
+        {
+          author: DEMO_USER,
+          createdAt: at(69),
+          editedAt: null,
+          id: 2,
+          text: '택배로도 보낼 수 있는지 알아보는 중.',
+        },
+      ],
+      state: 'working',
+    },
   ),
   inquiry(
     807,

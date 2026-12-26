@@ -197,6 +197,7 @@ fn every_plugin_route_lives_under_its_declared_namespace() {
             "/api/forms/{id}/outlook",
             "/api/inquiries/answers",
             "/api/inquiries/answers/draft",
+            "/api/inquiries/answers/{id}",
             "/api/inquiries/answers/{id}/send",
             "/api/inquiries/export",
             "/api/inquiries/files/{id}",

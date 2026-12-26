@@ -19,13 +19,13 @@ import { Card } from '@/components/common/Card'
 import { NameList } from '@/components/common/NameList'
 import { Question } from '@/components/common/Question'
 import { Skeleton } from '@/components/common/Skeleton'
-import { ErrorIcon } from '@/components/error/ErrorIcon'
+import { MissingRecord } from '@/components/error/MissingRecord'
 import { PageBody } from '@/components/layout/PageBody'
 import { ListMessage } from '@/components/list/ListMessage'
+import { NotesCard } from '@/components/notes/NotesCard'
 import { ContentRequestError } from '@/lib/content'
 import { timeAt } from '@/lib/days'
 import { useLocale } from '@/lib/locale'
-import { usePageTitle } from '@/lib/page-title'
 import { siteQuery } from '@/lib/site'
 import { showToast } from '@/lib/toast'
 
@@ -43,7 +43,6 @@ import { type DetailText, detailText } from './detail-text'
 import { InfoCard } from './InfoCard'
 import { LeaveDialog } from './LeaveDialog'
 import { type MembersText, membersText } from './members-text'
-import { NotesCard } from './NotesCard'
 import { RestrictDialog } from './RestrictDialog'
 import { RestrictionsCard } from './RestrictionsCard'
 import { monthsKept, STATUS_TONES } from './words'
@@ -66,7 +65,7 @@ export function MemberScreen({
   const { data, error, refetch } = useQuery(memberQuery(id))
 
   if (error instanceof ContentRequestError && error.status === 404) {
-    return <MissingMember listAddress={listAddress} words={words} />
+    return <MissingRecord listAddress={listAddress} text={words.missing} />
   }
   if (!data) {
     return (
@@ -106,39 +105,6 @@ export function MemberScreen({
       text={text}
       words={words}
     />
-  )
-}
-
-/** Figma: 294:179204. */
-function MissingMember({
-  listAddress,
-  words,
-}: {
-  listAddress: string
-  words: DetailText
-}) {
-  const router = useRouter()
-  usePageTitle(words.missing.title)
-  return (
-    <VStack
-      alignItems="center"
-      gap="16px"
-      pb={['140px', '168px']}
-      pt={['140px', '152px']}
-      px={['16px', '24px', '40px']}
-      textAlign="center"
-    >
-      <ErrorIcon kind="missing" />
-      <Text as="h1" color="$title" m="0" typography="h1" wordBreak="keep-all">
-        {words.missing.title}
-      </Text>
-      <Text color="$caption" typography="body600" wordBreak="keep-all">
-        {words.missing.text}
-      </Text>
-      <Button onClick={() => router.push(listAddress)}>
-        {words.missing.back}
-      </Button>
-    </VStack>
   )
 }
 
@@ -342,10 +308,16 @@ function Screen({
         </VStack>
         <Box flexShrink={0} w={['100%', null, null, '400px']}>
           <NotesCard
-            detail={detail}
-            text={text}
+            about={{ memberId: id }}
+            notes={detail.notes}
+            onChange={(next) =>
+              client.setQueryData(memberQuery(id).queryKey, (now) =>
+                now ? { ...now, notes: next(now.notes) } : now,
+              )
+            }
+            people={detail.people}
+            request={request}
             timeZone={timeZone}
-            words={words}
           />
         </Box>
       </Flex>
