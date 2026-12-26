@@ -318,6 +318,7 @@ export function MemberList({
       )}
       {asking === 'export' && (
         <ExportDialog
+          amount={data && !isPlaceholderData ? text.amount(total) : undefined}
           note={text.exportNote}
           onClose={() => setAsking(undefined)}
           onExport={download}

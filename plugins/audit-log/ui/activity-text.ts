@@ -2,8 +2,18 @@ import type { Locale } from '@/lib/locale'
 
 import type { AuditAction, RecordKind } from './api'
 
+const records = (count: number) =>
+  `${count.toLocaleString()} ${count === 1 ? 'record' : 'records'}`
+
 const TEXT = {
   en: {
+    amounts: {
+      access: (count: number) =>
+        `${count.toLocaleString()} ${count === 1 ? 'visit' : 'visits'}`,
+      change: (count: number) =>
+        `${count.toLocaleString()} ${count === 1 ? 'change' : 'changes'} of settings and accounts`,
+      personal: (count: number) => `${records(count)} of personal data`,
+    },
     action: 'Action',
     actions: {
       accountCreated: 'Account created',
@@ -49,7 +59,7 @@ const TEXT = {
     detail: 'Record',
     download: 'Download Excel',
     downloaded: (count: number) =>
-      `Downloaded the Excel file (${count} ${count === 1 ? 'record' : 'records'}).`,
+      `Downloaded the Excel file (${records(count)}).`,
     empty: 'No records in this period',
     exportNote:
       'The records tell who was where and when, so the activity log keeps the reason.',
@@ -91,6 +101,13 @@ const TEXT = {
     whatAndTarget: 'Action and target',
   },
   ko: {
+    amounts: {
+      access: (count: number) => `접속 기록 ${count.toLocaleString()}건`,
+      change: (count: number) =>
+        `설정·계정 변경 기록 ${count.toLocaleString()}건`,
+      personal: (count: number) =>
+        `개인정보 처리 기록 ${count.toLocaleString()}건`,
+    },
     action: '행위',
     actions: {
       accountCreated: '계정 만들기',
@@ -135,7 +152,8 @@ const TEXT = {
     conditions: '조건',
     detail: '기록 자세히',
     download: '엑셀 내려받기',
-    downloaded: (count: number) => `엑셀을 내려받았습니다(${count}건)`,
+    downloaded: (count: number) =>
+      `엑셀을 내려받았습니다(${count.toLocaleString()}건)`,
     empty: '이 기간에 남은 기록이 없습니다',
     exportNote:
       '누가 언제 어디서 접속했는지 들어 있어 사유를 활동 기록에 남깁니다.',

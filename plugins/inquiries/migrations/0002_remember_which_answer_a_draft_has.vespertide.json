@@ -1,0 +1,20 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/migration.schema.json",
+  "actions": [
+    {
+      "column": {
+        "comment": "ID of the failed answer whose text the draft has. Null for another answer",
+        "name": "draft_for",
+        "nullable": true,
+        "type": "text"
+      },
+      "fill_with": null,
+      "table": "entries",
+      "type": "add_column"
+    }
+  ],
+  "comment": "remember which answer a draft has",
+  "created_at": "2026-12-26T00:48:25Z",
+  "id": "632c0427-030a-4b22-907e-7a5b4c9f8691",
+  "version": 2
+}

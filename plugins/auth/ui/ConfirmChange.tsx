@@ -5,6 +5,7 @@ import { Text, VStack } from '@devup-ui/react'
 import { Alert } from '@/components/common/Alert'
 import { Button } from '@/components/common/Button'
 import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import { parts } from '@/plugin-parts/account'
 
 import type { Administrator, Role } from './administrators-api'
 import type { AdministratorsText } from './administrators-text'
@@ -73,9 +74,14 @@ export function ConfirmChange({
           </>
         )}
         {kind === 'delete' && (
-          <Text color="$caption" typography="caption">
-            {text.delete.note}
-          </Text>
+          <>
+            {Object.entries(parts).map(([plugin, { DeleteNote }]) => (
+              <DeleteNote key={plugin} username={username} />
+            ))}
+            <Text color="$caption" typography="caption">
+              {text.delete.note}
+            </Text>
+          </>
         )}
       </VStack>
       <ModalActions>

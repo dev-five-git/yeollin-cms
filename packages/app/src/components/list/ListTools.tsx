@@ -36,6 +36,7 @@ export function ListTools({
   forSearch = false,
   onChange,
   onSearch,
+  only,
   placeholder,
   search,
 }: {
@@ -54,6 +55,11 @@ export function ListTools({
   forSearch?: boolean
   onChange: (values: Record<string, string>) => void
   onSearch: (search: string) => void
+  /**
+   * What another page has narrowed the list to, such as one person. There is no filter for it,
+   * so the page always says so, and it only goes with all the others.
+   */
+  only?: { id: string; label: string }
   placeholder: string
   search: string
 }) {
@@ -69,7 +75,7 @@ export function ListTools({
       : [],
   )
   // Without filters, the box itself shows the only condition.
-  const conditions = filters.length
+  const others = filters.length
     ? [
         ...(search && !forSearch ? [`"${search}"`] : []),
         ...chosen,
@@ -77,7 +83,9 @@ export function ListTools({
       ]
     : []
   const leads = filters.some(({ leading }) => leading)
+  const searchWidth = forSearch ? 480 : leads || dense || before ? 280 : 320
   const clearable =
+    Boolean(only) ||
     (Boolean(search) && !forSearch) ||
     Boolean(days?.from) ||
     filters.some(({ leading, value }) => value && !leading)
@@ -151,21 +159,13 @@ export function ListTools({
           ]}
           gap={['8px', '12px']}
           minW="0"
-          styleVars={{ boxes: `${320 + filters.length * 152}px` }}
+          styleVars={{
+            boxes: `${searchWidth + filters.length * 152}px`,
+            search: `${searchWidth}px`,
+          }}
         >
           {selects(true)}
-          <Box
-            as="search"
-            flex={[
-              '1',
-              forSearch
-                ? '0 1 480px'
-                : leads || dense || before
-                  ? '0 1 280px'
-                  : '0 1 320px',
-            ]}
-            minW="0"
-          >
+          <Box as="search" flex={['1', '0 1 var(--search)']} minW="0">
             <SearchBox
               key={box}
               focused={forSearch && !search}
@@ -202,20 +202,27 @@ export function ListTools({
           </Box>
         )}
       </Flex>
-      {conditions.length > 0 && (
+      {(only || others.length > 0) && (
         <Flex
           alignItems="center"
-          display={['flex', 'none']}
+          display={['flex', only ? 'flex' : 'none']}
           gap="12px"
           minH="24px"
         >
           <Text
             color="$text"
-            flex="1"
+            flex={['1', '0 1 auto']}
+            minW="0"
             overflowWrap="anywhere"
             typography="body"
           >
-            {conditions.join(' · ')}
+            {only?.label}
+            {others.length > 0 && (
+              // Where there is more room, their boxes show them.
+              <Box as="span" display={['inline', 'none']}>
+                {(only ? ' · ' : '') + others.join(' · ')}
+              </Box>
+            )}
           </Text>
           {clearable && (
             <Box
@@ -232,7 +239,12 @@ export function ListTools({
                   return
                 }
                 setBox(box + 1)
-                onChange({ ...clearedFilters(filters), ...noDays, search: '' })
+                onChange({
+                  ...clearedFilters(filters),
+                  ...noDays,
+                  ...(only && { [only.id]: '' }),
+                  search: '',
+                })
               }}
               p="12px"
               type="button"

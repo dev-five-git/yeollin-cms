@@ -1014,12 +1014,14 @@ async fn write_manifests(
 
 /// Files in the `ui/` of a plugin that other screens use, and the type of the export
 /// with the same name. `packages/app/src/lib/plugin-parts.ts` tells what they are for.
-const PLUGIN_PARTS: [(&str, &str); 6] = [
+const PLUGIN_PARTS: [(&str, &str); 8] = [
+    ("account", "PluginAccount"),
     ("activity", "PluginActivity"),
     ("consent", "PluginConsent"),
     ("demo", "PluginDemo"),
     ("home", "PluginHome"),
     ("images", "ImageLibrary"),
+    ("member", "PluginMember"),
     ("menu", "PluginMenu"),
 ];
 

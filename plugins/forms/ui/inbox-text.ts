@@ -2,8 +2,12 @@ import type { Locale } from '@/lib/locale'
 
 import type { AnswerValue, FieldKind } from './api'
 
+const responses = (count: number) =>
+  `${count.toLocaleString()} ${count === 1 ? 'response' : 'responses'}`
+
 const TEXT = {
   en: {
+    amount: responses,
     agreed: 'Agreed',
     allForms: 'All forms',
     answers: 'Answers',
@@ -19,7 +23,7 @@ const TEXT = {
     disagreed: 'Did not agree',
     download: 'Download Excel',
     downloaded: (count: number) =>
-      `Downloaded the Excel file (${count} ${count === 1 ? 'response' : 'responses'}).`,
+      `Downloaded the Excel file (${responses(count)}).`,
     empty: 'No responses yet',
     failed: 'Could not load the response',
     file: (name: string) => `Download ${name}`,
@@ -47,6 +51,7 @@ const TEXT = {
     undone: 'This cannot be undone.',
   },
   ko: {
+    amount: (count: number) => `응답 ${count.toLocaleString()}건`,
     agreed: '동의함',
     allForms: '모든 폼',
     answers: '응답 내용',
@@ -61,7 +66,8 @@ const TEXT = {
     deleteTitle: '응답을 삭제할까요?',
     disagreed: '동의 안 함',
     download: '엑셀 내려받기',
-    downloaded: (count: number) => `엑셀을 내려받았습니다(${count}건)`,
+    downloaded: (count: number) =>
+      `엑셀을 내려받았습니다(${count.toLocaleString()}건)`,
     empty: '아직 받은 응답이 없습니다',
     failed: '응답을 불러오지 못했습니다',
     file: (name: string) => `${name} 내려받기`,

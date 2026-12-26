@@ -3,8 +3,10 @@ import type { Locale } from '@/lib/locale'
 
 const TEXT = {
   en: {
+    amount: (what: string) => `This downloads ${what}.`,
     cancel: 'Cancel',
     confirm: 'Download',
+    counting: 'Counting…',
     detail: 'Details',
     detailMissing: 'Write the details.',
     detailNote: 'Leave out names, phone numbers, and emails.',
@@ -24,8 +26,10 @@ const TEXT = {
     unchosen: 'Choose a reason',
   },
   ko: {
+    amount: (what: string) => `${what}을 내려받습니다.`,
     cancel: '취소',
     confirm: '내려받기',
+    counting: '건수를 세고 있습니다.',
     detail: '자세한 사유',
     detailMissing: '자세한 사유를 입력하세요.',
     detailNote: '이름이나 연락처는 적지 마세요.',

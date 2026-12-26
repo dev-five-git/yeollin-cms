@@ -1,4 +1,4 @@
-import { isEmail } from '@/lib/email'
+import { addressesIn, isEmail } from '@/lib/email'
 
 import type { FieldKind, Form, FormChanges, FormField, FormPeriod } from './api'
 
@@ -123,19 +123,6 @@ const clean = (field: FormField): FormField => ({
   placeholder: (takesHint(field.kind) && field.placeholder?.trim()) || null,
   required: field.required,
 })
-
-/** The addresses that someone has written, each of them once. */
-export const addressesIn = (notify: string) => {
-  // People also paste them with commas in between.
-  const written = notify.split(/[\n,;]/).map((address) => address.trim())
-  return written.filter(
-    (address, at) =>
-      address &&
-      written.findIndex(
-        (other) => other.toLowerCase() === address.toLowerCase(),
-      ) === at,
-  )
-}
 
 export const changesOf = (
   draft: FormDraft,

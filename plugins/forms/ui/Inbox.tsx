@@ -652,7 +652,11 @@ function Responses() {
         </Grid>
       </VStack>
       {asking && (
-        <ExportDialog onClose={() => setAsking(false)} onExport={download} />
+        <ExportDialog
+          amount={data && !isPlaceholderData ? text.amount(total) : undefined}
+          onClose={() => setAsking(false)}
+          onExport={download}
+        />
       )}
     </PageBody>
   )

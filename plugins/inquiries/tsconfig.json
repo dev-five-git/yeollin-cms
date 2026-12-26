@@ -2,7 +2,7 @@
   "extends": "../../packages/app/tsconfig.json",
   "compilerOptions": {
     "paths": {
-      "@/plugins/forms/*": ["./ui/*"],
+      "@/plugins/inquiries/*": ["./ui/*"],
       "@/*": ["../../packages/app/src/*"]
     },
     "noEmit": true

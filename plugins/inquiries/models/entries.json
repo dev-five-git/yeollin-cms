@@ -100,6 +100,12 @@
       "comment": "Counts every change of the draft, also when it goes"
     },
     {
+      "name": "draft_for",
+      "type": "text",
+      "nullable": true,
+      "comment": "ID of the failed answer whose text the draft has. Null for another answer"
+    },
+    {
       "name": "keeps_months",
       "type": "integer",
       "nullable": true,

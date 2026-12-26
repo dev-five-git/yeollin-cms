@@ -9,9 +9,27 @@ An inquiry has a name and an email, so everyone has to agree first. A new site h
 from the beginning, with the period after which inquiries are erased. That text follows the period
 until you write one of your own. From then on, change it yourself whenever you change the period.
 
-The default language always has both the short text and the details. A language that lacks one of
-them shows both in the default language. Until someone writes a text, people who do not read Korean
-see the first one in English. Each inquiry keeps the texts that the person agreed to.
+You can write one language and leave the others. A language that lacks the short text or the details
+shows both in the default language. As long as nobody has written that one, it shows the first text,
+which is in English for people who do not read Korean. Once you have written the text of the default
+language, it needs both parts. Each inquiry keeps the texts that the person agreed to.
+
+## Answers
+
+An answer goes out as a mail with the title of the inquiry, and without what the person wrote: with
+a wrong address someone else reads it. The inquiry is done then. You can also save an answer and
+send it later. All administrators see the same one.
+
+- **Someone else was faster:** if another administrator has sent an answer in the meantime, yours
+  is not sent. You see the other one first, and what you wrote stays.
+- **The mail does not arrive:** the inquiry is open again, and the text is back in the editor. If
+  you have written another answer since then, it follows the one that failed. Nothing goes out
+  until you send it.
+- **An earlier one failed:** you can send it again as it was, below its text. What you have saved
+  stays, and so does the state of the inquiry as long as the last answer has not gone out either.
+
+The history of mails has them as well. A mail that failed can go out again from there for 7 days,
+and from the inquiry as long as that stays.
 
 ## How long inquiries stay
 

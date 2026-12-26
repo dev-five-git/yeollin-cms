@@ -155,6 +155,8 @@ export type PluginDemo = (server: DemoServer) => DemoAnswers
 
 /** A kind of mail that a plugin sends, with what it says at first. */
 export interface DemoMail {
+  /** What the history says of those that people send again on a page of the plugin. */
+  againAt?: Record<'possible' | 'replaced', Record<Locale, string>>
   first: Record<Locale, { body: string; title: string }>
   id: string
   /** Everyone gets it in the default language. */
@@ -162,6 +164,8 @@ export interface DemoMail {
   name: Record<Locale, string>
   /** Who gets it and when. */
   note: Record<Locale, string>
+  /** Those in the history that belong to what the plugin has. */
+  sent?: () => DemoSentMail[]
   /** What is different in every mail. */
   values: {
     example: Record<Locale, string>
@@ -169,6 +173,21 @@ export interface DemoMail {
     name: Record<Locale, string>
     needed: boolean
   }[]
+}
+
+export interface DemoSentMail {
+  /** Sends the same mail once more. */
+  again: () => void
+  attempts: number
+  createdAt: string
+  id: string
+  /** Where someone can send it with another text. */
+  page: string
+  /** Why it failed, as the server calls it. */
+  reason: string | null
+  /** The whole address. */
+  recipient: string
+  status: 'failed' | 'replaced' | 'sending' | 'sent'
 }
 
 export interface DemoAnswers {
@@ -351,4 +370,18 @@ export interface ImagePickerProps {
   onPick: (image: { alt: string; src: string }) => void
   /** Start with the description of the library, for the default language. */
   suggestAlt: boolean
+}
+
+/** `ui/member.tsx`: what a plugin has of a member, on the page about them. */
+export interface PluginMember {
+  /** At the end of the page. Nothing if there is nothing to show. */
+  Card: ComponentType<{ memberId: string }>
+  /** What does not go together with the membership, in a sentence. */
+  stays: Record<Locale, string>
+}
+
+/** `ui/account.tsx`: what a plugin has to do with an administrator. */
+export interface PluginAccount {
+  /** What happens to it when the account is deleted. Nothing if nothing does. */
+  DeleteNote: ComponentType<{ username: string }>
 }

@@ -182,16 +182,7 @@ mod tests {
     use sea_orm::Set;
 
     use super::*;
-    use crate::routes::tests::Site;
-
-    /// Whoever sends their own ID as the token.
-    fn visitors() -> Extension<Visitors> {
-        Extension(Visitors::new(Some(|_, headers| {
-            Box::pin(async move {
-                Ok(headers.get("authorization").map(|own| own.to_str().unwrap().to_string()))
-            })
-        })))
-    }
+    use crate::routes::tests::{visitors, Site};
 
     async fn mine(site: &Site, who: Option<&str>, visitors: Extension<Visitors>) -> Result<OwnInquiriesResponse, PluginError> {
         let mut headers = HeaderMap::new();

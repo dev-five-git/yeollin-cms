@@ -1,0 +1,46 @@
+import type { Locale } from '@/lib/locale'
+
+const TEXT = {
+  en: {
+    add: 'Add a note',
+    addFailed: 'Could not add the note. Try again.',
+    cancel: 'Cancel',
+    delete: 'Delete',
+    deleted: 'Deleted the note.',
+    deleteFailed: 'Could not delete the note. Try again.',
+    deleteText: 'This cannot be undone.',
+    deleteTitle: 'Delete this note?',
+    edit: 'Edit',
+    edited: 'edited',
+    empty: 'There are no notes.',
+    example: 'Write a note',
+    goneAccount: 'Deleted account',
+    label: 'Note',
+    missing: 'Enter a note.',
+    save: 'Save',
+    saveFailed: 'Could not save the note. Try again.',
+    title: 'Notes',
+  },
+  ko: {
+    add: '메모 남기기',
+    addFailed: '메모를 남기지 못했습니다. 다시 시도해 주세요.',
+    cancel: '취소',
+    delete: '삭제',
+    deleted: '메모를 삭제했습니다.',
+    deleteFailed: '메모를 삭제하지 못했습니다. 다시 시도해 주세요.',
+    deleteText: '삭제하면 되돌릴 수 없습니다.',
+    deleteTitle: '메모를 삭제할까요?',
+    edit: '수정',
+    edited: '수정함',
+    empty: '메모가 없습니다.',
+    example: '메모를 남기세요',
+    goneAccount: '지운 계정',
+    label: '메모',
+    missing: '메모를 입력하세요.',
+    save: '저장',
+    saveFailed: '메모를 저장하지 못했습니다. 다시 시도해 주세요.',
+    title: '처리 메모',
+  },
+}
+
+export const notesText = (locale: Locale) => TEXT[locale]

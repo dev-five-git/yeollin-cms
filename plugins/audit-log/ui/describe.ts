@@ -95,12 +95,20 @@ function configured(
   locale: Locale,
 ): Described {
   const wordsOf = ({ key }: SettingChange) => words(key) ?? { label: key }
-  const notes = changes.flatMap(
-    (change) =>
-      wordsOf(change).notes?.(change) ?? [
-        settingNote(change, wordsOf(change), locale),
-      ],
-  )
+  const notes = changes
+    .flatMap(
+      (change) =>
+        wordsOf(change).notes?.(change) ?? [
+          settingNote(change, wordsOf(change), locale),
+        ],
+    )
+    // Several parts of a setting may have the same words.
+    .filter(
+      ({ label, value }, index, all) =>
+        all.findIndex(
+          (note) => note.label === label && note.value === value,
+        ) === index,
+    )
   const [only] = notes
   return on(
     kind,
