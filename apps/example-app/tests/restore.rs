@@ -19,6 +19,7 @@ struct Site {
     server: Option<(Child, String)>,
     /// Of the backups, if someone has chosen one.
     disk: Option<PathBuf>,
+    secret: &'static str,
 }
 
 impl Site {
@@ -27,7 +28,7 @@ impl Site {
     }
 
     async fn with(disk: Option<PathBuf>) -> Self {
-        let mut site = Self { folder: TempDir::new().unwrap(), server: None, disk };
+        let mut site = Self { folder: TempDir::new().unwrap(), server: None, disk, secret: SECRET };
         site.start().await;
         site
     }
@@ -35,7 +36,7 @@ impl Site {
     /// The server, or one of its commands.
     fn program(&self) -> Command {
         let mut program = Command::new(env!("CARGO_BIN_EXE_example-app"));
-        program.current_dir(self.folder.path()).env("JWT_SECRET", SECRET).env("NO_COLOR", "1");
+        program.current_dir(self.folder.path()).env("JWT_SECRET", self.secret).env("NO_COLOR", "1");
         if let Some(disk) = &self.disk {
             program.env("YEOLLIN_BACKUP_DIR", disk);
         }
@@ -482,4 +483,46 @@ async fn there_is_a_backup_after_every_night() {
     site.done("PATCH", "/api/backup/settings", &token, off).await;
     let off = site.done("GET", "/api/backup", &token, Value::Null).await;
     assert_eq!(off["failed"], Value::Null, "nobody has to know what is off");
+}
+
+/// Someone has lost the old key, and gets the site back all the same.
+#[tokio::test]
+async fn a_server_with_another_key_tells_what_stops_working() {
+    let mut site = Site::new().await;
+    let token = site.sign_in().await;
+    site.done("POST", PAGE, &token, page("소개")).await;
+    let backup = site.back_up().await;
+    site.stop().await;
+    site.secret = "another-secret-of-at-least-32-bytes-for-this-test";
+    site.start().await;
+    let token = site.sign_in().await;
+
+    let restore = format!("/api/backup/restores/{}", backup.id);
+    let outlook =
+        site.done("POST", &format!("{restore}/check"), &token, Value::Null).await;
+    assert_eq!((&outlook["state"], &outlook["otherKey"]), (&json!("ready"), &json!(true)));
+    let told: Vec<_> = outlook["withoutKey"].as_array().unwrap().iter().collect();
+    let begins = ["간편 가입", "메일이", "웹훅이", "관리자는"];
+    assert_eq!(told.len(), begins.len());
+    for (told, begin) in told.iter().zip(begins) {
+        assert!(told["ko"].as_str().unwrap().starts_with(begin), "{told}");
+    }
+    let said = site.command(&["backup", "restore", &backup.id]).await.unwrap();
+    assert!(said.contains("JWT_SECRET is not the one of that time"), "{said}");
+
+    site.done("POST", &restore, &token, Value::Null).await;
+    let (_, base) = site.server.as_ref().unwrap();
+    let client = reqwest::Client::new();
+    let mut last = 0;
+    for _ in 0..240 {
+        let asked = client.get(format!("{base}/api/backup")).bearer_auth(&token).send().await;
+        last = asked.map(|answer| answer.status().as_u16()).unwrap_or_default();
+        if last == 401 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(last, 401, "{}", site.log());
+    let token = site.sign_in().await;
+    assert_eq!(site.done("GET", PAGE, &token, Value::Null).await["total"], 1);
 }
