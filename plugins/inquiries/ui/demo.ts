@@ -77,11 +77,11 @@ export const demo: PluginDemo = (server) => {
     const response = await fetch(`/api/members/accounts/${id}`)
     if (!response.ok) return null
     const { member } = (await response.json()) as {
-      member: { email: null | string; username: null | string }
+      member: Record<'email' | 'name' | 'username', null | string>
     }
     return {
       email: member.email,
-      name: member.username ?? member.email ?? id,
+      name: member.username ?? (member.name && maskedName(member.name)),
       page: `/members?id=${id}`,
     }
   }
@@ -177,13 +177,16 @@ export const demo: PluginDemo = (server) => {
     })
     if (!response.ok) return { hasMembers: false, member: null }
     const { members } = (await response.json()) as {
-      members: { id: string; username: null | string }[]
+      members: { id: string; name: null | string; username: null | string }[]
     }
     const [found] = members
     return {
       hasMembers: true,
       member: found
-        ? { name: found.username ?? email, page: `/members?id=${found.id}` }
+        ? {
+            name: found.username ?? (found.name && maskedName(found.name)),
+            page: `/members?id=${found.id}`,
+          }
         : null,
     }
   }

@@ -55,7 +55,8 @@ export const NO_CONDITIONS: InquiryConditions = {
 
 /** A member of the site, with the page about them. */
 export interface InquiryMember {
-  name: string
+  /** The username, or else the name without its middle. */
+  name: null | string
   page: string
 }
 

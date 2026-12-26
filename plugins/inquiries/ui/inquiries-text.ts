@@ -45,7 +45,9 @@ const TEXT = {
     menu: 'More',
     nobody: 'Nobody',
     none: 'No inquiries match the filters',
-    ofMember: (name: string) => `Member ${name}`.trim(),
+    /** Without anything while it loads. */
+    ofMember: (name?: null | string) =>
+      name === null ? 'Member without a name' : `Member ${name ?? ''}`.trim(),
     search: 'Title or person',
     states: {
       done: 'Done',
@@ -90,7 +92,8 @@ const TEXT = {
     menu: '더 보기',
     nobody: '담당자 없음',
     none: '조건에 맞는 문의가 없습니다',
-    ofMember: (name: string) => `회원 ${name}`.trim(),
+    ofMember: (name?: null | string) =>
+      `회원 ${name === null ? '이름 없음' : (name ?? '')}`.trim(),
     search: '제목·문의자로 검색',
     states: {
       done: '완료',

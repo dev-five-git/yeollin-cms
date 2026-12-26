@@ -14,7 +14,7 @@ use sea_orm::{
 };
 use sha2::{Digest, Sha256};
 use yeollin_auth::{hash_password, verify_password};
-use yeollin_plugin::{PluginError, PluginResult, ShownVisitor, VisitorBook};
+use yeollin_plugin::{masked_name, PluginError, PluginResult, ShownVisitor, VisitorBook};
 
 use crate::{
     leaving::restriction_of,
@@ -197,8 +197,7 @@ fn show_visitor<'a>(
         let found = accounts::Entity::find_by_id(id).one(db).await?;
         Ok(found.map(|own| ShownVisitor {
             page: format!("/members?id={}", own.id),
-            // Whoever came from another service may have told neither.
-            name: own.username.or(own.email).or(own.name).unwrap_or(own.id),
+            name: own.username.or_else(|| own.name.as_deref().map(masked_name)),
         }))
     })
 }
@@ -307,16 +306,16 @@ mod tests {
     }
 
     #[rstest]
-    #[case::username(Some("sky1004"), Some("sky@example.com"), Some("김하늘"), "sky1004")]
-    #[case::email(None, Some("sky@example.com"), Some("김하늘"), "sky@example.com")]
-    #[case::name(None, None, Some("김하늘"), "김하늘")]
-    #[case::nothing(None, None, None, "sky")]
+    #[case::username(Some("sky1004"), Some("sky@example.com"), Some("김하늘"), Some("sky1004"))]
+    #[case::name(None, Some("sky@example.com"), Some("김하늘"), Some("김*늘"))]
+    #[case::only_an_address(None, Some("sky@example.com"), None, None)]
+    #[case::nothing(None, None, None, None)]
     #[tokio::test]
     async fn administrators_see_whom_an_id_belongs_to(
         #[case] username: Option<&str>,
         #[case] email: Option<&str>,
         #[case] name: Option<&str>,
-        #[case] expected: &str,
+        #[case] expected: Option<&str>,
     ) {
         let db = site().await;
         let own = accounts::ActiveModel {
@@ -328,7 +327,7 @@ mod tests {
         let one = accounts::Entity::update_many().set(own).filter(accounts::Column::Id.eq("sky"));
         one.exec(&db).await.unwrap();
         let shown = show_visitor(&db, "sky").await.unwrap().unwrap();
-        assert_eq!((shown.name.as_str(), shown.page.as_str()), (expected, "/members?id=sky"));
+        assert_eq!((shown.name.as_deref(), shown.page.as_str()), (expected, "/members?id=sky"));
         assert_eq!(show_visitor(&db, "nobody").await.unwrap(), None);
     }
 

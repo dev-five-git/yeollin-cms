@@ -114,7 +114,12 @@ const TEXT = {
         title: 'Answers cannot be sent yet',
       },
     },
-    member: { label: 'Member', none: 'No member', open: 'Open member' },
+    member: {
+      label: 'Member',
+      nameless: 'No name',
+      none: 'No member',
+      open: 'Open member',
+    },
     menuOf: (title: string) => `More for ${title}`,
     missing: {
       back: 'To the inquiries',
@@ -238,7 +243,12 @@ const TEXT = {
         title: '아직 답변을 보낼 수 없습니다',
       },
     },
-    member: { label: '회원', none: '회원 아님', open: '회원 보기' },
+    member: {
+      label: '회원',
+      nameless: '이름 없음',
+      none: '회원 아님',
+      open: '회원 보기',
+    },
     menuOf: (title: string) => `${title} 더 보기`,
     missing: {
       back: '문의 목록으로',

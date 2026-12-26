@@ -161,8 +161,8 @@ pub struct InquiryDraft {
 #[derive(Debug, PartialEq, Eq, Serialize, Schema)]
 #[serde(rename_all = "camelCase")]
 pub struct InquiryMember {
-    /// What administrators know the person by, such as the username.
-    pub name: String,
+    /// The username, or else the name without its middle. Nothing if there is neither.
+    pub name: Option<String>,
     /// Address of the person in the admin.
     pub page: String,
 }
@@ -438,7 +438,7 @@ pub(crate) mod tests {
             show: |_, id| {
                 Box::pin(async move {
                     Ok((id != "gone").then(|| ShownVisitor {
-                        name: format!("{id}1004"),
+                        name: (id != "nameless").then(|| format!("{id}1004")),
                         page: format!("/members?id={id}"),
                     }))
                 })
@@ -554,13 +554,14 @@ pub(crate) mod tests {
     }
 
     #[rstest]
-    #[case::member(Some("sky"), Some(("sky1004", "/members?id=sky")))]
+    #[case::member(Some("sky"), Some((Some("sky1004"), "/members?id=sky")))]
+    #[case::without_a_name(Some("nameless"), Some((None, "/members?id=nameless")))]
     #[case::someone_who_is_gone(Some("gone"), None)]
     #[case::visitor(None, None)]
     #[tokio::test]
     async fn members_who_ask_have_a_page(
         #[case] member: Option<&str>,
-        #[case] expected: Option<(&str, &str)>,
+        #[case] expected: Option<(Option<&str>, &str)>,
     ) {
         let site = Site::new().await;
         let own = entries::ActiveModel {
@@ -570,7 +571,7 @@ pub(crate) mod tests {
         let one = entries::Entity::update_many().set(own).filter(entries::Column::Id.eq("group"));
         one.exec(site.db()).await.unwrap();
         let detail = site.open("group").await.unwrap();
-        let shown = detail.member.as_ref().map(|own| (own.name.as_str(), own.page.as_str()));
+        let shown = detail.member.as_ref().map(|own| (own.name.as_deref(), own.page.as_str()));
         assert_eq!((shown, detail.has_members), (expected, true));
     }
 

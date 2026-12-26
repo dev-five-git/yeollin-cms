@@ -202,7 +202,7 @@ export function InquiryList({
                     options: [
                       { label: text.everyMember, value: '' },
                       {
-                        label: text.ofMember(data?.member?.name ?? ''),
+                        label: text.ofMember(data?.member?.name),
                         value: member,
                       },
                     ],

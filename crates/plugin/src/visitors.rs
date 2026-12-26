@@ -31,8 +31,9 @@ pub type ShowVisitor = for<'a> fn(
 /// A visitor on the screens of other plugins.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ShownVisitor {
-    /// What administrators know the person by, such as the username.
-    pub name: String,
+    /// The username, or else the name without its middle. Nothing if there is neither. It is on
+    /// screens that do not show how to reach the person, so it is never an address.
+    pub name: Option<String>,
     /// Address of the person in the admin, such as `/members?id=…`.
     pub page: String,
 }

@@ -52,7 +52,9 @@ export function PersonCard({
               </Link>
             ),
             label: text.member.label,
-            value: member?.name ?? text.member.none,
+            value: member
+              ? (member.name ?? text.member.nameless)
+              : text.member.none,
           },
         ]
       : []),

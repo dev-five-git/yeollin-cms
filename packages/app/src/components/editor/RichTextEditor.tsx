@@ -196,24 +196,18 @@ export function RichTextEditor({
               .insertContent({ text: words, type: 'text' })
               .run(),
         ),
-      prepend: (html) => {
-        if (!editor) return
-        const { isFocused } = editor
-        const goOn = () => {
-          editor
-            .chain()
-            // Nobody wrote it here, so nobody takes it back with an undo.
-            .setMeta('addToHistory', false)
-            .insertContentAt(0, html, {
-              parseOptions: { preserveWhitespace: true },
-              updateSelection: false,
-            })
-            .run()
-          if (isFocused) editor.commands.focus()
-        }
-        if (isFocused) finishSyllable(goOn)
-        else goOn()
-      },
+      // The keyboard only knows the line that people are in. With the focus gone for a
+      // moment, it would begin another syllable in the middle of one.
+      prepend: (html) =>
+        editor
+          ?.chain()
+          // Nobody wrote it here, so nobody takes it back with an undo.
+          .setMeta('addToHistory', false)
+          .insertContentAt(0, html, {
+            parseOptions: { preserveWhitespace: true },
+            updateSelection: false,
+          })
+          .run(),
     }),
     [editor],
   )
