@@ -25,6 +25,12 @@ yeollin_plugin::yeollin_plugin! {
     title_ko: "백업·복원",
     description: "Makes backups of the database and the files, and goes back to one.",
     description_ko: "DB와 올린 파일을 함께 백업하고, 백업한 때로 되돌립니다.",
+    set_up: [
+        yeollin_plugin::SetUpStep::optional(
+            "Set `YEOLLIN_BACKUP_DIR` on the server to a folder on another disk. Backups are on the disk of the site before that.",
+            "서버의 `YEOLLIN_BACKUP_DIR`에 다른 디스크의 폴더를 적습니다. 그 전에는 백업이 사이트와 같은 디스크에 있습니다.",
+        ),
+    ],
     runtime_storage: true,
     personal_data: true,
     widgets: [widgets::failed_backups()],

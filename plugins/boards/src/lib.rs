@@ -29,6 +29,13 @@ yeollin_plugin::yeollin_plugin! {
     title_ko: "게시판",
     description: "Makes boards such as notices, and sets what their posts can have.",
     description_ko: "공지사항 같은 게시판을 만들고, 글에 쓸 기능을 정합니다.",
+    set_up: [
+        yeollin_plugin::SetUpStep::required(
+            "Make a board. Posts go into one.",
+            "게시판을 만듭니다. 글은 게시판 안에 씁니다.",
+        )
+        .at("/boards/settings"),
+    ],
     public_api_routes: ["/public", "/public/posts", "/public/post", "/public/file"],
     runtime_storage: true,
     request_body_limit: REQUEST_BODY_BYTES,

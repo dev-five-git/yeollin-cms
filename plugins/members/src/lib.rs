@@ -37,6 +37,18 @@ yeollin_plugin::yeollin_plugin! {
     title_ko: "회원",
     description: "Lets people join your site, and sign in.",
     description_ko: "방문자가 사이트에 가입하고 로그인하게 합니다.",
+    set_up: [
+        yeollin_plugin::SetUpStep::required(
+            "Choose how people join. A password needs the page of your site where people choose another one, and other services need their keys and the pages to come back to.",
+            "가입 방법을 정합니다. 비밀번호로 가입하려면 사이트의 비밀번호 재설정 화면 주소가, 간편 가입은 업체의 키와 돌아갈 주소가 필요합니다.",
+        )
+        .at("/members/settings"),
+        yeollin_plugin::SetUpStep::optional(
+            "Put the terms and the privacy policy in force. Nobody is asked to agree before that.",
+            "약관과 개인정보 처리방침을 시행합니다. 그 전에는 가입할 때 동의를 묻지 않습니다.",
+        )
+        .at("/policies"),
+    ],
     settings: MemberSettings,
     settings_check: settings::check,
     public_api_routes: [

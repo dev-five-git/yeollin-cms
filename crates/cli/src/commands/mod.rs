@@ -3,6 +3,7 @@
 use tokio::process::Command;
 
 pub mod build;
+pub mod catalog;
 pub mod dev;
 pub mod init;
 mod install;

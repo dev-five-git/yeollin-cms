@@ -21,6 +21,13 @@ yeollin_plugin::yeollin_plugin! {
     title_ko: "개인정보 파기",
     description: "Chooses how long personal data stays, and shows what was erased.",
     description_ko: "개인정보의 보관 기간을 정하고, 파기 예정과 내역을 보여 줍니다.",
+    set_up: [
+        yeollin_plugin::SetUpStep::optional(
+            "Choose how long each kind of personal data stays. Responses to forms stay until someone deletes them unless there is a period.",
+            "개인정보마다 보관 기간을 정합니다. 기간을 정하지 않으면 폼 응답은 지울 때까지 남습니다.",
+        )
+        .at("/disposal"),
+    ],
     personal_data: true,
     chooses_periods: true,
     carries_over: CarryOver::new(20, "the list of erased data", "파기 내역", carry_over)

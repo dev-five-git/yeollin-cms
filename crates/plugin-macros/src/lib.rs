@@ -687,6 +687,8 @@ struct PluginDef {
     subscribers: Vec<Expr>,
     public_api_routes: Vec<LitStr>,
     needs: Vec<LitStr>,
+    /// What to do before the plugin works.
+    set_up: Vec<Expr>,
     runtime_storage: bool,
     request_body_limit: Option<Expr>,
     redirect_resolver: Option<Expr>,
@@ -743,6 +745,7 @@ impl Parse for PluginDef {
         let mut subscribers = vec![];
         let mut public_api_routes = vec![];
         let mut needs = vec![];
+        let mut set_up = vec![];
         let mut runtime_storage = false;
         let mut request_body_limit = None;
         let mut redirect_resolver = None;
@@ -859,6 +862,13 @@ impl Parse for PluginDef {
                     let content;
                     bracketed!(content in input);
                     needs = Punctuated::<LitStr, Token![,]>::parse_terminated(&content)?
+                        .into_iter()
+                        .collect();
+                }
+                "set_up" => {
+                    let content;
+                    bracketed!(content in input);
+                    set_up = Punctuated::<Expr, Token![,]>::parse_terminated(&content)?
                         .into_iter()
                         .collect();
                 }
@@ -1022,6 +1032,7 @@ impl Parse for PluginDef {
             subscribers,
             public_api_routes,
             needs,
+            set_up,
             runtime_storage,
             request_body_limit,
             redirect_resolver,
@@ -1490,6 +1501,9 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
     let account_setters = def.accounts.iter().map(|place| {
         quote! { .account(#place) }
     });
+    let set_up_setters = def.set_up.iter().map(|step| {
+        quote! { .set_up(#step) }
+    });
     let mail_setters = def.mails.iter().map(|template| {
         quote! { .mail_template(#template) }
     });
@@ -1595,6 +1609,7 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
                 #personal_data_setter
                 #shows_activity_setter
                 #(#needs_setters)*
+                #(#set_up_setters)*
                 .build()
         }
     };

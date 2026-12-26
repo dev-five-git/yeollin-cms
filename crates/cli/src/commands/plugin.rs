@@ -24,6 +24,8 @@ pub enum PluginCommand {
     Add(AddArgs),
     /// Report plugins that are half-registered
     Doctor(DoctorArgs),
+    /// Print what the plugins of an application do, need, and bring
+    Catalog(super::catalog::CatalogArgs),
 }
 
 #[derive(Args)]
@@ -49,6 +51,7 @@ pub async fn run(args: PluginArgs) -> Result<()> {
     match args.command {
         PluginCommand::Add(args) => add(args).await,
         PluginCommand::Doctor(args) => doctor(args).await,
+        PluginCommand::Catalog(args) => super::catalog::run(args).await,
     }
 }
 

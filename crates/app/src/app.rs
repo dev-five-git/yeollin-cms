@@ -842,6 +842,7 @@ impl YeollinAppBuilder {
                 personal_data: plugin.personal_data,
                 shows_activity: plugin.shows_activity,
                 needs: plugin.needs.iter().map(|name| name.to_string()).collect(),
+                set_up: plugin.set_up.clone(),
                 serves_images: plugin.serves_images,
                 needs_images: plugin.needs_images,
                 // Known once the menu is built below.

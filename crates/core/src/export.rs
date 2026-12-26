@@ -75,6 +75,36 @@ pub struct PluginSettingsInfo {
     pub custom_page: bool,
 }
 
+/// Something to do before a plugin works, or before it does all that it can.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Schema)]
+pub struct SetUpStep {
+    /// Whether the plugin is of no use without it.
+    pub required: bool,
+    pub text: String,
+    pub text_ko: String,
+    /// Page of the admin where people do it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<String>,
+}
+
+impl SetUpStep {
+    /// The plugin is of no use before someone has done it.
+    pub fn required(en: &str, ko: &str) -> Self {
+        Self { required: true, text: en.to_string(), text_ko: ko.to_string(), page: None }
+    }
+
+    /// Only a part of the plugin waits for it.
+    pub fn optional(en: &str, ko: &str) -> Self {
+        Self { required: false, ..Self::required(en, ko) }
+    }
+
+    #[must_use]
+    pub fn at(mut self, page: &str) -> Self {
+        self.page = Some(page.to_string());
+        self
+    }
+}
+
 /// Plugin information exposed to the CLI and the plugins API.
 #[derive(Debug, Clone, Serialize, Deserialize, Schema)]
 pub struct PluginInfo {
@@ -113,6 +143,10 @@ pub struct PluginInfo {
     #[serde(default)]
     #[schema(default = "[]")]
     pub needs: Vec<String>,
+    /// What to do before it works, in this order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schema(default = "[]")]
+    pub set_up: Vec<SetUpStep>,
     /// Whether it serves the images that content refers to.
     #[serde(default)]
     pub serves_images: bool,

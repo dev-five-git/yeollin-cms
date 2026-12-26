@@ -11,7 +11,7 @@ use std::pin::Pin;
 use yeollin_auth::{CurrentUser, SessionState};
 use yeollin_core::{
     AccountPlace, ContentCollectionRegistration, EventBus, OwnContent, Seal,
-    SettingsRegistration, SiteBackups, SubscriberRegistration,
+    SetUpStep, SettingsRegistration, SiteBackups, SubscriberRegistration,
 };
 
 /// A typed content registration paired with the concrete generated handlers.
@@ -277,6 +277,8 @@ pub struct PluginMetadata {
     pub shows_activity: bool,
     /// Names of plugins that it cannot do without.
     pub needs: Vec<&'static str>,
+    /// What to do before it works.
+    pub set_up: Vec<SetUpStep>,
 }
 
 impl PluginMetadata {
@@ -330,6 +332,7 @@ impl PluginMetadata {
             personal_data: false,
             shows_activity: false,
             needs: vec![],
+            set_up: vec![],
         }
     }
 }
@@ -383,6 +386,7 @@ pub struct PluginMetadataBuilder {
     personal_data: bool,
     shows_activity: bool,
     needs: Vec<&'static str>,
+    set_up: Vec<SetUpStep>,
 }
 
 impl PluginMetadataBuilder {
@@ -680,6 +684,12 @@ impl PluginMetadataBuilder {
         self
     }
 
+    /// Tell what to do before the plugin works. The steps come in the order of the calls.
+    pub fn set_up(mut self, step: SetUpStep) -> Self {
+        self.set_up.push(step);
+        self
+    }
+
     /// Only work in applications that also show who used the personal data.
     pub fn personal_data(mut self) -> Self {
         self.personal_data = true;
@@ -742,6 +752,7 @@ impl PluginMetadataBuilder {
             personal_data: self.personal_data,
             shows_activity: self.shows_activity,
             needs: self.needs,
+            set_up: self.set_up,
         }
     }
 }

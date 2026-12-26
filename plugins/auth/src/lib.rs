@@ -61,6 +61,13 @@ yeollin_plugin::yeollin_plugin! {
     title_ko: "관리자·보안",
     description: "Manages administrator accounts, signing in, and two-step verification.",
     description_ko: "관리자 계정, 로그인, 2단계 인증을 관리합니다.",
+    set_up: [
+        yeollin_plugin::SetUpStep::required(
+            "Make the first administrator with the key that the server writes to its log.",
+            "서버 로그에 나오는 설치 확인 키로 첫 관리자를 만듭니다.",
+        )
+        .at("/setup"),
+    ],
     always_in_menu: true,
     on_init: initialize,
     public_api_routes: ["/setup", "/setup/verify"],
