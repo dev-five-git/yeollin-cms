@@ -1269,7 +1269,7 @@ async fn refuse_newer(
     let versions = versions.collect::<Vec<_>>().join(", ");
     let has_backups = commands.iter().any(|(_, command)| command.is_on_backups());
     let back = if has_backups {
-        "run `backup restore <ID> --yes` with the backup from right before the upgrade"
+        "run `backup restore <ID>` with the backup from right before the upgrade and do what it says"
     } else {
         "put back the copy of the database and the files from right before the upgrade"
     };

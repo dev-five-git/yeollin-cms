@@ -125,7 +125,7 @@ function Heading({
   )
 }
 
-/** Figma: 36:17599, 292:156773, and 292:158563. */
+/** Figma: 36:17599, 124:182550, 292:156773, and 292:158563. */
 const KindField: PluginConsent['KindField'] = ({ id, onChange, value }) => {
   const text = TEXT[useLocale()]
   const { document } = useDocument(id)
@@ -153,6 +153,7 @@ const KindField: PluginConsent['KindField'] = ({ id, onChange, value }) => {
           onChange={onChange}
           options={ASKS.map((one) => ({ label: text.asks[one], value: one }))}
           value={chosen}
+          vertical="phone"
         />
       </VStack>
       {chosen === 'required' &&

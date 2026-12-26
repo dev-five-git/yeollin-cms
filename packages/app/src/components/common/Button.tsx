@@ -67,6 +67,18 @@ export function Button({
           dangerSecondary: '$errorDark',
         }[variant],
       }}
+      // As wide as fingers need, also with two letters. A `minW` would let buttons that share a
+      // row get narrower than their words.
+      _before={
+        size === 'sm'
+          ? {
+              content: '""',
+              display: ['block', 'none'],
+              inset: '-1px -3px',
+              pos: 'absolute',
+            }
+          : undefined
+      }
       _focusVisible={{
         boxShadow: '0 0 0 2px $containerBackground, 0 0 0 4px $primary',
         outline: 'none',
@@ -118,8 +130,7 @@ export function Button({
       gap={{ md: '8px', sm: '6px' }[size]}
       h={{ md: ['48px', '40px'], sm: ['44px', '32px'] }[size]}
       justifyContent="center"
-      // As wide as fingers need, also with two letters.
-      minW={['44px', 'auto']}
+      pos="relative"
       px={
         // The 1px transparent border counts toward the padding of borderless variants.
         {
