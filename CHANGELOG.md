@@ -39,7 +39,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Security
 
-- **A password never ends up in the address of the page.** On a slow connection, whoever signed in before the scripts of the page were there sent the username and the password as part of the address, which stays in the history of the browser and in the logs of a proxy. The same went for the setup key and for changing a password. Such a press does nothing now, and what people typed stays. If you keep access logs, look for `/signin?`, delete these lines, and have the people change their passwords.
+- **A password never ends up in the address of the page.** On a slow connection, whoever signed in before the scripts of the page were there sent the username and the password as part of the address, which stays in the history of the browser and in the logs of a proxy. The same went for the setup key and for changing a password. Such a press does nothing now, and what people typed stays. Look for `/signin?username=` and `/account?username=` in the access logs of your proxy, also in old ones that are compressed, and in the log of the server itself if it has `tower_http=debug`, as `apps/example-app` does unless you set `RUST_LOG`. If there are any, have these people change their passwords first and delete the lines afterwards. Their browsers may have the address in the history too.
 - **A changed `JWT_SECRET` no longer locks administrators out.** The sign-in page asks for a recovery code at once if the app was connected with another secret, says why, and leads to where the app is connected again. Before, every code of the app was wrong, and five of them locked the recovery codes as well. `POST /api/auth/login` answers `OTP_DISCONNECTED` for these accounts, and `GET /api/auth/me` has `recoveryCodesLeft`.
 - **Secrets in the database are encrypted.** The password of the server for mails and the signing secrets of webhooks are stored with AES-256-GCM, with a key derived from `JWT_SECRET`. A leaked database or backup is not enough to read them anymore.
 - A failed delivery of a webhook no longer writes its address into the server log, the history, and the outbox. With the address of a messenger, anyone can post to the channel behind it.
@@ -223,6 +223,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Fixed
 
+- **`yeollin plugin add` no longer upgrades the framework along the way.** Cargo took the latest commit of the branch for all of it, and the first build after that failed. The plugin comes from the commit in `Cargo.lock` now. If it is not there, nothing changes, and the command says to upgrade first.
 - Buttons at the end of a dialog are below each other on phones where their words do not fit side by side, instead of cut off.
 - On phones a press anywhere on a card of a list opens it, not only one on its title. Checkboxes, switches, and buttons on the card do what they did. Radio buttons, *Select all*, and the buttons that show a password, open a calendar, or close a message have more room for fingers.
 - Totals have separators, such as 12,840, in every list. Only members and inquiries had them.

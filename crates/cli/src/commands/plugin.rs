@@ -5,11 +5,14 @@
 //! dependency *and* list it in `yeollin_app!`. Missing either one fails to
 //! compile or silently omits the plugin, so both edits belong to one command.
 
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    process::Stdio,
+};
 
 use anyhow::{Context, Result};
 use clap::{Args, Subcommand};
-use tokio::fs;
+use tokio::{fs, process::Command};
 use tracing::{info, warn};
 
 #[derive(Args)]
@@ -72,7 +75,8 @@ fn to_ident(name: &str) -> String {
 
 fn resolve_app_dir(app: Option<PathBuf>) -> Result<PathBuf> {
     let dir = match app {
-        Some(dir) => dir,
+        // Whoever looks for the workspace goes up from here.
+        Some(dir) => std::path::absolute(dir)?,
         None => std::env::current_dir()?,
     };
 
@@ -219,15 +223,43 @@ fn replace_plugin_list(source: &str, entries: &[String]) -> Option<String> {
 async fn add(args: AddArgs) -> Result<()> {
     let app_dir = resolve_app_dir(args.app)?;
     let root = workspace_root(&app_dir)?;
+    let places = [app_dir.join("Cargo.toml"), app_dir.join("src").join("main.rs"), root.join("Cargo.lock")];
+    let mut before = vec![];
+    for place in &places {
+        before.push(fs::read(place).await.ok());
+    }
+
+    if !register(app_dir, &root, &args.name).await? {
+        info!(plugin = %args.name, "Nothing to do");
+        return Ok(());
+    }
+    if let Err(error) = lock(&root, before[2].as_deref()).await {
+        for (place, content) in places.iter().zip(before) {
+            match content {
+                Some(content) => fs::write(place, content).await?,
+                None => fs::remove_file(place).await.or_else(|error| match error.kind() {
+                    std::io::ErrorKind::NotFound => Ok(()),
+                    _ => Err(error),
+                })?,
+            }
+        }
+        return Err(error.context(format!("could not add `{}`, and nothing has changed", args.name)));
+    }
+    info!(plugin = %args.name, "Registered");
+    Ok(())
+}
+
+/// Whether anything was missing in the two places.
+async fn register(app_dir: PathBuf, root: &Path, name: &str) -> Result<bool> {
     let registration = read_registration(app_dir).await?;
-    let ident = to_ident(&args.name);
+    let ident = to_ident(name);
 
     let mut changed = false;
 
-    if registration.declared.contains(&args.name) {
-        info!(plugin = %args.name, "Already a dependency");
+    if registration.declared.iter().any(|own| own == name) {
+        info!(plugin = %name, "Already a dependency");
     } else {
-        add_dependency(&registration, &root, &args.name).await?;
+        add_dependency(&registration, root, name).await?;
         changed = true;
     }
 
@@ -238,13 +270,49 @@ async fn add(args: AddArgs) -> Result<()> {
         changed = true;
     }
 
-    if changed {
-        info!(plugin = %args.name, "Registered");
-    } else {
-        info!(plugin = %args.name, "Nothing to do");
-    }
+    Ok(changed)
+}
 
-    Ok(())
+/// Write the plugin into `Cargo.lock`, from the commit of the framework that is there already.
+/// Left to itself, Cargo takes the latest one of the branch for everything, which is an upgrade
+/// that nobody has asked for.
+async fn lock(root: &Path, before: Option<&[u8]>) -> Result<()> {
+    let before = before.map(String::from_utf8_lossy);
+    let commit = before.as_deref().and_then(framework_commit);
+    let arguments = match commit {
+        Some(commit) => vec!["update", "-p", "yeollin-app", "--precise", commit],
+        None => vec!["metadata", "--format-version", "1"],
+    };
+    let output = Command::new("cargo")
+        .current_dir(root)
+        .args(arguments)
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .output()
+        .await
+        .context("Failed to run `cargo`")?;
+    if output.status.success() {
+        return Ok(());
+    }
+    let said = String::from_utf8_lossy(&output.stderr);
+    let said = said.trim();
+    match commit {
+        Some(commit) if said.contains("no matching package named") => anyhow::bail!(
+            "Yeollin CMS does not have it at {}, which this application uses. Check the name, or upgrade first: read `Upgrading` in its CHANGELOG.md, and run `cargo update`\n{said}",
+            &commit[..7]
+        ),
+        _ => anyhow::bail!("Cargo says:\n{said}"),
+    }
+}
+
+/// The commit of the framework that a `Cargo.lock` has, if it comes from git.
+fn framework_commit(lockfile: &str) -> Option<&str> {
+    let (_, package) = lockfile.split_once("name = \"yeollin-app\"")?;
+    let (package, _) = package.split_once("[[package]]").unwrap_or((package, ""));
+    let (_, source) = package.split_once("source = \"git+")?;
+    let (source, _) = source.split_once('"')?;
+    let (_, commit) = source.rsplit_once('#')?;
+    (commit.len() >= 7 && commit.is_ascii()).then_some(commit)
 }
 
 async fn add_dependency(registration: &Registration, root: &Path, name: &str) -> Result<()> {
@@ -368,7 +436,14 @@ async fn doctor(args: DoctorArgs) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{add, doctor, parse_plugin_list, replace_plugin_list, to_ident, AddArgs, DoctorArgs};
+    use std::{path::Path, process::Command};
+
+    use rstest::rstest;
+
+    use super::{
+        add, doctor, framework_commit, parse_plugin_list, register, replace_plugin_list, to_ident,
+        AddArgs, DoctorArgs,
+    };
 
     /// An application in a repository of its own, which gets the framework from git.
     fn outside_project(shared: bool) -> tempfile::TempDir {
@@ -393,7 +468,7 @@ mod tests {
         root
     }
 
-    #[rstest::rstest]
+    #[rstest]
     #[case::declared_in_the_application(false)]
     #[case::declared_in_the_workspace(true)]
     #[tokio::test]
@@ -404,7 +479,7 @@ mod tests {
         check().await.unwrap();
 
         for name in ["orders", "audit-log", "audit-log"] {
-            add(AddArgs { name: name.to_string(), app: app.clone() }).await.unwrap();
+            register(app.clone().unwrap(), root.path(), name).await.unwrap();
         }
         check().await.unwrap();
         let read = |path: &str| std::fs::read_to_string(root.path().join("apps/admin").join(path)).unwrap();
@@ -429,6 +504,73 @@ mod tests {
         std::fs::write(app.join("Cargo.toml"), "[package]\nname = \"admin\"\n[dependencies]\nyeollin-app = { path = \"../../crates/app\" }\n").unwrap();
         let refused = add(AddArgs { name: "nowhere".to_string(), app: Some(app) }).await;
         assert!(refused.unwrap_err().to_string().contains("yeollin init nowhere"));
+    }
+
+    /// Only `cargo update` upgrades the framework.
+    #[tokio::test]
+    async fn a_plugin_comes_from_the_commit_that_is_there() {
+        let root = tempfile::tempdir().unwrap();
+        let write = |path: &str, content: &str| {
+            let path = root.path().join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, content).unwrap();
+        };
+        let git = |arguments: &[&str]| {
+            let who = ["-c", "user.name=test", "-c", "user.email=test@example.com"];
+            let done = Command::new("git").current_dir(root.path().join("cms")).args(who).args(arguments).output().unwrap();
+            assert!(done.status.success(), "{done:?}");
+        };
+        let krate = |name: &str| {
+            write(&format!("cms/{name}/Cargo.toml"), &format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\n"));
+            write(&format!("cms/{name}/src/lib.rs"), "");
+        };
+        write("cms/Cargo.toml", "[workspace]\nresolver = \"2\"\nmembers = [\"*-*\"]\n");
+        krate("yeollin-app");
+        krate("audit-log");
+        git(&["init", "-q", "-b", "main"]);
+        git(&["add", "-A"]);
+        git(&["commit", "-qm", "first"]);
+
+        let address = format!("file://{}", root.path().join("cms").display());
+        write("own/Cargo.toml", "[workspace]\nresolver = \"2\"\nmembers = [\"apps/admin\"]\n");
+        write("own/apps/admin/Cargo.toml", &format!("[package]\nname = \"admin\"\nversion = \"0.1.0\"\n[dependencies]\nyeollin-app = {{ git = \"{address}\", branch = \"main\" }}\n"));
+        write("own/apps/admin/src/main.rs", "yeollin_app! { plugins: [] }");
+        let own = root.path().join("own");
+        let commit = |own: &Path| {
+            let lockfile = std::fs::read_to_string(own.join("Cargo.lock")).unwrap();
+            framework_commit(&lockfile).unwrap().to_string()
+        };
+        let add = |name: &str| add(AddArgs { name: name.to_string(), app: Some(own.join("apps/admin")) });
+        let cargo = |arguments: &[&str]| Command::new("cargo").current_dir(&own).args(arguments).output().unwrap();
+        assert!(cargo(&["metadata", "--format-version", "1"]).status.success());
+        let first = commit(&own);
+
+        krate("live-chat");
+        git(&["add", "-A"]);
+        git(&["commit", "-qm", "second"]);
+        add("audit-log").await.unwrap();
+        assert_eq!(commit(&own), first, "nobody has asked for an upgrade");
+        assert!(cargo(&["metadata", "--format-version", "1", "--locked"]).status.success());
+
+        let read = || {
+            ["Cargo.lock", "apps/admin/Cargo.toml", "apps/admin/src/main.rs"]
+                .map(|path| std::fs::read_to_string(own.join(path)).unwrap())
+        };
+        let before = read();
+        let refused = format!("{:#}", add("live-chat").await.unwrap_err());
+        for told in ["could not add `live-chat`, and nothing has changed", &first[..7], "upgrade first"] {
+            assert!(refused.contains(told), "{told}: {refused}");
+        }
+        assert_eq!(read(), before);
+
+        assert!(cargo(&["update"]).status.success());
+        assert_ne!(commit(&own), first);
+        add("live-chat").await.unwrap();
+
+        // Without a lockfile there is nothing to keep.
+        std::fs::remove_file(own.join("Cargo.lock")).unwrap();
+        assert!(add("no-such").await.is_err());
+        assert!(!own.join("Cargo.lock").exists());
     }
 
     const SOURCE: &str = r#"
@@ -466,6 +608,17 @@ mod tests {
             updated.contains(r#"openapi: "openapi.json""#),
             "surrounding macro fields must survive"
         );
+    }
+
+    #[rstest]
+    #[case::from_git("source = \"git+https://example.com/cms?branch=main#0123456789\"", Some("0123456789"))]
+    #[case::beside_it("dependencies = []", None)]
+    #[case::of_the_next("[[package]]\nname = \"z\"\nsource = \"git+https://example.com/z#0123456789\"", None)]
+    #[case::cut_off("source = \"git+https://example.com/cms#0123\"", None)]
+    fn the_lockfile_tells_the_commit(#[case] rest: &str, #[case] expected: Option<&str>) {
+        let lockfile = format!("[[package]]\nname = \"yeollin-app\"\nversion = \"0.1.0\"\n{rest}\n");
+        assert_eq!(framework_commit(&lockfile), expected);
+        assert_eq!(framework_commit(""), None);
     }
 
     #[test]

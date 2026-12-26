@@ -31,7 +31,8 @@ serde_json = "1"
 ```
 
 Commit `Cargo.lock`. It holds the exact commit of the framework, which only changes when you
-run `cargo update` or add another plugin from git. Every entry has to name the same branch,
+run `cargo update`. `yeollin plugin add` takes a plugin from that same commit. If it is not there,
+nothing changes, and you upgrade first. Every entry has to name the same branch,
 or Cargo builds the framework twice and the types do not match.
 
 ## The command
