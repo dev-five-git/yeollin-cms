@@ -203,6 +203,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Fixed
 
+- The activity log tells what plugins from elsewhere did. It called each of their events "Other", and left out who had read personal data when people filtered by "viewed". It now goes by the last word of the name of an event, such as `reports.viewed`, also for records that exist. See *Typed events and subscribers* in [Plugin authoring](docs/plugin-authoring.md).
 - An application that only lists plugins no longer needs an empty `app/` directory. Without one, `yeollin build` left out every screen and said that it went well.
 - The routes of a plugin that `yeollin init` creates are at `/api/<name>`. They were at `/api/<name>/api/<name>`. The example route also asks for a role now, and the created files pass the lint rules.
 - `yeollin plugin add` keeps the order of the plugins, which people see in the menu, instead of sorting them.
