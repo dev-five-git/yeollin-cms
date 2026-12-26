@@ -19,6 +19,7 @@ import { LanguageMarks } from '@/components/content/LanguageMarks'
 import { contentText } from '@/components/content/list-words'
 import { OrderButtons } from '@/components/list/OrderButtons'
 import { cell, head, oneLine } from '@/components/list/table'
+import { columnWidth, LIST_WIDTH } from '@/lib/column-width'
 import { useLocale } from '@/lib/locale'
 import { pressTitle } from '@/lib/press-title'
 
@@ -171,8 +172,9 @@ export function ShownRows<Item extends ShownItem>({
           aria-label={text.title}
           as="table"
           borderCollapse="collapse"
-          minW="980px"
+          minW="var(--min)"
           selectors={{ '& tbody tr:last-child > *': { borderBottom: 0 } }}
+          styleVars={{ min: `${LIST_WIDTH}px` }}
           tableLayout="fixed"
           w="100%"
         >
@@ -194,7 +196,13 @@ export function ShownRows<Item extends ShownItem>({
                   {text.languages}
                 </Box>
               )}
-              <Box {...head} as="th" scope="col" w="240px">
+              <Box
+                {...head}
+                as="th"
+                scope="col"
+                styleVars={{ width: columnWidth(212, 240) }}
+                w="var(--width)"
+              >
                 {text.period.label}
               </Box>
               <Box {...head} as="th" scope="col" w="120px">
