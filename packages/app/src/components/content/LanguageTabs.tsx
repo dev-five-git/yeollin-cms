@@ -5,7 +5,7 @@ import { nativeName } from '@/lib/content-edit'
 
 import { StateIcon } from './LanguageMarks'
 
-/** Languages of an entry with how far each one is, if that matters. Figma: MD-07. */
+/** Languages of an entry with how far each one is, if that matters. Figma: MD-07 (10:4182). */
 export function LanguageTabs({
   label,
   onChange,

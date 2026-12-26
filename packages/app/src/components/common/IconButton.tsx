@@ -1,7 +1,7 @@
 import { Button } from '@devup-ui/react'
 import type { ComponentProps, ReactNode } from 'react'
 
-/** Square button with only an icon, so `aria-label` has to name it. */
+/** Square button with only an icon, so `aria-label` has to name it. Figma: 10:3720. */
 export function IconButton({
   children,
   outlined = false,

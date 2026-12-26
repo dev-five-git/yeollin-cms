@@ -18,6 +18,7 @@ import { OrderButtons } from '@/components/list/OrderButtons'
 import { cell, head, oneLine } from '@/components/list/table'
 import { useLocale } from '@/lib/locale'
 import { nameOf } from '@/lib/names'
+import { pressTitle } from '@/lib/press-title'
 
 import type { Category, Question } from './api'
 import { type FaqText, QUESTION } from './faq-text'
@@ -281,7 +282,9 @@ export function QuestionRows({
               bg="$containerBackground"
               border="solid 1px $borderLight"
               borderRadius="12px"
+              cursor="pointer"
               gap="12px"
+              onClick={pressTitle}
               p="16px"
             >
               <VStack flex="1" gap="6px" minW="0">

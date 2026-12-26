@@ -7,7 +7,7 @@ import {
   type FieldProps,
 } from './Field'
 
-/** Several lines of plain text. */
+/** Several lines of plain text. Figma: 10:3950. */
 export function TextArea({
   describedBy,
   error,

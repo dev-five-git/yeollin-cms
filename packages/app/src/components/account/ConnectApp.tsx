@@ -141,7 +141,7 @@ export function ConnectApp({
         </Text>
         <VStack gap="12px">
           <Flex gap="12px">
-            <Box w="200px">
+            <Box flex="0 1 200px" minW="0">
               <TextInput
                 aria-describedby={error && 'otp-code-error'}
                 autoComplete="one-time-code"

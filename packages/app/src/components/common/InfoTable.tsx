@@ -1,7 +1,7 @@
 import { Flex, Text, VStack } from '@devup-ui/react'
 import type { ReactNode } from 'react'
 
-/** Rows of a name and a value. Names move above the values on mobile. */
+/** Rows of a name and a value. Names move above the values on mobile. Figma: 36:27471. */
 export function InfoTable({ children }: { children: ReactNode }) {
   return <VStack borderTop="solid 1px $border">{children}</VStack>
 }

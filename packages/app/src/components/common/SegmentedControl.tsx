@@ -3,7 +3,7 @@
 import { Flex, Input, Text } from '@devup-ui/react'
 import { useId } from 'react'
 
-/** A few choices side by side, one of them picked. Figma: 선택 버튼 (10:4030). */
+/** A few choices side by side, one of them picked. Figma: 10:34613. */
 export function SegmentedControl<T extends string>({
   label,
   onChange,
@@ -46,17 +46,20 @@ export function SegmentedControl<T extends string>({
         >
           <Input
             appearance="none"
-            boxSize="100%"
             checked={option.value === value}
             cursor="pointer"
-            inset="0"
+            // The track around it counts as well, so fingers have 44px.
+            h="calc(100% + 8px)"
+            left="0"
             m="0"
             name={name}
             onChange={() => onChange(option.value)}
             opacity="0"
             pos="absolute"
+            top="-4px"
             type="radio"
             value={option.value}
+            w="100%"
           />
           <Text
             color={option.value === value ? '$title' : '$caption'}

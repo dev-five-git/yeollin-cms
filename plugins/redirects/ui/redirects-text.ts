@@ -51,7 +51,7 @@ const TEXT = {
     taken: (address: string) =>
       `There already is a redirect for this old address: ${address}`,
     title: 'Redirects',
-    total: (count: number) => `${count} total`,
+    total: (count: number) => `${count.toLocaleString()} total`,
     undone: 'This cannot be undone.',
     useOf: (address: string) => `Use ${address}`,
   },
@@ -98,7 +98,7 @@ const TEXT = {
     sourceMissing: '옛 주소를 입력하세요.',
     taken: (address: string) => `이미 있는 옛 주소입니다: ${address}`,
     title: '리다이렉트',
-    total: (count: number) => `총 ${count}개`,
+    total: (count: number) => `총 ${count.toLocaleString()}개`,
     undone: '삭제하면 되돌릴 수 없습니다.',
     useOf: (address: string) => `${address} 사용`,
   },

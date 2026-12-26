@@ -20,6 +20,7 @@ import { nativeName } from '@/lib/content-edit'
 import { useVisit } from '@/lib/leave'
 import { useLocale } from '@/lib/locale'
 import { nameOf } from '@/lib/names'
+import { pressTitle } from '@/lib/press-title'
 
 import {
   addressOf,
@@ -290,7 +291,9 @@ export function PolicyRows({
               bg="$containerBackground"
               border="solid 1px $borderLight"
               borderRadius="12px"
+              cursor="pointer"
               gap="12px"
+              onClick={pressTitle}
               p="16px"
             >
               <VStack flex="1" gap="6px" minW="0">

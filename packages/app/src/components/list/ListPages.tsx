@@ -12,7 +12,7 @@ import { useLocale } from '@/lib/locale'
 
 import { listText } from './list-text'
 
-/** How many rows there are, and the way to the others. */
+/** How many rows there are, and the way to the others. Figma: 127:211968. */
 export function ListPages({
   hideTotal = false,
   onChange,
@@ -56,7 +56,8 @@ export function ListPages({
                 classNames={{
                   button: css({
                     selectors: {
-                      '&[aria-current=page]:hover': { bg: '$primaryBgDark' },
+                      // On a darker ground the number would be hard to read.
+                      '&[aria-current=page]:hover': { bg: '$primaryBg' },
                     },
                   }),
                   list: css({ gap: '2px' }),

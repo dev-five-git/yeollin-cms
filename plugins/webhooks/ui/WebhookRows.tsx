@@ -11,6 +11,7 @@ import { Badge, TintedGround } from '@/components/common/Badge'
 import { IconButton } from '@/components/common/IconButton'
 import { Skeleton } from '@/components/common/Skeleton'
 import { Switch } from '@/components/common/Switch'
+import { pressTitle } from '@/lib/press-title'
 
 import type { Webhook } from './api'
 import { latestWords, TONES } from './delivery-words'
@@ -261,7 +262,9 @@ export function WebhookRows({
             bg="$containerBackground"
             border="solid 1px $borderLight"
             borderRadius="12px"
+            cursor="pointer"
             gap="12px"
+            onClick={pressTitle}
             p="16px"
           >
             <VStack flex="1" gap="6px" minW="0">

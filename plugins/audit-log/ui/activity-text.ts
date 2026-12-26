@@ -83,7 +83,7 @@ const TEXT = {
     },
     other: 'Other',
     numbers: (count: number) =>
-      `${count} ${count === 1 ? 'response' : 'responses'}`,
+      `${count.toLocaleString()} ${count === 1 ? 'response' : 'responses'}`,
     open: (time: string) => `Record of ${time}`,
     period: 'Period',
     person: 'Administrator',

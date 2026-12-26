@@ -98,6 +98,8 @@ export function ToastArea({ inDialog = false }: { inDialog?: boolean }) {
             {toast.message}
           </Text>
           <Button
+            // Fingers need more room than the 28px that show.
+            _before={{ content: '""', inset: '-8px', pos: 'absolute' }}
             _focusVisible={{ boxShadow: '0 0 0 2px $primary', outline: 'none' }}
             _hover={{ bg: '$gray100' }}
             alignItems="center"
@@ -113,6 +115,7 @@ export function ToastArea({ inDialog = false }: { inDialog?: boolean }) {
             justifyContent="center"
             onClick={dismissToast}
             p="0"
+            pos="relative"
             type="button"
           >
             <XIcon aria-hidden="true" size={20} />

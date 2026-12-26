@@ -61,7 +61,7 @@ const reveal = (message?: Element | null) =>
 /**
  * Dialog that is open while it is mounted. Esc, X, and `useCloseModal` close it;
  * a press outside does not, so nothing typed is lost.
- * Figma: MD-01 to MD-03 (10:23344).
+ * Figma: 10:4444, and MD-01 to MD-03 (10:23344).
  */
 export function Modal({
   children,

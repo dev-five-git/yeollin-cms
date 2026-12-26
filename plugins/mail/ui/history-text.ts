@@ -71,7 +71,7 @@ const TEXT = {
       sent: 'Sent',
     } satisfies Record<MailStatus, string>,
     search: 'Search by the whole address',
-    total: (count: number) => `${count} in all`,
+    total: (count: number) => `${count.toLocaleString()} in all`,
     trying: (attempt: number) => `Trying again · attempt ${attempt}`,
   },
   ko: {
@@ -141,7 +141,7 @@ const TEXT = {
       sent: '보냄',
     },
     search: '받는 주소 전체로 검색',
-    total: (count: number) => `총 ${count}건`,
+    total: (count: number) => `총 ${count.toLocaleString()}건`,
     trying: (attempt: number) => `다시 시도하는 중 · ${attempt}번째`,
   },
 }

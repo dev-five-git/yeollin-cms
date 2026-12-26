@@ -17,6 +17,7 @@ import { LabeledCheckbox } from '@/components/common/LabeledCheckbox'
 import { Skeleton } from '@/components/common/Skeleton'
 import type { ListQuery } from '@/lib/content'
 import { useLocale } from '@/lib/locale'
+import { pressTitle } from '@/lib/press-title'
 
 import { listText } from './list-text'
 import { ListMessage } from './ListMessage'
@@ -484,7 +485,9 @@ export function EntryTable<T extends { id: string }>({
                 border="solid 1px"
                 borderColor={has(entry.id) ? '$primary' : '$borderLight'}
                 borderRadius="12px"
+                cursor="pointer"
                 gap="12px"
+                onClick={pressTitle}
                 p="16px"
               >
                 {selection && (
