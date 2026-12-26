@@ -1,11 +1,16 @@
 //! Copies of the database and of every stored file, to go back to.
 //!
-//! A backup is a folder in the runtime storage with the database, the files, and
-//! `backup.json`, which says what belongs to it and what each file has to contain. It gets
-//! its name last, so a folder with a name is always whole.
+//! A backup is a folder with the database, the files, and `backup.json`, which says what
+//! belongs to it and what each file has to contain. It gets its name last, so a folder with a
+//! name is always whole.
 //!
 //! The server goes on while it makes one. Stored files are never written again, so a backup
-//! only links to them where it can, and takes up little more room than the database.
+//! only links to them, and takes up little more room than the database. On another disk it
+//! needs a copy, but all backups there share it. The last one that goes takes it along.
+
+mod restoring;
+
+pub use restoring::*;
 
 use std::{
     collections::BTreeMap,
@@ -95,23 +100,23 @@ impl Backup {
 
     /// Whether this server can read the secrets in it.
     pub fn has_key_of(&self, seal: &Seal) -> bool {
-        seal.open(PROBE_PLACE, &self.probe).is_ok_and(|text| text == PROBE)
+        seal.open(PROBE_PLACE, &self.probe)
+            .is_ok_and(|text| text == PROBE)
     }
 
     /// Tables of those whose migrations this database does not know yet. A newer version of
     /// the application has made the backup then.
     pub fn newer_than(&self, versions: &BTreeMap<String, i64>) -> Vec<&str> {
-        let newer = self.versions.iter().filter(|(table, version)| {
-            versions.get(*table).is_some_and(|known| known < *version)
-        });
+        let newer = self
+            .versions
+            .iter()
+            .filter(|(table, version)| versions.get(*table).is_some_and(|known| known < *version));
         newer.map(|(table, _)| table.as_str()).collect()
     }
 }
 
 /// The latest migration of the framework and of each plugin.
-pub async fn migration_versions(
-    db: &impl ConnectionTrait,
-) -> Result<BTreeMap<String, i64>, DbErr> {
+pub async fn migration_versions(db: &impl ConnectionTrait) -> Result<BTreeMap<String, i64>, DbErr> {
     let run = |sql: String| Statement::from_string(DbBackend::Sqlite, sql);
     let tables = "SELECT name FROM sqlite_master WHERE type = 'table'";
     let mut versions = BTreeMap::new();
@@ -122,223 +127,297 @@ pub async fn migration_versions(
         }
         let latest = format!(r#"SELECT MAX(version) FROM "{table}""#);
         let latest = db.query_one_raw(run(latest)).await?;
-        if let Some(version) = latest.map(|row| row.try_get_by_index(0)).transpose()?.flatten() {
+        if let Some(version) = latest
+            .map(|row| row.try_get_by_index(0))
+            .transpose()?
+            .flatten()
+        {
             versions.insert(table, version);
         }
     }
     Ok(versions)
 }
 
-/// Make a backup while others go on working.
-pub async fn make_backup(
-    db: &DatabaseConnection,
-    storage: &RuntimeStorage,
-    seal: &Seal,
-    kind: BackupKind,
-) -> Result<Backup, BackupError> {
-    let id = random_id();
-    let unfinished = folder(storage).join(format!("{UNFINISHED}{id}"));
-    let made = fill(db, storage, seal, kind, &id, &unfinished).await;
-    if made.is_err() {
-        if let Err(error) = remove_folder(unfinished).await {
-            tracing::warn!(%error, "Could not remove an unfinished backup");
-        }
-    }
-    made
+/// The files of a site, and where its backups are.
+#[derive(Clone, Debug)]
+pub struct Backups {
+    storage: RuntimeStorage,
+    folder: PathBuf,
 }
 
-async fn fill(
-    db: &DatabaseConnection,
-    storage: &RuntimeStorage,
-    seal: &Seal,
-    kind: BackupKind,
-    id: &str,
-    to: &Path,
-) -> Result<Backup, BackupError> {
-    let made_at = chrono::Utc::now();
-    let probe = seal.seal(PROBE_PLACE, PROBE)?;
-    // Once before the database, as someone may delete a file in the meantime, and once after
-    // it, as someone may add one. So it has whatever the database speaks of.
-    link_files(storage, to).await?;
-    let database = to.join(DATABASE);
-    let copy = Statement::from_sql_and_values(
-        DbBackend::Sqlite,
-        "VACUUM INTO ?",
-        [database.to_string_lossy().into_owned().into()],
-    );
-    db.execute_raw(copy).await?;
-    link_files(storage, to).await?;
-    let versions = migration_versions(db).await?;
+impl Backups {
+    /// Beside the files, unless there is a `folder` for them, such as one on another disk.
+    pub fn new(storage: RuntimeStorage, folder: Option<PathBuf>) -> Self {
+        let folder = folder.unwrap_or_else(|| storage.root().join(FOLDER));
+        Self { storage, folder }
+    }
 
-    let (id, from) = (id.to_string(), to.to_path_buf());
-    let last = folder(storage).join(&id);
-    in_background(move || {
-        let backup = Backup {
-            format: FORMAT,
+    pub fn folder(&self) -> &Path {
+        &self.folder
+    }
+
+    /// Make a backup while others go on working.
+    pub async fn make(
+        &self,
+        db: &DatabaseConnection,
+        seal: &Seal,
+        kind: BackupKind,
+    ) -> Result<Backup, BackupError> {
+        let own = Unnamed {
+            id: random_id(),
             kind,
-            made_at,
-            versions,
-            probe,
-            database: describe(&from, &from.join(DATABASE))?,
-            files: files_below(&from.join(FILES))?
-                .iter()
-                .map(|file| describe(&from, file))
-                .collect::<Result<_, _>>()?,
-            id,
+            made_at: chrono::Utc::now(),
+            probe: seal.seal(PROBE_PLACE, PROBE)?,
         };
-        let manifest = fs::File::create(from.join(MANIFEST))?;
-        serde_json::to_writer(&manifest, &backup)?;
-        manifest.sync_all()?;
-        fs::File::open(from.join(DATABASE))?.sync_all()?;
-        fs::rename(&from, &last)?;
-        Ok(backup)
-    })
-    .await
-}
-
-/// Every whole backup, the latest first. One that cannot be read is left out, and logged.
-pub async fn list_backups(storage: &RuntimeStorage) -> Result<Vec<Backup>, BackupError> {
-    let folder = folder(storage);
-    in_background(move || {
-        let mut backups = vec![];
-        for entry in entries(&folder)? {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            if name.starts_with(UNFINISHED) {
-                continue;
-            }
-            match read(&entry.path()) {
-                Ok(backup) if backup.id == name => backups.push(backup),
-                Ok(_) => tracing::warn!(name, "A backup is in the folder of another one"),
-                Err(error) => tracing::warn!(name, %error, "Could not read a backup"),
-            }
-        }
-        backups.sort_by(|a, b| (b.made_at, &b.id).cmp(&(a.made_at, &a.id)));
-        Ok(backups)
-    })
-    .await
-}
-
-/// Compare everything in a backup with what it was. Nobody should go back to a damaged one.
-pub async fn check_backup(storage: &RuntimeStorage, id: &str) -> Result<Backup, BackupError> {
-    let folder = folder_of(storage, id)?;
-    in_background(move || {
-        let backup = read(&folder)?;
-        for file in std::iter::once(&backup.database).chain(&backup.files) {
-            let path = folder.join(inside(&file.path)?);
-            let found = describe(&folder, &path)
-                .map_err(|_| BackupError::Damaged(format!("{} is missing", file.path)))?;
-            if found != *file {
-                return Err(BackupError::Damaged(format!("{} has changed", file.path)));
-            }
-        }
-        Ok(backup)
-    })
-    .await
-}
-
-/// Delete a backup. Files that the site or another backup has stay there.
-pub async fn delete_backup(storage: &RuntimeStorage, id: &str) -> Result<(), BackupError> {
-    let last = folder_of(storage, id)?;
-    // It is not a backup anymore from now on, even if the server stops in the middle.
-    let going = folder(storage).join(format!("{UNFINISHED}{id}"));
-    in_background({
-        let going = going.clone();
-        move || match fs::rename(last, going) {
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Err(BackupError::Unknown),
-            moved => Ok(moved?),
-        }
-    })
-    .await?;
-    remove_folder(going).await
-}
-
-/// Remove what is left of backups that the server has not finished. Call it before it makes
-/// any.
-pub async fn remove_unfinished_backups(storage: &RuntimeStorage) -> Result<(), BackupError> {
-    let folder = folder(storage);
-    in_background(move || {
-        for entry in entries(&folder)? {
-            if entry.file_name().to_string_lossy().starts_with(UNFINISHED) {
-                fs::remove_dir_all(entry.path())?;
-            }
-        }
-        Ok(())
-    })
-    .await
-}
-
-fn folder(storage: &RuntimeStorage) -> PathBuf {
-    storage.root().join(FOLDER)
-}
-
-/// IDs come from people, so they must not lead anywhere else.
-fn folder_of(storage: &RuntimeStorage, id: &str) -> Result<PathBuf, BackupError> {
-    let is_id = !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_alphanumeric());
-    let folder = folder(storage).join(id);
-    if is_id && folder.is_dir() {
-        Ok(folder)
-    } else {
-        Err(BackupError::Unknown)
+        let files = self.storage.root().to_path_buf();
+        // Once before the database, as someone may delete a file in the meantime, and once
+        // after it, as someone may add one. So it has whatever the database speaks of.
+        let made = async {
+            self.bring_files(&files, &own).await?;
+            copy_database(db, &self.unfinished(&own).join(DATABASE)).await?;
+            self.bring_files(&files, &own).await?;
+            self.complete(&own, migration_versions(db).await?).await
+        };
+        self.or_nothing(&own, made.await).await
     }
+
+    /// Leave nothing behind of a backup that failed.
+    async fn or_nothing(
+        &self,
+        own: &Unnamed,
+        made: Result<Backup, BackupError>,
+    ) -> Result<Backup, BackupError> {
+        if made.is_err() {
+            if let Err(error) = remove_folder(self.unfinished(own)).await {
+                tracing::warn!(%error, "Could not remove an unfinished backup");
+            }
+        }
+        made
+    }
+
+    fn unfinished(&self, own: &Unnamed) -> PathBuf {
+        self.folder.join(format!("{UNFINISHED}{}", own.id))
+    }
+
+    /// Bring every file below `root` into a backup that it does not have yet.
+    async fn bring_files(&self, root: &Path, own: &Unnamed) -> Result<(), BackupError> {
+        let latest = self
+            .list()
+            .await?
+            .first()
+            .map(|latest| self.folder.join(&latest.id));
+        let (root, to) = (root.to_path_buf(), self.unfinished(own).join(FILES));
+        in_background(move || {
+            fs::create_dir_all(&to)?;
+            for plugin in entries(&root)? {
+                for file in files_below(&plugin.path().join(OBJECTS))? {
+                    let below = file.strip_prefix(&root).expect("it is below the root");
+                    let copy = to.join(below);
+                    if copy.exists() {
+                        continue;
+                    }
+                    fs::create_dir_all(copy.parent().expect("it is in a folder"))?;
+                    let shared = latest.as_ref().map(|latest| latest.join(FILES).join(below));
+                    match link_or_copy(&file, &copy, shared.as_deref()) {
+                        // Someone has deleted it just now.
+                        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                        brought => brought?,
+                    }
+                }
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    /// Describe what is there of a backup, and give it its name.
+    async fn complete(
+        &self,
+        own: &Unnamed,
+        versions: BTreeMap<String, i64>,
+    ) -> Result<Backup, BackupError> {
+        let (from, last) = (self.unfinished(own), self.folder.join(&own.id));
+        let own = own.clone();
+        in_background(move || {
+            let files = files_below(&from.join(FILES))?;
+            let files = files.iter().map(|file| describe(&from, file));
+            let backup = Backup {
+                format: FORMAT,
+                id: own.id,
+                kind: own.kind,
+                made_at: own.made_at,
+                versions,
+                probe: own.probe,
+                database: describe(&from, &from.join(DATABASE))?,
+                files: files.collect::<Result<_, _>>()?,
+            };
+            let manifest = fs::File::create(from.join(MANIFEST))?;
+            serde_json::to_writer(&manifest, &backup)?;
+            manifest.sync_all()?;
+            fs::File::open(from.join(DATABASE))?.sync_all()?;
+            fs::rename(&from, &last)?;
+            Ok(backup)
+        })
+        .await
+    }
+
+    /// Every whole backup, the latest first. One that cannot be read is left out, and logged.
+    pub async fn list(&self) -> Result<Vec<Backup>, BackupError> {
+        let folder = self.folder.clone();
+        in_background(move || {
+            let mut backups = vec![];
+            for entry in entries(&folder)? {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                if name.starts_with(UNFINISHED) {
+                    continue;
+                }
+                match read(&entry.path()) {
+                    Ok(backup) if backup.id == name => backups.push(backup),
+                    Ok(_) => tracing::warn!(name, "A backup is in the folder of another one"),
+                    Err(error) => tracing::warn!(name, %error, "Could not read a backup"),
+                }
+            }
+            backups.sort_by(|a, b| (b.made_at, &b.id).cmp(&(a.made_at, &a.id)));
+            Ok(backups)
+        })
+        .await
+    }
+
+    /// Compare everything in a backup with what it was. Nobody should go back to a damaged one.
+    pub async fn check(&self, id: &str) -> Result<Backup, BackupError> {
+        let folder = self.folder_of(id)?;
+        in_background(move || {
+            let backup = read(&folder)?;
+            for file in std::iter::once(&backup.database).chain(&backup.files) {
+                let path = folder.join(inside(&file.path)?);
+                let found = describe(&folder, &path)
+                    .map_err(|_| BackupError::Damaged(format!("{} is missing", file.path)))?;
+                if found != *file {
+                    return Err(BackupError::Damaged(format!("{} has changed", file.path)));
+                }
+            }
+            Ok(backup)
+        })
+        .await
+    }
+
+    /// Delete a backup. Files that the site or another backup has stay there.
+    pub async fn delete(&self, id: &str) -> Result<(), BackupError> {
+        let last = self.folder_of(id)?;
+        // It is not a backup anymore from now on, even if the server stops in the middle.
+        let going = self.folder.join(format!("{UNFINISHED}{id}"));
+        in_background({
+            let going = going.clone();
+            move || match fs::rename(last, going) {
+                Err(error) if error.kind() == io::ErrorKind::NotFound => Err(BackupError::Unknown),
+                moved => Ok(moved?),
+            }
+        })
+        .await?;
+        remove_folder(going).await
+    }
+
+    /// Remove what is left of backups that the server has not finished. Call it before it makes
+    /// any.
+    pub async fn remove_unfinished(&self) -> Result<(), BackupError> {
+        let folder = self.folder.clone();
+        in_background(move || {
+            for entry in entries(&folder)? {
+                if entry.file_name().to_string_lossy().starts_with(UNFINISHED) {
+                    fs::remove_dir_all(entry.path())?;
+                }
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    /// IDs come from people, so they must not lead anywhere else.
+    fn folder_of(&self, id: &str) -> Result<PathBuf, BackupError> {
+        let is_id = !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_alphanumeric());
+        let folder = self.folder.join(id);
+        if is_id && folder.is_dir() {
+            Ok(folder)
+        } else {
+            Err(BackupError::Unknown)
+        }
+    }
+}
+
+/// What is known of a backup before its files are.
+#[derive(Clone)]
+struct Unnamed {
+    id: String,
+    kind: BackupKind,
+    made_at: chrono::DateTime<chrono::Utc>,
+    probe: String,
+}
+
+/// The whole database as of now, also what is not in its file yet.
+async fn copy_database(db: &DatabaseConnection, to: &Path) -> Result<(), DbErr> {
+    let path = to.to_string_lossy().into_owned();
+    let copy = Statement::from_sql_and_values(DbBackend::Sqlite, "VACUUM INTO ?", [path.into()]);
+    db.execute_raw(copy).await?;
+    Ok(())
 }
 
 /// A path of a manifest, which may come from another server.
 fn inside(path: &str) -> Result<&Path, BackupError> {
     let path = Path::new(path);
-    if path.components().all(|part| matches!(part, Component::Normal(_))) {
+    if path
+        .components()
+        .all(|part| matches!(part, Component::Normal(_)))
+    {
         Ok(path)
     } else {
-        Err(BackupError::Damaged(format!("{} leads out of it", path.display())))
+        Err(BackupError::Damaged(format!(
+            "{} leads out of it",
+            path.display()
+        )))
     }
 }
 
 fn read(folder: &Path) -> Result<Backup, BackupError> {
     let backup: Backup = serde_json::from_slice(&fs::read(folder.join(MANIFEST))?)?;
     if backup.format != FORMAT {
-        return Err(BackupError::Damaged(format!("its format is {}", backup.format)));
+        return Err(BackupError::Damaged(format!(
+            "its format is {}",
+            backup.format
+        )));
     }
     Ok(backup)
 }
 
-/// Bring every stored file that a backup does not have yet into it.
-async fn link_files(storage: &RuntimeStorage, to: &Path) -> Result<(), BackupError> {
-    let (root, to) = (storage.root().to_path_buf(), to.join(FILES));
-    in_background(move || {
-        fs::create_dir_all(&to)?;
-        for plugin in entries(&root)? {
-            let objects = plugin.path().join(OBJECTS);
-            for file in files_below(&objects)? {
-                let below = file.strip_prefix(&root).expect("it is below the root");
-                let copy = to.join(below);
-                if copy.exists() {
-                    continue;
-                }
-                fs::create_dir_all(copy.parent().expect("it is in a folder"))?;
-                match link_or_copy(&file, &copy) {
-                    // Someone has deleted it just now.
-                    Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-                    linked => linked?,
-                }
-            }
-        }
-        Ok(())
-    })
-    .await
-}
-
-/// Not every file system has links.
-fn link_or_copy(from: &Path, to: &Path) -> io::Result<()> {
+/// The same file in another place. Links do not lead to another disk, and not every file
+/// system has them. `shared` is where an earlier copy may be.
+fn link_or_copy(from: &Path, to: &Path, shared: Option<&Path>) -> io::Result<()> {
     match fs::hard_link(from, to) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => fs::copy(from, to).map(drop),
-        linked => linked,
+        Err(error) if error.kind() != io::ErrorKind::NotFound => {}
+        linked => return linked,
     }
+    if let Some(shared) = shared {
+        let same = fs::metadata(shared)
+            .is_ok_and(|own| fs::metadata(from).is_ok_and(|other| own.len() == other.len()));
+        if same && fs::hard_link(shared, to).is_ok() {
+            return Ok(());
+        }
+    }
+    fs::copy(from, to)?;
+    fs::File::open(to)?.sync_all()
 }
 
 /// Everything in a folder, or nothing if it is not there.
 fn entries(folder: &Path) -> io::Result<Vec<fs::DirEntry>> {
     match fs::read_dir(folder) {
         Ok(found) => found.collect(),
-        Err(error) if matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) => Ok(vec![]),
+        Err(error)
+            if matches!(
+                error.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+            ) =>
+        {
+            Ok(vec![])
+        }
         Err(error) => Err(error),
     }
 }
@@ -391,5 +470,7 @@ async fn remove_folder(folder: PathBuf) -> Result<(), BackupError> {
 async fn in_background<Output: Send + 'static>(
     work: impl FnOnce() -> Result<Output, BackupError> + Send + 'static,
 ) -> Result<Output, BackupError> {
-    tokio::task::spawn_blocking(work).await.map_err(io::Error::other)?
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(io::Error::other)?
 }
