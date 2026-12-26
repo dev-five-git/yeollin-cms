@@ -21,7 +21,7 @@ use std::{path::PathBuf, sync::Arc};
 use vespera::Schema;
 use yeollin_auth::{auth_middleware, AuthConfig, AuthState, SessionUnavailable};
 use yeollin_core::{
-    address_taken_by, erasures_since, finish_restore, left_to_restore, note_restore, read_erasures, write_down_erasures, AccountPlaces, BackupError, Backups, Begun, Restore, Restoring, build_menu, compile_route_manifest, start_erasure_list, start_request_expiry, start_trash_expiry, ContentCollections, EventBus, ExportEnvelope, Images, MenuConfig, PluginInfo,
+    address_taken_by, erasures_since, finish_restore, left_to_restore, note_restore, read_erasures, write_down_erasures, AccountPlaces, BackupError, Backups, Begun, Restore, SiteBackups, build_menu, compile_route_manifest, start_erasure_list, start_request_expiry, start_trash_expiry, ContentCollections, EventBus, ExportEnvelope, Images, MenuConfig, PluginInfo,
     MenuGroup, RouteAccess, RouteEntry, RouteSource, RuntimeStorage, Seal, SettingsRegistration, SettingsStore,
     SubscriberRegistration, EXPORT_ENV_VAR, EXPORT_SCHEMA_VERSION, TEMPLATE_PAGES,
 };
@@ -209,20 +209,20 @@ impl YeollinApp {
     }
 
     /// Where the backups go to and come from, if the site has a database in a file.
-    fn restoring(&self) -> anyhow::Result<Option<Restoring>> {
+    fn restoring(&self) -> anyhow::Result<Option<SiteBackups>> {
         let (Some(url), Some(storage)) = (&self.database_url, &self.runtime_storage) else {
             return Ok(None);
         };
         let Some(database) = file_of(url) else { return Ok(None) };
         let folder = std::env::var_os(BACKUP_DIR_VAR).filter(|folder| !folder.is_empty());
         let backups = Backups::new(storage.clone(), folder.map(PathBuf::from));
-        Ok(Some(Restoring { database, backups }))
+        Ok(Some(SiteBackups { database, backups }))
     }
 
     /// Get everything ready that needs the database, and nothing that others notice yet.
     async fn open(
         &mut self,
-        restoring: Option<&Restoring>,
+        restoring: Option<&SiteBackups>,
         begun: &Begun,
     ) -> anyhow::Result<Option<JobContext>> {
         if self.database.is_none() {
@@ -1123,7 +1123,7 @@ fn file_of(url: &str) -> Option<PathBuf> {
 }
 
 /// Make a backup of what the site had before, once it works with another one.
-async fn keep_previous(own: Restoring, restore: Restore, seal: Seal) -> Result<(), BackupError> {
+async fn keep_previous(own: SiteBackups, restore: Restore, seal: Seal) -> Result<(), BackupError> {
     let kept = own.keep_previous(&restore, &seal).await?;
     tracing::info!(backup = kept.id, "Kept what was there before the restore");
     Ok(())

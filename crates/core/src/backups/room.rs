@@ -8,7 +8,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use super::{entries, files_below, in_background, Backup, BackupError, Backups, FILES, OBJECTS};
+use super::{
+    entries, files_below, in_background, Backup, BackupError, Backups, Disk, FILES, OBJECTS,
+};
 
 /// What a site needs to go on, on the disk that it works on.
 pub const LEFT_FOR_SITE: u64 = 1024 * 1024 * 1024;
@@ -16,6 +18,7 @@ pub const LEFT_FOR_SITE: u64 = 1024 * 1024 * 1024;
 /// Of one disk.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Room {
+    pub disk: Disk,
     /// What has to be free, together with what stays free for the site.
     pub needed: u64,
     pub free: u64,
@@ -33,6 +36,13 @@ pub struct RestoreRoom {
     pub site: Room,
     /// For what was there before, if the backups are on another disk.
     pub backups: Option<Room>,
+}
+
+impl RestoreRoom {
+    /// The disk that is too small, if there is one.
+    pub fn lacking(&self) -> Option<Room> {
+        [Some(self.site), self.backups].into_iter().flatten().find(|room| !room.is_enough())
+    }
 }
 
 impl Backups {
@@ -58,22 +68,16 @@ impl Backups {
         let (own, backup, database) = (self.clone(), backup.clone(), database.to_path_buf());
         in_background(move || {
             let before = size_of(&database)?;
+            let site = |size: u64| -> io::Result<Room> {
+                let free = free_on(own.storage.root())?;
+                Ok(Room { disk: Disk::Site, needed: size + LEFT_FOR_SITE, free })
+            };
             if own.is_on_the_same_disk() {
                 // Files are only linked. Both databases need a place.
-                let needed = backup.database.size + before + LEFT_FOR_SITE;
-                let site = Room {
-                    needed,
-                    free: free_on(own.storage.root())?,
-                };
-                return Ok(RestoreRoom {
-                    site,
-                    backups: None,
-                });
+                let site = site(backup.database.size + before)?;
+                return Ok(RestoreRoom { site, backups: None });
             }
-            let site = Room {
-                needed: backup.size() + LEFT_FOR_SITE,
-                free: free_on(own.storage.root())?,
-            };
+            let site = site(backup.size())?;
             let kept = before + own.new_files(own.storage.root(), latest.as_ref())?;
             Ok(RestoreRoom {
                 site,
@@ -106,16 +110,13 @@ impl Backups {
     }
 
     /// Only the disk that the site works on has to have something left.
-    fn room_for(&self, size: u64) -> Result<Room, BackupError> {
-        let left = if self.is_on_the_same_disk() {
-            LEFT_FOR_SITE
+    pub(super) fn room_for(&self, size: u64) -> Result<Room, BackupError> {
+        let (disk, left) = if self.is_on_the_same_disk() {
+            (Disk::Site, LEFT_FOR_SITE)
         } else {
-            0
+            (Disk::Backups, 0)
         };
-        Ok(Room {
-            needed: size + left,
-            free: free_on(&self.folder)?,
-        })
+        Ok(Room { disk, needed: size + left, free: free_on(&self.folder)? })
     }
 
     /// Size of what a backup cannot share, neither with the site nor with the latest one.
@@ -150,7 +151,7 @@ fn size_of(file: &Path) -> io::Result<u64> {
 
 /// What tells a file apart from others, how many names it has, and its size.
 #[cfg(unix)]
-fn identity(file: &fs::Metadata, _path: &Path) -> ((u64, u64, PathBuf), u64, u64) {
+pub(super) fn identity(file: &fs::Metadata, _path: &Path) -> ((u64, u64, PathBuf), u64, u64) {
     use std::os::unix::fs::MetadataExt;
     (
         (file.dev(), file.ino(), PathBuf::new()),
@@ -160,7 +161,7 @@ fn identity(file: &fs::Metadata, _path: &Path) -> ((u64, u64, PathBuf), u64, u64
 }
 
 #[cfg(not(unix))]
-fn identity(file: &fs::Metadata, path: &Path) -> ((u64, u64, PathBuf), u64, u64) {
+pub(super) fn identity(file: &fs::Metadata, path: &Path) -> ((u64, u64, PathBuf), u64, u64) {
     ((0, 0, path.to_path_buf()), 1, file.len())
 }
 
@@ -196,7 +197,11 @@ mod tests {
         #[case] free: u64,
         #[case] expected: bool,
     ) {
-        assert_eq!(Room { needed, free }.is_enough(), expected);
+        let room = |disk| Room { disk, needed, free };
+        assert_eq!(room(Disk::Site).is_enough(), expected);
+        let plenty = Room { disk: Disk::Site, needed: 0, free: 1 };
+        let lacking = RestoreRoom { site: plenty, backups: Some(room(Disk::Backups)) }.lacking();
+        assert_eq!(lacking.map(|room| room.disk), (!expected).then_some(Disk::Backups));
     }
 
     /// YEOLLIN_OTHER_DISK is a folder on another disk, if there is any.

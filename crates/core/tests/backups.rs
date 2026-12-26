@@ -1,12 +1,13 @@
 //! What a backup has, and that nobody goes back to one that is not as it was.
 
-use std::{collections::BTreeMap, fs, path::PathBuf};
+use std::{collections::BTreeMap, fs, os::unix::fs::MetadataExt, path::PathBuf};
 
 use rstest::rstest;
 use sea_orm::{ConnectionTrait, Database, DatabaseConnection, DbBackend, Statement};
 use tempfile::TempDir;
 use yeollin_core::{
-    migrate_core, migration_versions, BackupError, BackupKind, Backups, RuntimeStorage, Seal,
+    migrate_core, migration_versions, Backup, BackupError, BackupKind, BackupPlugin, Backups,
+    RuntimeStorage, Seal,
 };
 
 const KEY: &str = "0123456789abcdef0123456789abcdef";
@@ -54,6 +55,19 @@ impl Site {
         let source = self.folder.path().join("source");
         fs::write(&source, text).unwrap();
         self.storage.store_file("media", key, source).await.unwrap();
+    }
+
+    async fn make(&self, kind: BackupKind) -> Backup {
+        let made = self.backups.make(&self.db, &Seal::new(KEY), kind).await.unwrap();
+        if kind == BackupKind::Automatic {
+            let (id, at) = (made.id.clone(), made.made_at);
+            self.backups.note(move |record| record.has_worked(&id, at)).await.unwrap();
+        }
+        made
+    }
+
+    async fn is_whole(&self, id: &str) -> bool {
+        self.backups.check(id).await.is_ok()
     }
 
     /// Of backups, whole or not.
@@ -296,4 +310,129 @@ async fn a_backup_of_a_newer_version_is_told_apart(#[case] by: i64, #[case] expe
         .insert("shop_vespertide_version".to_string(), 9);
     assert_eq!(made.newer_than(&known), expected);
     assert!(made.newer_than(&BTreeMap::new()).is_empty());
+}
+
+/// A file that all backups share is damaged in all of them.
+#[tokio::test]
+async fn a_damaged_backup_is_found_and_repaired_if_the_site_can() {
+    let site = Site::new().await;
+    let photo = "files/media/objects/ph/photo1";
+    let first = site.make(BackupKind::Automatic).await;
+    let second = site.make(BackupKind::Automatic).await;
+    // As on another disk, where the backups share a copy of their own.
+    let damage = |text: &str| {
+        for id in [&first.id, &second.id] {
+            fs::remove_file(site.path(id, photo)).unwrap();
+        }
+        fs::write(site.path(&first.id, photo), text).unwrap();
+        fs::hard_link(site.path(&first.id, photo), site.path(&second.id, photo)).unwrap();
+    };
+    damage("no photo");
+    let third = site.make(BackupKind::Manual).await;
+    let record = site.backups.look_over(&third).await.unwrap();
+    assert!(record.damaged.is_empty(), "{record:?}");
+    for backup in [&first, &second, &third] {
+        assert!(site.is_whole(&backup.id).await);
+    }
+
+    // The site does not have it anymore, so nobody can repair the two.
+    site.storage.remove_file("media", "photo1").await.unwrap();
+    damage("no photo again");
+    let database = site.path(&third.id, "db.sqlite");
+    let mut bytes = fs::read(&database).unwrap();
+    *bytes.last_mut().unwrap() ^= 1;
+    fs::write(database, bytes).unwrap();
+    let fourth = site.make(BackupKind::Manual).await;
+    let record = site.backups.look_over(&fourth).await.unwrap();
+    assert_eq!(record.damaged, [&first.id, &second.id, &third.id].into_iter().cloned().collect());
+    assert_eq!(record.succeeded, None, "no automatic one is left that works");
+    let fifth = site.make(BackupKind::Automatic).await;
+    site.backups.delete(&first.id).await.unwrap();
+    let record = site.backups.look_over(&fifth).await.unwrap();
+    assert!(!record.damaged.contains(&first.id), "it is gone");
+    assert_eq!(record.succeeded.unwrap().id, fifth.id);
+}
+
+/// A new backup links to the copy of the one before, which may be damaged by now.
+#[tokio::test]
+async fn a_new_backup_does_not_take_over_a_damaged_copy() {
+    let site = Site::new().await;
+    let photo = "files/media/objects/ph/photo1";
+    let first = site.make(BackupKind::Manual).await;
+    let original = site.storage.object_path("media", "photo1").unwrap();
+    // What the site has is damaged as well, so it is all that a backup can have.
+    let mut bytes = fs::read(&original).unwrap();
+    bytes[0] ^= 1;
+    fs::write(&original, bytes).unwrap();
+    let second = site.make(BackupKind::Manual).await;
+    let record = site.backups.look_over(&second).await.unwrap();
+    assert!(record.damaged.contains(&first.id));
+    assert!(site.is_whole(&second.id).await, "someone can go back to it");
+    assert_eq!(
+        fs::metadata(&original).unwrap().ino(),
+        fs::metadata(site.path(&second.id, photo)).unwrap().ino()
+    );
+}
+
+/// Someone brings a backup to another server.
+#[tokio::test]
+async fn a_backup_travels_as_one_file() {
+    let (old, new) = (Site::new().await, Site::new().await);
+    let long = "k".repeat(120);
+    old.store(&long, "a file with a long name").await;
+    old.store("empty", "").await;
+    let plugin = |name: &str| BackupPlugin {
+        name: name.to_string(),
+        title: name.to_string(),
+        title_ko: name.to_string(),
+        personal_data: name == "inquiries",
+    };
+    let has = old.backups.clone().with_plugins(vec![plugin("media"), plugin("inquiries")]);
+    let made = has.make(&old.db, &Seal::new(KEY), BackupKind::Manual).await.unwrap();
+    let archive = new.folder.path().join("backup.tar");
+    let (backup, packed) = has.pack(&made.id).await.unwrap();
+    assert_eq!(backup, made);
+    let size = packed.size;
+    let mut file = tokio::fs::File::create(&archive).await.unwrap();
+    packed.write(&mut file).await.unwrap();
+    assert_eq!(fs::metadata(&archive).unwrap().len(), size);
+
+    // Everyone can look into it.
+    let listed = std::process::Command::new("tar").arg("-tf").arg(&archive).output().unwrap();
+    let names = String::from_utf8(listed.stdout).unwrap();
+    assert!(listed.status.success());
+    assert_eq!(names.lines().next(), Some("yeollin-backup/backup.json"));
+    assert_eq!(names.lines().count(), made.files.len() + 2);
+    assert!(names.contains(&long));
+
+    let here = new.backups.clone().with_plugins(vec![plugin("media")]);
+    for _ in 0..2 {
+        // Nothing happens the second time.
+        assert_eq!(here.unpack(&archive).await.unwrap(), made);
+    }
+    assert!(new.is_whole(&made.id).await);
+    assert_eq!(new.folders(), 1);
+    let missing: Vec<_> = here.missing_plugins(&made).iter().map(|own| own.name.as_str()).collect();
+    assert_eq!(missing, ["inquiries"]);
+}
+
+#[rstest]
+#[case::cut_off(|bytes: &mut Vec<u8>| bytes.truncate(bytes.len() - 2_000))]
+#[case::changed(|bytes: &mut Vec<u8>| { let at = bytes.len() - 1_500; bytes[at] ^= 1 })]
+#[case::something_else(|bytes: &mut Vec<u8>| *bytes = b"a letter".repeat(200))]
+#[case::empty(|bytes: &mut Vec<u8>| bytes.clear())]
+#[tokio::test]
+async fn nothing_comes_in_that_is_not_whole(#[case] damage: fn(&mut Vec<u8>)) {
+    let (old, new) = (Site::new().await, Site::new().await);
+    let made = old.make(BackupKind::Manual).await;
+    let (_, packed) = old.backups.pack(&made.id).await.unwrap();
+    let mut bytes = std::io::Cursor::new(vec![]);
+    packed.write(&mut bytes).await.unwrap();
+    let mut bytes = bytes.into_inner();
+    damage(&mut bytes);
+    let archive = new.folder.path().join("backup.tar");
+    fs::write(&archive, bytes).unwrap();
+    let unpacked = new.backups.unpack(&archive).await;
+    assert!(matches!(unpacked, Err(BackupError::Damaged(_))), "{unpacked:?}");
+    assert_eq!(new.folders(), 0);
 }

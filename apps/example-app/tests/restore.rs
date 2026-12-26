@@ -9,7 +9,7 @@ use sea_orm::{ConnectionTrait, Database, DatabaseConnection, DbBackend, Statemen
 use serde_json::{json, Value};
 use tempfile::TempDir;
 use tokio::process::{Child, Command};
-use yeollin::{Backup, BackupKind, Backups, Restoring, RuntimeStorage, Seal};
+use yeollin::{Backup, BackupKind, Backups, SiteBackups, RuntimeStorage, Seal};
 
 const PASSWORD: &str = "system-test-password";
 const SECRET: &str = "0123456789abcdef0123456789abcdef0123456789abcdef";
@@ -64,10 +64,10 @@ impl Site {
         std::fs::read_to_string(self.folder.path().join("server.log")).unwrap()
     }
 
-    fn restoring(&self) -> Restoring {
+    fn restoring(&self) -> SiteBackups {
         let storage = RuntimeStorage::new(self.folder.path().join("storage"));
         let database = self.folder.path().join("db.sqlite");
-        Restoring { database, backups: Backups::new(storage, None) }
+        SiteBackups { database, backups: Backups::new(storage, None) }
     }
 
     async fn database(&self) -> DatabaseConnection {
@@ -172,7 +172,7 @@ async fn what_was_erased_since_the_backup_stays_gone() {
 
     // The power goes off, so the last erasures are only in the database.
     site.stop().await;
-    site.restoring().plan(&backup.id, Some("admin".to_string())).await.unwrap();
+    site.restoring().plan(&backup.id, Some("admin".to_string()), &BTreeMap::new()).await.unwrap();
     site.start().await;
 
     let (refused, _) = site.send("GET", &about, &token, Value::Null).await;
@@ -211,7 +211,7 @@ async fn what_was_erased_since_the_backup_stays_gone() {
     }
     let kept = kept.expect("a backup from right before the restore");
     site.stop().await;
-    site.restoring().plan(&kept.id, None).await.unwrap();
+    site.restoring().plan(&kept.id, None, &BTreeMap::new()).await.unwrap();
     site.start().await;
     let token = site.sign_in().await;
     assert_eq!(site.done("GET", &about, &token, Value::Null).await["title"], "새 소개");
@@ -227,7 +227,7 @@ async fn a_plugin_does_its_part_whenever_it_comes_back() {
     let backup = site.back_up().await;
     site.done("DELETE", "/api/inquiries/goes", &token, Value::Null).await;
     site.stop().await;
-    site.restoring().plan(&backup.id, None).await.unwrap();
+    site.restoring().plan(&backup.id, None, &BTreeMap::new()).await.unwrap();
     site.start().await;
     // As it would be if the application had no inquiries then.
     site.stop().await;
@@ -251,7 +251,7 @@ async fn a_site_that_does_not_work_with_the_backup_keeps_what_it_has() {
     let backup = site.back_up().await;
     site.done("PUT", &about, &token, page("새 소개")).await;
     site.stop().await;
-    site.restoring().plan(&backup.id, None).await.unwrap();
+    site.restoring().plan(&backup.id, None, &BTreeMap::new()).await.unwrap();
     // Whole, but the plugin cannot work with it.
     let next = site.folder.path().join("db.sqlite.next");
     let next = Database::connect(format!("sqlite://{}?mode=rw", next.display())).await.unwrap();

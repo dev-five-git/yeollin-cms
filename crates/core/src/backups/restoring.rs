@@ -7,7 +7,7 @@
 //! on where it was. If it cannot start with the backup, everything steps back.
 
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     fs, io,
     path::{Path, PathBuf},
 };
@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     copy_database, entries, in_background, link_or_copy, migration_versions, Backup, BackupError,
-    BackupKind, Backups, Unnamed, DATABASE, FILES, OBJECTS, PROBE, PROBE_PLACE,
+    BackupKind, Backups, RestoreStep, Unnamed, DATABASE, FILES, OBJECTS, PROBE, PROBE_PLACE,
 };
 use crate::{random_id, write_down_erasures, Seal};
 
@@ -59,18 +59,18 @@ pub struct Restore {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Begun {
     Nothing,
-    /// It starts with the backup. Call [`Restoring::settle`] once it works, or
-    /// [`Restoring::undo`] and start again if it does not.
+    /// It starts with the backup. Call [`SiteBackups::settle`] once it works, or
+    /// [`SiteBackups::undo`] and start again if it does not.
     Restored(Restore),
     /// It could not start with the backup, so everything is as it was.
     Undone(Restore),
-    /// It works with the backup already. Call [`Restoring::keep_previous`].
+    /// It works with the backup already. Call [`SiteBackups::keep_previous`].
     Settled(Restore),
 }
 
-/// Puts backups in the place of what a site has.
+/// What a site has, and the backups that can take its place.
 #[derive(Clone, Debug)]
-pub struct Restoring {
+pub struct SiteBackups {
     pub database: PathBuf,
     pub backups: Backups,
 }
@@ -82,10 +82,26 @@ struct Part {
     previous: PathBuf,
 }
 
-impl Restoring {
-    /// Get everything ready. The backup is used once the server starts again.
-    pub async fn plan(&self, id: &str, asked_by: Option<String>) -> Result<Restore, BackupError> {
+impl SiteBackups {
+    /// Get everything ready. The backup is used once the server starts again. `versions` are
+    /// the migrations that this application knows.
+    pub async fn plan(
+        &self,
+        id: &str,
+        asked_by: Option<String>,
+        versions: &BTreeMap<String, i64>,
+    ) -> Result<Restore, BackupError> {
+        self.backups.reach(RestoreStep::Checking);
+        // It reads everything once, and puts everything somewhere else after that.
+        self.backups.expect_work(self.backups.find(id).await?.size() * 2);
         let backup = self.backups.check(id).await?;
+        if !backup.newer_than(versions).is_empty() {
+            return Err(BackupError::Newer);
+        }
+        let room = self.backups.room_to_restore(&self.database, &backup).await?;
+        if let Some(room) = room.lacking() {
+            return Err(BackupError::NoRoom(room));
+        }
         let restore = Restore {
             backup: backup.id.clone(),
             since: backup.made_at,
@@ -97,10 +113,15 @@ impl Restoring {
         let (own, planned) = (self.clone(), restore.clone());
         in_background(move || {
             own.clear()?;
-            own.lay_out(&backup)?;
+            if let Err(error) = own.lay_out(&backup) {
+                // It takes up room that the site may need.
+                own.clear()?;
+                return Err(error);
+            }
             own.write(&planned)
         })
         .await?;
+        self.backups.reach(RestoreStep::Starting);
         Ok(restore)
     }
 
@@ -175,7 +196,8 @@ impl Restoring {
     }
 
     async fn bring_previous(&self, own: &Unnamed) -> Result<Backup, BackupError> {
-        self.backups.bring_files(&self.files(PREVIOUS), own).await?;
+        let files = self.files(PREVIOUS);
+        self.backups.bring_files(&files, own).await?;
         // It may have been cut off in the middle of a change, which only SQLite can tell.
         let previous = format!("sqlite://{}?mode=rw", self.beside(PREVIOUS).display());
         let db = Database::connect(previous).await?;
@@ -183,10 +205,11 @@ impl Restoring {
         let versions = migration_versions(&db).await;
         db.close().await?;
         copied?;
-        self.backups.complete(own, versions?).await
+        self.backups.complete(own, versions?, &files).await
     }
 
     fn lay_out(&self, backup: &Backup) -> Result<(), BackupError> {
+        self.backups.reach(RestoreStep::Files);
         let (from, next) = (self.backups.folder_of(&backup.id)?, self.files(NEXT));
         // Also for those that the backup does not have, as their files have to go.
         let mut plugins: BTreeSet<_> = entries(self.backups.storage.root())?
@@ -208,7 +231,9 @@ impl Restoring {
             let to = next.join(below);
             fs::create_dir_all(to.parent().expect("it is in a folder"))?;
             link_or_copy(&from.join(&file.path), &to, None)?;
+            self.backups.advance(file.size);
         }
+        self.backups.reach(RestoreStep::Database);
         // The server writes into this one, and the backup must stay as it is.
         let database = self.beside(NEXT);
         fs::copy(from.join(&backup.database.path), &database)?;
@@ -363,10 +388,12 @@ mod tests {
     use crate::RuntimeStorage;
 
     const KEY: &str = "0123456789abcdef0123456789abcdef";
+    /// Nobody has a migration here.
+    const ANY: BTreeMap<String, i64> = BTreeMap::new();
 
     struct Site {
         folder: TempDir,
-        restoring: Restoring,
+        restoring: SiteBackups,
         backup: String,
     }
 
@@ -384,7 +411,7 @@ mod tests {
             let backups = Backups::new(storage, backups);
             let mut site = Self {
                 folder,
-                restoring: Restoring { database, backups },
+                restoring: SiteBackups { database, backups },
                 backup: String::new(),
             };
             site.write("old").await;
@@ -483,7 +510,7 @@ mod tests {
         let own = &site.restoring;
         assert_eq!(own.begin().await.unwrap(), Begun::Nothing);
         let planned = own
-            .plan(&site.backup, Some("kimsky".to_string()))
+            .plan(&site.backup, Some("kimsky".to_string()), &ANY)
             .await
             .unwrap();
         assert_eq!(
@@ -514,7 +541,7 @@ mod tests {
         own.backups.check(&site.backup).await.unwrap();
         site.write("written after that").await;
         own.backups.check(&site.backup).await.unwrap();
-        own.plan(&kept.id, None).await.unwrap();
+        own.plan(&kept.id, None, &ANY).await.unwrap();
         own.begin().await.unwrap();
         assert_eq!(site.has().await, new());
     }
@@ -531,7 +558,7 @@ mod tests {
         let own = &site.restoring;
         let journal = with_suffix(&own.database, "-journal");
         fs::write(&journal, "").unwrap();
-        let mut restore = own.plan(&site.backup, None).await.unwrap();
+        let mut restore = own.plan(&site.backup, None, &ANY).await.unwrap();
         restore.stage = Stage::Trying;
         restore.tries = if works { 1 } else { TRIES };
         own.write(&restore).unwrap();
@@ -613,14 +640,14 @@ mod tests {
 
         own.backups.delete(&first.id).await.unwrap();
         own.backups.check(&second.id).await.unwrap();
-        own.plan(&site.backup, None).await.unwrap();
+        own.plan(&site.backup, None, &ANY).await.unwrap();
         let Begun::Restored(restore) = own.begin().await.unwrap() else {
             panic!("not restored")
         };
         assert_eq!(site.has().await, old());
         let kept = own.keep_previous(&restore, &seal).await.unwrap();
         own.backups.check(&kept.id).await.unwrap();
-        own.plan(&kept.id, None).await.unwrap();
+        own.plan(&kept.id, None, &ANY).await.unwrap();
         own.begin().await.unwrap();
         assert_eq!(site.has().await, new());
     }
@@ -631,7 +658,7 @@ mod tests {
         let own = &site.restoring;
         let database = own.backups.folder().join(&site.backup).join(DATABASE);
         fs::write(database, "not a database").unwrap();
-        let planned = own.plan(&site.backup, None).await;
+        let planned = own.plan(&site.backup, None, &ANY).await;
         assert!(
             matches!(planned, Err(BackupError::Damaged(_))),
             "{planned:?}"

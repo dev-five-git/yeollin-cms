@@ -107,7 +107,7 @@ pub(super) fn make_private(folder: &Path) -> io::Result<()> {
     builder.create(folder)
 }
 
-fn read<Own: DeserializeOwned>(path: &Path) -> Result<Option<Own>, BackupError> {
+pub(super) fn read<Own: DeserializeOwned>(path: &Path) -> Result<Option<Own>, BackupError> {
     match fs::read(path) {
         Ok(text) => Ok(Some(serde_json::from_slice(&text)?)),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
@@ -116,7 +116,7 @@ fn read<Own: DeserializeOwned>(path: &Path) -> Result<Option<Own>, BackupError> 
 }
 
 /// Never leaves half a file.
-fn write(path: &Path, own: &impl Serialize) -> Result<(), BackupError> {
+pub(super) fn write(path: &Path, own: &impl Serialize) -> Result<(), BackupError> {
     let unfinished = path.with_extension("unfinished");
     let file = fs::File::create(&unfinished)?;
     serde_json::to_writer(&file, own)?;

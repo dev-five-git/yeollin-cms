@@ -9,20 +9,28 @@
 //! needs a copy, but all backups there share it. The last one that goes takes it along.
 
 mod folder;
+mod looking;
+mod packing;
+mod record;
 mod restoring;
 mod room;
+mod work;
 
+pub use packing::*;
+pub use record::*;
 pub use restoring::*;
 pub use room::*;
+pub use work::*;
 
 use std::{
     collections::BTreeMap,
     fs,
     io::{self, Read},
     path::{Component, Path, PathBuf},
+    sync::Arc,
 };
 
-use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, DbErr, Statement};
+use sea_orm::{ConnectionTrait, Database, DatabaseConnection, DbBackend, DbErr, Statement};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -67,6 +75,10 @@ pub enum BackupError {
     FolderMissing,
     #[error("the folder has the backups of another server")]
     FolderOfAnother,
+    #[error("a newer version of the application has made the backup")]
+    Newer,
+    #[error("there is not enough room: {} bytes are free, and {} are needed", .0.free, .0.needed)]
+    NoRoom(Room),
 }
 
 /// What led to a backup.
@@ -77,6 +89,17 @@ pub enum BackupKind {
     Manual,
     /// What was there until someone went back to another one.
     BeforeRestore,
+}
+
+/// A plugin of the server that has made a backup. Another server may not have it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupPlugin {
+    pub name: String,
+    pub title: String,
+    pub title_ko: String,
+    /// Whether it handles personal data of visitors.
+    pub personal_data: bool,
 }
 
 /// One file of a backup, below its folder.
@@ -96,6 +119,7 @@ pub struct Backup {
     pub made_at: chrono::DateTime<chrono::Utc>,
     /// The latest migration of the framework and of each plugin, by the name of their table.
     pub versions: BTreeMap<String, i64>,
+    pub plugins: Vec<BackupPlugin>,
     /// Can only be opened by a server with the same signing key.
     pub probe: String,
     pub database: BackupFile,
@@ -155,6 +179,8 @@ pub struct Backups {
     folder: PathBuf,
     /// Whether someone has chosen the folder.
     is_chosen: bool,
+    plugins: Arc<Vec<BackupPlugin>>,
+    work: Arc<Work>,
 }
 
 impl Backups {
@@ -166,7 +192,21 @@ impl Backups {
             storage,
             folder,
             is_chosen,
+            plugins: Arc::default(),
+            work: Arc::default(),
         }
+    }
+
+    /// What the server consists of, for those who open a backup elsewhere.
+    #[must_use]
+    pub fn with_plugins(self, plugins: Vec<BackupPlugin>) -> Self {
+        Self { plugins: Arc::new(plugins), ..self }
+    }
+
+    /// Those that a backup has data of and this server does not have.
+    pub fn missing_plugins<'a>(&self, backup: &'a Backup) -> Vec<&'a BackupPlugin> {
+        let is_here = |name: &str| self.plugins.iter().any(|own| own.name == name);
+        backup.plugins.iter().filter(|plugin| !is_here(&plugin.name)).collect()
     }
 
     pub fn folder(&self) -> &Path {
@@ -192,9 +232,11 @@ impl Backups {
         // after it, as someone may add one. So it has whatever the database speaks of.
         let made = async {
             self.bring_files(&files, &own).await?;
-            copy_database(db, &self.unfinished(&own).join(DATABASE)).await?;
+            let copy = self.unfinished(&own).join(DATABASE);
+            copy_database(db, &copy).await?;
+            check_database(&copy).await?;
             self.bring_files(&files, &own).await?;
-            self.complete(&own, migration_versions(db).await?).await
+            self.complete(&own, migration_versions(db).await?, &files).await
         };
         self.or_nothing(&own, made.await).await
     }
@@ -250,25 +292,37 @@ impl Backups {
         .await
     }
 
-    /// Describe what is there of a backup, and give it its name.
+    /// Describe what is there of a backup, and give it its name. Its files are from `root`.
     async fn complete(
         &self,
         own: &Unnamed,
         versions: BTreeMap<String, i64>,
+        root: &Path,
     ) -> Result<Backup, BackupError> {
         let (from, last) = (self.unfinished(own), self.folder.join(&own.id));
-        let own = own.clone();
+        let latest = self.list().await?.into_iter().next();
+        let (own, root, plugins) = (own.clone(), root.to_path_buf(), self.plugins.to_vec());
         in_background(move || {
+            let known = latest.map(|latest| latest.files).unwrap_or_default();
+            let known = known.into_iter().map(|file| (file.path.clone(), file));
+            let known: BTreeMap<_, _> = known.collect();
             let files = files_below(&from.join(FILES))?;
-            let files = files.iter().map(|file| describe(&from, file));
+            let files = files.iter().map(|file| {
+                let found = describe(&from, file, &|_| {})?;
+                match known.get(&found.path) {
+                    Some(before) if *before != found => take_original(&from, file, &root, before),
+                    _ => Ok(found),
+                }
+            });
             let backup = Backup {
                 format: FORMAT,
                 id: own.id,
                 kind: own.kind,
                 made_at: own.made_at,
                 versions,
+                plugins,
                 probe: own.probe,
-                database: describe(&from, &from.join(DATABASE))?,
+                database: describe(&from, &from.join(DATABASE), &|_| {})?,
                 files: files.collect::<Result<_, _>>()?,
             };
             let manifest = fs::File::create(from.join(MANIFEST))?;
@@ -304,22 +358,18 @@ impl Backups {
         .await
     }
 
+    /// What is known of a backup, without looking at its files.
+    pub async fn find(&self, id: &str) -> Result<Backup, BackupError> {
+        self.claim().await?;
+        let folder = self.folder_of(id)?;
+        in_background(move || read(&folder)).await
+    }
+
     /// Compare everything in a backup with what it was. Nobody should go back to a damaged one.
     pub async fn check(&self, id: &str) -> Result<Backup, BackupError> {
-        let folder = self.folder_of(id)?;
-        in_background(move || {
-            let backup = read(&folder)?;
-            for file in std::iter::once(&backup.database).chain(&backup.files) {
-                let path = folder.join(inside(&file.path)?);
-                let found = describe(&folder, &path)
-                    .map_err(|_| BackupError::Damaged(format!("{} is missing", file.path)))?;
-                if found != *file {
-                    return Err(BackupError::Damaged(format!("{} has changed", file.path)));
-                }
-            }
-            Ok(backup)
-        })
-        .await
+        self.claim().await?;
+        let (own, folder) = (self.clone(), self.folder_of(id)?);
+        in_background(move || check_now(&folder, &|bytes| own.advance(bytes))).await
     }
 
     /// Delete a backup. Files that the site or another backup has stay there.
@@ -357,9 +407,8 @@ impl Backups {
 
     /// IDs come from people, so they must not lead anywhere else.
     fn folder_of(&self, id: &str) -> Result<PathBuf, BackupError> {
-        let is_id = !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_alphanumeric());
         let folder = self.folder.join(id);
-        if is_id && folder.is_dir() {
+        if is_id(id) && folder.is_dir() {
             Ok(folder)
         } else {
             Err(BackupError::Unknown)
@@ -374,6 +423,62 @@ struct Unnamed {
     kind: BackupKind,
     made_at: chrono::DateTime<chrono::Utc>,
     probe: String,
+}
+
+fn is_id(text: &str) -> bool {
+    !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_alphanumeric())
+}
+
+/// `seen` hears of every byte that it has read.
+fn check_now(folder: &Path, seen: &dyn Fn(u64)) -> Result<Backup, BackupError> {
+    let backup = read(folder)?;
+    for file in std::iter::once(&backup.database).chain(&backup.files) {
+        let path = folder.join(inside(&file.path)?);
+        let found = describe(folder, &path, seen)
+            .map_err(|_| BackupError::Damaged(format!("{} is missing", file.path)))?;
+        if found != *file {
+            return Err(BackupError::Damaged(format!("{} has changed", file.path)));
+        }
+    }
+    Ok(backup)
+}
+
+/// Stored files never change, so a copy that differs from the one of the latest backup is
+/// damaged. The site may still have the original. If it does not, the backup has what the site
+/// has, as nothing better is left.
+fn take_original(
+    folder: &Path,
+    copy: &Path,
+    root: &Path,
+    before: &BackupFile,
+) -> io::Result<BackupFile> {
+    let below = copy.strip_prefix(folder.join(FILES)).expect("it is in the backup");
+    let original = root.join(below);
+    if describe(root, &original, &|_| {}).is_ok_and(|found| found.sha256 == before.sha256) {
+        fs::remove_file(copy)?;
+        fs::copy(original, copy)?;
+        fs::File::open(copy)?.sync_all()?;
+    } else {
+        tracing::error!(file = before.path, "A stored file is not what it was");
+    }
+    describe(folder, copy, &|_| {})
+}
+
+/// Whether SQLite can work with a copy that it has just made.
+async fn check_database(copy: &Path) -> Result<(), BackupError> {
+    let db = Database::connect(format!("sqlite://{}?mode=ro", copy.display())).await?;
+    let check = Statement::from_string(DbBackend::Sqlite, "PRAGMA integrity_check(1)");
+    let answer = db.query_one_raw(check).await;
+    db.close().await?;
+    let answer: String = match answer? {
+        Some(row) => row.try_get_by_index(0)?,
+        None => String::new(),
+    };
+    if answer == "ok" {
+        Ok(())
+    } else {
+        Err(BackupError::Damaged(format!("the copy of the database: {answer}")))
+    }
 }
 
 /// The whole database as of now, also what is not in its file yet.
@@ -459,7 +564,7 @@ fn files_below(folder: &Path) -> io::Result<Vec<PathBuf>> {
     Ok(files)
 }
 
-fn describe(folder: &Path, file: &Path) -> io::Result<BackupFile> {
+fn describe(folder: &Path, file: &Path, seen: &dyn Fn(u64)) -> io::Result<BackupFile> {
     let mut hash = Sha256::new();
     let mut open = fs::File::open(file)?;
     let mut buffer = vec![0; READ_AT_ONCE];
@@ -471,6 +576,7 @@ fn describe(folder: &Path, file: &Path) -> io::Result<BackupFile> {
         }
         hash.update(&buffer[..count]);
         size += count as u64;
+        seen(count as u64);
     }
     let below = file.strip_prefix(folder).expect("it is in the backup");
     let names = below.iter().map(|name| name.to_string_lossy());
