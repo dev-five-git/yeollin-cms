@@ -161,6 +161,7 @@ export const demoInquiries = (): DemoInquiry[] => [
       assignee: DEMO_USER,
       draft: {
         body: '<p>지난봄 전시의 도록은 1층 가게에서 사실 수 있습니다.</p>',
+        replyId: null,
         savedAt: at(70),
         savedBy: EDITOR,
       },

@@ -268,6 +268,7 @@ pub(crate) async fn save(
         draft_by: Set(None),
         draft_at: Set(None),
         draft_revision: Set(0),
+        draft_for: Set(None),
         keeps_months: Set(to_store(period)),
         done_at: Set(None),
         erase_at: Set(None),

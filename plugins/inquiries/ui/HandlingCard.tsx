@@ -3,6 +3,7 @@ import { useState } from 'react'
 
 import { Card } from '@/components/common/Card'
 import { SelectField } from '@/components/common/SelectField'
+import { ContentRequestError } from '@/lib/content'
 import { showToast } from '@/lib/toast'
 
 import {
@@ -48,8 +49,9 @@ export function HandlingCard({
       change(() => now)
       showToast(own[`${path}Saved`])
       void client.invalidateQueries({ queryKey: inquiryListKey })
-    } catch {
-      showToast(own[`${path}Failed`], 'error')
+    } catch (cause) {
+      const gone = cause instanceof ContentRequestError && cause.status === 404
+      showToast(gone ? own.gone : own[`${path}Failed`], 'error')
     }
     setBusy(false)
   }

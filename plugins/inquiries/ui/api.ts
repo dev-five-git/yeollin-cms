@@ -102,6 +102,8 @@ export interface InquiryReply {
 export interface InquiryDraft {
   /** HTML. */
   body: string
+  /** The failed answer whose text it has. Nothing for another answer. */
+  replyId: string | null
   savedAt: string
   /** Username. */
   savedBy: string
@@ -210,11 +212,14 @@ export const saveDraft = (
   inquiryId: string,
   body: RichText,
   draftRevision: number,
+  /** The failed answer whose text it has. */
+  replyId?: string,
 ) =>
   request<AnswerResponse>('/answers/draft', 'PUT', {
     body,
     draftRevision,
     inquiryId,
+    replyId,
   })
 
 /** The activity log keeps it. */

@@ -5,7 +5,7 @@ import { toward } from '@/lib/particles'
 import type { Failure, InquiryReply } from './api'
 
 /** Because of the site itself, so an administrator has to do something about it. */
-const OUR_OWN: ReadonlySet<Failure> = new Set<Failure>([
+const OUR_OWN: ReadonlySet<Failure | null> = new Set<Failure>([
   'login',
   'noPassword',
   'noSettings',
@@ -13,6 +13,8 @@ const OUR_OWN: ReadonlySet<Failure> = new Set<Failure>([
   'unknownHost',
   'unreachable',
 ])
+
+export const isOurOwn = (reason: Failure | null) => OUR_OWN.has(reason)
 
 /** sky@example.com으로, sky@example.kr로 */
 const towardAddress = (address: string) =>
@@ -32,6 +34,24 @@ const TEXT = {
     answer: 'Answer',
     back: 'Back to inquiries',
     cancel: 'Cancel',
+    cause: (reason: Failure | null): string => {
+      if (isOurOwn(reason))
+        return 'The mail server of the site did not take it.'
+      switch (reason) {
+        case 'mailboxFull':
+          return 'The mailbox of the recipient is full.'
+        case 'noAnswer':
+          return 'The receiving mail server does not answer.'
+        case 'refused':
+          return 'The receiving mail server did not take it.'
+        case 'restored':
+          return 'It stopped when a backup was restored.'
+        case 'unknownAddress':
+          return 'There is no such address.'
+        default:
+          return 'Nobody knows why.'
+      }
+    },
     consent: { given: 'Agreed', label: 'Privacy consent' },
     delete: {
       done: 'Deleted the inquiry.',
@@ -47,24 +67,22 @@ const TEXT = {
     empty: 'Write an answer.',
     example: 'Write an answer',
     failed: 'Could not load the inquiry',
-    failure: (reason: Failure | null, canSetUp: boolean) => {
-      if (reason && OUR_OWN.has(reason)) {
-        return `The mail server of the site did not take it. ${canSetUp ? 'Check Plugins > Mails [Settings], and send it again.' : 'Ask an administrator to check the mail settings.'}`
+    /** What people can do about a mail that could not be sent. */
+    failureHelp: (reason: Failure | null, canSetUp: boolean): string => {
+      if (isOurOwn(reason)) {
+        return canSetUp
+          ? 'Check Plugins > Mails [Settings], and send it again.'
+          : 'Ask a super administrator to check the mail settings.'
       }
-      const later = 'The answer is saved, so send it again later.'
       switch (reason) {
-        case 'mailboxFull':
-          return `The mailbox of the recipient is full. ${later}`
-        case 'noAnswer':
-          return `The receiving mail server does not answer. ${later}`
         case 'refused':
-          return "The receiving mail server did not take it. Change the text and send it again. If that does not help, answer in another way, and change the state to 'Done'."
+          return "Change the text and send it again. If that does not help, answer in another way, and change the state to 'Done'."
         case 'restored':
-          return 'It stopped when a backup was restored. It may have gone out before, so find out first whether it has arrived.'
+          return 'It may have gone out before, so find out first whether it has arrived.'
         case 'unknownAddress':
-          return "There is no such address. If you have answered in another way, change the state to 'Done'."
+          return "If you have answered in another way, change the state to 'Done'."
         default:
-          return `Nobody knows why. ${later}`
+          return 'The answer is saved, so send it again later.'
       }
     },
     failureTitle: 'The mail with the answer could not be sent',
@@ -73,20 +91,25 @@ const TEXT = {
     handling: {
       assigneeFailed: 'Could not change the assignee. Try again.',
       assigneeSaved: 'Changed the assignee.',
+      gone: 'This inquiry was deleted, so it cannot be changed.',
       stateFailed: 'Could not change the state. Try again.',
       stateSaved: 'Changed the state.',
       title: 'Handling',
     },
     inquiry: 'Inquiry',
+    joined: {
+      text: 'The mail with the answer before could not be sent, so your new text follows it here. Look it over, and press [Send again].',
+      title: 'This has the answer before as well',
+    },
     mail: {
       kept: 'You can save the answer until then.',
       needsPassword: {
-        ask: 'Ask an administrator to enter the mail password again.',
+        ask: 'Ask a super administrator to enter the mail password again.',
         text: 'Enter the password again in Plugins > Mails [Settings].',
         title: 'Answers cannot be sent now',
       },
       notSetUp: {
-        ask: 'Ask an administrator to set up mails.',
+        ask: 'Ask a super administrator to set up mails.',
         text: 'Connect a mail server in Plugins > Mails [Settings].',
         title: 'Answers cannot be sent yet',
       },
@@ -120,6 +143,7 @@ const TEXT = {
     sendFailed: 'Could not send the answer. Try again.',
     sendMore: 'Send another answer',
     sent: 'The answer is in. Its mail is on the way.',
+    sentAgain: 'The mail is being sent again.',
     tooLong: 'An answer has at most 10,000 letters.',
   },
   ko: {
@@ -135,6 +159,23 @@ const TEXT = {
     answer: '답변',
     back: '1:1 문의 목록으로',
     cancel: '취소',
+    cause: (reason: Failure | null): string => {
+      if (isOurOwn(reason)) return '사이트의 메일 서버로 보내지 못했습니다.'
+      switch (reason) {
+        case 'mailboxFull':
+          return '받는 사람의 메일함이 가득 찼습니다.'
+        case 'noAnswer':
+          return '받는 메일 서버가 응답하지 않습니다.'
+        case 'refused':
+          return '받는 메일 서버가 이 메일을 받지 않았습니다.'
+        case 'restored':
+          return '백업을 복원하면서 멈췄습니다.'
+        case 'unknownAddress':
+          return '없는 주소입니다.'
+        default:
+          return '까닭을 알 수 없습니다.'
+      }
+    },
     consent: { given: '동의함', label: '개인정보 동의' },
     delete: {
       done: '문의를 삭제했습니다.',
@@ -150,24 +191,22 @@ const TEXT = {
     empty: '답변을 입력하세요.',
     example: '답변을 쓰세요',
     failed: '문의를 불러오지 못했습니다',
-    failure: (reason: Failure | null, canSetUp: boolean) => {
-      if (reason && OUR_OWN.has(reason)) {
-        return `사이트의 메일 서버로 보내지 못했습니다. ${canSetUp ? '플러그인 > 메일 [설정]을 확인한 뒤 다시 보내세요.' : '최고 관리자에게 메일 설정 확인을 부탁하세요.'}`
+    /** What people can do about a mail that could not be sent. */
+    failureHelp: (reason: Failure | null, canSetUp: boolean): string => {
+      if (isOurOwn(reason)) {
+        return canSetUp
+          ? '플러그인 > 메일 [설정]을 확인한 뒤 다시 보내세요.'
+          : '최고 관리자에게 메일 설정 확인을 부탁하세요.'
       }
-      const later = '답변은 저장되어 있으니 나중에 다시 보내세요.'
       switch (reason) {
-        case 'mailboxFull':
-          return `받는 사람의 메일함이 가득 찼습니다. ${later}`
-        case 'noAnswer':
-          return `받는 메일 서버가 응답하지 않습니다. ${later}`
         case 'refused':
-          return "받는 메일 서버가 이 메일을 받지 않았습니다. 글을 고쳐 다시 보내고, 그래도 안 되면 다른 방법으로 답변한 뒤 상태를 '완료'로 바꾸세요."
+          return "글을 고쳐 다시 보내고, 그래도 안 되면 다른 방법으로 답변한 뒤 상태를 '완료'로 바꾸세요."
         case 'restored':
-          return '백업을 복원하면서 멈췄습니다. 이미 나갔을 수 있으니, 받았는지 먼저 확인하세요.'
+          return '이미 나갔을 수 있으니, 받았는지 먼저 확인하세요.'
         case 'unknownAddress':
-          return "없는 주소입니다. 다른 방법으로 답변했으면 상태를 '완료'로 바꾸세요."
+          return "다른 방법으로 답변했으면 상태를 '완료'로 바꾸세요."
         default:
-          return `까닭을 알 수 없습니다. ${later}`
+          return '답변은 저장되어 있으니 나중에 다시 보내세요.'
       }
     },
     failureTitle: '답변 메일을 보내지 못했습니다',
@@ -176,11 +215,16 @@ const TEXT = {
     handling: {
       assigneeFailed: '담당자를 바꾸지 못했습니다. 다시 시도해 주세요.',
       assigneeSaved: '담당자를 바꿨습니다.',
+      gone: '문의가 삭제되어 바꿀 수 없습니다.',
       stateFailed: '상태를 바꾸지 못했습니다. 다시 시도해 주세요.',
       stateSaved: '상태를 바꿨습니다.',
       title: '처리',
     },
     inquiry: '문의',
+    joined: {
+      text: '앞 답변의 메일을 보내지 못해, 새로 쓴 글을 그 뒤에 붙였습니다. 다듬은 뒤 [다시 보내기]를 누르세요.',
+      title: '앞 답변과 이어 붙였습니다',
+    },
     mail: {
       kept: '쓴 답변은 저장해 둘 수 있습니다.',
       needsPassword: {
@@ -219,6 +263,7 @@ const TEXT = {
     sendFailed: '답변을 보내지 못했습니다. 다시 시도해 주세요.',
     sendMore: '추가 답변 보내기',
     sent: '답변을 등록했습니다. 메일을 보내는 중입니다.',
+    sentAgain: '메일을 다시 보내고 있습니다.',
     tooLong: '답변은 10,000자까지 쓸 수 있습니다.',
   },
 }

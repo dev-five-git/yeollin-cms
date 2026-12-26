@@ -9,6 +9,7 @@ import { LeaveGuard } from '@/components/common/LeaveGuard'
 import { Question } from '@/components/common/Question'
 import { TextArea } from '@/components/common/TextArea'
 import type { EntryRequest } from '@/components/entry/request'
+import { ContentRequestError } from '@/lib/content'
 import { timeAt } from '@/lib/days'
 import { useLocale } from '@/lib/locale'
 import { changedFields, useMakeOnce } from '@/lib/make-once'
@@ -33,6 +34,7 @@ export interface Note {
 /** What administrators write for each other about someone. Figma: MD-06 (292:155588). */
 export function NotesCard({
   about,
+  gone,
   notes,
   onChange,
   people,
@@ -41,6 +43,8 @@ export function NotesCard({
 }: {
   /** What they are about, as the server wants it with a new one. */
   about: Record<string, string>
+  /** What to say once someone has deleted what they are about. */
+  gone?: { isSo: () => Promise<boolean>; text: string }
   /** The oldest first. */
   notes: Note[]
   /**
@@ -70,8 +74,11 @@ export function NotesCard({
     try {
       await work()
       return true
-    } catch {
-      showToast(failed, 'error')
+    } catch (cause) {
+      const missing =
+        cause instanceof ContentRequestError && cause.status === 404
+      const isGone = missing && (await gone?.isSo())
+      showToast(isGone && gone ? gone.text : failed, 'error')
       return false
     } finally {
       setBusy(false)

@@ -181,11 +181,15 @@ export const demo: PluginDemo = (server) => {
     return json(answer)
   }
   /** Every mail arrives in the demo. */
-  const mail = (own: DemoInquiry, reply: InquiryReply) => {
-    own.answers = [...own.answers.filter(({ id }) => id !== reply.id), reply]
-    if (own.draft) own.draftRevision += 1
-    own.draft = null
-    move(own, 'done')
+  const mail = (own: DemoInquiry, reply: InquiryReply, asItWas = false) => {
+    own.answers = asItWas
+      ? own.answers.map((one) => (one.id === reply.id ? reply : one))
+      : [...own.answers.filter(({ id }) => id !== reply.id), reply]
+    if (!asItWas) {
+      if (own.draft) own.draftRevision += 1
+      own.draft = null
+    }
+    if (!own.draft) move(own, 'done')
     setTimeout(() => {
       own.answers = own.answers.map((one) =>
         one.id === reply.id ? { ...one, state: 'sent' } : one,
@@ -210,9 +214,10 @@ export const demo: PluginDemo = (server) => {
       answers.some((one) => one.id === id),
     )
     if (action === 'send') {
-      return byReply
-        ? mail(byReply, newReply(body.body, id))
-        : refuse('UNKNOWN_ANSWER', 404)
+      const old = byReply?.answers.find((one) => one.id === id)
+      if (!byReply || !old) return refuse('UNKNOWN_ANSWER', 404)
+      if (body.body) return mail(byReply, newReply(body.body, id))
+      return mail(byReply, { ...old, failure: null, state: 'sending' }, true)
     }
     const wanted = method === 'GET' ? id : body.inquiryId
     const own = inquiries.find((one) => one.id === wanted)
@@ -225,7 +230,12 @@ export const demo: PluginDemo = (server) => {
     const empty = !plain(html)
     own.draft = empty
       ? null
-      : { body: html, savedAt: now(), savedBy: DEMO_USER }
+      : {
+          body: html,
+          replyId: (body.replyId as string | undefined) ?? null,
+          savedAt: now(),
+          savedBy: DEMO_USER,
+        }
     own.draftRevision += 1
     if (!empty) move(own, 'working')
     return answered(own)

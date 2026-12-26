@@ -26,9 +26,11 @@ const MOST_LETTERS = 10_000
 export interface Writing {
   /** Goes away again with [취소], as the inquiry has an answer already. */
   extra: boolean
-  /** The failed answer whose text it began with, which the list then leaves out. */
+  /** The failed answer whose text it has, which the list then leaves out. */
   from?: string
   html: string
+  /** That answer, if it came to a text that was there. The editor puts it before the rest. */
+  joined?: InquiryReply
   /** Nothing gets lost as long as it is the same. */
   start: string
   /** Another one begins with another text. */
@@ -36,13 +38,20 @@ export interface Writing {
 }
 
 export type Asking =
-  | { kind: 'restored' }
+  /** Without an answer it is about the text in the editor. */
+  | { kind: 'restored'; reply?: InquiryReply }
   | { kind: 'save' | 'send'; now: AnswerResponse; sure: boolean }
 
 /** The last answer, if its mail could not be sent. */
 export const failedOf = ({ replies }: Pick<AnswerState, 'replies'>) => {
   const last = replies.at(-1)
   return last?.state === 'failed' ? last : undefined
+}
+
+/** Whether someone has saved another answer before the last one failed. */
+const hasBoth = (now: AnswerState) => {
+  const failed = failedOf(now)
+  return Boolean(failed && now.draft && now.draft.replyId !== failed.id)
 }
 
 /** What there is to write when someone opens the inquiry. Nothing if it has its answer. */
@@ -55,22 +64,25 @@ function begin(now: AnswerState, version: number): undefined | Writing {
     start: html,
     version,
   })
-  if (now.draft) return own(now.draft.body)
+  if (now.draft) {
+    const { body, replyId } = now.draft
+    return own(
+      hasBoth(now) ? failed?.body + body : body,
+      failed && (replyId ?? failed.id),
+    )
+  }
   if (failed) return own(failed.body, failed.id)
   return now.replies.length === 0 ? own('') : undefined
 }
 
 /** Puts a failed answer before what someone writes, as only one mail can follow. */
-const withFailed = (
-  writing: Writing,
-  { body, id }: InquiryReply,
-  version: number,
-): Writing => ({
+const withFailed = (writing: Writing, failed: InquiryReply): Writing => ({
+  ...writing,
   extra: false,
-  from: id,
-  html: body + writing.html,
-  start: body,
-  version,
+  from: failed.id,
+  html: failed.body + writing.html,
+  joined: failed,
+  start: failed.body,
 })
 
 /** What has become of the mails that the screen waits for. */
@@ -102,11 +114,14 @@ export function useAnswer(
   const numbers = useNumbers()
   const sending = useRef(false)
   const [writing, setWriting] = useState(() => begin(detail, 0))
-  const [busy, setBusy] = useState<'save' | 'send'>()
+  /** What it waits for. An older answer is there with its ID. */
+  const [busy, setBusy] = useState<string>()
   const [asking, setAsking] = useState<Asking>()
   const [error, setError] = useState<string>()
-  /** Why the text on the screen has not gone out. */
-  const [notice, setNotice] = useState<'alreadyIn' | 'answered'>()
+  /** Why the text on the screen has not gone out, or is not what someone wrote. */
+  const [notice, setNotice] = useState<
+    'alreadyIn' | 'answered' | 'joined' | undefined
+  >(() => (hasBoth(detail) ? 'joined' : undefined))
 
   const failed = failedOf(detail)
   const version = (writing?.version ?? 0) + 1
@@ -114,12 +129,13 @@ export function useAnswer(
   if (failed?.id !== failedBefore) {
     setFailedBefore(failed?.id)
     // Someone has to do something about it now. What they were writing beside it stays.
-    if (failed) {
-      setNotice(undefined)
+    if (failed && writing?.from !== failed.id) {
       if (!writing || isEmpty({ html: writing.html })) {
+        setNotice(undefined)
         setWriting(begin(detail, version))
-      } else if (writing.from !== failed.id) {
-        setWriting(withFailed(writing, failed, version))
+      } else {
+        setNotice('joined')
+        setWriting(withFailed(writing, failed))
       }
     }
   }
@@ -167,7 +183,7 @@ export function useAnswer(
     void client.invalidateQueries({ queryKey: inquiryListKey })
   }
 
-  const attempt = async (what: 'save' | 'send', work: () => Promise<void>) => {
+  const attempt = async (what: string, work: () => Promise<void>) => {
     if (sending.current) return
     sending.current = true
     setBusy(what)
@@ -223,7 +239,13 @@ export function useAnswer(
     void attempt('save', async () => {
       const now = await post(
         seen?.draftRevision ?? detail.draftRevision,
-        (revision) => saveDraft(detail.id, { html }, revision),
+        (revision) =>
+          saveDraft(
+            detail.id,
+            { html },
+            revision,
+            writing.from === failed?.id ? failed?.id : undefined,
+          ),
       )
       if (now.outcome === 'draftChanged') {
         setAsking({ kind: 'save', now, sure: false })
@@ -231,12 +253,10 @@ export function useAnswer(
       }
       take(now)
       dismissError()
+      setNotice(undefined)
       showToast(now.draft ? text.saved : text.savedEmpty)
       if (now.draft) {
-        setWriting(
-          (own) =>
-            own && { ...own, extra: false, from: undefined, start: html },
-        )
+        setWriting((own) => own && { ...own, extra: false, start: html })
       } else setWriting(begin({ ...detail, ...now }, version))
     })
     return true
@@ -281,7 +301,7 @@ export function useAnswer(
         numbers.next()
         setNotice(undefined)
         setWriting(begin(now, version))
-        showToast(text.sent)
+        showToast(failed ? text.sentAgain : text.sent)
       } else if (now.outcome === 'alreadySent') {
         numbers.next()
         setWriting({
@@ -293,16 +313,33 @@ export function useAnswer(
         })
         setNotice(failedNow ? undefined : 'alreadyIn')
       } else {
-        // Someone else has sent one, or a mail has failed since.
-        setWriting(
-          failedNow
-            ? withFailed(writing, failedNow, version)
-            : { ...writing, extra: false },
-        )
-        setNotice(failedNow ? undefined : 'answered')
+        // Someone else has sent one. If it has failed, or the one before, it is on the screen
+        // with this text from now on.
+        setWriting({ ...writing, extra: false })
+        if (!failedNow) setNotice('answered')
       }
     })
     return true
+  }
+
+  /** An older answer that nobody got, as it is. What someone is writing stays. */
+  const sendOld = (reply: InquiryReply, sure = false) => {
+    if (reply.failure === 'restored' && !sure) {
+      setAsking({ kind: 'restored', reply })
+      return
+    }
+    void attempt(reply.id, async () => {
+      const { replies, ...now } = await request<AnswerResponse>(
+        `/answers/${reply.id}/send`,
+        'POST',
+        {},
+      )
+      const { assignee, eraseOn, state } = now
+      change(() => ({ assignee, eraseOn, replies, state }))
+      void client.invalidateQueries({ queryKey: inquiryListKey })
+      dismissError()
+      showToast(text.sentAgain)
+    })
   }
 
   return {
@@ -315,6 +352,7 @@ export function useAnswer(
     notice,
     save,
     send,
+    sendOld,
     stopAsking: () => setAsking(undefined),
     write,
     writeMore,

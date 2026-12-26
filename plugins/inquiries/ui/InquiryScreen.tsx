@@ -45,6 +45,7 @@ import {
   type DetailText,
   detailText,
   draftWords,
+  isOurOwn,
   savedAnswer,
 } from './detail-text'
 import { HandlingCard } from './HandlingCard'
@@ -199,7 +200,7 @@ function Screen({
       title={title}
     >
       {changed && !answering.busy && !busy && <LeaveGuard />}
-      {off && (
+      {off && !isOurOwn(failed?.failure ?? null) && (
         <Alert
           description={`${canSetUp ? text.mail[off].text : text.mail[off].ask} ${text.mail.kept}`}
           title={text.mail[off].title}
@@ -208,7 +209,7 @@ function Screen({
       )}
       {failed && (
         <Alert
-          description={text.failure(failed.failure, canSetUp)}
+          description={`${text.cause(failed.failure)} ${text.failureHelp(failed.failure, canSetUp)}`}
           title={text.failureTitle}
           tone="error"
         />
@@ -252,6 +253,17 @@ function Screen({
           />
           <NotesCard
             about={{ inquiryId: detail.id }}
+            // Asking for the inquiry itself would be on record.
+            gone={{
+              isSo: () =>
+                request(`/answers/${detail.id}`).then(
+                  () => false,
+                  (cause) =>
+                    cause instanceof ContentRequestError &&
+                    cause.status === 404,
+                ),
+              text: text.handling.gone,
+            }}
             notes={notes}
             onChange={(next) => change((now) => ({ notes: next(now.notes) }))}
             people={people}
@@ -293,7 +305,7 @@ function Screen({
 
 /** Before a mail goes out twice, or a draft of someone else is lost. */
 function Ask({
-  answering: { save, send, stopAsking, writing },
+  answering: { save, send, sendOld, stopAsking, writing },
   asking,
   nameOf,
   person,
@@ -308,12 +320,15 @@ function Ask({
   const { locale, text: editText } = useEditText()
   const [comparing, setComparing] = useState(false)
   if (asking.kind === 'restored') {
+    const { reply } = asking
     return (
       <Question
         cancel={text.cancel}
         confirm={text.sendAgain}
         onClose={stopAsking}
-        onConfirm={() => send(undefined, true)}
+        onConfirm={() =>
+          void (reply ? sendOld(reply, true) : send(undefined, true))
+        }
         title={text.restored.title}
       >
         <NameList more={String} names={[person]} />

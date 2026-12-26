@@ -148,6 +148,8 @@ pub struct InquiryDraft {
     /// Username of whoever saved it last.
     pub saved_by: String,
     pub saved_at: String,
+    /// The answer whose mail has failed, if the draft has its text. Nothing for another answer.
+    pub reply_id: Option<String>,
 }
 
 /// The member who asked, while signed in.
@@ -203,6 +205,7 @@ pub(crate) fn draft_of(entry: &entries::Model) -> Option<InquiryDraft> {
         body: entry.draft.clone()?,
         saved_by: entry.draft_by.clone()?,
         saved_at: entry.draft_at?.to_rfc3339(),
+        reply_id: entry.draft_for.clone(),
     })
 }
 

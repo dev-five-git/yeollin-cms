@@ -65,6 +65,14 @@ export function AnswerCard({
     // The editor comes one step after the page.
     else requestAnimationFrame(() => editor.current?.focus())
   }, [version])
+  // The text in the editor stays as it is, and so does the cursor.
+  const joined = writing?.joined
+  const lastJoined = useRef(joined)
+  useEffect(() => {
+    if (!joined || joined === lastJoined.current) return
+    lastJoined.current = joined
+    editor.current?.prepend(joined.body)
+  }, [joined])
   const check = (went: boolean) => {
     // The click gives the focus to the button first.
     if (!went) requestAnimationFrame(() => editor.current?.focus())
@@ -73,7 +81,11 @@ export function AnswerCard({
   const shown = replies.filter(
     ({ id, state }) => state !== 'failed' || id !== writing?.from,
   )
-  const saved = draft && !writing?.extra && writing?.html === writing?.start
+  const saved =
+    draft &&
+    notice !== 'joined' &&
+    !writing?.extra &&
+    writing?.html === writing?.start
   return (
     <Card
       aside={
@@ -95,42 +107,66 @@ export function AnswerCard({
     >
       {shown.length > 0 && (
         <VStack as="ul" gap="16px" listStyle="none" m="0" p="0">
-          {shown.map(({ author, body, createdAt, id, state }) => (
-            <VStack
-              key={id}
-              as="li"
-              borderTop="solid 1px $borderLight"
-              gap="6px"
-              py="12px"
-            >
-              <Flex alignItems="center" gap="8px">
-                <Text
-                  color="$title"
-                  overflowWrap="anywhere"
-                  typography="body600"
-                >
-                  {nameOf(author)}
-                </Text>
-                <Text color="$caption" flex="1" typography="caption">
-                  {timeAt(createdAt, timeZone)}
-                </Text>
-                <Badge tone={TONES[state]}>{text.replies[state]}</Badge>
-              </Flex>
-              <RichTextView
-                key={body}
-                label={text.answer}
-                value={{ html: body }}
-              />
-            </VStack>
-          ))}
+          {shown.map((reply) => {
+            const { author, body, createdAt, failure, id, state } = reply
+            return (
+              <VStack
+                key={id}
+                as="li"
+                borderTop="solid 1px $borderLight"
+                gap="6px"
+                py="12px"
+              >
+                <Flex alignItems="center" gap="8px">
+                  <Text
+                    color="$title"
+                    overflowWrap="anywhere"
+                    typography="body600"
+                  >
+                    {nameOf(author)}
+                  </Text>
+                  <Text color="$caption" flex="1" typography="caption">
+                    {timeAt(createdAt, timeZone)}
+                  </Text>
+                  <Badge tone={TONES[state]}>{text.replies[state]}</Badge>
+                </Flex>
+                <RichTextView
+                  key={body}
+                  label={text.answer}
+                  value={{ html: body }}
+                />
+                {state === 'failed' && (
+                  <Flex alignItems="center" gap="12px">
+                    <Text
+                      color="$caption"
+                      flex="1"
+                      typography="caption"
+                      wordBreak="keep-all"
+                    >
+                      {text.cause(failure)}
+                    </Text>
+                    <Button
+                      aria-busy={busy === id}
+                      disabled={Boolean(busy) || !canSend}
+                      onClick={() => answering.sendOld(reply)}
+                      size="sm"
+                      variant="secondary"
+                    >
+                      {text.sendAgain}
+                    </Button>
+                  </Flex>
+                )}
+              </VStack>
+            )
+          })}
         </VStack>
       )}
       {writing ? (
         <>
-          {notice === 'alreadyIn' && (
+          {(notice === 'alreadyIn' || notice === 'joined') && (
             <Alert
-              description={text.alreadyIn.text}
-              title={text.alreadyIn.title}
+              description={text[notice].text}
+              title={text[notice].title}
               tone="info"
             />
           )}
