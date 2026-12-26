@@ -24,6 +24,10 @@ data-encoding = { workspace = true }
 hmac = { workspace = true }
 sha2 = { workspace = true }
 
+# How much room a disk has for backups.
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["fs"] }
+
 [dev-dependencies]
 tempfile = { workspace = true }
 rstest = { workspace = true }

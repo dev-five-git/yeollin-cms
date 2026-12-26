@@ -10,8 +10,10 @@
 
 mod folder;
 mod restoring;
+mod room;
 
 pub use restoring::*;
+pub use room::*;
 
 use std::{
     collections::BTreeMap,
