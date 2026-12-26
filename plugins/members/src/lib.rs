@@ -64,6 +64,7 @@ yeollin_plugin::yeollin_plugin! {
     needs: ["mail", "policies"],
     mails: [mails::reset(), mails::social()],
     disposals: [disposing::kind()],
+    knows_visitors: session::find_visitor,
     jobs: [
         PluginJob::new("erase members who left", erasing::PAUSE, erasing::run),
         PluginJob::new("forget files of new members", importing::PAUSE, importing::tidy),

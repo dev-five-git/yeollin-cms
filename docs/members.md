@@ -115,6 +115,9 @@ What someone enters can be wrong in several fields. `INVALID_FIELDS` has all of 
 - `POST /sign-in` answers with `restriction` instead of a token for someone who is restricted.
   Whether to show the `reason` is up to the site. `until` is the last day of it, or nothing without
   an end.
+- `401` with the code `SIGNED_OUT` means that the session is over, or that the request has none.
+  This also happens once someone is restricted or has left. Forget the token, but keep what the
+  person was writing.
 - Five wrong passwords lock the member for 5 minutes. They count for the member and not for the
   address of the caller, so your server can ask for all of its visitors.
 - `POST /forgot` always answers the same. At most three mails an hour go to one member.

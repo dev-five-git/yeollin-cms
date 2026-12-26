@@ -8,8 +8,8 @@ use yeollin_plugin::{
     yeollin_core::{
         disposals, period_of, set_period, DisposalReason, Disposed, Period, FORGOTTEN_ACTOR,
     },
-    Authorize, CurrentUser, DisposalKind, DisposalKinds, Disposing, EventBus, Mailer, PluginError,
-    PluginResult, RuntimeStorage, Upcoming, WidgetText, WithoutPeriod,
+    Authorize, CurrentUser, DisposalKind, DisposalKinds, Disposing, EventBus, IntakeWords, Mailer,
+    PluginError, PluginResult, RuntimeStorage, Upcoming, WidgetText, WithoutPeriod,
 };
 
 use crate::audit::{DataDisposed, PeriodChanged};
@@ -56,6 +56,8 @@ pub struct RetentionPeriod {
     pub months: Option<i32>,
     /// Nothing if all of it has the same period.
     pub exceptions: Option<PeriodExceptions>,
+    /// What to say if each item keeps the period of the day on which it came in.
+    pub intake: Option<IntakeWords>,
 }
 
 /// Data with another period of its own, such as responses of some forms.
@@ -126,6 +128,7 @@ async fn periods(
             endless,
             months: period.into(),
             exceptions,
+            intake: kind.intake().cloned(),
         });
     }
     Ok(RetentionPeriodsResponse { periods })

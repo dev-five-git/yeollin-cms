@@ -17,10 +17,25 @@ export interface RetentionPeriod {
   exceptions: { count: number; counted: Words; note: Words } | null
   /** From when on it counts. */
   from: Words
+  /** For data that keeps the period of the day on which it came in. */
+  intake: IntakeWords | null
   kind: string
   /** 0 is at once, and nothing until someone erases it. */
   months: number | null
   title: Words
+}
+
+/** What the plugin says instead of the usual words, with {count} for numbers. */
+export interface IntakeWords {
+  /** Someone chooses another period. */
+  changed: Words
+  changedNote: Words
+  /** Someone chooses the first one. */
+  first: Words
+  firstNote: Words
+  firstOverdue: Words
+  /** Someone turns it off. */
+  off: Words
 }
 
 /** What another period would change. */

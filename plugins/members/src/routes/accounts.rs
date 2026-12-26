@@ -502,7 +502,7 @@ pub async fn end_membership(
 
     let mut transaction = events.begin().await?;
     let by = Some((current.sub.as_str(), reason.as_str()));
-    leave(transaction.connection(), mailer, &member, leaving, traces, by).await?;
+    leave(&mut transaction, mailer, &member, leaving, traces, by).await?;
     transaction
         .emit(&MembershipEnded {
             actor: current.sub.clone(),

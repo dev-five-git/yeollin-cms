@@ -1,8 +1,8 @@
 //! People who have left, for the screen that shows what goes when.
 
 use sea_orm::{
-    ColumnTrait, DatabaseConnection, DatabaseTransaction, EntityTrait, PaginatorTrait, QueryFilter,
-    QueryOrder, QuerySelect,
+    ColumnTrait, DatabaseConnection, EntityTrait, PaginatorTrait, QueryFilter, QueryOrder,
+    QuerySelect,
 };
 use site::Clock;
 use yeollin_plugin::{
@@ -106,19 +106,19 @@ async fn foresee(db: &DatabaseConnection, _: Period) -> PluginResult<Outlook> {
 }
 
 async fn dispose(transaction: &mut EventTransaction, what: Disposing) -> PluginResult<u32> {
-    let is_gone = erase_one(transaction.connection(), what.mailer, &what.id).await?;
+    let is_gone = erase_one(transaction, what.mailer, &what.id).await?;
     Ok(u32::from(is_gone))
 }
 
 /// Erase someone who has left. Answers whether there was anyone.
 pub(crate) async fn erase_one(
-    db: &DatabaseTransaction,
+    transaction: &mut EventTransaction,
     mailer: Mailer,
     id: &str,
 ) -> PluginResult<bool> {
     let own = Entity::find_by_id(id)
         .filter(Column::EraseAt.is_not_null())
-        .one(db)
+        .one(transaction.connection())
         .await?;
     let Some(member) = own else { return Ok(false) };
     let left_at = member.left_at.ok_or_else(PluginError::internal)?;
@@ -127,7 +127,7 @@ pub(crate) async fn erase_one(
         erase_at: None,
         barred_until: None,
     };
-    erase(db, mailer, &member.id, leaving).await?;
+    erase(transaction, mailer, &member.id, leaving).await?;
     Ok(true)
 }
 

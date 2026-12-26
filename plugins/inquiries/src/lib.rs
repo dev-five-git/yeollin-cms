@@ -1,0 +1,48 @@
+//! Questions of visitors, which administrators answer by mail.
+
+mod audit;
+mod erasing;
+mod finding;
+mod keeping;
+mod mails;
+pub mod models;
+pub mod routes;
+mod settings;
+mod state;
+mod submit;
+
+use yeollin_plugin::{uploads, PluginJob, SubscriberRegistration};
+
+use settings::InquirySettings;
+
+pub(crate) const PLUGIN_NAME: &str = "inquiries";
+
+yeollin_plugin::yeollin_plugin! {
+    name: "inquiries",
+    author: "DevFive",
+    title: "Inquiries",
+    title_ko: "1:1 문의",
+    description: "Takes questions of visitors, and answers them by mail.",
+    description_ko: "방문자의 문의를 받고 메일로 답변합니다.",
+    settings: InquirySettings,
+    settings_check: settings::check,
+    public_api_routes: ["/public", "/public/submit", "/public/submit-files", "/public/mine"],
+    request_body_limit: uploads::REQUEST_BODY_BYTES,
+    runtime_storage: true,
+    personal_data: true,
+    needs: ["mail"],
+    mails: [mails::received(), mails::reply()],
+    disposals: [keeping::kind()],
+    jobs: [PluginJob::new("erase inquiries", keeping::PAUSE, keeping::run)],
+    subscribers: [
+        SubscriberRegistration::inline("forget members", ["members.erased"], |event, db| {
+            Box::pin(state::forget_member(event, db))
+        }),
+        SubscriberRegistration::inline("leave open", ["auth.user.deleted"], |event, db| {
+            Box::pin(state::leave_open(event, db))
+        }),
+        SubscriberRegistration::inline("begin anew", ["auth.user.created"], |event, db| {
+            Box::pin(state::begin_anew(event, db))
+        }),
+    ],
+}

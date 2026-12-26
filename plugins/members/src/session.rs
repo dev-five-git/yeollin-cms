@@ -3,13 +3,14 @@
 //! The site gets a random token, and the database only its hash. Every request looks the
 //! person up again, so a restriction ends what is open at once.
 
-use std::sync::LazyLock;
+use std::{future::Future, pin::Pin, sync::LazyLock};
 
+use axum::http::{header::AUTHORIZATION, HeaderMap};
 use chrono::{DateTime, Duration, FixedOffset, Utc};
 use data_encoding::HEXLOWER;
 use sea_orm::{
     sea_query::{CaseStatement, Expr},
-    ColumnTrait, Condition, ConnectionTrait, EntityTrait, QueryFilter, Set,
+    ColumnTrait, Condition, ConnectionTrait, DatabaseConnection, EntityTrait, QueryFilter, Set,
 };
 use sha2::{Digest, Sha256};
 use yeollin_auth::{hash_password, verify_password};
@@ -167,6 +168,27 @@ pub(crate) async fn sign_in(
     Ok((token, expires_at))
 }
 
+/// The token of whoever sends a request, if it has one.
+pub(crate) fn token_in(headers: &HeaderMap) -> Option<&str> {
+    headers.get(AUTHORIZATION)?.to_str().ok()?.strip_prefix("Bearer ").map(str::trim)
+}
+
+pub(crate) fn signed_out() -> PluginError {
+    PluginError::unauthorized("Sign in first").with_code("SIGNED_OUT")
+}
+
+/// For other plugins, which know members by their ID only.
+pub(crate) fn find_visitor<'a>(
+    db: &'a DatabaseConnection,
+    headers: &'a HeaderMap,
+) -> Pin<Box<dyn Future<Output = PluginResult<Option<String>>> + Send + 'a>> {
+    Box::pin(async move {
+        let Some(token) = token_in(headers) else { return Ok(None) };
+        let (member, _) = member_of(db, token).await?.ok_or_else(signed_out)?;
+        Ok(Some(member.id))
+    })
+}
+
 /// Who is signed in with this token, if anyone still is.
 pub(crate) async fn member_of(
     db: &impl ConnectionTrait,
@@ -218,7 +240,8 @@ async fn change(
 
 #[cfg(test)]
 mod tests {
-    use sea_orm::{Database, DatabaseConnection};
+    use rstest::rstest;
+    use sea_orm::Database;
     use yeollin_plugin::yeollin_core::migrate_core;
 
     use super::*;
@@ -245,6 +268,26 @@ mod tests {
 
     async fn sky(db: &DatabaseConnection) -> accounts::Model {
         accounts::Entity::find_by_id("sky").one(db).await.unwrap().unwrap()
+    }
+
+    #[rstest]
+    #[case::member("Bearer {token}", Ok(Some("sky")))]
+    #[case::nobody_in_particular("", Ok(None))]
+    #[case::other_way_to_sign_in("Basic {token}", Ok(None))]
+    #[case::session_that_is_over("Bearer {token}0", Err(()))]
+    #[tokio::test]
+    async fn others_hear_who_sends_a_request(
+        #[case] sent: &str,
+        #[case] expected: Result<Option<&str>, ()>,
+    ) {
+        let db = site().await;
+        let (token, _) = sign_in(&db, "sky", false).await.unwrap();
+        let mut headers = HeaderMap::new();
+        if !sent.is_empty() {
+            headers.insert(AUTHORIZATION, sent.replace("{token}", &token).parse().unwrap());
+        }
+        let found = find_visitor(&db, &headers).await.map_err(|_| ());
+        assert_eq!(found, expected.map(|id| id.map(String::from)));
     }
 
     #[tokio::test]

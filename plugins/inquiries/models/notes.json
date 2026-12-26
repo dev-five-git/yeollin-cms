@@ -1,0 +1,42 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/model.schema.json",
+  "name": "notes",
+  "description": "What administrators wrote about an inquiry for each other",
+  "columns": [
+    {
+      "name": "id",
+      "type": "big_int",
+      "nullable": false,
+      "primary_key": {
+        "auto_increment": true
+      }
+    },
+    {
+      "name": "entry_id",
+      "type": "text",
+      "nullable": false,
+      "index": true
+    },
+    {
+      "name": "author",
+      "type": "text",
+      "nullable": false
+    },
+    {
+      "name": "text",
+      "type": "text",
+      "nullable": false
+    },
+    {
+      "name": "created_at",
+      "type": "timestamptz",
+      "nullable": false,
+      "default": "NOW()"
+    },
+    {
+      "name": "edited_at",
+      "type": "timestamptz",
+      "nullable": true
+    }
+  ]
+}

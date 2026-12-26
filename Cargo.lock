@@ -1556,6 +1556,7 @@ dependencies = [
  "forms",
  "hmac",
  "include_dir",
+ "inquiries",
  "mail",
  "media",
  "members",
@@ -2320,6 +2321,29 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3a580c13f0ffc335ef42dd3f6b1a41b726051c5e1656d9a3aa6fddb3c5dfbbf9"
 dependencies = [
  "hybrid-array",
+]
+
+[[package]]
+name = "inquiries"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "auth",
+ "axum",
+ "chrono",
+ "chrono-tz",
+ "rand 0.10.5",
+ "rstest",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "site",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "vespera",
+ "vespertide",
+ "yeollin-plugin",
 ]
 
 [[package]]

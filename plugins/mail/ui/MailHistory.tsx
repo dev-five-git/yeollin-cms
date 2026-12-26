@@ -123,14 +123,17 @@ export function MailHistory() {
   }
 
   const againButton = (mail: SentMail) => {
-    if (mail.status !== 'failed') return null
-    if (mail.notAgain) {
+    const why =
+      mail.elsewhere?.text[locale] ??
+      (mail.notAgain && text.notAgain[mail.notAgain])
+    if (why) {
       return (
         <Text color="$caption" typography="caption" wordBreak="keep-all">
-          {text.notAgain[mail.notAgain]}
+          {why}
         </Text>
       )
     }
+    if (mail.status !== 'failed') return null
     // It would only fail again.
     const reason = data?.needsPassword
       ? text.again.needsPassword

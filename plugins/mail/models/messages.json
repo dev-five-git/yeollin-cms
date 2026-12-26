@@ -29,6 +29,12 @@
       "comment": "Random ID of the recipient at the plugin that sent it. Null for administrators"
     },
     {
+      "name": "about",
+      "type": "text",
+      "nullable": true,
+      "comment": "Random ID of what it tells, at the plugin that sent it"
+    },
+    {
       "name": "locale",
       "type": "text",
       "nullable": true,

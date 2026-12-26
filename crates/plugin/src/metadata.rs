@@ -1,7 +1,7 @@
 //! Plugin metadata definitions
 
 use crate::{
-    ClientIp, FrontendAssets, MailTemplate, NameTable, PluginJob, ShortcutSource, MailCarrier, TrashKind, DisposalKind,
+    ClientIp, FrontendAssets, MailTemplate, NameTable, PluginJob, ShortcutSource, MailCarrier, TrashKind, DisposalKind, FindVisitor,
     Widget,
 };
 use axum::Router;
@@ -205,6 +205,8 @@ pub struct PluginMetadata {
     pub mail_templates: Vec<MailTemplate>,
     /// Of the plugin that sends the mails of all plugins.
     pub takes_mail: Option<MailCarrier>,
+    /// Of the plugin that knows who has signed in on the site.
+    pub knows_visitors: Option<FindVisitor>,
     /// Whether people can bring deleted things back with this plugin.
     pub restores_trash: bool,
     /// Whether administrators choose with it for how long personal data stays.
@@ -258,6 +260,7 @@ impl PluginMetadata {
             name_tables: vec![],
             mail_templates: vec![],
             takes_mail: None,
+            knows_visitors: None,
             restores_trash: false,
             chooses_periods: false,
             serves_images: false,
@@ -303,6 +306,7 @@ pub struct PluginMetadataBuilder {
     name_tables: Vec<NameTable>,
     mail_templates: Vec<MailTemplate>,
     takes_mail: Option<MailCarrier>,
+    knows_visitors: Option<FindVisitor>,
     restores_trash: bool,
     chooses_periods: bool,
     serves_images: bool,
@@ -521,6 +525,13 @@ impl PluginMetadataBuilder {
         self
     }
 
+    /// Tell other plugins who has signed in on the site. An application has one plugin for
+    /// that.
+    pub fn knows_visitors(mut self, find: FindVisitor) -> Self {
+        self.knows_visitors = Some(find);
+        self
+    }
+
     /// Let administrators choose for how long personal data of every plugin stays.
     pub fn chooses_periods(mut self) -> Self {
         self.chooses_periods = true;
@@ -604,6 +615,7 @@ impl PluginMetadataBuilder {
             name_tables: self.name_tables,
             mail_templates: self.mail_templates,
             takes_mail: self.takes_mail,
+            knows_visitors: self.knows_visitors,
             restores_trash: self.restores_trash,
             chooses_periods: self.chooses_periods,
             serves_images: self.serves_images,

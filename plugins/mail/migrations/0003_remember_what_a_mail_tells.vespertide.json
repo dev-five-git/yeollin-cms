@@ -1,0 +1,20 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/migration.schema.json",
+  "actions": [
+    {
+      "column": {
+        "comment": "Random ID of what it tells, at the plugin that sent it",
+        "name": "about",
+        "nullable": true,
+        "type": "text"
+      },
+      "fill_with": null,
+      "table": "messages",
+      "type": "add_column"
+    }
+  ],
+  "comment": "remember what a mail tells",
+  "created_at": "2026-12-25T22:28:46Z",
+  "id": "349e7122-06c0-49b2-a921-319016a6aade",
+  "version": 3
+}
