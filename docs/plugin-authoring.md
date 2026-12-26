@@ -1592,7 +1592,8 @@ fails with the address of the page.
 
 Pages are plain React. Use the components in `@/components` first, then
 `@devup-ui/components`, and `@devup-ui/react` for the rest, so that every plugin looks and
-works the same. `example-memo-plugin` calls its own API with `requestTo`, whose errors have
+works the same. The rules for screens, with the component for each, are in
+[화면 패턴·컴포넌트](ko/ui-patterns.md) (Korean). `example-memo-plugin` calls its own API with `requestTo`, whose errors have
 the status and the code of the server:
 
 ```ts
