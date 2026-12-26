@@ -25,6 +25,13 @@ yeollin_plugin::yeollin_plugin! {
     title_ko: "약관·방침",
     description: "Manages policies by version, and sets when each takes effect.",
     description_ko: "약관과 방침을 버전별로 쓰고 시행일을 정합니다.",
+    set_up: [
+        yeollin_plugin::SetUpStep::required(
+            "Write the terms and the privacy policy, and choose the day when they take effect. The public API does not have them before that.",
+            "이용약관과 개인정보처리방침을 쓰고 시행일을 정합니다. 그 전에는 공개 API로 나가지 않습니다.",
+        )
+        .at("/policies"),
+    ],
     public_api_routes: ["/public", "/public/policy"],
     own_content: [policy::content()],
     on_init: initialize,

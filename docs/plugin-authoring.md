@@ -161,7 +161,8 @@ set_up: [
 ],
 ```
 
-Use `required` if nothing works before, and `optional` if only a part waits for it. `at` is the page of
+Use `required` if the plugin does not work before, or if nobody should open the site without it, such as
+without terms for members to agree to. Everything else is `optional`. `at` is the page of
 the admin where people do it. Leave it out for something on the server, such as an environment variable.
 Do not list what is there from the beginning, and what people simply use the plugin for.
 

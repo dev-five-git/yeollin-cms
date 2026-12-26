@@ -23,8 +23,8 @@ yeollin_plugin::yeollin_plugin! {
     description_ko: "개인정보의 보관 기간을 정하고, 파기 예정과 내역을 보여 줍니다.",
     set_up: [
         yeollin_plugin::SetUpStep::optional(
-            "Choose how long each kind of personal data stays. Responses to forms stay until someone deletes them unless there is a period.",
-            "개인정보마다 보관 기간을 정합니다. 기간을 정하지 않으면 폼 응답은 지울 때까지 남습니다.",
+            "Choose how long each kind of personal data stays. The privacy policy has to say the same. Responses to forms stay until someone deletes them unless there is a period.",
+            "개인정보마다 보관 기간을 정합니다. 개인정보처리방침에 적은 기간과 같아야 합니다. 기간을 정하지 않으면 폼 응답은 지울 때까지 남습니다.",
         )
         .at("/disposal"),
     ],

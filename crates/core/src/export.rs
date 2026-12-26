@@ -78,7 +78,7 @@ pub struct PluginSettingsInfo {
 /// Something to do before a plugin works, or before it does all that it can.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Schema)]
 pub struct SetUpStep {
-    /// Whether the plugin is of no use without it.
+    /// Whether the plugin does not work without it, or the site must not open without it.
     pub required: bool,
     pub text: String,
     pub text_ko: String,
@@ -88,12 +88,12 @@ pub struct SetUpStep {
 }
 
 impl SetUpStep {
-    /// The plugin is of no use before someone has done it.
+    /// The plugin does not work before someone has done it, or the site must not open before.
     pub fn required(en: &str, ko: &str) -> Self {
         Self { required: true, text: en.to_string(), text_ko: ko.to_string(), page: None }
     }
 
-    /// Only a part of the plugin waits for it.
+    /// The site can open without it.
     pub fn optional(en: &str, ko: &str) -> Self {
         Self { required: false, ..Self::required(en, ko) }
     }

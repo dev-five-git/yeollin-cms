@@ -43,9 +43,9 @@ yeollin_plugin::yeollin_plugin! {
             "가입 방법을 정합니다. 비밀번호로 가입하려면 사이트의 비밀번호 재설정 화면 주소가, 간편 가입은 업체의 키와 돌아갈 주소가 필요합니다.",
         )
         .at("/members/settings"),
-        yeollin_plugin::SetUpStep::optional(
-            "Put the terms and the privacy policy in force. Nobody is asked to agree before that.",
-            "약관과 개인정보 처리방침을 시행합니다. 그 전에는 가입할 때 동의를 묻지 않습니다.",
+        yeollin_plugin::SetUpStep::required(
+            "Put the terms and the privacy policy in force. Nobody who joins is asked to agree to the terms before that.",
+            "이용약관과 개인정보처리방침을 시행합니다. 그 전에는 가입할 때 약관 동의를 묻지 않습니다.",
         )
         .at("/policies"),
     ],

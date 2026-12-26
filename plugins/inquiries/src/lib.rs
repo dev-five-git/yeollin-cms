@@ -31,6 +31,11 @@ yeollin_plugin::yeollin_plugin! {
             "새 문의를 메일로 받을 사람을 넣습니다.",
         )
         .at("/inquiries/settings"),
+        yeollin_plugin::SetUpStep::optional(
+            "Read the text that people agree to. It is a standard one until you write your own.",
+            "개인정보 동의 문구를 확인합니다. 직접 쓰기 전에는 기본 문구가 나갑니다.",
+        )
+        .at("/inquiries/settings"),
     ],
     settings: InquirySettings,
     settings_check: settings::check,

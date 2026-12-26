@@ -67,6 +67,10 @@ yeollin_plugin::yeollin_plugin! {
             "서버 로그에 나오는 설치 확인 키로 첫 관리자를 만듭니다.",
         )
         .at("/setup"),
+        yeollin_plugin::SetUpStep::optional(
+            "Behind a proxy, set `YEOLLIN_TRUSTED_PROXIES` on the server to its address. Everyone seems to have the same IP address otherwise.",
+            "앞에 프록시가 있으면 서버의 `YEOLLIN_TRUSTED_PROXIES`에 그 주소를 적습니다. 적지 않으면 모든 사람이 같은 IP로 보입니다.",
+        ),
     ],
     always_in_menu: true,
     on_init: initialize,
