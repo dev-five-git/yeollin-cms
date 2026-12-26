@@ -86,7 +86,8 @@ it, there is nothing to wait for. A server that has not taken over a folder yet 
 If the site does not start with the backup, the server takes everything back and says so on the page.
 
 It is not possible if the backup is damaged, if a newer version of the application has made it, or if
-there is not enough room.
+there is not enough room. What counts as newer are the migrations of the framework and of the plugins
+that the application has.
 
 **This works on Linux**, which is what Yeollin CMS is made and tested for. The server puts a new process
 in the place of its own, with the same ID, so systemd and Docker do not notice. If you have replaced the

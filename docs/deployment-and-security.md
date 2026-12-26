@@ -543,8 +543,9 @@ time, and nothing changes it back.
 
 ### Go back to the version before
 
-**Put back both the executable and the data.** The old executable may start with the new database,
-even without a warning, but it does not know what the new version has written there.
+**Put back both the executable and the data.** If the new version has changed the database, the old
+one does not start with it, and says so. It leaves the database alone, so putting the new version back
+loses nothing.
 
 1. Stop the server and put the old executable back.
 2. With the old one, run `backup restore <ID> --yes` for the backup from right before the upgrade, as
@@ -554,8 +555,7 @@ even without a warning, but it does not know what the new version has written th
 What people have written since the upgrade is not on the site anymore. It stays for 30 days in the
 backup from right before the restore, but the old version cannot restore that one, as the new one
 has made it. Go back only if the site is down or its data is wrong, and download what you need as Excel
-files first. **Take care to choose a backup from before the upgrade**: while
-the database is still the new one, the old version does not notice that a backup is too new for it.
+files first.
 
 ## Known limitations
 
