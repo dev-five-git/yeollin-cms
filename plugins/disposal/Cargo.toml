@@ -9,6 +9,7 @@ description = "When personal data is erased from Yeollin CMS, and what was"
 path = "src/lib.rs"
 
 [dependencies]
+anyhow = { workspace = true }
 yeollin-plugin = { workspace = true }
 vespera = { workspace = true }
 serde = { workspace = true }

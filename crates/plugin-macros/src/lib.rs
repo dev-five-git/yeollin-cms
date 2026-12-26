@@ -708,6 +708,7 @@ struct PluginDef {
     /// Function that puts its data right after a restore.
     after_restore: Option<Expr>,
     /// What stays erased then, as part of a sentence.
+    carries_over: Option<Expr>,
     stays_erased: Option<Expr>,
     goes_back: Option<Expr>,
     /// What stops working on a server with another signing key.
@@ -757,6 +758,7 @@ impl Parse for PluginDef {
         let mut mails = vec![];
         let mut takes_mail = None;
         let mut after_restore = None;
+        let mut carries_over = None;
         let mut stays_erased = None;
         let mut goes_back = None;
         let mut needs_key = None;
@@ -925,6 +927,9 @@ impl Parse for PluginDef {
                 "after_restore" => {
                     after_restore = Some(input.parse()?);
                 }
+                "carries_over" => {
+                    carries_over = Some(input.parse()?);
+                }
                 "stays_erased" => {
                     stays_erased = Some(input.parse()?);
                 }
@@ -1032,6 +1037,7 @@ impl Parse for PluginDef {
             mails,
             takes_mail,
             after_restore,
+            carries_over,
             stays_erased,
             goes_back,
             needs_key,
@@ -1474,6 +1480,9 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
     let after_restore_setter = def.after_restore.as_ref().map(|run| {
         quote! { .after_restore(yeollin_plugin::AfterRestore::new(#run)) }
     });
+    let carries_over_setter = def.carries_over.as_ref().map(|what| {
+        quote! { .carries_over(#what) }
+    });
     let stays_erased_setter = def.stays_erased.as_ref().map(|what| {
         quote! { .stays_erased(#what) }
     });
@@ -1556,6 +1565,7 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
                 #(#mail_setters)*
                 #takes_mail_setter
                 #after_restore_setter
+                #carries_over_setter
                 #stays_erased_setter
                 #goes_back_setter
                 #needs_key_setter

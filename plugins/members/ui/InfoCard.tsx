@@ -97,10 +97,13 @@ export function InfoCard({
             value:
               left.by === ''
                 ? words.left.byGone(day(left.at))
-                : words.left.by(
-                    day(left.at),
-                    left.by ? (people[left.by] ?? left.by) : undefined,
-                  ),
+                : left.by === null && left.byAdmin
+                  ? // A restore only keeps that it was an administrator.
+                    words.left.bySomeone(day(left.at))
+                  : words.left.by(
+                      day(left.at),
+                      left.by ? (people[left.by] ?? left.by) : undefined,
+                    ),
           },
         ]
       : []),

@@ -77,6 +77,9 @@ pub enum BackupError {
     FolderOfAnother,
     #[error("a newer version of the application has made the backup")]
     Newer,
+    /// A restore would delete it. With the room that it takes, if there is not enough.
+    #[error("what was there before the last restore has no backup yet")]
+    PreviousWaits(Option<Room>),
     #[error("there is not enough room: {} bytes are free, and {} are needed", .0.free, .0.needed)]
     NoRoom(Room),
 }
@@ -521,17 +524,21 @@ fn take_original(
 /// Whether SQLite can work with a copy that it has just made.
 async fn check_database(copy: &Path) -> Result<(), BackupError> {
     let db = Database::connect(format!("sqlite://{}?mode=ro", copy.display())).await?;
-    let check = Statement::from_string(DbBackend::Sqlite, "PRAGMA integrity_check(1)");
-    let answer = db.query_one_raw(check).await;
+    let checked = check_open(&db).await;
     db.close().await?;
-    let answer: String = match answer? {
+    checked
+}
+
+async fn check_open(db: &DatabaseConnection) -> Result<(), BackupError> {
+    let check = Statement::from_string(DbBackend::Sqlite, "PRAGMA integrity_check(1)");
+    let answer: String = match db.query_one_raw(check).await? {
         Some(row) => row.try_get_by_index(0)?,
         None => String::new(),
     };
     if answer == "ok" {
         Ok(())
     } else {
-        Err(BackupError::Damaged(format!("the copy of the database: {answer}")))
+        Err(BackupError::Damaged(format!("the database: {answer}")))
     }
 }
 

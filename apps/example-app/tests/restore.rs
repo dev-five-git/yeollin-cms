@@ -217,7 +217,7 @@ async fn what_was_erased_since_the_backup_stays_gone() {
 
     // The power goes off, so the last erasures are only in the database.
     site.stop().await;
-    site.restoring().plan(&backup.id, Some("admin".to_string())).await.unwrap();
+    site.restoring().plan(&backup.id, Some("admin".to_string()), None).await.unwrap();
     site.start().await;
 
     let (refused, _) = site.send("GET", &about, &token, Value::Null).await;
@@ -256,7 +256,7 @@ async fn what_was_erased_since_the_backup_stays_gone() {
     }
     let kept = kept.expect("a backup from right before the restore");
     site.stop().await;
-    site.restoring().plan(&kept.id, None).await.unwrap();
+    site.restoring().plan(&kept.id, None, None).await.unwrap();
     site.start().await;
     let token = site.sign_in().await;
     assert_eq!(site.done("GET", &about, &token, Value::Null).await["title"], "새 소개");
@@ -282,7 +282,7 @@ async fn nobody_is_signed_in_after_a_restore() {
     assert_eq!(site.send("GET", me, TOKEN, Value::Null).await.0, 401);
 
     site.stop().await;
-    site.restoring().plan(&backup.id, None).await.unwrap();
+    site.restoring().plan(&backup.id, None, None).await.unwrap();
     site.start().await;
     assert_eq!(site.send("GET", me, TOKEN, Value::Null).await.0, 401);
 }
@@ -296,7 +296,7 @@ async fn a_plugin_does_its_part_whenever_it_comes_back() {
     let backup = site.back_up().await;
     site.done("DELETE", "/api/inquiries/goes", &token, Value::Null).await;
     site.stop().await;
-    site.restoring().plan(&backup.id, None).await.unwrap();
+    site.restoring().plan(&backup.id, None, None).await.unwrap();
     site.start().await;
     // As it would be if the application had no inquiries then.
     site.stop().await;
@@ -320,7 +320,7 @@ async fn a_site_that_does_not_work_with_the_backup_keeps_what_it_has() {
     let backup = site.back_up().await;
     site.done("PUT", &about, &token, page("새 소개")).await;
     site.stop().await;
-    site.restoring().plan(&backup.id, None).await.unwrap();
+    site.restoring().plan(&backup.id, None, None).await.unwrap();
     // Whole, but the plugin cannot work with it.
     let next = site.folder.path().join("db.sqlite.next");
     let next = Database::connect(format!("sqlite://{}?mode=rw", next.display())).await.unwrap();
@@ -600,4 +600,262 @@ async fn a_new_server_goes_back_to_a_backup_before_it_takes_over_the_folder() {
     let outlook = new.done("POST", &check, &token, Value::Null).await;
     assert_eq!(outlook["staysErased"], json!([]));
     assert_eq!(outlook["comesBack"].as_array().unwrap().len(), 3, "{outlook}");
+}
+
+/// Two that members can agree to freely. `again` agrees after withdrawing, `before` had
+/// withdrawn already, and `new` joins after the backup.
+const CONSENTS: &str = "
+    INSERT INTO members_accounts (id, username, kind_id)
+        SELECT value, value, (SELECT id FROM members_kinds LIMIT 1)
+        FROM json_each('[\"gone\",\"again\",\"before\",\"stays\"]');
+    INSERT INTO members_consents (member_id, kind_id, version_id, number, decision, decided_at)
+        SELECT value, 'ads', 'v1', 1, 'agreed', '2026-12-01T00:00:00+00:00'
+        FROM json_each('[\"gone\",\"again\",\"before\",\"stays\"]');
+    INSERT INTO members_consents (member_id, kind_id, version_id, number, decision, decided_at)
+        VALUES ('before', 'ads', 'v1', 1, 'withdrawn', '2026-12-02T00:00:00+00:00'),
+            ('gone', 'news', 'v1', 1, 'agreed', '2026-12-02T00:00:00+00:00');";
+
+fn said(member: &str, kind: &str, decision: &str) -> String {
+    format!(
+        "INSERT INTO members_consents (member_id, kind_id, version_id, number, decision, decided_at)
+            VALUES ('{member}', '{kind}', 'v1', 1, '{decision}',
+                strftime('%Y-%m-%dT%H:%M:%f+00:00', 'now'));"
+    )
+}
+
+const LAST_SAID: &str = "(SELECT json_group_array(member_id || ' ' || kind_id || ' ' || decision)
+    FROM (SELECT * FROM members_consents WHERE id IN
+        (SELECT MAX(id) FROM members_consents GROUP BY member_id, kind_id)
+        ORDER BY member_id, kind_id))";
+
+/// Whoever went back to a backup must not get rid of what happened since then.
+#[tokio::test]
+async fn records_go_on_after_a_restore() {
+    let mut site = Site::new().await;
+    let token = site.sign_in().await;
+    site.run(PEOPLE).await;
+    site.run(CONSENTS).await;
+    let backup = site.back_up().await;
+    let about = site.done("POST", PAGE, &token, page("소개")).await;
+    assert!(about["id"].is_string());
+    for (member, kind, decision) in [
+        ("gone", "ads", "withdrawn"),
+        ("again", "ads", "withdrawn"),
+        ("again", "ads", "agreed"),
+        ("stays", "news", "agreed"),
+    ] {
+        site.run(&said(member, kind, decision)).await;
+    }
+    // Without a period everything about `c` goes at once, which the history tells.
+    for (id, months) in [("c", 0), ("b", 12)] {
+        let period = format!(
+            "INSERT INTO retention_periods (kind, months) VALUES ('members', {months})
+             ON CONFLICT DO UPDATE SET months = {months}"
+        );
+        site.run(&period).await;
+        let leave = format!("/api/members/accounts/{id}/leave");
+        site.done("POST", &leave, &token, json!({ "reason": "본인 요청" })).await;
+    }
+    site.done("DELETE", "/api/inquiries/goes", &token, Value::Null).await;
+    // Nobody has heard of this one when the server stops.
+    site.run(
+        "INSERT INTO events (id, name, payload, audit, created_at, available_at)
+            VALUES (9000, 'content.published', '{\"late\":true}', 1,
+                strftime('%Y-%m-%dT%H:%M:%f+00:00', 'now'), '2099-01-01T00:00:00Z')",
+    )
+    .await;
+    let log = "(SELECT json_group_array(name) FROM (SELECT name FROM events
+        WHERE audit = 1 AND name != 'backup.restored' ORDER BY id))";
+    let disposals = "(SELECT json_group_array(kind || ' ' || items || ' ' || reason || ' ' || created_at)
+        FROM (SELECT * FROM disposals ORDER BY id))";
+    let (logged, disposed) = (site.ask(log).await, site.ask(disposals).await);
+    assert!(logged.as_array().unwrap().len() >= 4, "{logged}");
+    assert_eq!(disposed.as_array().unwrap().len(), 1);
+
+    site.stop().await;
+    site.restoring().plan(&backup.id, Some("admin".to_string()), None).await.unwrap();
+    site.start().await;
+    let token = site.sign_in().await;
+    assert_eq!(site.done("GET", PAGE, &token, Value::Null).await["total"], 0);
+    let after = site.ask(log).await;
+    let after = &after.as_array().unwrap()[..logged.as_array().unwrap().len()];
+    assert_eq!(after, logged.as_array().unwrap().as_slice(), "in the same order");
+    assert_eq!(site.ask(disposals).await, disposed, "erasing it again is no news");
+    let expected = [
+        "again ads agreed",
+        "before ads withdrawn",
+        "gone ads withdrawn",
+        "gone news agreed",
+        "stays ads agreed",
+    ];
+    assert_eq!(site.ask(LAST_SAID).await, json!(expected));
+    let waits = "(SELECT json_array(COUNT(*), (SELECT COUNT(*) FROM webhook_deliveries))
+        FROM events WHERE id > 1000 AND processed_at IS NULL)";
+    assert_eq!(site.ask(waits).await, json!([0, 1]), "nothing goes out again");
+    // An administrator did it, but nobody knows who.
+    let left = site.done("GET", "/api/members/accounts/b", &token, Value::Null).await;
+    assert_eq!((&left["left"]["by"], &left["left"]["byAdmin"]), (&Value::Null, &json!(true)));
+    let all = site.until(&token, |own| own["backups"].as_array().unwrap().len() == 2).await;
+    assert_eq!(all["aftermaths"], json!([]));
+
+    // Someone has chosen the wrong one, and everything is as it was.
+    let kept = all["backups"][0]["id"].as_str().unwrap().to_string();
+    site.stop().await;
+    site.restoring().plan(&kept, None, None).await.unwrap();
+    site.start().await;
+    assert_eq!(site.ask(disposals).await, disposed);
+    let left = "(SELECT json_array(left_by, left_by_admin) FROM members_accounts WHERE id = 'b')";
+    assert_eq!(site.ask(left).await, json!(["admin", 1]));
+}
+
+/// People go back to a backup because the database is damaged. Then nothing can come over.
+#[tokio::test]
+async fn people_hear_what_is_lost() {
+    let mut site = Site::new().await;
+    site.run(CONSENTS).await;
+    let backup = site.back_up().await;
+    site.run(&said("gone", "ads", "withdrawn")).await;
+    site.stop().await;
+    let own = site.restoring();
+    own.plan(&backup.id, None, None).await.unwrap();
+    std::fs::write(&own.database, "not a database, whatever it was before").unwrap();
+    site.start().await;
+    let token = site.sign_in().await;
+    let is_over = |own: &Value| own["aftermaths"][0]["state"] == "gone";
+    let all = site.until(&token, is_over).await;
+    let told = &all["aftermaths"][0];
+    let words = |all: &Value| -> Vec<String> {
+        all.as_array().unwrap().iter().map(|own| own["ko"].as_str().unwrap().to_string()).collect()
+    };
+    assert_eq!(words(&told["lost"]), ["활동 기록", "파기 내역", "회원이 거둔 동의"]);
+    assert_eq!(words(&told["advice"]), ["광고를 보내기 전에 동의를 다시 받으세요."]);
+    assert!(told["until"].is_string());
+    // Nothing to wait for, so another restore can begin.
+    let check = format!("/api/backup/restores/{}/check", backup.id);
+    assert_eq!(site.done("POST", &check, &token, Value::Null).await["state"], "ready");
+}
+
+/// The disk for backups is gone, and comes back while the server runs.
+#[tokio::test]
+async fn a_disk_that_comes_back_gets_what_was_there_before() {
+    let disk = TempDir::new().unwrap();
+    let (folder, away) = (disk.path().join("backups"), disk.path().join("away"));
+    let mut site = Site::with(Some(folder.clone())).await;
+    let token = site.sign_in().await;
+    site.done("POST", "/api/backup", &token, Value::Null).await;
+    let all = site.until(&token, |own| own["backups"][0]["id"].is_string()).await;
+    let id = all["backups"][0]["id"].as_str().unwrap().to_string();
+    site.done("POST", PAGE, &token, page("소개")).await;
+    site.command(&["backup", "restore", &id, "--yes"]).await.unwrap();
+    site.stop().await;
+    std::fs::rename(&folder, &away).unwrap();
+    std::fs::create_dir(&folder).unwrap();
+    site.start().await;
+    let token = site.sign_in().await;
+    assert_eq!(site.done("GET", PAGE, &token, Value::Null).await["total"], 0);
+    let all = site.until(&token, |own| own["work"].is_null()).await;
+    assert_eq!((&all["aftermaths"][0]["state"], &all["aftermaths"][0]["lost"]), (&json!("waits"), &json!([])));
+
+    // Another file would take the place of what still waits.
+    std::fs::rename(&away, disk.path().join("other")).unwrap();
+    let said = site.command(&["backup", "restore", &id, "--yes"]).await.unwrap_err();
+    assert!(said.contains("Is its disk connected?"), "{said}");
+    std::fs::rename(disk.path().join("other"), &away).unwrap();
+
+    std::fs::remove_dir(&folder).unwrap();
+    std::fs::rename(&away, &folder).unwrap();
+    // Someone who wants another restore right now does not have to wait for the next try.
+    let check = format!("/api/backup/restores/{id}/check");
+    assert_eq!(site.done("POST", &check, &token, Value::Null).await["state"], "ready");
+    let all = site.done("GET", "/api/backup", &token, Value::Null).await;
+    assert_eq!(all["backups"][0]["kind"], "beforeRestore");
+    assert_eq!(all["aftermaths"], json!([]));
+}
+
+impl Site {
+    /// Change what the server remembers of its backups while it is off.
+    fn remember(&self, change: impl FnOnce(&mut Value)) {
+        let path = self.folder.path().join("storage/backup-record.json");
+        let mut record: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        change(&mut record);
+        std::fs::write(path, record.to_string()).unwrap();
+    }
+
+    /// Whatever stays of a restore that is over.
+    fn has_previous(&self) -> bool {
+        self.folder.path().join("db.sqlite.previous").exists()
+    }
+}
+
+/// A restore whose backup of what was there before does not work, as the disk is gone.
+async fn restored_without_a_disk(disk: &TempDir) -> (Site, String) {
+    let folder = disk.path().join("backups");
+    let mut site = Site::with(Some(folder.clone())).await;
+    let token = site.sign_in().await;
+    site.done("POST", "/api/backup", &token, Value::Null).await;
+    let all = site.until(&token, |own| own["backups"][0]["id"].is_string()).await;
+    let id = all["backups"][0]["id"].as_str().unwrap().to_string();
+    site.command(&["backup", "restore", &id, "--yes"]).await.unwrap();
+    site.stop().await;
+    std::fs::rename(&folder, disk.path().join("away")).unwrap();
+    std::fs::create_dir(&folder).unwrap();
+    site.start().await;
+    let token = site.sign_in().await;
+    site.until(&token, |own| own["aftermaths"][0]["state"] == "waits").await;
+    (site, token)
+}
+
+/// Nobody has to press anything or to start the server again. What could not come over is still
+/// missing then, but people can download it.
+#[tokio::test]
+async fn the_server_tries_again_by_itself() {
+    let disk = TempDir::new().unwrap();
+    let (mut site, _) = restored_without_a_disk(&disk).await;
+    site.stop().await;
+    site.remember(|record| record["aftermaths"][0]["lost"] = json!(["audit-log", "members"]));
+    site.start().await;
+    let token = site.sign_in().await;
+    let waits = site.until(&token, |own| own["work"].is_null()).await;
+    assert_eq!(waits["aftermaths"][0]["state"], "waits");
+    assert_eq!(waits["aftermaths"][0]["lost"].as_array().unwrap().len(), 2);
+
+    std::fs::remove_dir(disk.path().join("backups")).unwrap();
+    std::fs::rename(disk.path().join("away"), disk.path().join("backups")).unwrap();
+    let mut told = Value::Null;
+    for _ in 0..100 {
+        told = site.done("GET", "/api/backup", &token, Value::Null).await;
+        if told["aftermaths"][0]["state"] == "kept" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
+    assert_eq!(told["backups"][0]["kind"], "beforeRestore", "{}", site.log());
+    let about = &told["aftermaths"][0];
+    assert_eq!((&about["state"], &about["until"]), (&json!("kept"), &told["backups"][0]["goesOn"]));
+    assert_eq!(about["lost"].as_array().unwrap().len(), 2, "that is still so");
+    assert_eq!(about["advice"][0]["ko"], "옮기지 못한 동의를 확인하기 전에는 광고를 보내지 마세요.");
+    assert!(!site.has_previous());
+}
+
+/// It has everyone's data, so it goes as a backup would.
+#[tokio::test]
+async fn what_nobody_could_back_up_goes_after_30_days() {
+    let disk = TempDir::new().unwrap();
+    let (mut site, _) = restored_without_a_disk(&disk).await;
+    for (days, stays) in [(29, true), (32, false)] {
+        site.stop().await;
+        let then = chrono::Utc::now() - chrono::Duration::days(days);
+        site.remember(|record| record["aftermaths"][0]["at"] = json!(then.to_rfc3339()));
+        site.start().await;
+        let token = site.sign_in().await;
+        for _ in 0..40 {
+            if site.has_previous() != stays {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(125)).await;
+        }
+        assert_eq!(site.has_previous(), stays, "after {days} days: {}", site.log());
+        let all = site.done("GET", "/api/backup", &token, Value::Null).await;
+        assert_eq!(all["aftermaths"].as_array().unwrap().is_empty(), !stays);
+    }
 }

@@ -35,7 +35,20 @@ export interface Backup {
   size: number
 }
 
+/** What someone should know after a restore. */
+export interface Aftermath {
+  /** What to do about it. */
+  advice: Words[]
+  /** Records from after the backup that are not in the site. */
+  lost: Words[]
+  /** Whether what was there before has a backup, still waits for one, or cannot be read. */
+  state: 'gone' | 'kept' | 'waits'
+  /** The day on which that backup goes, or the last one of what waits. */
+  until: null | string
+}
+
 export interface BackupState {
+  aftermaths: Aftermath[]
   backups: Backup[]
   /** Whether the server can start again by itself. */
   canRestore: boolean
@@ -61,6 +74,8 @@ export interface BackupState {
 
 /** What going back to a backup means. */
 export interface RestoreOutlook {
+  /** What to do about `comesBack` if that server is gone. */
+  advice: Words[]
   /** What may, as another server has made the backup and only that one knows what is gone. */
   comesBack: Words[]
   /** What is as it was then, and what to do about it. */
@@ -69,7 +84,8 @@ export interface RestoreOutlook {
   /** The secrets in it cannot be read here. */
   otherKey: boolean
   room: null | RoomNeeded
-  state: 'checking' | 'damaged' | 'newer' | 'noRoom' | 'ready'
+  /** It `waits` as long as it would delete what was there before the last restore. */
+  state: 'checking' | 'damaged' | 'newer' | 'noRoom' | 'ready' | 'waits'
   /** What does not come back. */
   staysErased: Words[]
   /** What stops working with another key. */

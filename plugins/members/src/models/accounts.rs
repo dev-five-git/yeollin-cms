@@ -43,6 +43,9 @@ pub struct Model {
     pub left_at: Option<DateTimeWithTimeZone>,
     /// The administrator. Null if the person did it
     pub left_by: Option<String>,
+    /// Whether an administrator did it. Nobody knows who after someone went back to a backup
+    #[sea_orm(default_value = false)]
+    pub left_by_admin: bool,
     pub left_reason: Option<String>,
     /// Fixed when the person left, whatever the settings say later
     #[sea_orm(indexed)]

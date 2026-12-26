@@ -17,7 +17,12 @@ export interface DemoMember {
   id: string
   joinedAt: string
   kindId: string
-  left: { at: string; by: string | null; reason: string | null } | null
+  left: {
+    at: string
+    by: string | null
+    byAdmin: boolean
+    reason: string | null
+  } | null
   logins: { connectedAt: string; provider: Service }[]
   name: string | null
   notes: MemberNote[]
@@ -171,12 +176,17 @@ export function demoPeople(): DemoMember[] {
     }),
     member(6, '정하린', 'harin', 300, {
       eraseOn: eraseDay(dayAt(12), 6),
-      left: { at: at(12), by: null, reason: null },
+      left: { at: at(12), by: null, byAdmin: false, reason: null },
       signedInAt: at(12, 1),
     }),
     member(7, '한호석', 'hoseok', 520, {
       eraseOn: eraseDay(dayAt(102), 6),
-      left: { at: at(102), by: DEMO_USER, reason: '본인이 전화로 요청' },
+      left: {
+        at: at(102),
+        by: DEMO_USER,
+        byAdmin: true,
+        reason: '본인이 전화로 요청',
+      },
       signedInAt: at(130),
     }),
     ...others,

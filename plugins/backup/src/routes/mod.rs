@@ -14,11 +14,11 @@ use site::Clock;
 use vespera::Schema;
 use yeollin_plugin::{
     yeollin_core::{
-        Backup, BackupError, BackupFailure, BackupKind, BackupRecord, BackupWork, Disk,
-        RestoreFailure, Room, SettingChange, SiteBackups,
+        Aftermath, Backup, BackupError, BackupFailure, BackupKind, BackupRecord, BackupWork, Disk,
+        PreviousState, RestoreFailure, Room, SettingChange, SiteBackups,
     },
     Authorize, CurrentUser, DatabaseConnection, EventBus, PluginError, PluginResult, Restart,
-    Seal,
+    RestoreNotes, Seal, WidgetText,
 };
 
 use crate::{
@@ -76,6 +76,21 @@ pub struct BackupItem {
     pub is_damaged: bool,
 }
 
+/// What someone should know after a restore
+#[derive(Debug, Serialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub struct RestoreAftermath {
+    /// `kept` if there is a backup of what was there before, `waits` if the server still tries to
+    /// make it, or `gone` if nobody can read that
+    pub state: String,
+    /// Records from after the backup that are not in the site, such as "the activity log"
+    pub lost: Vec<WidgetText>,
+    /// What to do about them
+    pub advice: Vec<WidgetText>,
+    /// The day on which that backup goes, or the last one of what waits or is gone
+    pub until: Option<String>,
+}
+
 #[derive(Debug, Serialize, Schema)]
 #[serde(rename_all = "camelCase")]
 pub struct BackupsResponse {
@@ -90,6 +105,8 @@ pub struct BackupsResponse {
     pub can_restore: bool,
     /// Why the latest restore did not work: `reading` the backup, or `starting` with it
     pub failed_restore: Option<String>,
+    /// Of restores that need attention, the latest first
+    pub aftermaths: Vec<RestoreAftermath>,
     /// The latest first. Empty if the folder is not ready.
     pub backups: Vec<BackupItem>,
 }
@@ -99,6 +116,7 @@ pub struct BackupsResponse {
 pub async fn list_backups(
     Extension(db): Extension<DatabaseConnection>,
     Extension(site): Extension<SiteBackups>,
+    Extension(notes): Extension<RestoreNotes>,
     Extension(current): Extension<CurrentUser>,
 ) -> Result<Json<BackupsResponse>, PluginError> {
     current.require_role("admin")?;
@@ -127,6 +145,10 @@ pub async fn list_backups(
         goes_on: fate.day(next).map(|day| day.to_string()),
         is_damaged: record.damaged.contains(&backup.id),
     });
+    let items: Vec<_> = items.collect();
+    let aftermaths = record.aftermaths.iter().rev();
+    let aftermaths = aftermaths.filter_map(|own| aftermath(own, &items, state, &notes, &clock));
+    let aftermaths = aftermaths.collect();
     Ok(Json(BackupsResponse {
         settings,
         last_success_at: record.succeeded.as_ref().map(|last| last.at.to_rfc3339()),
@@ -149,8 +171,44 @@ pub async fn list_backups(
             RestoreFailure::Reading => "reading".to_string(),
             RestoreFailure::Starting => "starting".to_string(),
         }),
-        backups: items.collect(),
+        aftermaths,
+        backups: items,
     }))
+}
+
+/// Nothing if everything is as it should be, or if there is something else to do first.
+fn aftermath(
+    own: &Aftermath,
+    backups: &[BackupItem],
+    folder: &str,
+    notes: &RestoreNotes,
+    clock: &Clock,
+) -> Option<RestoreAftermath> {
+    let lost = notes.carried(&own.lost);
+    let last_day = Some(schedule::last_day(clock, own.at).to_string());
+    let (state, until) = match &own.previous {
+        // It only takes a moment, unless something is wrong.
+        PreviousState::New => return None,
+        // Someone sets this server up, and has not taken over the folder yet.
+        PreviousState::Waits if folder == "ofAnother" => return None,
+        PreviousState::Waits => ("waits", last_day),
+        PreviousState::Unreadable => ("gone", last_day),
+        PreviousState::Backup(_) if lost.is_empty() => return None,
+        PreviousState::Backup(id) => {
+            let backup = backups.iter().find(|backup| backup.id == *id);
+            ("kept", backup.and_then(|backup| backup.goes_on.clone()))
+        }
+    };
+    let advice = lost.iter().filter_map(|own| match state {
+        "gone" => own.if_gone.clone(),
+        _ => own.until_checked.clone(),
+    });
+    Some(RestoreAftermath {
+        state: state.to_string(),
+        advice: advice.collect(),
+        lost: lost.iter().map(|own| own.what.clone()).collect(),
+        until,
+    })
 }
 
 /// Nobody has to be told of a failed restore forever.

@@ -8,8 +8,8 @@ use std::time::Duration;
 use serde::{de, Deserialize, Deserializer, Serialize};
 use vespera::Schema;
 use yeollin_plugin::{
-    yeollin_core::purge_audited_events_before, AuditKind, DatabaseConnection, EventEnvelope,
-    JobContext, PluginJob, SettingsStore, SubscriberRegistration,
+    yeollin_core::{carry_activity, purge_audited_events_before, Previous},
+    AuditKind, CarryOver, DatabaseConnection, EventEnvelope, JobContext, PluginJob, SettingsStore, SubscriberRegistration,
 };
 
 const PLUGIN_NAME: &str = "audit-log";
@@ -143,6 +143,11 @@ async fn forget_accounts(context: JobContext) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// A restore must not take back who did what since the backup.
+async fn carry_over(context: JobContext, previous: Previous) -> anyhow::Result<()> {
+    Ok(carry_activity(&context.db, &previous).await?)
+}
+
 yeollin_plugin::yeollin_plugin! {
     name: "audit-log",
     author: "DevFive",
@@ -154,6 +159,7 @@ yeollin_plugin::yeollin_plugin! {
     shows_activity: true,
     on_init: initialize,
     settings: AuditLogSettings,
+    carries_over: CarryOver::new(10, "the activity log", "활동 기록", carry_over),
     jobs: [PluginJob::new("forget accounts", AN_HOUR, forget_accounts)],
     subscribers: [SubscriberRegistration::deferred(
         "retention",

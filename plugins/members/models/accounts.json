@@ -115,6 +115,13 @@
       "comment": "The administrator. Null if the person did it"
     },
     {
+      "name": "left_by_admin",
+      "type": "boolean",
+      "nullable": false,
+      "default": false,
+      "comment": "Whether an administrator did it. Nobody knows who after someone went back to a backup"
+    },
+    {
       "name": "left_reason",
       "type": "text",
       "nullable": true

@@ -1,7 +1,7 @@
 //! Plugin metadata definitions
 
 use crate::{
-    AfterRestore, ClientIp, FrontendAssets, RestoreNote, MailTemplate, NameTable, PluginJob, ShortcutSource, MailCarrier, TrashKind, DisposalKind, VisitorBook,
+    AfterRestore, CarryOver, ClientIp, FrontendAssets, RestoreNote, MailTemplate, NameTable, PluginJob, ShortcutSource, MailCarrier, TrashKind, DisposalKind, VisitorBook,
     Widget,
 };
 use axum::Router;
@@ -249,6 +249,8 @@ pub struct PluginMetadata {
     pub takes_mail: Option<MailCarrier>,
     /// What it does after someone went back to a backup.
     pub after_restore: Option<AfterRestore>,
+    /// Newer records that it brings over then.
+    pub carries_over: Option<CarryOver>,
     /// What stays erased then, such as "deleted form responses".
     pub stays_erased: Option<RestoreNote>,
     /// What is as it was at the time of the backup, and what to do about it.
@@ -312,6 +314,7 @@ impl PluginMetadata {
             mail_templates: vec![],
             takes_mail: None,
             after_restore: None,
+            carries_over: None,
             stays_erased: None,
             goes_back: None,
             needs_key: None,
@@ -363,6 +366,7 @@ pub struct PluginMetadataBuilder {
     mail_templates: Vec<MailTemplate>,
     takes_mail: Option<MailCarrier>,
     after_restore: Option<AfterRestore>,
+    carries_over: Option<CarryOver>,
     stays_erased: Option<RestoreNote>,
     goes_back: Option<RestoreNote>,
     needs_key: Option<RestoreNote>,
@@ -597,6 +601,12 @@ impl PluginMetadataBuilder {
         self
     }
 
+    /// Bring newer records over from what was there before
+    pub fn carries_over(mut self, what: CarryOver) -> Self {
+        self.carries_over = Some(what);
+        self
+    }
+
     /// What stays erased then, as part of a sentence
     pub fn stays_erased(mut self, what: RestoreNote) -> Self {
         self.stays_erased = Some(what);
@@ -707,6 +717,7 @@ impl PluginMetadataBuilder {
             mail_templates: self.mail_templates,
             takes_mail: self.takes_mail,
             after_restore: self.after_restore,
+            carries_over: self.carries_over,
             stays_erased: self.stays_erased,
             goes_back: self.goes_back,
             needs_key: self.needs_key,

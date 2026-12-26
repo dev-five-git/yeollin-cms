@@ -35,6 +35,11 @@ pub(crate) fn next_day(clock: &Clock) -> NaiveDate {
     }
 }
 
+/// The last day of what was there before a restore, or of what people should know about it.
+pub(crate) fn last_day(clock: &Clock, restored_at: DateTime<Utc>) -> NaiveDate {
+    after(clock.day_of(restored_at), MAX_DAYS)
+}
+
 /// Whoever was made at this moment or before is too old.
 pub(crate) fn too_old(now: DateTime<Utc>) -> DateTime<Utc> {
     now.checked_sub_days(Days::new(MAX_DAYS)).unwrap_or(DateTime::<Utc>::MIN_UTC)

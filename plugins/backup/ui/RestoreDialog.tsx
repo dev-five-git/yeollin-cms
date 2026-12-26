@@ -18,15 +18,19 @@ import { CloseButton, NoRoomNote } from './NoRoomDialog'
 import { sizeOf } from './size'
 
 /** Tells what a restore means, after the server has looked whether it is possible. Figma:
- * 10:38236, 339:190466, 340:191006, 340:191195, 340:197077, 340:197327, and 344:202164. */
+ * 10:38236, 339:190466, 340:191006, 340:191195, 340:197077, 340:197327, 344:202164, and
+ * 344:204461. */
 export function RestoreDialog({
   backup: { id, madeAt, size },
+  isApart,
   onBegun,
   onClose,
   text,
   time,
 }: {
   backup: Backup
+  /** Whether the backups are on another disk. */
+  isApart: boolean
   onBegun: () => void
   onClose: () => void
   text: BackupText
@@ -69,7 +73,9 @@ export function RestoreDialog({
     ? words.title
     : state === 'noRoom'
       ? words.noRoom
-      : words.refused
+      : state === 'waits'
+        ? words.waits.titleOfDialog
+        : words.refused
   return (
     <Modal
       describedBy="restore"
@@ -96,7 +102,23 @@ export function RestoreDialog({
               tone="error"
             />
           )}
-          {outlook?.room && <NoRoomNote room={outlook.room} text={text} />}
+          {state === 'waits' && (
+            <>
+              {outlook?.room && (
+                <Text color="$text" typography="body" wordBreak="keep-all">
+                  {text.room.amounts(outlook.room)}
+                </Text>
+              )}
+              <Alert
+                description={words.waits.text(isApart)}
+                title={words.waits.title}
+                tone="error"
+              />
+            </>
+          )}
+          {state === 'noRoom' && outlook?.room && (
+            <NoRoomNote room={outlook.room} text={text} />
+          )}
           {state === 'ready' && outlook && (
             <Effects outlook={outlook} text={text} />
           )}
@@ -132,6 +154,7 @@ export function RestoreDialog({
 
 function Effects({
   outlook: {
+    advice,
     comesBack,
     goesBack,
     missingPlugins,
@@ -184,9 +207,10 @@ function Effects({
       )}
       {comesBack.length > 0 && (
         <Alert
-          description={words.another.text(
-            comesBack.map((what) => what[locale]),
-          )}
+          description={[
+            words.another.text(comesBack.map((what) => what[locale])),
+            ...advice.map((what) => what[locale]),
+          ].join(' ')}
           title={words.another.title}
           tone="warning"
         />

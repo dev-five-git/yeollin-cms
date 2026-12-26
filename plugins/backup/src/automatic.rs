@@ -7,7 +7,9 @@ use std::{
 
 use site::Clock;
 use yeollin_plugin::{
-    yeollin_core::{BackupError, BackupFailure, BackupKind, BackupWork, SiteBackups},
+    yeollin_core::{
+        Aftermath, BackupError, BackupFailure, BackupKind, BackupWork, PreviousState, SiteBackups,
+    },
     JobContext, PluginJob, PluginResult,
 };
 
@@ -46,6 +48,7 @@ async fn run(
     if let Err(error) = site.forget_old_plan().await {
         tracing::warn!(%error, "Could not look for a restore that nobody has finished");
     }
+    keep_previous(context, site, clock).await?;
     let record = backups.record().await?;
     if record.began.is_some() && backups.doing().is_none() {
         // The server has stopped in the middle of the last one.
@@ -87,6 +90,50 @@ async fn run(
     let made = if settings.automatic { make(context, site).await } else { forget(site).await };
     // Some are too old, whether there is a new one or not.
     tidy(site, settings, clock, made?).await?;
+    Ok(())
+}
+
+/// What the site had before a restore still waits for its backup if the disk was full or gone.
+async fn keep_previous(
+    context: &JobContext,
+    site: &SiteBackups,
+    clock: &Clock,
+) -> anyhow::Result<()> {
+    let backups = &site.backups;
+    let today = clock.today();
+    let record = backups.record().await?;
+    // Nothing if their disk is not there now.
+    let all = backups.list().await.ok();
+    let is_over = |own: &Aftermath| match &own.previous {
+        // It is there for as long as the backup is.
+        PreviousState::Backup(id) => {
+            all.as_ref().is_some_and(|all| all.iter().all(|backup| backup.id != *id))
+        }
+        _ => schedule::last_day(clock, own.at) < today,
+    };
+    let over: Vec<_> = record.aftermaths.iter().filter(|own| is_over(own)).cloned().collect();
+    // Only that of the latest restore can still be there, also if it is damaged.
+    let latest = record.aftermaths.last().filter(|own| over.contains(own));
+    if latest.is_some_and(|own| !matches!(own.previous, PreviousState::Backup(_))) {
+        tracing::warn!("Deleted what was there before a restore, as it had no backup for too long");
+        site.forget_previous().await?;
+    }
+    if !over.is_empty() {
+        backups.note(move |record| record.aftermaths.retain(|own| !over.contains(own))).await?;
+    }
+    if !site.has_waiting().await? {
+        return Ok(());
+    }
+    // Someone else is at it. There is another chance in a minute.
+    let Some(_working) = backups.begin(BackupWork::Making) else { return Ok(()) };
+    match site.keep_previous(&context.seal).await {
+        Ok(Some(kept)) => {
+            tracing::info!(backup = kept.id, "Kept what was there before the restore");
+        }
+        Ok(None) => {}
+        // The screen says why. This would be in the log every minute.
+        Err(error) => tracing::debug!(%error, "Still no backup of what was there before"),
+    }
     Ok(())
 }
 

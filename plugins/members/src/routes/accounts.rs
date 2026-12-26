@@ -179,8 +179,10 @@ impl From<notes::Model> for MemberNote {
 #[serde(rename_all = "camelCase")]
 pub struct MemberLeft {
     pub at: String,
-    /// Username of the administrator. Nothing if the person did it.
+    /// Username of the administrator. Nothing if the person did it, or if nobody knows who did.
     pub by: Option<String>,
+    /// Whether it was an administrator
+    pub by_admin: bool,
     pub reason: Option<String>,
 }
 
@@ -447,6 +449,7 @@ pub async fn get_member(
     let left = member.left_at.map(|at| MemberLeft {
         at: at.to_rfc3339(),
         by: member.left_by.clone(),
+        by_admin: member.left_by_admin,
         reason: member.left_reason.clone(),
     });
     let age_checked_at = member.age_checked_at.map(|time| time.to_rfc3339());

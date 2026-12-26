@@ -116,7 +116,13 @@ export interface MemberDetail {
   kinds: MemberKind[]
   /** What ending the membership today would mean. Only for administrators. */
   leaving: { barredUntil: string | null; eraseOn: string | null } | null
-  left: { at: string; by: string | null; reason: string | null } | null
+  left: {
+    at: string
+    /** Nothing if the person did it, or if nobody knows who did. */
+    by: string | null
+    byAdmin: boolean
+    reason: string | null
+  } | null
   logins: { connectedAt: string; provider: Service }[]
   member: MemberRow
   /** What the person has to agree to when signing in the next time. */
