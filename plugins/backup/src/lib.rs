@@ -43,7 +43,7 @@ yeollin_plugin::yeollin_plugin! {
         ),
         PluginCommand::on_backups(
             "use-folder",
-            "Take over the folder with the backups of a server that is gone",
+            "[--yes]  Take over the folder with the backups of a server that is gone",
             commands::use_folder,
         ),
     ],

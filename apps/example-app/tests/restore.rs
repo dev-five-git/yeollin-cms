@@ -526,3 +526,41 @@ async fn a_server_with_another_key_tells_what_stops_working() {
     let token = site.sign_in().await;
     assert_eq!(site.done("GET", PAGE, &token, Value::Null).await["total"], 1);
 }
+
+/// A server broke, and its disk with the backups goes to a new one.
+#[tokio::test]
+async fn a_new_server_goes_back_to_a_backup_before_it_takes_over_the_folder() {
+    let disk = TempDir::new().unwrap();
+    let mut old = Site::with(Some(disk.path().join("backups"))).await;
+    let token = old.sign_in().await;
+    old.done("POST", PAGE, &token, page("소개")).await;
+    old.done("POST", "/api/backup", &token, Value::Null).await;
+    let all = old.until(&token, |own| own["backups"][0]["id"].is_string()).await;
+    let id = all["backups"][0]["id"].as_str().unwrap().to_string();
+    old.stop().await;
+
+    let mut new = Site::with(old.disk.clone()).await;
+    let token = new.sign_in().await;
+    let is_of_another = |own: &Value| own["folder"]["state"] == "ofAnother";
+    new.until(&token, is_of_another).await;
+    let listed = new.command(&["backup", "list"]).await.unwrap();
+    assert!(listed.contains("of another server") && listed.contains(&id), "{listed}");
+    let asked = new.command(&["backup", "use-folder"]).await.unwrap();
+    for part in [": 1, and this is the latest", &id, "Go back to one of them first", "Nothing has changed yet"] {
+        assert!(asked.contains(part), "{part}: {asked}");
+    }
+    new.until(&token, is_of_another).await;
+
+    let ready = new.command(&["backup", "restore", &id, "--yes"]).await.unwrap();
+    assert!(ready.contains("right before you move") && ready.contains("use-folder"), "{ready}");
+    new.stop().await;
+    new.start().await;
+    let token = new.sign_in().await;
+    assert_eq!(new.done("GET", PAGE, &token, Value::Null).await["total"], 1);
+    new.until(&token, is_of_another).await;
+
+    let taken = new.command(&["backup", "use-folder", "--yes"]).await.unwrap();
+    assert!(taken.contains("belongs to this server now"), "{taken}");
+    let all = new.done("GET", "/api/backup", &token, Value::Null).await;
+    assert_eq!((&all["folder"]["state"], &all["backups"][0]["id"]), (&json!("ready"), &json!(id)));
+}

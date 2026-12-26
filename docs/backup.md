@@ -105,7 +105,7 @@ working directory, and with its environment**: `JWT_SECRET`, `YEOLLIN_STORAGE_DI
 |---------|---------|
 | `<app> backup list` | The backups with their IDs. |
 | `<app> backup restore <file or ID>` | What going back to it means. With `--yes` it gets everything ready, and the server goes back to it the next time it starts. |
-| `<app> backup use-folder` | Take over the folder of a server that is gone. |
+| `<app> backup use-folder` | How many backups of another server the folder has, and of when the latest is. With `--yes` this server takes the folder over. |
 
 ### Moving to another server
 
@@ -120,14 +120,21 @@ itself, so delete it once you are done.
 
 ### After a server broke
 
-If the backups were on another disk, connect it to the new server and set `YEOLLIN_BACKUP_DIR`. The page
-says that the folder is of another server. Then:
+If the backups were on another disk, connect it to the new server, set `YEOLLIN_BACKUP_DIR` and the old
+`JWT_SECRET`, and start the server once. The page says that the folder is of another server.
+
+**Go back to a backup first, and take over the folder after that:**
 
 ```bash
-./example-app backup use-folder
 ./example-app backup list
 ./example-app backup restore 6f1c... --yes
+# Start the server again, and look whether everything is there.
+./example-app backup use-folder --yes
 ```
+
+The other way round, the next automatic backup would have what the new server has, which is nothing. As
+it worked, backups that are older than 30 days would be deleted right after it: all of them, if the old
+server broke more than a month ago. Until the folder is taken over, this server makes no backups.
 
 The same goes for a site whose database is damaged so that it does not start: `backup list` and
 `backup restore` do not need it.

@@ -179,6 +179,8 @@ pub struct Backups {
     folder: PathBuf,
     /// Whether someone has chosen the folder.
     is_chosen: bool,
+    /// Whether it only reads, also what another server has made.
+    reads_any: bool,
     plugins: Arc<Vec<BackupPlugin>>,
     work: Arc<Work>,
 }
@@ -192,6 +194,7 @@ impl Backups {
             storage,
             folder,
             is_chosen,
+            reads_any: false,
             plugins: Arc::default(),
             work: Arc::default(),
         }
@@ -201,6 +204,13 @@ impl Backups {
     #[must_use]
     pub fn with_plugins(self, plugins: Vec<BackupPlugin>) -> Self {
         Self { plugins: Arc::new(plugins), ..self }
+    }
+
+    /// To look at the backups of another server, and to go back to one, without taking over its
+    /// folder. Do not make or delete any with this.
+    #[must_use]
+    pub fn of_any_server(self) -> Self {
+        Self { reads_any: true, ..self }
     }
 
     /// Those that a backup has data of and this server does not have.

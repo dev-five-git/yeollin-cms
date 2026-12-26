@@ -62,6 +62,8 @@ impl Backups {
         let mark: Option<Mark> = read(&self.folder.join(MARK))?;
         match mark {
             Some(mark) if mark.server == server.id => {}
+            // Neither the folder nor what this server knows of its own may change.
+            Some(_) if self.reads_any => return Ok(()),
             Some(_) if !whatever => return Err(BackupError::FolderOfAnother),
             // Beside the files there is no other disk that could be missing.
             None if !whatever
@@ -179,6 +181,12 @@ mod tests {
             second.delete("abc").await,
             Err(BackupError::FolderOfAnother)
         ));
+
+        // Looking changes nothing.
+        let looking = second.clone().of_any_server();
+        assert_eq!(looking.list().await.unwrap(), []);
+        first.claim().await.unwrap();
+        assert!(matches!(second.claim().await, Err(BackupError::FolderOfAnother)));
 
         // The first one broke, and the second one is there instead of it.
         second.take_over().await.unwrap();
