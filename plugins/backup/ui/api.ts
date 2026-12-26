@@ -60,7 +60,8 @@ export interface BackupState {
   /** Automatic ones since the last that worked. */
   failed: {
     count: number
-    reason: 'folderMissing' | 'folderOfAnother' | 'noRoom' | 'other'
+    reason:
+      'folderMissing' | 'folderOfAnother' | 'folderRefused' | 'noRoom' | 'other'
     /** Nothing if there is enough by now. */
     room: null | RoomNeeded
   } | null
@@ -70,7 +71,7 @@ export interface BackupState {
     /** Whether it is on another disk than the site. */
     isApart: boolean
     path: string
-    state: 'missing' | 'ofAnother' | 'ready'
+    state: 'missing' | 'ofAnother' | 'ready' | 'refused'
   }
   lastSuccessAt: null | string
   settings: BackupSettings

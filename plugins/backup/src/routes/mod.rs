@@ -46,7 +46,7 @@ pub struct RoomNeeded {
 pub struct FailedBackups {
     /// How many automatic backups have failed since the last one that worked
     pub count: u32,
-    /// `noRoom`, `folderMissing`, `folderOfAnother`, or `other`
+    /// `noRoom`, `folderMissing`, `folderOfAnother`, `folderRefused`, or `other`
     pub reason: String,
     /// With `noRoom`, as it is now. Nothing if there is enough by now.
     pub room: Option<RoomNeeded>,
@@ -130,6 +130,7 @@ pub async fn list_backups(
         Ok(all) => ("ready", all),
         Err(BackupError::FolderMissing) => ("missing", vec![]),
         Err(BackupError::FolderOfAnother) => ("ofAnother", vec![]),
+        Err(BackupError::FolderRefused) => ("refused", vec![]),
         Err(error) => return Err(refuse(error)),
     };
     let clock = Clock::read(&db).await?;
@@ -254,6 +255,7 @@ async fn failed(
         }
         BackupFailure::FolderMissing => ("folderMissing", None),
         BackupFailure::FolderOfAnother => ("folderOfAnother", None),
+        BackupFailure::FolderRefused => ("folderRefused", None),
         BackupFailure::Other => ("other", None),
     };
     Ok(Some(FailedBackups { count: record.failures, reason: reason.to_string(), room }))
@@ -294,6 +296,7 @@ fn refuse(error: BackupError) -> PluginError {
         BackupError::Unknown => PluginError::not_found("There is no such backup"),
         BackupError::FolderMissing => conflict("FOLDER_MISSING"),
         BackupError::FolderOfAnother => conflict("FOLDER_OF_ANOTHER"),
+        BackupError::FolderRefused => conflict("FOLDER_REFUSED"),
         BackupError::Damaged(_) => conflict("DAMAGED"),
         _ => {
             tracing::error!(%error, "Something is wrong with the backups");

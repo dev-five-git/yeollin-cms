@@ -132,6 +132,7 @@ fn explain(error: BackupError, backups: &Backups) -> anyhow::Error {
     let help = match &error {
         BackupError::FolderMissing => format!("{folder} is empty. Is its disk connected?"),
         BackupError::FolderOfAnother => format!("{folder} has the backups of another server. If that one is gone, run `backup use-folder`"),
+        BackupError::FolderRefused => format!("the account that runs this may not read or write {folder}"),
         BackupError::Newer => "a newer version of the application has made it. Upgrade this server, and try again".to_string(),
         BackupError::NoRoom(room) => format!("there is not enough room: {} MB are free, and {} MB are needed", room.free / MB, room.needed.div_ceil(MB)),
         BackupError::PreviousWaits(room) => {

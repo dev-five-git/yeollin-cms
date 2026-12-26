@@ -72,9 +72,9 @@ export function BackupAlerts({
       {folder.state !== 'ready' ? (
         <Alert
           description={[
-            folder.state === 'missing'
-              ? text.folder.missing.text(folder.path)
-              : text.folder.ofAnother.text,
+            folder.state === 'ofAnother'
+              ? text.folder.ofAnother.text
+              : text.folder[folder.state].text(folder.path),
             failed && text.folder.counted(failed.count, last),
           ]
             .filter(Boolean)

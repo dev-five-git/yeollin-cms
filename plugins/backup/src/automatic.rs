@@ -198,7 +198,9 @@ async fn tidy(
     let backups = &site.backups;
     let all = match backups.list().await {
         // Whoever looks at the screen knows of it already.
-        Err(BackupError::FolderMissing | BackupError::FolderOfAnother) => return Ok(()),
+        Err(
+            BackupError::FolderMissing | BackupError::FolderOfAnother | BackupError::FolderRefused,
+        ) => return Ok(()),
         all => all?,
     };
     let damaged = backups.record().await?.damaged;

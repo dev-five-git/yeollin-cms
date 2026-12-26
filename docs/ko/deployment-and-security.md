@@ -160,6 +160,7 @@ WantedBy=multi-user.target
 
 - **`WorkingDirectory`를 꼭 적습니다.** DB는 실행한 폴더에 생기므로, 폴더가 달라지면 빈 DB로 새로 시작합니다.
 - 백업 폴더 앞의 `-`는 백업 디스크가 빠져 있어도 사이트는 켜지게 합니다. 디스크를 다시 연결하면 서버도 다시 켭니다.
+- **백업 폴더를 바꾸면 `ReadWritePaths`도 바꾸고 서버를 다시 켭니다.** 빠뜨리면 폴더의 권한이 맞아도 읽기 전용이라 백업하지 못합니다.
 
 ```bash
 sudo systemctl daemon-reload
