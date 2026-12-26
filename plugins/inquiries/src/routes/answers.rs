@@ -24,7 +24,7 @@ use crate::{
     audit::{ReplySent, ReplySentAgain},
     mails,
     models::{entries, replies},
-    state::{change_to, end_now, InquiryState, ReplyState},
+    state::{change_to, end_now, has_more, InquiryState, ReplyState},
 };
 
 const MAX_ANSWER_CHARS: usize = 10_000;
@@ -71,6 +71,8 @@ pub struct SaveDraftRequest {
     pub body: RichText,
     /// Of the draft that the screen has.
     pub draft_revision: i32,
+    /// The answer whose mail has failed, if the draft has its text. Left out for another answer.
+    pub reply_id: Option<String>,
 }
 
 #[derive(Debug, Deserialize, Schema)]
@@ -87,10 +89,10 @@ pub struct SendAnswerRequest {
 #[derive(Debug, Deserialize, Schema)]
 #[serde(rename_all = "camelCase")]
 pub struct SendAgainRequest {
-    /// The corrected text. The same as before when left out.
+    /// The corrected text. When left out, the answer goes out as it is, and a draft stays.
     pub body: Option<RichText>,
-    /// Of the draft that the screen has. The draft is gone after this.
-    pub draft_revision: i32,
+    /// Of the draft that the screen has. The draft is gone after a corrected text.
+    pub draft_revision: Option<i32>,
 }
 
 pub(super) async fn all_replies(
@@ -136,11 +138,13 @@ async fn set_draft(
     db: &impl ConnectionTrait,
     entry: &entries::Model,
     draft: Option<(&RichText, &str)>,
+    reply_id: Option<String>,
 ) -> PluginResult<()> {
     let own = entries::ActiveModel {
         draft: Set(draft.map(|(body, _)| body.as_html().to_string())),
         draft_by: Set(draft.map(|(_, by)| by.to_string())),
         draft_at: Set(draft.map(|_| Utc::now().into())),
+        draft_for: Set(reply_id.filter(|_| draft.is_some())),
         draft_revision: Set(entry.draft_revision + 1),
         ..Default::default()
     };
@@ -170,7 +174,7 @@ pub async fn save_inquiry_draft(
     if entry.draft_revision != request.draft_revision {
         return answer(db, &entry.id, AnswerOutcome::DraftChanged).await;
     }
-    set_draft(db, &entry, body.map(|body| (body, current.sub.as_str()))).await?;
+    set_draft(db, &entry, body.map(|body| (body, current.sub.as_str())), request.reply_id).await?;
     if body.is_some() {
         change_to(db, &entry.id, InquiryState::Working).await?;
     }
@@ -191,7 +195,7 @@ fn check_mail(state: Option<MailState>) -> PluginResult<()> {
     }
 }
 
-/// Hand the mail in. The inquiry is done with it, and the period begins again.
+/// Hand the mail in.
 async fn deliver(
     transaction: &EventTransaction,
     mailer: Mailer,
@@ -213,8 +217,19 @@ async fn deliver(
         person: Some(entry.id.clone()),
         about: Some(reply_id.to_string()),
     };
-    mailer.send(db, mail).await?;
-    end_now(db, &entry.id).await
+    mailer.send(db, mail).await
+}
+
+/// What has become of the answers to an inquiry, for a screen that waits for its mails. Nothing
+/// here is from whoever asked, so it is not on record like opening the inquiry.
+#[vespera::route(get, path = "/{id}", tags = ["inquiries"])]
+pub async fn get_inquiry_answers(
+    Extension(events): Extension<EventBus>,
+    Extension(current): Extension<CurrentUser>,
+    Path(id): Path<String>,
+) -> Result<Json<AnswerResponse>, PluginError> {
+    current.require_staff()?;
+    answer(events.database(), &id, AnswerOutcome::Done).await
 }
 
 /// Send an answer. With an `Idempotency-Key` the same request sends only one mail.
@@ -269,9 +284,10 @@ pub async fn send_inquiry_answer(
     .insert(db)
     .await?;
     if entry.draft.is_some() {
-        set_draft(db, &entry, None).await?;
+        set_draft(db, &entry, None, None).await?;
     }
     deliver(&transaction, mailer, &entry, &id, request.body).await?;
+    end_now(db, &entry.id).await?;
     transaction.made(MADE, &current.sub, &id).await?;
     transaction.emit(&ReplySent { actor: current.sub, number: entry.number }).await?;
     let now = answer(transaction.connection(), &entry.id, AnswerOutcome::Done).await?;
@@ -279,8 +295,9 @@ pub async fn send_inquiry_answer(
     Ok(now)
 }
 
-/// Send an answer again whose mail has failed, also with another text. The person sees the
-/// new one from then on.
+/// Send an answer again whose mail has failed. The person sees another text from then on. As
+/// it was, it keeps its place among the answers, and what someone is writing meanwhile stays,
+/// as when an administrator sends it from the history of mails.
 #[vespera::route(post, path = "/{id}/send", tags = ["inquiries"])]
 pub async fn send_inquiry_answer_again(
     Extension(events): Extension<EventBus>,
@@ -299,34 +316,39 @@ pub async fn send_inquiry_answer_again(
     let db = transaction.connection();
     let gone = || PluginError::not_found("Answer not found").with_code("UNKNOWN_ANSWER");
     let own = replies::Entity::find_by_id(&id).one(db).await?.ok_or_else(gone)?;
-    let body = request.body.unwrap_or_else(|| RichText::from_html(&own.body));
     if ReplyState::of(&own) != ReplyState::Failed {
         // It is on its way, or has arrived. Another text needs another mail.
-        let outcome = match own.body == body.as_html() {
+        let outcome = match request.body.is_none_or(|body| own.body == body.as_html()) {
             true => AnswerOutcome::Done,
             false => AnswerOutcome::AlreadySent,
         };
         return answer(db, &own.entry_id, outcome).await;
     }
     let entry = find(db, &own.entry_id).await?;
-    if entry.draft_revision != request.draft_revision {
+    if request.body.is_some() && request.draft_revision != Some(entry.draft_revision) {
         return answer(db, &entry.id, AnswerOutcome::DraftChanged).await;
     }
     check_mail(mail_state)?;
-    let change = replies::ActiveModel {
-        body: Set(body.as_html().to_string()),
-        author: Set(current.sub.clone()),
+    let mut change = replies::ActiveModel {
         state: Set(ReplyState::Sending.name().to_string()),
-        created_at: Set(Utc::now().into()),
         failure: Set(None),
         ..Default::default()
     };
+    if let Some(body) = &request.body {
+        change.body = Set(body.as_html().to_string());
+        change.author = Set(current.sub.clone());
+        change.created_at = Set(Utc::now().into());
+    }
     let one = replies::Entity::update_many().set(change).filter(replies::Column::Id.eq(&id));
     one.exec(db).await?;
-    if entry.draft.is_some() {
-        set_draft(db, &entry, None).await?;
+    if request.body.is_some() && entry.draft.is_some() {
+        set_draft(db, &entry, None, None).await?;
     }
+    let body = request.body.unwrap_or_else(|| RichText::from_html(&own.body));
     deliver(&transaction, mailer, &entry, &id, body).await?;
+    if !has_more(db, &entry.id).await? {
+        end_now(db, &entry.id).await?;
+    }
     transaction.emit(&ReplySentAgain { actor: current.sub, number: entry.number }).await?;
     let now = answer(transaction.connection(), &entry.id, AnswerOutcome::Done).await?;
     transaction.commit().await?;
@@ -405,10 +427,21 @@ mod tests {
 
     impl Site {
         async fn save(&self, name: &str, text: &str, draft_revision: i32) -> AnswerResponse {
+            self.save_for(None, name, text, draft_revision).await
+        }
+
+        async fn save_for(
+            &self,
+            reply_id: Option<&str>,
+            name: &str,
+            text: &str,
+            draft_revision: i32,
+        ) -> AnswerResponse {
             let request = SaveDraftRequest {
                 inquiry_id: "group".to_string(),
                 body: RichText::from_html(text),
                 draft_revision,
+                reply_id: reply_id.map(String::from),
             };
             let events = Extension(self.events.clone());
             save_inquiry_draft(events, who(name), Json(request)).await.unwrap().0
@@ -468,8 +501,11 @@ mod tests {
             text: Option<&str>,
             draft_revision: i32,
         ) -> AnswerResponse {
-            let request =
-                SendAgainRequest { body: text.map(RichText::from_html), draft_revision };
+            let body = text.map(RichText::from_html);
+            let request = SendAgainRequest {
+                draft_revision: body.is_some().then_some(draft_revision),
+                body,
+            };
             let (events, seal) = (Extension(self.events.clone()), Extension(Seal::default()));
             let (mailer, id) = (Extension(mailer()), Path(id.to_string()));
             let sent = send_inquiry_answer_again(events, mailer, seal, who("lee"), id, Json(request));
@@ -487,6 +523,21 @@ mod tests {
             let all = mails.order_by_asc(notes::Column::Id).all(self.db()).await;
             all.unwrap().into_iter().map(|own| format!("{}: {}", own.author, own.text)).collect()
         }
+    }
+
+    #[tokio::test]
+    async fn waiting_for_a_mail_is_not_on_record() {
+        let site = Site::new().await;
+        site.reply("group", "answer", "failed", 0).await;
+        let before = site.log().await;
+        let ask = |id: &str| {
+            get_inquiry_answers(Extension(site.events.clone()), who("kim"), Path(id.to_string()))
+        };
+        let now = ask("group").await.unwrap().0;
+        assert_eq!((now.outcome, now.replies.len()), (AnswerOutcome::Done, 1));
+        assert_eq!(now.replies[0].state, ReplyState::Failed);
+        assert!(ask("nothing").await.is_err());
+        assert_eq!(site.log().await, before);
     }
 
     #[tokio::test]
@@ -556,10 +607,14 @@ mod tests {
     }
 
     #[rstest]
-    #[case::as_it_was(None, "답변")]
-    #[case::corrected(Some("고친 답변"), "고친 답변")]
+    #[case::as_it_was(None, "답변", "kim")]
+    #[case::corrected(Some("고친 답변"), "고친 답변", "lee")]
     #[tokio::test]
-    async fn an_answer_that_nobody_got_can_be_corrected(#[case] text: Option<&str>, #[case] sent: &str) {
+    async fn an_answer_that_nobody_got_can_be_corrected(
+        #[case] text: Option<&str>,
+        #[case] sent: &str,
+        #[case] author: &str,
+    ) {
         let site = Site::new().await;
         let first = site.send("kim", &html("답변"), 0, None).await;
         let id = first.replies[0].id.as_str();
@@ -579,7 +634,7 @@ mod tests {
         assert_eq!(again.replies.len(), 1);
         let own = &again.replies[0];
         assert_eq!(own.failure, None);
-        assert_eq!((own.body.as_str(), own.author.as_str()), (html(sent).as_str(), "lee"));
+        assert_eq!((own.body.as_str(), own.author.as_str()), (html(sent).as_str(), author));
         assert_eq!(site.mails().await.len(), 2);
         // Once more, as only the answer got lost.
         assert_eq!(site.send_again(id, text.as_deref()).await.outcome, AnswerOutcome::Done);
@@ -610,6 +665,46 @@ mod tests {
         assert!(sent.draft.is_none(), "nobody sends it as another answer");
     }
 
+    #[tokio::test]
+    async fn a_draft_knows_the_failed_answer_that_it_has() {
+        let site = Site::new().await;
+        let first = site.send("kim", &html("답변"), 0, None).await;
+        let id = first.replies[0].id.as_str();
+        site.mail_ends(id, MailOutcome::Failed("noAnswer")).await;
+        let reply_of = |own: AnswerResponse| own.draft.and_then(|draft| draft.reply_id);
+        let other = site.save("lee", &html("추가"), 0).await;
+        let revision = other.draft_revision;
+        assert_eq!(reply_of(other), None);
+        let own = site.save_for(Some(id), "lee", &html("답변과 추가"), revision).await;
+        let revision = own.draft_revision;
+        assert_eq!(reply_of(own).as_deref(), Some(id));
+        let none = site.save_for(Some(id), "lee", "", revision).await;
+        assert_eq!((none.draft.is_none(), find(site.db(), "group").await.unwrap().draft_for), (true, None));
+    }
+
+    #[rstest]
+    #[case::with_a_draft(true, InquiryState::Working)]
+    #[case::without(false, InquiryState::Done)]
+    #[tokio::test]
+    async fn an_older_answer_goes_out_as_it_is(#[case] has_draft: bool, #[case] state: InquiryState) {
+        let site = Site::new().await;
+        let first = site.send("kim", &html("먼저"), 0, None).await;
+        let id = first.replies[0].id.as_str();
+        site.send("kim", &html("나중"), 0, Some(id)).await;
+        site.mail_ends(id, MailOutcome::Failed("noAnswer")).await;
+        if has_draft {
+            site.save("lee", &html("쓰다 만 글"), 0).await;
+        }
+        let sent = site.send_again(id, None).await;
+        assert_eq!((sent.outcome, sent.state), (AnswerOutcome::Done, state));
+        assert_eq!(sent.draft.is_some(), has_draft, "nobody loses what they are writing");
+        let own = &sent.replies[0];
+        assert_eq!((own.id.as_str(), own.state), (id, ReplyState::Sending), "it keeps its place");
+        assert_eq!(site.mails().await.len(), 3);
+        site.mail_ends(id, MailOutcome::Sent).await;
+        assert_eq!(site.open("group").await.unwrap().state, state);
+    }
+
     #[rstest]
     #[case::with_a_draft(true, InquiryState::Working)]
     #[case::without(false, InquiryState::Done)]
@@ -630,6 +725,31 @@ mod tests {
             let own = site.open("group").await.unwrap();
             assert_eq!((own.state, own.draft.is_some()), (state, has_draft));
         }
+    }
+
+    #[rstest]
+    #[case::from_the_inquiry(false)]
+    #[case::from_the_history(true)]
+    #[tokio::test]
+    async fn an_older_answer_does_not_hide_that_the_last_one_failed(#[case] from_history: bool) {
+        let site = Site::new().await;
+        let first = site.send("kim", &html("먼저"), 0, None).await;
+        let first = first.replies[0].id.as_str();
+        let both = site.send("kim", &html("나중"), 0, Some(first)).await;
+        let last = both.replies[1].id.as_str();
+        for id in [first, last] {
+            site.mail_ends(id, MailOutcome::Failed("noAnswer")).await;
+        }
+        if from_history {
+            site.mail_ends(first, MailOutcome::Again).await;
+        } else {
+            site.send_again(first, None).await;
+        }
+        site.mail_ends(first, MailOutcome::Sent).await;
+        let own = site.open("group").await.unwrap();
+        assert_eq!((own.state, own.erase_on), (InquiryState::Working, None));
+        let sent = site.send_again(last, None).await;
+        assert_eq!(sent.state, InquiryState::Done, "nothing is left to do");
     }
 
     #[rstest]

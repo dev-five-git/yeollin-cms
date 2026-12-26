@@ -107,6 +107,7 @@ pub async fn export_inquiries(
             state: conditions.state,
             assignee: conditions.assignee,
             unassigned: conditions.unassigned == Some(true),
+            member_id: conditions.member_id,
             from: conditions.from,
             to: conditions.to,
             count: inquiries.len(),

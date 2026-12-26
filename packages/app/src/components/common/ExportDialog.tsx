@@ -20,6 +20,8 @@ const spin = keyframes({ to: { transform: 'rotate(360deg)' } })
 const MAX_DETAIL = 200
 
 interface ExportDialogProps {
+  /** How much the list has, such as "문의 1,204건". Nothing until it is known. */
+  amount?: string
   /** Why a reason is asked for, if it is not about what someone sent. */
   note?: string
   onClose: () => void
@@ -41,7 +43,7 @@ export function ExportDialog(props: ExportDialogProps) {
   )
 }
 
-function ExportForm({ note, onExport }: ExportDialogProps) {
+function ExportForm({ amount, note, onExport }: ExportDialogProps) {
   const words = exportText(useLocale())
   const closeModal = useCloseModal()
   const running = useRef<AbortController>(null)
@@ -82,14 +84,19 @@ function ExportForm({ note, onExport }: ExportDialogProps) {
   return (
     <>
       <VStack gap="16px">
-        <Text
-          color="$text"
-          id="export-note"
-          typography="body"
-          wordBreak="keep-all"
-        >
-          {note ?? words.note}
-        </Text>
+        <VStack gap="4px" id="export-note">
+          <Text
+            aria-live="polite"
+            color="$title"
+            typography="body600"
+            wordBreak="keep-all"
+          >
+            {amount ? words.amount(amount) : words.counting}
+          </Text>
+          <Text color="$text" typography="body" wordBreak="keep-all">
+            {note ?? words.note}
+          </Text>
+        </VStack>
         <SelectField
           disabled={busy}
           error={checked && !reason ? words.reasonMissing : undefined}

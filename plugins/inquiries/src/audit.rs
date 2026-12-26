@@ -76,6 +76,8 @@ pub(crate) struct InquiriesExported {
     pub(crate) state: Option<InquiryState>,
     pub(crate) assignee: Option<String>,
     pub(crate) unassigned: bool,
+    /// If they are all of one member.
+    pub(crate) member_id: Option<String>,
     /// First and last day on which they came in.
     pub(crate) from: Option<NaiveDate>,
     pub(crate) to: Option<NaiveDate>,

@@ -8,6 +8,7 @@ const people = (count: number) =>
 const TEXT = {
   en: {
     add: 'Import members',
+    amount: people,
     back: 'Back to members',
     cancel: 'Cancel',
     changeKind: {
@@ -109,6 +110,7 @@ const TEXT = {
   },
   ko: {
     add: '일괄 등록',
+    amount: (count: number) => `회원 ${count.toLocaleString()}명`,
     back: '회원 목록으로',
     cancel: '취소',
     changeKind: {

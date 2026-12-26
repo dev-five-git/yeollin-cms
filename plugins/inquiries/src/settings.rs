@@ -34,7 +34,7 @@ impl Consent {
 
     /// Until someone writes another one. It has the period of that moment, so nobody agrees to
     /// one that is not true.
-    fn first(locale: &str, period: Period) -> Self {
+    pub(crate) fn first(locale: &str, period: Period) -> Self {
         let years = |months: u32| (months >= 12 && months.is_multiple_of(12)).then_some(months / 12);
         let (label, details) = if locale.starts_with("ko") {
             let kept = match period {
@@ -145,11 +145,12 @@ fn tidy(
         }
     }
     after.consents.retain(|_, own| *own != Consent::default());
-    // Those who only change the addresses are not asked for it, such as after another language
-    // has become the default one.
+    // Without any text it has the first one, so others can be written before it. Those who only
+    // change the addresses are not asked for the rest, such as after another language has become
+    // the default one.
     let default = after.consents.get(&languages.default);
     let is_new = after.consents != before.consents;
-    if is_new && !default.is_some_and(Consent::is_written) {
+    if is_new && default.is_some_and(|own| !own.is_written()) {
         return Err(refuse("CONSENT_MISSING", "The default language needs both texts of the consent"));
     }
     Ok(())
@@ -224,8 +225,9 @@ mod tests {
     #[case::empty_language_is_none(&[KO], &[KO, ("en", " ", "")], Ok(1))]
     #[case::half_of_another(&[KO], &[KO, ("en", "Yes", "")], Ok(2))]
     #[case::default_without_details(&[KO], &[("ko", "동의", " ")], Err("CONSENT_MISSING"))]
-    #[case::default_is_gone(&[KO], &[("en", "Yes", "All")], Err("CONSENT_MISSING"))]
-    #[case::nothing_to_do_with_it(&[("en", "Yes", "All")], &[("en", "Yes", "All")], Ok(1))]
+    #[case::default_is_the_first_one(&[], &[("en", "Yes", "All")], Ok(1))]
+    #[case::default_is_the_first_one_again(&[KO], &[("ko", "", " ")], Ok(0))]
+    #[case::nothing_to_do_with_it(&[("ko", "동의", "")], &[("ko", "동의", "")], Ok(1))]
     fn the_default_language_needs_both_texts(
         #[case] before: &[(&str, &str, &str)],
         #[case] after: &[(&str, &str, &str)],

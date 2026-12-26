@@ -268,6 +268,7 @@ pub(crate) async fn save(
         draft_by: Set(None),
         draft_at: Set(None),
         draft_revision: Set(0),
+        draft_for: Set(None),
         keeps_months: Set(to_store(period)),
         done_at: Set(None),
         erase_at: Set(None),
@@ -294,7 +295,7 @@ pub(crate) async fn save(
             locale: None,
             values: vec![
                 (mails::RECEIVED_AT, MailText::Plain(clock.shown(now))),
-                (mails::LINK, MailText::AdminPage(format!("/inquiries/{id}"))),
+                (mails::LINK, MailText::AdminPage(format!("/inquiries?id={id}"))),
             ],
             until: None,
             person: None,

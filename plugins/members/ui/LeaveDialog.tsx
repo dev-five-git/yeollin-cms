@@ -14,7 +14,9 @@ import {
 import { TextArea } from '@/components/common/TextArea'
 import { ContentRequestError } from '@/lib/content'
 import { daysBefore } from '@/lib/days'
+import { useLocale } from '@/lib/locale'
 import { showToast } from '@/lib/toast'
+import { parts } from '@/plugin-parts/member'
 
 import {
   type EndedMembership,
@@ -48,6 +50,7 @@ export function LeaveDialog({
   words: DetailText
 }) {
   const own = words.leave
+  const locale = useLocale()
   /** Services may take some seconds, and closing the dialog would not stop anything. */
   const [busy, setBusy] = useState(false)
   const [reason, setReason] = useState('')
@@ -91,6 +94,7 @@ export function LeaveDialog({
           <Alert
             description={[
               eraseOn ? own.keptUntil(daysBefore(eraseOn, 1)) : own.eraseNow,
+              ...Object.values(parts).map(({ stays }) => stays[locale]),
               !barredUntil && own.again,
               member.username && own.username,
             ]

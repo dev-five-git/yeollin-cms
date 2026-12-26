@@ -319,6 +319,9 @@ function Records() {
       )}
       {asking && (
         <ExportDialog
+          amount={
+            shown && !isPlaceholderData ? text.amounts[kind](total) : undefined
+          }
           note={text.exportNote}
           onClose={() => setAsking(false)}
           onExport={download}

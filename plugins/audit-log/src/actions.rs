@@ -213,7 +213,8 @@ mod tests {
     fn an_action_has_the_events_on_record_as_well() {
         let kept = ["reports.viewed", "members.viewed", "memo.created"].map(String::from);
         let names = Action::Viewed.events(kept.to_vec());
-        assert_eq!(names, ["forms.submission-viewed", "members.viewed", "reports.viewed"]);
+        let known = ["forms.submission-viewed", "inquiries.viewed", "members.viewed"];
+        assert_eq!(names, [known.as_slice(), &["reports.viewed"]].concat());
     }
 
     #[test]

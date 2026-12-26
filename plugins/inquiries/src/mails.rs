@@ -91,7 +91,7 @@ pub(crate) fn reply() -> MailTemplate {
     .with(MailValue::site_name())
     .heard_by(hear)
     .sent_again_at(AgainAt {
-        page: "/inquiries/",
+        page: "/inquiries?id=",
         replaced: WidgetText::new(
             "The answer was sent again from the inquiry",
             "문의에서 답변을 다시 보냈습니다",
