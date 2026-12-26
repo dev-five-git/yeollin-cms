@@ -25,6 +25,7 @@ const ZONE = 'Asia/Seoul'
 const MAIL_MS = 4_000
 /** Of the site when the inquiries came in, which they keep. */
 const MONTHS = 36
+const UNIT = { en: 'inquiries', ko: '건' }
 
 const refuse = (code: string, status = 400) =>
   json({ code, error: 'The demo refused the request.' }, status)
@@ -393,5 +394,33 @@ export const demo: PluginDemo = (server) => {
     mails: demoMails(post.sent),
     records: demoRecords,
     settings: { consents: {}, notify: ['culture@example.com'] },
+    widgets: [
+      {
+        data: () => {
+          const waiting = inquiries.filter(({ state }) => state === 'received')
+          const today = waiting.filter(
+            ({ createdAt }) => dayOf(createdAt) === dayOf(now()),
+          ).length
+          return {
+            note: { en: `${today} received today`, ko: `오늘 접수 ${today}건` },
+            value: waiting.length,
+          }
+        },
+        id: 'inquiries.waiting',
+        path: '/inquiries?state=received',
+        title: { en: 'Inquiries waiting', ko: '처리 대기 문의' },
+        unit: UNIT,
+      },
+      {
+        id: 'inquiries.inquiry-trend',
+        note: {
+          en: 'Inquiries that were deleted or erased do not count.',
+          ko: '지우거나 파기한 문의는 세지 않습니다.',
+        },
+        subject: { en: 'Inquiries', ko: '문의' },
+        title: { en: 'Inquiry trend', ko: '문의 추이' },
+        unit: UNIT,
+      },
+    ],
   }
 }

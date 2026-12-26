@@ -10,6 +10,7 @@ pub mod routes;
 mod settings;
 mod state;
 mod submit;
+mod widgets;
 
 use yeollin_plugin::{uploads, AccountPlace, PluginJob, SubscriberRegistration};
 
@@ -32,6 +33,7 @@ yeollin_plugin::yeollin_plugin! {
     personal_data: true,
     needs: ["mail"],
     mails: [mails::received(), mails::reply()],
+    widgets: [widgets::waiting(), widgets::inquiry_trend()],
     disposals: [keeping::kind()],
     jobs: [PluginJob::new("erase inquiries", keeping::PAUSE, keeping::run)],
     subscribers: [

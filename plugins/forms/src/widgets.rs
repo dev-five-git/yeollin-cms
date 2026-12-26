@@ -52,7 +52,10 @@ pub(crate) fn response_trend() -> Widget {
             Ok(ChartData {
                 subject: WidgetText::new("Form responses", "폼 응답"),
                 unit: responses(),
-                note: None,
+                note: Some(WidgetText::new(
+                    "Responses that were deleted or erased do not count.",
+                    "지우거나 파기한 응답은 세지 않습니다.",
+                )),
                 days: days.count(moments),
             })
         },
