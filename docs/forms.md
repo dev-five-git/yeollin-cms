@@ -129,6 +129,10 @@ global ceiling intended to keep a public endpoint bounded; a saturated form
 returns `429`. For visitor-specific abuse controls, put a rate-limiting proxy
 or CAPTCHA service in front of the public endpoint.
 
+Send an `Idempotency-Key`, a random one for every form that someone opens. If only the answer gets
+lost and the same response comes again, with the same files, it counts once and the answer is the
+same. Other answers make a new response.
+
 ### Files
 
 A response with files goes to `POST /api/forms/submit-files` as

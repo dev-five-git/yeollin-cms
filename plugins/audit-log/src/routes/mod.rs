@@ -184,6 +184,7 @@ impl Conditions {
     async fn filter(
         self,
         db: &DatabaseConnection,
+        events: &EventBus,
         kind: Option<RecordKind>,
         people: &HashMap<String, Option<String>>,
     ) -> PluginResult<AuditFilter> {
@@ -202,9 +203,13 @@ impl Conditions {
         let site = SettingsStore::read_persisted::<SiteSettings>(db, site::PLUGIN_NAME).await?;
         let zone = zone_named(&site.time_zone);
         let start = |day: NaiveDate| start_of(day, zone).fixed_offset();
+        let names = match self.action {
+            Some(action) => action.events(events.audited_names().await?),
+            None => Vec::new(),
+        };
         Ok(AuditFilter {
             kind: kind.map(AuditKind::from),
-            names: self.action.map(Action::events).unwrap_or_default(),
+            names,
             actor: text(self.actor),
             or_subjects: search.as_deref().map(|text| named(people, text)).unwrap_or_default(),
             search,
@@ -252,7 +257,7 @@ pub async fn list_audit_events(
         from: query.from,
         to: query.to,
     };
-    let mut filter = conditions.filter(&db, query.kind, &people).await?;
+    let mut filter = conditions.filter(&db, &events, query.kind, &people).await?;
     if let Some(name) = query.event_name.as_deref().map(str::trim).filter(|name| !name.is_empty()) {
         filter.names = vec![name.to_string()];
     }
@@ -289,7 +294,7 @@ pub async fn export_audit_events(
         from: request.from,
         to: request.to,
     };
-    let filter = conditions.filter(&db, Some(request.kind), &people).await?;
+    let filter = conditions.filter(&db, &events, Some(request.kind), &people).await?;
     let (records, _) = events.audited_events(0, i64::MAX as u64, &filter).await?;
 
     let mut transaction = events.begin().await?;

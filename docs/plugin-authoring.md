@@ -129,6 +129,7 @@ collected automatically.
 | `jobs` | no | expression list | Work that goes on while the server runs. See [Jobs](#jobs). |
 | `mails` | no | expression list | Kinds of mail that the plugin sends. See [Mails](#mails). |
 | `takes_mail` | no | `MailCarrier` | Send the mails of all plugins, and tell whether they can go out. For the `mail` plugin, or one that takes its place. |
+| `knows_visitors` | no | `FindVisitor` | Tell other plugins who has signed in on the site. For the `members` plugin, or one that takes its place. |
 | `commands` | no | expression list | Register tasks an operator runs on the server. See [Server commands](#server-commands). |
 | `public_api_routes` | no | string-literal list | Exact, fixed suffixes below this plugin's API namespace that do not require authentication. |
 | `runtime_storage` | no | bool literal | Require the host to configure a writable `RuntimeStorage` extension. |
@@ -714,6 +715,14 @@ people search for, such as a title. Both default to `None`; a record without an
 actor is shown as work of the server. The IP address of the request is added to
 audited events by itself.
 
+End the name of an audited event in what was done, after a `.`, `_`, or `-`: the
+activity log shows it by that word and lets people filter by it. It knows
+`viewed`, `downloaded`, `exported`, `created`, `uploaded`, `updated`, `edited`,
+`changed`, `published`, `unpublished`, `approved`, `rejected`, `deleted`,
+`restored`, `purged`, and `sent`. An event with another word at its end is shown
+as "Other". That matters most for `Personal` events: whoever looks for who read
+personal data filters by "viewed".
+
 The `audit-log` plugin reads those rows
 directly from the outbox, newest first; it does not copy them into plugin-owned
 storage. Audit payloads therefore need the same deliberate data-minimisation as
@@ -784,7 +793,7 @@ With the address of a messenger anyone can post to the channel behind it, so the
 only has the host and the last letters, such as `hooks.example.com/…a1b2`. Neither
 the history nor the server log has more of it.
 
-An endpoint asks for one or more of seven events. The server refuses every other
+An endpoint asks for one or more of eight events. The server refuses every other
 name, and an empty choice.
 
 | Event | Sent when | `payload` |
@@ -794,6 +803,7 @@ name, and an empty choice.
 | `content.unpublished` | An entry is taken down. | `content` without `fields` and times |
 | `content.deleted` | A published entry is deleted. | `content` without `fields` and times |
 | `forms.submitted` | A form gets a response. | `formName`, `number` |
+| `inquiries.received` | An inquiry comes in. | `number` |
 | `media.uploaded` | A file is uploaded, or comes back from the trash. | `media` |
 | `media.deleted` | A file is deleted. | `id`, `reference`, `originalName` |
 
@@ -999,11 +1009,49 @@ pub async fn answer(Extension(mailer): Extension<Mailer>, /* … */) -> /* … *
 - Set `person` to a random ID of whoever gets it, unless that is an administrator. When you erase
   the person, `Mailer::forget` deletes every mail with it from the history, whatever the address
   was. Jobs have a `mailer` in their `JobContext`.
+- To hear what became of a mail, set `about` to a random ID of what it tells, and give the template
+  `MailTemplate::heard_by` a function. It gets `Sent`, `Failed` with the reason, or `Again` when an
+  administrator sends a failed mail once more, in the transaction that writes it down. If it fails,
+  only what it did is undone: the mail is gone all the same.
+- Another mail with the same `about` replaces one that has failed, which nobody can send from the
+  history then. Say with `MailTemplate::sent_again_at` where people do that, and the history leads
+  there.
+- `Mailer::state` needs a connection of its own. Call it before you begin a transaction: a site on
+  SQLite may have no other one, and the request would wait for itself.
 - `MailTemplate::in_default_language` is for mails to administrators, whose language nobody
   knows. They are in the default language of the site whatever `locale` says.
 - `MailText::AdminPage` is a page of the admin, such as `/tickets?edit=1`.
 - Leave personal data out of mails to administrators, and link to it instead. Nobody can tell
   who has read a mail.
+
+## Visitors who have signed in
+
+An application may have a plugin with members. Ask `Visitors` who sends a request of the public API:
+
+```rust
+pub async fn submit(
+    Extension(db): Extension<DatabaseConnection>,
+    Extension(visitors): Extension<Visitors>,
+    headers: HeaderMap,
+) -> Result<Json<Submitted>, PluginError> {
+    let member_id = visitors.find(&db, &headers).await?;
+    // …
+}
+```
+
+- It answers nothing for requests without a token, and in applications without such a plugin.
+- A session that is over is an error, `401` with the code `SIGNED_OUT`. Nobody should believe to be
+  known when that is not so.
+- Only keep the ID. When someone is erased, the event `members.erased` has it as `memberId`. Hear of
+  it with `SubscriberRegistration::inline`, which is part of the same transaction: either everyone
+  forgets the person, or nobody does.
+
+## Requests that come twice
+
+If only the answer of a request gets lost, the same one comes again with the same
+`Idempotency-Key`. `EventTransaction::made_before` and `made` tell what it has made already. Work that
+a handler spawns does not know the request. Wrap it in `in_same_request`, or the second one makes
+another record. For files of visitors, `uploads::are_same` compares them with those that are there.
 
 ## Dashboard widgets
 
@@ -1217,6 +1265,8 @@ yeollin_plugin::yeollin_plugin! {
 - If items can have a period of their own, add `with_exceptions` with a function that counts what has
   another one than the site, a note that this is possible, and what to call how many there are. `list` has them
   too, but `foresee` and `schedule` leave them alone.
+- If each item keeps the period of the day on which it came in, as people agreed to that one, add
+  `from_intake` with what to say then. `planned` of `foresee` has every item that keeps one.
 - `dispose` erases a line now, but nothing behind its `until`. It answers how many are gone, which
   is none if someone else was faster. The `disposal` plugin keeps that in the history.
 
@@ -1507,7 +1557,7 @@ to `page.tsx`. There are no `route.ts` config files.
 | `label` | string | the last URL segment | Display name in the menu. |
 | `labelKo` | string | `label` | Display name when the interface is in Korean. |
 | `group` | `"boards"` \| `"content"` \| `"members"` \| `"engagement"` \| `"commerce"` \| `"site"` \| `"security"` \| `"system"` | none | Menu section. Entries without one are listed on their own. Standard users do not see `site`, `security`, and `system`; guard the API as well, since the menu is not an access rule. |
-| `icon` | string | none | Icon name carried into the menu entry. |
+| `icon` | string | four squares | Icon in the menu, for an entry without a `group`: sections have icons of their own. A name from [Phosphor](https://phosphoricons.com), written like `Flag` or `FileText`. A build imports only the ones in use, and fails for a name that does not exist. |
 | `order` | integer | `50` | Sort key. Lower sorts first. |
 | `access` | `"authenticated"` \| `"public"` \| `"guest"` | `"authenticated"` | Who may reach the page. |
 | `adminOnly` | boolean | `false` | For a page that only administrators use in a section that everyone sees. Standard users do not see the entry, and are refused on its page and the ones below it. Guard the API as well. |

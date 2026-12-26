@@ -9,6 +9,8 @@ use std::{future::Future, pin::Pin, sync::Arc};
 
 use chrono::NaiveDate;
 use sea_orm::DatabaseConnection;
+use serde::Serialize;
+use vespera::Schema;
 use yeollin_core::{Disposal, DisposalReason, EventTransaction, Period, RuntimeStorage};
 
 use crate::{Mailer, PluginError, WidgetText};
@@ -123,6 +125,25 @@ impl Exceptions {
     }
 }
 
+/// What to say of items that keep the period of the day on which they came in, as people
+/// agreed to that one. {count} stands for a number.
+#[derive(Clone, Debug, Serialize, Schema)]
+#[serde(rename_all = "camelCase")]
+pub struct IntakeWords {
+    /// To someone who chooses another period: that those which are there keep theirs.
+    pub changed: WidgetText,
+    /// And for which ones the new period is.
+    pub changed_note: WidgetText,
+    /// To someone who turns the period off, with how many still go.
+    pub off: WidgetText,
+    /// To someone who turns it on: that it is also for those that came in without one.
+    pub first: WidgetText,
+    /// How many of them are over already.
+    pub first_overdue: WidgetText,
+    /// That they keep it from then on.
+    pub first_note: WidgetText,
+}
+
 #[derive(Clone, Debug)]
 pub struct DisposalKind {
     name: &'static str,
@@ -133,6 +154,7 @@ pub struct DisposalKind {
     schedule: Schedule,
     dispose: Dispose,
     exceptions: Option<Exceptions>,
+    intake: Option<IntakeWords>,
 }
 
 impl DisposalKind {
@@ -154,7 +176,19 @@ impl DisposalKind {
             schedule,
             dispose,
             exceptions: None,
+            intake: None,
         }
+    }
+
+    /// For a kind whose items keep the period of the day on which they came in, and not of
+    /// the day from which it counts. `planned` of its outlook has all that keep one.
+    #[must_use]
+    pub fn from_intake(self, words: IntakeWords) -> Self {
+        Self { intake: Some(words), ..self }
+    }
+
+    pub fn intake(&self) -> Option<&IntakeWords> {
+        self.intake.as_ref()
     }
 
     /// For a kind whose items can have a period of their own. `list` has them all, but

@@ -113,6 +113,7 @@ CI additionally builds the release binary with
 - [Banners on your site](docs/banners.md)
 - [Popups on your site](docs/popups.md)
 - [Forms plugin](docs/forms.md)
+- [Inquiries](docs/inquiries.md)
 - [Mails](docs/mail.md)
 - [Erasing personal data](docs/disposal.md)
 - [Redirects plugin](docs/redirects.md)

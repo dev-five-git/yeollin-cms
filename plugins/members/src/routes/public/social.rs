@@ -765,10 +765,10 @@ mod tests {
         let leaving = crate::leaving::Leaving::now(site.db(), &member).await.unwrap();
         let traces =
             crate::leaving::Traces::of(site.db(), &digester, &member, &leaving).await.unwrap();
-        let transaction = site.events.begin().await.unwrap();
+        let mut transaction = site.events.begin().await.unwrap();
         let by = Some(("admin", "광고"));
         let mailer = Mailer::default();
-        crate::leaving::leave(transaction.connection(), mailer, &member, leaving, traces, by)
+        crate::leaving::leave(&mut transaction, mailer, &member, leaving, traces, by)
             .await
             .unwrap();
         transaction.commit().await.unwrap();

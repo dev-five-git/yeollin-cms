@@ -162,7 +162,7 @@ A nested `src/routes/api/<name>/` layout is wrong now — it would produce
 ### route.meta.json
 
 ```json
-{ "label": "Items", "icon": "box", "order": 10, "access": "authenticated", "menu": true }
+{ "label": "Items", "icon": "Cube", "order": 10, "access": "authenticated", "menu": true }
 ```
 
 Every field is optional. Defaults: label = directory name, `order` = 50,

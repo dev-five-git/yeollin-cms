@@ -1,0 +1,102 @@
+import type { PluginActivity } from '@/lib/plugin-parts'
+
+const TEXT = {
+  en: {
+    again: 'Sent again',
+    answer: 'Answer',
+    assignee: 'Assignee',
+    file: 'Attached file',
+    inquiries: (count: number) =>
+      `${count.toLocaleString()} ${count === 1 ? 'inquiry' : 'inquiries'}`,
+    inquiry: 'Inquiry',
+    nobody: 'Nobody',
+    state: 'State',
+    states: {
+      done: 'Done',
+      received: 'Received',
+      working: 'In progress',
+    } as Record<string, string>,
+  },
+  ko: {
+    again: '다시 보냄',
+    answer: '답변',
+    assignee: '담당자',
+    file: '첨부 파일',
+    inquiries: (count: number) => `${count.toLocaleString()}건`,
+    inquiry: '1:1 문의',
+    nobody: '담당자 없음',
+    state: '상태',
+    states: {
+      done: '완료',
+      received: '접수',
+      working: '처리 중',
+    } as Record<string, string>,
+  },
+}
+
+const string = (value: unknown) => (typeof value === 'string' ? value : '')
+
+/** Records only have the number: who asked and what is gone one day, and they stay longer. */
+export const activity: PluginActivity = {
+  describe: ({ name, payload }, { configured, file, locale, on, person }) => {
+    const text = TEXT[locale]
+    const number = `#${Number(payload.number ?? 0)}`
+    switch (name) {
+      case 'inquiries.answered':
+        return on(text.inquiry, `${number} · ${text.answer}`)
+      case 'inquiries.answered_again':
+        return on(text.inquiry, `${number} · ${text.answer}`, [text.again])
+      case 'inquiries.assignee_changed':
+        // As whoever did it, also after another name or without the account.
+        return configured(text.inquiry, number, [
+          {
+            after: payload.to && person(payload.to),
+            before: payload.from && person(payload.from),
+            key: 'assignee',
+          },
+        ])
+      case 'inquiries.deleted':
+      case 'inquiries.viewed':
+        return on(text.inquiry, number)
+      case 'inquiries.exported':
+        return file(on('', text.inquiry), {
+          conditions: [
+            text.states[string(payload.state)] ?? '',
+            payload.assignee ? person(payload.assignee) : '',
+            payload.unassigned ? text.nobody : '',
+          ].filter(Boolean),
+          count: text.inquiries,
+        })
+      case 'inquiries.file_downloaded':
+        return on(text.inquiry, `${number} · ${text.file}`)
+      case 'inquiries.state_changed':
+        return configured(text.inquiry, number, [
+          { after: payload.to, before: payload.from, key: 'state' },
+        ])
+    }
+  },
+  settings: (locale) => {
+    const text = TEXT[locale]
+    return {
+      assignee: {
+        label: text.assignee,
+        words: (value) => string(value) || text.nobody,
+      },
+      state: {
+        label: text.state,
+        words: (value) => text.states[string(value)] ?? string(value),
+      },
+    }
+  },
+  webhookEvents: [
+    {
+      name: 'inquiries.received',
+      note: {
+        en: 'Of an inquiry, only the number is sent.',
+        ko: '1:1 문의는 문의 번호만 보냅니다.',
+      },
+      short: { en: 'Inquiry received', ko: '문의 접수' },
+      when: { en: 'An inquiry comes in', ko: '1:1 문의가 들어왔을 때' },
+    },
+  ],
+}

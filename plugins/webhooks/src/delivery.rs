@@ -1005,7 +1005,16 @@ mod tests {
 
     #[tokio::test]
     async fn the_upgrade_leaves_only_events_that_may_be_sent() {
-        let all: &[&str] = &crate::outgoing::EVENT_NAMES;
+        // Those of that time. Nobody has agreed to send what came later.
+        let all: &[&str] = &[
+            "content.deleted",
+            "content.published",
+            "content.unpublished",
+            "content.updated",
+            "forms.submitted",
+            "media.deleted",
+            "media.uploaded",
+        ];
         let endpoints_before: [(&str, Vec<&str>, &[&str], bool); 4] = [
             ("everything", vec![], all, true),
             (

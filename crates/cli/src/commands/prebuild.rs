@@ -8,6 +8,7 @@ use clap::Args;
 use futures_util::stream::{FuturesUnordered, StreamExt};
 use serde::Serialize;
 use serde_json::Value;
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use tokio::fs;
@@ -365,6 +366,7 @@ pub async fn run_prebuild(
     // 7. Copy plugin frontend files (always copy, no proxy for plugins)
     let has_plugins = copy_plugin_frontends(output_dir, metadata).await?;
     copy_plugin_ui(output_dir, metadata).await?;
+    write_menu_icons(output_dir, metadata).await?;
 
     // 8. Ensure (auth)/layout.tsx exists if plugins were copied
     if has_plugins {
@@ -1077,6 +1079,47 @@ async fn copy_plugin_ui(output_dir: &Path, metadata: Option<&ExportEnvelope>) ->
     Ok(())
 }
 
+/// Import the icons that plugins have in the menu, and no others of the thousands there are.
+///
+/// Only entries without a section have a place for one.
+async fn write_menu_icons(output_dir: &Path, metadata: Option<&ExportEnvelope>) -> Result<()> {
+    let mut icons = BTreeSet::new();
+    for menu in metadata.into_iter().flat_map(|envelope| &envelope.menus) {
+        for item in menu.items.iter().filter(|item| item.group.is_none()) {
+            let Some(icon) = item.icon.as_deref() else {
+                continue;
+            };
+            let named = icon.starts_with(|first: char| first.is_ascii_uppercase())
+                && icon.chars().all(|letter| letter.is_ascii_alphanumeric());
+            if !named {
+                anyhow::bail!(
+                    "the menu entry `{}` of the plugin `{}` has the icon `{icon}`. \
+                     Take a name from https://phosphoricons.com and write it like `FileText`.",
+                    item.path,
+                    menu.plugin
+                );
+            }
+            icons.insert(icon);
+        }
+    }
+    let imports: String = icons
+        .iter()
+        .map(|icon| {
+            format!("import {{ {icon}Icon }} from '@phosphor-icons/react/dist/ssr/{icon}'\n")
+        })
+        .collect();
+    let entries: String = icons.iter().map(|icon| format!("  {icon}: {icon}Icon,\n")).collect();
+    fs::write(
+        output_dir.join("src/plugin-parts/icons.ts"),
+        format!(
+            "import type {{ Icon }} from '@phosphor-icons/react'\n{imports}\n\
+             export const icons: Record<string, Icon> = {{\n{entries}}}\n"
+        ),
+    )
+    .await?;
+    Ok(())
+}
+
 /// Copy plugin frontend files
 async fn copy_plugin_frontends(
     output_dir: &Path,
@@ -1553,7 +1596,7 @@ mod assembly_tests {
     use std::path::{Path, PathBuf};
     use tempfile::TempDir;
     use yeollin_core::{
-        compile_route_manifest, ContentCollectionInfo, ExportEnvelope, PluginInfo,
+        compile_route_manifest, ContentCollectionInfo, ExportEnvelope, MenuConfig, PluginInfo,
         PluginSettingsInfo, RouteSource, EXPORT_SCHEMA_VERSION,
     };
 
@@ -1796,6 +1839,42 @@ mod assembly_tests {
         );
         assert!(part("home.ts").contains("'plugin-beta': part0"));
         assert!(part("images.ts").ends_with("= {\n}\n"));
+    }
+
+    fn menu(plugin: &str, items: serde_json::Value) -> MenuConfig {
+        serde_json::from_value(serde_json::json!({ "plugin": plugin, "items": items })).unwrap()
+    }
+
+    #[tokio::test]
+    async fn only_the_icons_of_the_menu_are_imported() {
+        let tmp = TempDir::new().unwrap();
+        let (app_dir, output_dir, frontend, mut metadata) = fixture(&tmp);
+        let entry = |icon: &str| serde_json::json!({ "id": "a", "label": "A", "path": "/a", "icon": icon });
+        let mut in_a_section = entry("Cube");
+        in_a_section["group"] = "site".into();
+        metadata.menus = vec![
+            menu("plugin-alpha", serde_json::json!([entry("Heartbeat"), in_a_section])),
+            menu("plugin-beta", serde_json::json!([entry("Flag"), entry("Heartbeat")])),
+        ];
+        run_prebuild(&output_dir, &app_dir, Some(&frontend), Some(&metadata), true, false)
+            .await
+            .unwrap();
+        assert_eq!(
+            std::fs::read_to_string(output_dir.join("src/plugin-parts/icons.ts")).unwrap(),
+            "import type { Icon } from '@phosphor-icons/react'\n\
+             import { FlagIcon } from '@phosphor-icons/react/dist/ssr/Flag'\n\
+             import { HeartbeatIcon } from '@phosphor-icons/react/dist/ssr/Heartbeat'\n\n\
+             export const icons: Record<string, Icon> = {\n\
+             \x20 Flag: FlagIcon,\n\
+             \x20 Heartbeat: HeartbeatIcon,\n}\n"
+        );
+
+        metadata.menus = vec![menu("plugin-beta", serde_json::json!([entry("file-text")]))];
+        let error = run_prebuild(&output_dir, &app_dir, Some(&frontend), Some(&metadata), true, false)
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("`plugin-beta` has the icon `file-text`"), "{error}");
     }
 
     #[tokio::test]

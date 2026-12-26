@@ -32,6 +32,7 @@ function begin(mails: DemoMail[]): Sent[] {
   ): Sent => ({
     attempts: 1,
     createdAt: ago(time),
+    elsewhere: null,
     id: `mail-${id}`,
     notAgain: null,
     reason: null,

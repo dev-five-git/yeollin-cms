@@ -89,6 +89,7 @@ pub(crate) async fn send_link(
             values: vec![(mails::NAME, name), (mails::LINK, MailText::Link(link))],
             until: Some(until),
             person: Some(member.id),
+            about: None,
         }
     } else {
         let titles = services.into_iter().map(Service::title);
@@ -100,6 +101,7 @@ pub(crate) async fn send_link(
             values: vec![(mails::NAME, name), (mails::SERVICES, MailText::Plain(titles.join(", ")))],
             until: None,
             person: Some(member.id),
+            about: None,
         }
     };
     mailer.send(db, mail).await
