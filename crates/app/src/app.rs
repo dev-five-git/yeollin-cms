@@ -301,7 +301,7 @@ impl YeollinApp {
             images: self.images,
             storage: self.runtime_storage.clone(),
             mail_templates: self.mail_templates.clone(),
-            mailer: self.mailer.clone(),
+            mailer: self.mailer,
             seal: self.seal.clone(),
             accounts: self.accounts.clone(),
         };
