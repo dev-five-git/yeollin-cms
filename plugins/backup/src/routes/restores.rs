@@ -95,6 +95,7 @@ pub async fn check_backup(
 ) -> Result<Json<RestoreOutlook>, PluginError> {
     current.require_role("admin")?;
     let own = &site.backups;
+    own.claim_to_write().await.map_err(refuse)?;
     let backup = own.find(&id).await.map_err(refuse)?;
     match checked(&site, &seal, &id).await {
         None => return Ok(Json(RestoreOutlook::only("checking"))),
@@ -201,6 +202,8 @@ pub async fn restore_backup(
         return Err(PluginError::conflict("This server cannot start again by itself")
             .with_code("CANNOT_RESTORE"));
     }
+    // Otherwise there would be no backup of what the site has now.
+    site.backups.claim_to_write().await.map_err(refuse)?;
     site.backups.find(&id).await.map_err(refuse)?;
     let step = BackupWork::Restoring(RestoreStep::Checking);
     let working = site.backups.begin(step).ok_or_else(busy)?;

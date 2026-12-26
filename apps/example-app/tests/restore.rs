@@ -436,7 +436,9 @@ async fn an_administrator_goes_back_to_a_backup() {
 
     let token = site.sign_in().await;
     assert_eq!(site.done("GET", &about, &token, Value::Null).await["title"], "소개");
-    let all = site.until(&token, |own| own["backups"].as_array().unwrap().len() == 2).await;
+    // The new one is in the list a moment before the server is done with it.
+    let is_kept = |own: &Value| own["work"].is_null() && own["backups"][1].is_object();
+    let all = site.until(&token, is_kept).await;
     assert_eq!(all["backups"][0]["kind"], "beforeRestore");
     assert_eq!(all["failedRestore"], Value::Null);
     let noted = "(SELECT json_group_array(json(payload)) FROM events WHERE name = 'backup.restored')";
@@ -445,8 +447,7 @@ async fn an_administrator_goes_back_to_a_backup() {
     assert_eq!(noted.as_array().unwrap().len(), 1);
     assert_eq!(noted[0]["madeAt"].as_str().unwrap()[..19], backup["madeAt"].as_str().unwrap()[..19]);
 
-    let gone = site.send("DELETE", &format!("/api/backup/{id}"), &token, Value::Null).await;
-    assert_eq!(gone.0, 200);
+    site.done("DELETE", &format!("/api/backup/{id}"), &token, Value::Null).await;
     let (status, _) = site.send("POST", &check, &token, Value::Null).await;
     assert_eq!(status, 404);
 }
@@ -562,6 +563,59 @@ async fn there_is_a_backup_after_every_night() {
     site.done("PATCH", "/api/backup/settings", &token, off).await;
     let off = site.done("GET", "/api/backup", &token, Value::Null).await;
     assert_eq!(off["failed"], Value::Null, "nobody has to know what is off");
+}
+
+/// A disk that breaks often only lets people read. What is there may be all that is left.
+#[cfg(unix)]
+#[tokio::test]
+async fn backups_can_still_be_downloaded_if_nobody_can_write_to_their_folder() {
+    use std::{fs::Permissions, os::unix::fs::PermissionsExt};
+    let disk = TempDir::new().unwrap();
+    let folder = disk.path().join("backups");
+    let mut site = Site::with(Some(folder.clone())).await;
+    let token = site.sign_in().await;
+    site.done("POST", "/api/backup", &token, Value::Null).await;
+    let made = site.until(&token, |own| own["backups"][0].is_object()).await;
+    assert_eq!(made["folder"]["state"], "ready");
+    let id = made["backups"][0]["id"].as_str().unwrap();
+
+    let allow = |mode| std::fs::set_permissions(&folder, Permissions::from_mode(mode)).unwrap();
+    site.stop().await;
+    site.miss_a_night();
+    allow(0o500);
+    if std::fs::write(folder.join("probe"), "").is_ok() {
+        // Nothing is forbidden to root, who runs the tests in some containers.
+        return;
+    }
+    site.start().await;
+    let failed = site.until(&token, |own| own["failed"].is_object()).await;
+    assert_eq!(failed["failed"], json!({ "count": 1, "reason": "folderRefused", "room": null }));
+    assert_eq!(failed["folder"]["state"], "refused");
+    assert_eq!(failed["folder"]["isReadable"], true);
+    assert_eq!(failed["backups"], made["backups"], "people still see them");
+    for (method, path) in [
+        ("POST", "/api/backup".to_string()),
+        ("DELETE", format!("/api/backup/{id}")),
+        ("POST", format!("/api/backup/restores/{id}/check")),
+        ("POST", format!("/api/backup/restores/{id}")),
+    ] {
+        let (status, refused) = site.send(method, &path, &token, Value::Null).await;
+        let code = (status, &refused["code"]);
+        assert_eq!(code, (409, &json!("FOLDER_REFUSED")), "{method} {path}");
+    }
+    let ask = format!("/api/backup/downloads/{id}");
+    let link = site.done("POST", &ask, &token, json!({ "reason": "keep" })).await;
+    let (_, base) = site.server.as_ref().unwrap();
+    let file = format!("{base}{}", link["address"].as_str().unwrap());
+    let file = reqwest::Client::new().get(file).bearer_auth(&token).send().await.unwrap();
+    let size = made["backups"][0]["size"].as_u64().unwrap();
+    assert!(file.bytes().await.unwrap().len() as u64 > size, "all of it");
+
+    allow(0o700);
+    let back = site.done("GET", "/api/backup", &token, Value::Null).await;
+    assert_eq!(back["folder"]["state"], "ready", "the server does not have to start again");
+    assert_eq!(back["failed"]["reason"], "folderRefused", "the next night tries again");
+    site.done("DELETE", &format!("/api/backup/{id}"), &token, Value::Null).await;
 }
 
 /// Someone has lost the old key, and gets the site back all the same.

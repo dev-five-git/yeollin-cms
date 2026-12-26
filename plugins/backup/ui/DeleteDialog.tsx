@@ -13,6 +13,7 @@ import { showToast } from '@/lib/toast'
 
 import { type Aftermath, type Backup, request, roomQuery } from './api'
 import type { BackupText } from './backup-text'
+import { refusalOf } from './refusal'
 import { sizeOf } from './size'
 
 /** Asks before a backup is gone, and tells what that brings. Figma: 340:194149, and
@@ -55,7 +56,7 @@ export function DeleteDialog({
         onClose()
         return onDeleted(false)
       }
-      showToast(error?.body.code === 'BUSY' ? text.busy : words.failed, 'error')
+      showToast(refusalOf(cause, text) ?? words.failed, 'error')
       setBusy(false)
     }
   }

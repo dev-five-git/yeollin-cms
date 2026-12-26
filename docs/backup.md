@@ -48,6 +48,10 @@ backup now and then. If a whole server can be lost, only a copy elsewhere helps.
   do the same with `chmod 700`, and make it the folder of that account with `chown`. Without the rights
   there are no backups, and the page says so. The same goes for a folder that is read-only, such as one
   that `ReadWritePaths` of a systemd unit with `ProtectSystem=strict` does not name.
+- **If the folder becomes read-only later, the backups in it can still be downloaded.** Linux does that
+  to a disk with errors, so get them off it. Nobody can make or delete a backup until the server can
+  write to the folder again, nor restore one on the page, as there would be no backup of what the site
+  has now. `backup restore` still works.
 - **When you choose another folder, move the old backups there or delete them.** They are not in the
   list anymore, and nothing deletes them after 30 days, although they have what was erased since.
 - The server leaves a mark in the folder. If the mark is gone, such as when the disk is not mounted,
@@ -161,8 +165,8 @@ ask again how far it is.
 
 | Request | Purpose |
 |---------|---------|
-| `GET /` | All backups, the latest first, with `goesOn` and `isDamaged`; the settings; `failed` automatic backups with the reason; the `folder`; and what the server is doing as `work`. |
-| `POST /` | Make one. Answers with `room` if there is not enough. `BUSY` while the server is at another one, `FOLDER_MISSING`, `FOLDER_OF_ANOTHER`, or `FOLDER_REFUSED`. |
+| `GET /` | All backups, the latest first, with `goesOn` and `isDamaged`; the settings; `failed` automatic backups with the reason; the `folder`, whose `state` is `refused` if the server cannot write to it, with `isReadable` if `backups` has what is there; and what the server is doing as `work`. |
+| `POST /` | Make one. Answers with `room` if there is not enough. `BUSY` while the server is at another one, `FOLDER_MISSING`, `FOLDER_OF_ANOTHER`, or `FOLDER_REFUSED`. Deleting and restoring answer the same. |
 | `PATCH /settings` | `automatic`, and how many to `keep`: 7, 14, or 30. |
 | `GET /{id}/room` | How much becomes free without it. |
 | `DELETE /{id}` | Delete one. |

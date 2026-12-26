@@ -14,7 +14,6 @@ import { PageBody } from '@/components/layout/PageBody'
 import { listText } from '@/components/list/list-text'
 import { ListMessage } from '@/components/list/ListMessage'
 import { ListPages } from '@/components/list/ListPages'
-import { ContentRequestError } from '@/lib/content'
 import { timeAt } from '@/lib/days'
 import { focusAt } from '@/lib/focus'
 import { PAGE_SIZES } from '@/lib/list-query'
@@ -34,6 +33,7 @@ import { BackupAlerts } from './BackupAlerts'
 import { BackupRows } from './BackupRows'
 import { DeleteDialog } from './DeleteDialog'
 import { NoRoomDialog } from './NoRoomDialog'
+import { refusalOf } from './refusal'
 import { RestoreDialog } from './RestoreDialog'
 import { RestoringDialog } from './RestoringDialog'
 import { ScheduleCard } from './ScheduleCard'
@@ -106,9 +106,7 @@ export function Backups() {
       // Only now, or it would seem to be over before it has begun.
       if (!room) setBefore(ids)
     } catch (cause) {
-      const isBusy =
-        cause instanceof ContentRequestError && cause.body.code === 'BUSY'
-      showToast(isBusy ? text.busy : text.make.failed, 'error')
+      showToast(refusalOf(cause, text) ?? text.make.failed, 'error')
       void reload()
     } finally {
       setStarting(false)
@@ -161,7 +159,7 @@ export function Backups() {
   ) : data && total === 0 ? (
     <ListMessage
       icon={<FolderIcon size={24} />}
-      title={refused ? text.list.notLoaded : text.empty}
+      title={data.folder.isReadable ? text.empty : text.list.notLoaded}
       titleId="backup-empty"
     />
   ) : undefined
@@ -230,6 +228,7 @@ export function Backups() {
           canRestore={data?.canRestore ?? true}
           message={message}
           onOpen={(name, backup) => setOpen({ backup, name })}
+          refused={refused}
           rows={rows}
           text={text}
           time={time}
@@ -275,7 +274,11 @@ export function Backups() {
           )}
           backup={open.backup}
           isLast={total === 1}
-          onClose={close}
+          onClose={() => {
+            close()
+            // Nobody may be able to write to the folder, which the page does not know yet.
+            void reload()
+          }}
           onDeleted={(isNew) => {
             if (isNew) showToast(text.delete.done)
             const index = rows?.findIndex(({ id }) => id === open.backup.id)
