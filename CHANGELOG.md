@@ -223,6 +223,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Fixed
 
+- **`yeollin plugin add` no longer upgrades the framework along the way.** Cargo took the latest commit of the branch for all of it, and the first build after that failed. The plugin comes from the commit in `Cargo.lock` now. If it is not there, nothing changes, and the command says to upgrade first.
 - Buttons at the end of a dialog are below each other on phones where their words do not fit side by side, instead of cut off.
 - On phones a press anywhere on a card of a list opens it, not only one on its title. Checkboxes, switches, and buttons on the card do what they did. Radio buttons, *Select all*, and the buttons that show a password, open a calendar, or close a message have more room for fingers.
 - Totals have separators, such as 12,840, in every list. Only members and inquiries had them.

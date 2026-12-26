@@ -3,6 +3,8 @@
 This guide takes you from a fresh clone to a running Yeollin CMS instance you can
 sign in to, and then to a release binary.
 
+[In Korean](ko/getting-started.md): a project of your own, from the template to the executable.
+
 See also: [Architecture overview](architecture.md),
 [Plugin authoring](plugin-authoring.md),
 [Deployment and security](deployment-and-security.md),
