@@ -40,6 +40,7 @@ const plain = (html: string) => html.replace(/<[^>]+>/g, ' ').trim()
 interface Conditions {
   assignee?: string
   from?: string
+  memberId?: string
   search?: string
   state?: string
   to?: string
@@ -54,8 +55,24 @@ export const demo: PluginDemo = (server) => {
       Object.entries(server.people()).filter(([, name]) => name),
     ) as Record<string, string>
 
-  const find = (conditions: Conditions = {}) => {
+  /** Someone of the plugin with the members, if there is one. */
+  const memberOf = async (id: string) => {
+    const response = await fetch(`/api/members/accounts/${id}`)
+    if (!response.ok) return null
+    const { member } = (await response.json()) as {
+      member: { email: null | string; username: null | string }
+    }
+    return {
+      email: member.email,
+      name: member.username ?? member.email ?? id,
+      page: `/members?id=${id}`,
+    }
+  }
+
+  const find = async (conditions: Conditions = {}) => {
     const { assignee, from, search = '', state, to, unassigned } = conditions
+    const { memberId } = conditions
+    const email = memberId && (await memberOf(memberId))?.email
     const text = search.trim().toLowerCase()
     return inquiries.filter((own) => {
       const day = dayOf(own.createdAt)
@@ -63,6 +80,7 @@ export const demo: PluginDemo = (server) => {
         (!state || own.state === state) &&
         (!unassigned || own.assignee === null) &&
         (!assignee || own.assignee === assignee) &&
+        (!memberId || own.email === email) &&
         (!from || day >= from) &&
         (!to || day <= to) &&
         [own.title, own.name, own.email].some((value) =>
@@ -82,17 +100,21 @@ export const demo: PluginDemo = (server) => {
     title: own.title,
   })
 
-  const search = ({ body }: DemoRequest) => {
+  const search = async ({ body }: DemoRequest) => {
     const {
       conditions,
       page = 1,
       pageSize = 20,
     } = body as { conditions?: Conditions; page?: number; pageSize?: number }
-    const found = find(conditions)
+    const found = await find(conditions)
+    const member = conditions?.memberId
+      ? await memberOf(conditions.memberId)
+      : null
     const answer: InquiryPage = {
       any: inquiries.length > 0,
       assignees: Object.keys(people()).sort(),
       inquiries: found.slice((page - 1) * pageSize, page * pageSize).map(rowOf),
+      member: member && { name: member.name, page: member.page },
       page,
       pageSize,
       people: people(),
@@ -101,9 +123,10 @@ export const demo: PluginDemo = (server) => {
     return json(answer)
   }
 
-  const exported = ({ body }: DemoRequest) => {
+  const exported = async ({ body }: DemoRequest) => {
+    const found = await find(body.conditions as Conditions)
     const answer: ExportedInquiries = {
-      inquiries: find(body.conditions as Conditions).map((own) => ({
+      inquiries: found.map((own) => ({
         answers: own.answers.map((one) => plain(one.body)),
         assignee: own.assignee,
         body: own.body,
@@ -130,7 +153,7 @@ export const demo: PluginDemo = (server) => {
     state,
   })
   /** As the plugin with the members has them, if there is one. */
-  const memberOf = async (email: string) => {
+  const whoIs = async (email: string) => {
     const response = await fetch('/api/members/accounts/search', {
       body: JSON.stringify({ conditions: { search: email } }),
       method: 'POST',
@@ -149,7 +172,7 @@ export const demo: PluginDemo = (server) => {
   }
   const detail = async (own: DemoInquiry): Promise<InquiryDetail> => ({
     ...handling(own),
-    ...(await memberOf(own.email)),
+    ...(await whoIs(own.email)),
     assignees: Object.keys(people()).sort(),
     body: own.body,
     createdAt: own.createdAt,

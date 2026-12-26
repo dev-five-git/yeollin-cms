@@ -30,6 +30,8 @@ pub struct InquiryConditions {
     pub assignee: Option<String>,
     /// Only those that nobody looks after, instead of `assignee`.
     pub unassigned: Option<bool>,
+    /// ID of the member who asked, while signed in.
+    pub member_id: Option<String>,
     /// First day on which they came in.
     pub from: Option<NaiveDate>,
     /// Last day on which they came in.
@@ -61,6 +63,7 @@ impl InquiryConditions {
             .add_option(self.state.map(|state| entries::Column::State.eq(state.name())))
             .add_option(somebody.map(|own| entries::Column::Assignee.eq(own)))
             .add_option(nobody.then(|| entries::Column::Assignee.is_null()))
+            .add_option(self.member_id.as_deref().map(|own| entries::Column::MemberId.eq(own)))
             .add_option(self.from.map(|day| entries::Column::CreatedAt.gte(clock.start_of(day))))
             .add_option(after.map(|day| entries::Column::CreatedAt.lt(clock.start_of(day))));
         Ok(entries::Entity::find().filter(conditions).order_by_desc(entries::Column::Number))

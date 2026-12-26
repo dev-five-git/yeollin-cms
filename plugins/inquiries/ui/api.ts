@@ -34,11 +34,29 @@ export interface InquiryConditions {
   assignee: string
   /** Both are empty for any day. */
   from: string
+  /** Of whoever asked while signed in. */
+  memberId: string
   search: string
   state: '' | InquiryState
   to: string
   /** Only those that nobody looks after. */
   unassigned: boolean
+}
+
+export const NO_CONDITIONS: InquiryConditions = {
+  assignee: '',
+  from: '',
+  memberId: '',
+  search: '',
+  state: '',
+  to: '',
+  unassigned: false,
+}
+
+/** A member of the site, with the page about them. */
+export interface InquiryMember {
+  name: string
+  page: string
 }
 
 export interface InquiryPage {
@@ -47,6 +65,8 @@ export interface InquiryPage {
   /** Usernames of those who can look after an inquiry. */
   assignees: string[]
   inquiries: InquiryRow[]
+  /** The one that the conditions ask for. Nothing if that one is gone. */
+  member: InquiryMember | null
   page: number
   pageSize: number
   people: People
@@ -145,7 +165,7 @@ export interface InquiryDetail extends AnswerState {
   /** Whether people can be members of the site at all. */
   hasMembers: boolean
   id: string
-  member: { name: string; page: string } | null
+  member: InquiryMember | null
   name: string
   notes: Note[]
   number: number

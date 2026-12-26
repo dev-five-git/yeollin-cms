@@ -49,7 +49,7 @@ const TEXT = {
         case 'unknownAddress':
           return 'There is no such address.'
         default:
-          return 'Nobody knows why.'
+          return 'The reason is unknown.'
       }
     },
     consent: { given: 'Agreed', label: 'Privacy consent' },
@@ -98,8 +98,8 @@ const TEXT = {
     },
     inquiry: 'Inquiry',
     joined: {
-      text: 'The mail with the answer before could not be sent, so your new text follows it here. Look it over, and press [Send again].',
-      title: 'This has the answer before as well',
+      text: 'The mail with the previous answer could not be sent, so your new text now follows it. Look it over, and press [Send again].',
+      title: 'Joined with the previous answer',
     },
     mail: {
       kept: 'You can save the answer until then.',

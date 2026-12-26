@@ -155,6 +155,7 @@ export function InquirySettings() {
   const queries = [settings, texts, languages]
   /** Of the default language, once it is not the first one anymore. */
   const isOwn = Boolean(saved?.consents[owner] ?? rewritten[owner])
+  const state = consentState(consentOf(tab))
   // Everyone else reads the first text in English.
   const firstIn = tab.startsWith('ko') ? 'ko' : 'en'
   const off = mail === 'notSetUp' || mail === 'needsPassword' ? mail : undefined
@@ -214,9 +215,11 @@ export function InquirySettings() {
         note={
           tab !== owner && (
             <Text color="$caption" typography="caption" wordBreak="keep-all">
-              {isOwn
-                ? text.consent.withOwner(owner)
-                : text.consent.withFirst(firstIn)}
+              {text.consent.until(
+                isOwn ? owner : firstIn,
+                !isOwn,
+                state === 'draft',
+              )}
             </Text>
           )
         }

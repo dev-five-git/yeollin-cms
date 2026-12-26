@@ -352,3 +352,17 @@ export interface ImagePickerProps {
   /** Start with the description of the library, for the default language. */
   suggestAlt: boolean
 }
+
+/** `ui/member.tsx`: what a plugin has of a member, on the page about them. */
+export interface PluginMember {
+  /** At the end of the page. Nothing if there is nothing to show. */
+  Card: ComponentType<{ memberId: string }>
+  /** What does not go together with the membership, in a sentence. */
+  stays: Record<Locale, string>
+}
+
+/** `ui/account.tsx`: what a plugin has to do with an administrator. */
+export interface PluginAccount {
+  /** What happens to it when the account is deleted. Nothing if nothing does. */
+  DeleteNote: ComponentType<{ username: string }>
+}

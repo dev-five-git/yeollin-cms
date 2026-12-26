@@ -2,10 +2,10 @@ import { Flex, Text } from '@devup-ui/react'
 
 import { Badge } from '@/components/common/Badge'
 import { Card } from '@/components/common/Card'
+import { HistoryTable } from '@/components/common/HistoryTable'
 
 import type { MemberDetail } from './api'
 import type { DetailText } from './detail-text'
-import { HistoryTable } from './HistoryTable'
 
 /** When someone could not sign in, and why. Figma: 292:134607 and 292:134705. */
 export function RestrictionsCard({

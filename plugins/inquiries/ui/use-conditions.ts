@@ -15,6 +15,8 @@ export interface Address {
   assignee: string
   /** Both are empty for any day. */
   from: string
+  /** ID of a member. Empty for everyone. */
+  member: string
   page: number
   pageSize: number
   state: '' | InquiryState
@@ -31,6 +33,7 @@ export function useConditions() {
   const address: Address = {
     assignee: params.get('assignee') ?? '',
     from: isPeriod ? from : '',
+    member: params.get('member') ?? '',
     page: Math.max(1, Math.trunc(Number(params.get('page'))) || 1),
     pageSize:
       PAGE_SIZES.find((size) => size === Number(params.get('pageSize'))) ??
@@ -45,6 +48,7 @@ export function useConditions() {
     const query = new URLSearchParams()
     if (next.state) query.set('state', next.state)
     if (next.assignee) query.set('assignee', next.assignee)
+    if (next.member) query.set('member', next.member)
     if (next.from) {
       query.set('from', next.from)
       query.set('to', next.to)

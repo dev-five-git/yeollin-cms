@@ -89,7 +89,7 @@ yeollin_plugin::yeollin_plugin! {
 - **Design tokens**: colors and typography in `packages/app/devup.json` mirror the Figma file. Typography: `display`, `h1`-`h3`, `bodyLg`, `body`, `bodySm`, `caption`, `code`, plus weight suffixes such as `body600`
 - **Plugin frontend**: pages in `plugins/<name>/app/` with `(group)/` route groups; what they are made of in
   `plugins/<name>/ui/`, imported as `@/plugins/<name>/...`
-- **What other screens show of a plugin**: `ui/activity.ts`, `consent.tsx`, `demo.ts`, `home.ts`, `images.ts`, `menu.ts`
+- **What other screens show of a plugin**: `ui/account.tsx`, `activity.ts`, `consent.tsx`, `demo.ts`, `home.ts`, `images.ts`, `member.tsx`, `menu.ts`
   (types in `packages/app/src/lib/plugin-parts.ts`). Prebuild collects them into `src/plugin-parts/`
 - **Route metadata**: `route.meta.json` next to `page.tsx`. `access` is `authenticated`
   (default) / `public` / `guest`. Directory names grant nothing

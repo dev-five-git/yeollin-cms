@@ -1494,11 +1494,13 @@ of the application, and those it does not find are left out.
 
 | File | Type | For |
 |------|------|-----|
+| `account.tsx` | `PluginAccount` | What happens to the work of an administrator whose account is deleted, for the question before. |
 | `activity.ts` | `PluginActivity` | Words of the activity log for the events and settings of the plugin, and the events that webhooks can send, with the words to choose them by. For content of its own, only what one of its `entries` is called: its events come from the core. |
 | `consent.tsx` | `PluginConsent` | What people of the site are asked about a text such as the terms, for the screens of the plugin that has these texts. |
 | `demo.ts` | `PluginDemo` | Answers in place of the server for the demo in the browser, with what it adds to the dashboard, the activity log, the trash, the personal data that goes one day, and the search. |
 | `home.ts` | `PluginHome` | What the first page of the admin is called. The page itself is `app/home/page.tsx`. |
 | `images.ts` | `ImageLibrary` | Where content gets its images from. The editor has no button for images without one. |
+| `member.tsx` | `PluginMember` | What the plugin has of a member, at the end of the page about them, and what stays once the membership ends. |
 | `menu.ts` | `PluginMenu` | What goes on as before when someone hides the plugin from the menu, and in `named` what has a name in every language, for the question before the default language changes. |
 
 ```ts

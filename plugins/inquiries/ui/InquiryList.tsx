@@ -47,11 +47,12 @@ export function InquiryList({
   const text = inquiriesText(locale)
   const me = useCurrentUser()?.username
   const { address, change } = useConditions()
-  const { assignee, from, page, pageSize, state, to } = address
+  const { assignee, from, member, page, pageSize, state, to } = address
   const conditions: InquiryConditions = {
     assignee:
       assignee === ME ? (me ?? '') : assignee === NOBODY ? '' : assignee,
     from,
+    memberId: member,
     search,
     state,
     to,
@@ -73,8 +74,10 @@ export function InquiryList({
   const unknown =
     Boolean(data && assignee) &&
     ![ME, NOBODY, ...(data?.assignees ?? [])].includes(assignee)
+  const nobody = Boolean(data && member && !isPlaceholderData && !data.member)
   useEffect(() => {
-    if (unknown) change({ assignee: '' })
+    if (nobody) change({ member: '' })
+    else if (unknown) change({ assignee: '' })
     else if (beyond) change({ page: lastPage })
   })
 
@@ -190,6 +193,20 @@ export function InquiryList({
               ],
               value: assignee,
             },
+            // From the page about a member, and only to look at everyone again.
+            ...(member
+              ? [
+                  {
+                    id: 'member',
+                    label: text.member,
+                    options: [
+                      { label: text.everyMember, value: '' },
+                      { label: data?.member?.name ?? '', value: member },
+                    ],
+                    value: member,
+                  },
+                ]
+              : []),
           ]}
           onChange={filter}
           onSearch={look}
@@ -205,7 +222,7 @@ export function InquiryList({
           filtered={Boolean(data?.any)}
           onClear={() => {
             onSearch('')
-            change({ assignee: '', from: '', state: '', to: '' })
+            change({ assignee: '', from: '', member: '', state: '', to: '' })
           }}
           onRetry={() => void refetch()}
           stale={isPlaceholderData}

@@ -63,6 +63,8 @@ pub struct SearchInquiriesResponse {
     pub page_size: u64,
     /// Whether there is any inquiry at all, whatever the request asks for.
     pub any: bool,
+    /// The member that the request asks for. Nothing if that one is gone.
+    pub member: Option<InquiryMember>,
     /// Names of administrators, by their usernames.
     pub people: BTreeMap<String, String>,
     /// Usernames of those who can look after an inquiry.
@@ -83,6 +85,7 @@ async fn assignees(db: &DatabaseConnection) -> PluginResult<Vec<String>> {
 #[vespera::route(post, path = "/search", tags = ["inquiries"])]
 pub async fn search_inquiries(
     Extension(db): Extension<DatabaseConnection>,
+    Extension(visitors): Extension<Visitors>,
     Extension(current): Extension<CurrentUser>,
     Json(request): Json<SearchInquiriesRequest>,
 ) -> Result<Json<SearchInquiriesResponse>, PluginError> {
@@ -90,7 +93,8 @@ pub async fn search_inquiries(
     let page = request.page.unwrap_or(1).max(1);
     let page_size = request.page_size.unwrap_or(DEFAULT_PAGE_SIZE).clamp(1, MAX_PAGE_SIZE);
     let clock = Clock::read(&db).await?;
-    let pages = request.conditions.unwrap_or_default().find(&clock)?.paginate(&db, page_size);
+    let conditions = request.conditions.unwrap_or_default();
+    let pages = conditions.find(&clock)?.paginate(&db, page_size);
     let total = pages.num_items().await?;
     Ok(Json(SearchInquiriesResponse {
         inquiries: rows(&db, pages.fetch_page(page - 1).await?).await?,
@@ -98,6 +102,7 @@ pub async fn search_inquiries(
         page,
         page_size,
         any: total > 0 || entries::Entity::find().one(&db).await?.is_some(),
+        member: member_of(&db, visitors, conditions.member_id.as_deref()).await?,
         people: names_of(&db).await?,
         assignees: assignees(&db).await?,
     }))
@@ -160,6 +165,16 @@ pub struct InquiryMember {
     pub name: String,
     /// Address of the person in the admin.
     pub page: String,
+}
+
+async fn member_of(
+    db: &DatabaseConnection,
+    visitors: Visitors,
+    id: Option<&str>,
+) -> PluginResult<Option<InquiryMember>> {
+    let Some(id) = id else { return Ok(None) };
+    let found = visitors.show(db, id).await?;
+    Ok(found.map(|own| InquiryMember { name: own.name, page: own.page }))
 }
 
 #[derive(Debug, Serialize, Schema)]
@@ -240,10 +255,7 @@ pub async fn get_inquiry(
         .all(db)
         .await?;
     let replies = all_replies(db, &id).await?;
-    let member = match &own.member_id {
-        Some(member) => visitors.show(db, member).await?,
-        None => None,
-    };
+    let member = member_of(db, visitors, own.member_id.as_deref()).await?;
     let notes = stored_notes::Entity::find()
         .filter(stored_notes::Column::EntryId.eq(&id))
         .order_by_asc(stored_notes::Column::Id)
@@ -262,7 +274,7 @@ pub async fn get_inquiry(
         title: own.title,
         body: own.body,
         locale: own.locale,
-        member: member.map(|own| InquiryMember { name: own.name, page: own.page }),
+        member,
         has_members: visitors.can_sign_in(),
         consent: Consent { label: own.consent, details: own.consent_details },
         assignee: own.assignee,
@@ -512,7 +524,8 @@ pub(crate) mod tests {
 
         pub(crate) async fn search(&self, conditions: InquiryConditions) -> SearchInquiriesResponse {
             let request = SearchInquiriesRequest { conditions: Some(conditions), ..Default::default() };
-            search_inquiries(Extension(self.db().clone()), kim(), Json(request)).await.unwrap().0
+            let db = Extension(self.db().clone());
+            search_inquiries(db, visitors(), kim(), Json(request)).await.unwrap().0
         }
 
         pub(crate) async fn open(&self, id: &str) -> PluginResult<InquiryDetail> {
@@ -559,6 +572,21 @@ pub(crate) mod tests {
         let detail = site.open("group").await.unwrap();
         let shown = detail.member.as_ref().map(|own| (own.name.as_str(), own.page.as_str()));
         assert_eq!((shown, detail.has_members), (expected, true));
+    }
+
+    #[rstest]
+    #[case::member("sky", &["group"], true)]
+    #[case::someone_who_is_gone("gone", &[], false)]
+    #[tokio::test]
+    async fn the_inquiries_of_a_member(#[case] id: &str, #[case] expected: &[&str], #[case] known: bool) {
+        let site = Site::new().await;
+        let own = entries::ActiveModel { member_id: Set(Some("sky".to_string())), ..Default::default() };
+        let one = entries::Entity::update_many().set(own).filter(entries::Column::Id.eq("group"));
+        one.exec(site.db()).await.unwrap();
+        let of = InquiryConditions { member_id: Some(id.to_string()), ..Default::default() };
+        let found = site.search(of).await;
+        let ids: Vec<_> = found.inquiries.iter().map(|own| own.id.as_str()).collect();
+        assert_eq!((ids.as_slice(), found.member.is_some(), found.any), (expected, known, true));
     }
 
     fn looking_for(text: &str) -> InquiryConditions {

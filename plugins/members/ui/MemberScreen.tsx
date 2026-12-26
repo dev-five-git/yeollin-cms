@@ -28,6 +28,7 @@ import { timeAt } from '@/lib/days'
 import { useLocale } from '@/lib/locale'
 import { siteQuery } from '@/lib/site'
 import { showToast } from '@/lib/toast'
+import { parts } from '@/plugin-parts/member'
 
 import {
   type EndedMembership,
@@ -305,6 +306,9 @@ function Screen({
           />
           <ConsentsCard detail={detail} timeZone={timeZone} words={words} />
           <RestrictionsCard detail={detail} words={words} />
+          {Object.entries(parts).map(([plugin, { Card: Own }]) => (
+            <Own key={plugin} memberId={id} />
+          ))}
         </VStack>
         <Box flexShrink={0} w={['100%', null, null, '400px']}>
           <NotesCard

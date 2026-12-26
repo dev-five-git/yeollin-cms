@@ -1,6 +1,8 @@
 import { nativeName } from '@/lib/content-edit'
 import type { PluginActivity } from '@/lib/plugin-parts'
 
+import { inquiryAddress } from './api'
+
 const TEXT = {
   en: {
     again: 'Sent again',
@@ -13,6 +15,8 @@ const TEXT = {
     inquiry: 'Inquiry',
     nobody: 'Nobody',
     notify: 'Addresses to notify',
+    oneMember: 'One member',
+    open: 'Open the inquiry',
     state: 'State',
     states: {
       done: 'Done',
@@ -31,6 +35,8 @@ const TEXT = {
     inquiry: '1:1 문의',
     nobody: '없음',
     notify: '알림 받을 주소',
+    oneMember: '회원 한 명',
+    open: '문의 상세 보기',
     state: '상태',
     states: {
       done: '완료',
@@ -48,38 +54,53 @@ export const activity: PluginActivity = {
   describe: ({ name, payload }, { configured, file, locale, on, person }) => {
     const text = TEXT[locale]
     const number = `#${Number(payload.number ?? 0)}`
+    const open = {
+      href: inquiryAddress(String(payload.number)),
+      label: text.open,
+    }
     switch (name) {
       case 'inquiries.answered':
-        return on(text.inquiry, `${number} · ${text.answer}`)
+        return { ...on(text.inquiry, `${number} · ${text.answer}`), open }
       case 'inquiries.answered_again':
-        return on(text.inquiry, `${number} · ${text.answer}`, [text.again])
+        return {
+          ...on(text.inquiry, `${number} · ${text.answer}`, [text.again]),
+          open,
+        }
       case 'inquiries.assignee_changed':
         // As whoever did it, also after another name or without the account.
-        return configured(text.inquiry, number, [
-          {
-            after: payload.to && person(payload.to),
-            before: payload.from && person(payload.from),
-            key: 'assignee',
-          },
-        ])
+        return {
+          ...configured(text.inquiry, number, [
+            {
+              after: payload.to && person(payload.to),
+              before: payload.from && person(payload.from),
+              key: 'assignee',
+            },
+          ]),
+          open,
+        }
       case 'inquiries.deleted':
-      case 'inquiries.viewed':
         return on(text.inquiry, number)
+      case 'inquiries.viewed':
+        return { ...on(text.inquiry, number), open }
       case 'inquiries.exported':
         return file(on('', text.inquiry), {
           conditions: [
             text.states[string(payload.state)] ?? '',
             payload.assignee ? person(payload.assignee) : '',
             payload.unassigned ? text.unassigned : '',
+            payload.memberId ? text.oneMember : '',
           ].filter(Boolean),
           count: text.inquiries,
         })
       case 'inquiries.file_downloaded':
-        return on(text.inquiry, `${number} · ${text.file}`)
+        return { ...on(text.inquiry, `${number} · ${text.file}`), open }
       case 'inquiries.state_changed':
-        return configured(text.inquiry, number, [
-          { after: payload.to, before: payload.from, key: 'state' },
-        ])
+        return {
+          ...configured(text.inquiry, number, [
+            { after: payload.to, before: payload.from, key: 'state' },
+          ]),
+          open,
+        }
     }
   },
   // The text itself is too long for a record, whichever part of it is another one.

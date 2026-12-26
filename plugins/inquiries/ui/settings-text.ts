@@ -22,10 +22,14 @@ const TEXT = {
       period: (months: number, chosen: boolean) =>
         `The period has to be ${chosen ? 'the one in Personal data disposal' : 'the one after which they are deleted'} (${retentionName(months, 'en')} from the day they are done).`,
       title: 'Privacy consent',
-      withFirst: (language: string) =>
-        `While it is empty, this language shows the first text in ${languageName(language, 'en')}.`,
-      withOwner: (language: string) =>
-        `While it is empty, this language shows the text in ${languageName(language, 'en')}.`,
+      /** What visitors see until the language has both texts. */
+      until: (language: string, isFirst: boolean, isBegun: boolean) => {
+        const name = languageName(language, 'en')
+        const text = `the ${isFirst ? 'first text' : 'text'} in ${name}`
+        return isBegun
+          ? `Visitors see this once both fields are filled in. Until then, they see ${text}.`
+          : `While it is empty, this language shows ${text}.`
+      },
     },
     notify: {
       format: (address: string) =>
@@ -67,10 +71,13 @@ const TEXT = {
       period: (months: number, chosen: boolean) =>
         `보유 기간은 ${chosen ? '개인정보 파기에서 정한 기간' : '문의를 파기하는 기간'}(처리를 마친 날부터 ${retentionName(months, 'ko')})과 같아야 합니다.`,
       title: '개인정보 동의',
-      withFirst: (language: string) =>
-        `비워 두면 이 언어에서는 ${languageName(language, 'ko')}로 된 처음 문구를 보여 줍니다.`,
-      withOwner: (language: string) =>
-        `비워 두면 이 언어에서도 ${languageName(language, 'ko')} 문구를 보여 줍니다.`,
+      until: (language: string, isFirst: boolean, isBegun: boolean) => {
+        const name = languageName(language, 'ko')
+        const text = isFirst ? `${name}로 된 처음 문구를` : `${name} 문구를`
+        return isBegun
+          ? `두 칸을 모두 써야 방문자에게 보입니다. 그전에는 ${text} 보여 줍니다.`
+          : `비워 두면 이 언어에서${isFirst ? '는' : '도'} ${text} 보여 줍니다.`
+      },
     },
     notify: {
       format: (address: string) =>
