@@ -226,6 +226,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Fixed
 
+- **The page for backups opens if the server may not use their folder**, and says what to do. It answered with an error, as with a folder in a container that belongs to `root`.
 - **Forms that people send before the page is ready no longer lose the press or what was typed.** The button looks turned off from the first press, and signing in, the first setup, and a change of the password or the name go on by themselves, once. The setup key vanished before, and a new password counted as empty although it was in the field.
 - On iPhones the page no longer gets larger, and stays cut off after signing in, if someone goes to a field before the page is ready.
 - After signing in, the button stays off until the next page is there. It looked ready to press again for a moment.

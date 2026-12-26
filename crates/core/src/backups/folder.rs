@@ -65,7 +65,7 @@ impl Backups {
             id: random_id(),
             backups: None,
         });
-        let mark: Option<Mark> = read(&self.folder.join(MARK))?;
+        let mark: Option<Mark> = read(&self.folder.join(MARK)).map_err(for_folder)?;
         match mark {
             Some(mark) if mark.server == server.id => {}
             // Neither the folder nor what this server knows of its own may change.
@@ -79,7 +79,7 @@ impl Backups {
                 return Err(BackupError::FolderMissing);
             }
             _ => {
-                make_private(&self.folder)?;
+                make_private(&self.folder).map_err(|error| for_folder(error.into()))?;
                 // First, as nobody could tell otherwise whose mark it is.
                 write(&root.join(SERVER), &server)?;
                 write(
@@ -87,7 +87,8 @@ impl Backups {
                     &Mark {
                         server: server.id.clone(),
                     },
-                )?;
+                )
+                .map_err(for_folder)?;
             }
         }
         let folder = self.is_chosen.then(|| self.folder.clone());
@@ -108,6 +109,18 @@ impl Backups {
         }
         #[cfg(not(unix))]
         true
+    }
+}
+
+/// What went wrong with the folder for backups. Whoever runs the server can give it the rights.
+fn for_folder(error: BackupError) -> BackupError {
+    match &error {
+        BackupError::Io(own)
+            if matches!(own.kind(), io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem) =>
+        {
+            BackupError::FolderRefused
+        }
+        _ => error,
     }
 }
 
@@ -201,6 +214,30 @@ mod tests {
             first.claim().await,
             Err(BackupError::FolderOfAnother)
         ));
+    }
+
+    /// Someone has made the folder with another account, or has changed its rights since.
+    #[cfg(unix)]
+    #[rstest]
+    #[case::nobody_may_write(false, 0o500)]
+    #[case::nobody_may_look_into_it(true, 0o000)]
+    #[tokio::test]
+    async fn a_folder_without_rights_is_told_apart(#[case] has_backups: bool, #[case] mode: u32) {
+        use std::os::unix::fs::PermissionsExt;
+        let servers = servers();
+        let own = servers.one("a", Some("disk"));
+        let allow = |mode| fs::set_permissions(own.folder(), fs::Permissions::from_mode(mode)).unwrap();
+        fs::create_dir(own.folder()).unwrap();
+        if has_backups {
+            own.claim().await.unwrap();
+        }
+        allow(mode);
+        // Nothing is forbidden to root, who runs the tests in some containers.
+        let is_root = fs::write(own.folder().join("probe"), "").is_ok();
+        let listed = own.list().await;
+        allow(0o700);
+        assert!(is_root || matches!(listed, Err(BackupError::FolderRefused)), "{listed:?}");
+        assert_eq!(own.list().await.unwrap(), [], "the server does not have to start again");
     }
 
     #[rstest]

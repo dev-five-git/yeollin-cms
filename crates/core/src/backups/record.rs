@@ -39,6 +39,7 @@ pub enum BackupFailure {
     NoRoom { disk: Disk, needed: u64, free: u64 },
     FolderMissing,
     FolderOfAnother,
+    FolderRefused,
     /// The log says more.
     Other,
 }
@@ -143,6 +144,7 @@ impl BackupFailure {
         match error {
             BackupError::FolderMissing => Self::FolderMissing,
             BackupError::FolderOfAnother => Self::FolderOfAnother,
+            BackupError::FolderRefused => Self::FolderRefused,
             BackupError::NoRoom(Room { disk, needed, free }) => {
                 Self::NoRoom { disk: *disk, needed: *needed, free: *free }
             }

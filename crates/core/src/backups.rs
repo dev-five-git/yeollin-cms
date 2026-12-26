@@ -77,6 +77,9 @@ pub enum BackupError {
     FolderMissing,
     #[error("the folder has the backups of another server")]
     FolderOfAnother,
+    /// Such as one that someone else has made on the server.
+    #[error("the account of the server may not read or write the folder for backups")]
+    FolderRefused,
     #[error("a newer version of the application has made the backup")]
     Newer,
     /// A restore would delete it. With the room that it takes, if there is not enough.

@@ -82,6 +82,12 @@ const TEXT = {
         text: 'Backups have stopped, so that the servers do not delete those of each other. Set YEOLLIN_BACKUP_DIR to a folder that only this server uses, and start the server again. To go back to a backup of the old server, use the command on the server.',
         title: 'Another server uses this folder for its backups',
       },
+      refused: {
+        off: 'The server may not use the folder for backups.',
+        text: (path: string) =>
+          `Let the account that runs the server read and write the folder (${path}). You do not have to start the server again.`,
+        title: 'The server may not use the folder for backups',
+      },
     },
     kinds: {
       automatic: 'Automatic',
@@ -353,6 +359,12 @@ const TEXT = {
         off: '다른 서버가 쓰는 백업 폴더입니다.',
         text: '서로의 백업을 지우지 않도록 백업을 멈췄습니다. YEOLLIN_BACKUP_DIR에 이 서버만 쓰는 폴더를 적고 서버를 다시 켜세요. 예전 서버의 백업을 복원하려면 서버에서 명령으로 하세요.',
         title: '다른 서버가 쓰는 백업 폴더입니다',
+      },
+      refused: {
+        off: '백업 폴더를 쓸 권한이 없습니다.',
+        text: (path: string) =>
+          `서버를 돌리는 계정이 폴더(${path})를 읽고 쓸 수 있게 권한을 바꾸세요. 바꾼 뒤에 서버를 다시 켜지 않아도 됩니다.`,
+        title: '백업 폴더를 쓸 권한이 없습니다',
       },
     },
     kinds: {
