@@ -171,7 +171,7 @@ export function PublicationCard({
           />
           {day && time && (
             <>
-              <Flex gap="8px">
+              <Flex gap="8px" mt={['4px', '0']}>
                 <Box flex="1" minW="0">
                   <DayField
                     disabled={locked}

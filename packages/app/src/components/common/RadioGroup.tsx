@@ -6,7 +6,8 @@ export interface RadioGroupProps<T extends string> {
   /** Id of a text about the choice. */
   describedBy?: string
   disabled?: boolean
-  /** Between the choices, where the design has another one than usual. */
+  /** Between the choices, where the design has another one than usual. Not on phones if they
+   * are one below the other. */
   gap?: string
   label: string
   name: string
@@ -35,7 +36,11 @@ export function RadioGroup<T extends string>({
       aria-label={label}
       flexDirection={vertical ? 'column' : 'row'}
       flexWrap="wrap"
-      gap={gap ?? (vertical ? '12px' : '24px')}
+      gap={[
+        // Fingers need 44px for each, one below the other.
+        vertical ? '20px' : (gap ?? '24px'),
+        gap ?? (vertical ? '12px' : '24px'),
+      ]}
       role="radiogroup"
     >
       {options.map((option) => (
