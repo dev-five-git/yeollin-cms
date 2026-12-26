@@ -31,6 +31,7 @@ import { ListPages } from '@/components/list/ListPages'
 import { ListTools } from '@/components/list/ListTools'
 import { SelectionBar } from '@/components/list/SelectionBar'
 import { useSelection } from '@/components/list/use-selection'
+import { columnWidth, LIST_WIDTH, marksWidth } from '@/lib/column-width'
 import { ContentRequestError, useMutate } from '@/lib/content'
 import {
   accountName,
@@ -391,7 +392,7 @@ export function PostList({
             ),
             key: 'languages',
             title: shared.columns.languages,
-            width: languages.length > 5 ? '266px' : '240px',
+            width: marksWidth(languages.length, 240),
           },
         ]
       : []),
@@ -399,7 +400,7 @@ export function PostList({
       cell: (post) => cellOf(writerOf(post)),
       key: 'author',
       title: text.author,
-      width: '120px',
+      width: columnWidth(languages.length > 2 ? 100 : 120, 120),
     },
     {
       cell: (post) => cellOf(dayOf(post)),
@@ -586,7 +587,7 @@ export function PostList({
             query.search || query.category || query.status || query.incomplete,
           )}
           label={name}
-          minW={several ? '1040px' : '800px'}
+          minW={several ? `${LIST_WIDTH}px` : '800px'}
           nameOf={titleOf}
           onClear={clear}
           onRetry={() => void refetch()}

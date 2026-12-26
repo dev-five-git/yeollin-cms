@@ -68,7 +68,9 @@ export function LanguageMarks({
         _focusVisible={{ boxShadow: '0 0 0 2px $primary', outline: 'none' }}
         alignItems="center"
         borderRadius="4px"
-        gap="8px"
+        columnGap="8px"
+        flexWrap="wrap"
+        rowGap="2px"
         tabIndex={0}
         w="fit-content"
       >
@@ -86,6 +88,7 @@ export function LanguageMarks({
             <Text
               color={state === 'missing' ? '$caption' : '$text'}
               typography="caption600"
+              whiteSpace="nowrap"
             >
               {code.toUpperCase()}
             </Text>

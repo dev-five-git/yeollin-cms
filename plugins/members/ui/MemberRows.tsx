@@ -12,6 +12,7 @@ import {
   SkeletonLine,
 } from '@/components/list/EntryTable'
 import type { Selection } from '@/components/list/use-selection'
+import { columnWidth, LIST_WIDTH } from '@/lib/column-width'
 import { timeAt } from '@/lib/days'
 
 import { memberAddress, type MemberPage, type MemberRow } from './api'
@@ -118,8 +119,7 @@ export function MemberRows({
       },
       key: 'name',
       title: words.name,
-      // Below 1400px the email needs the room.
-      width: full ? 'clamp(160px, 100vw - 1180px, 220px)' : undefined,
+      width: full ? columnWidth(140, 220) : undefined,
     },
     {
       cell: ({ email }) => <CellText>{email ?? '-'}</CellText>,
@@ -167,7 +167,7 @@ export function MemberRows({
                   },
                   key: 'login',
                   title: words.login,
-                  width: '130px',
+                  width: columnWidth(124, 130),
                 },
               ]
             : []),
@@ -177,7 +177,7 @@ export function MemberRows({
                   cell: (member: MemberRow) => <Flex>{kindBadge(member)}</Flex>,
                   key: 'kind',
                   title: words.kind,
-                  width: '110px',
+                  width: columnWidth(100, 110),
                 },
               ]
             : []),
@@ -188,7 +188,7 @@ export function MemberRows({
       ),
       key: 'phone',
       title: words.phone,
-      width: full ? '150px' : '180px',
+      width: full ? columnWidth(136, 150) : '180px',
     },
     {
       cell: (member) => <Flex>{status(member)}</Flex>,
@@ -201,7 +201,7 @@ export function MemberRows({
       key: 'joined',
       sorted: !left,
       title: words.joined,
-      width: full ? '120px' : '140px',
+      width: full ? columnWidth(116, 120) : '140px',
     },
   ]
 
@@ -260,7 +260,7 @@ export function MemberRows({
       columns={columns}
       entries={data?.members}
       label={text.title}
-      minW={full ? '1000px' : '760px'}
+      minW={full ? `${LIST_WIDTH}px` : '760px'}
       nameOf={(member) =>
         member.name ?? member.username ?? member.email ?? text.nameless
       }

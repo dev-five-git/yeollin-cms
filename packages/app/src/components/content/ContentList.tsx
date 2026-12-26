@@ -29,6 +29,7 @@ import { ListPages } from '@/components/list/ListPages'
 import { ListTools } from '@/components/list/ListTools'
 import { SelectionBar } from '@/components/list/SelectionBar'
 import { useSelection } from '@/components/list/use-selection'
+import { LIST_WIDTH, marksWidth } from '@/lib/column-width'
 import {
   type ContentEntry,
   contentPageQuery,
@@ -278,7 +279,7 @@ export function ContentList({
             ),
             key: 'languages',
             title: text.columns.languages,
-            width: '260px',
+            width: marksWidth(languages.length, 260, 260),
           },
         ]
       : []),
@@ -426,7 +427,7 @@ export function ContentList({
           failed={Boolean(error)}
           filtered={filtered}
           label={name}
-          minW={languages.length > 1 ? '960px' : '720px'}
+          minW={languages.length > 1 ? `${LIST_WIDTH}px` : '720px'}
           nameOf={({ title }) => title || text.untitled}
           onClear={clear}
           onRetry={() => void refetch()}
