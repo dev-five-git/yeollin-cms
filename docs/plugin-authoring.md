@@ -130,6 +130,7 @@ collected automatically.
 | `jobs` | no | expression list | Work that goes on while the server runs. See [Jobs](#jobs). |
 | `after_restore` | if it erases personal data or sends something | function | Put the data right after someone went back to a backup. See [After a restore](#after-a-restore). |
 | `stays_erased` | with `after_restore` | `RestoreNote` | What does not come back then, such as "deleted form responses". |
+| `goes_back` | no | `RestoreNote` | What is as it was then, and what to do about it. |
 | `needs_key` | if it stores secrets | `RestoreNote` | What stops working if the backup is of a server with another `JWT_SECRET`, and what to do about it. |
 | `mails` | no | expression list | Kinds of mail that the plugin sends. See [Mails](#mails). |
 | `takes_mail` | no | `MailCarrier` | Send the mails of all plugins, and tell whether they can go out. For the `mail` plugin, or one that takes its place. |
@@ -1346,13 +1347,15 @@ yeollin_plugin::yeollin_plugin! {
 - It gets what the plugin has told `Erasure::remember` about every record that something happened to
   since the backup was made, in the order in which it happened.
 - **Whatever waits to be sent has been sent since.** Mark it as stopped, so that nobody gets it twice.
+- If people sign in to something of the plugin, end that. A new password may have ended it since.
 - It may run twice if the server stops in between, so a record that is gone already is no error.
 - If it fails, the site goes back to what it had before the restore.
 - A plugin that is not in the application at the restore does its part when it is back.
 
-`stays_erased` and `needs_key` are for the page that asks before a restore. A small first number puts
-what is about visitors before the rest. `stays_erased` is part of a sentence, and `needs_key` is one or
-two whole ones.
+`stays_erased`, `goes_back`, and `needs_key` are for the page that asks before a restore. A small first
+number puts what is about visitors before the rest. `stays_erased` is part of a sentence, and the others
+are one or two whole ones. If another server has made the backup, the page says that what `stays_erased`
+names may come back, as only that server knows of it.
 
 ## API routes: how URLs are derived
 

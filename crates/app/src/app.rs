@@ -689,6 +689,7 @@ impl YeollinAppBuilder {
         let mut accounts = vec![];
         let mut after_restore = vec![];
         let mut stays_erased = vec![];
+        let mut goes_back = vec![];
         let mut needs_key = vec![];
         let restart = Restart::default();
         let mut images = Images::Missing;
@@ -865,6 +866,7 @@ impl YeollinAppBuilder {
             accounts.extend(plugin.accounts);
             after_restore.extend(plugin.after_restore.map(|run| (plugin.name, run)));
             stays_erased.extend(plugin.stays_erased);
+            goes_back.extend(plugin.goes_back);
             needs_key.extend(plugin.needs_key);
             mail_templates.extend(plugin.mail_templates);
             if let Some(take) = plugin.takes_mail {
@@ -1013,7 +1015,7 @@ impl YeollinAppBuilder {
             .layer(Extension(ShortcutRegistry::new(shortcuts)))
             .layer(Extension(TrashKinds::new(trash_kinds)))
             .layer(Extension(disposals.clone()))
-            .layer(Extension(RestoreNotes::new(stays_erased, needs_key)))
+            .layer(Extension(RestoreNotes::new(stays_erased, goes_back, needs_key)))
             .layer(Extension(NameTables::new(name_tables)))
             .layer(Extension(restart.clone()))
             .layer(Extension(mail_templates.clone()))

@@ -117,6 +117,8 @@ pub struct Backup {
     pub id: String,
     pub kind: BackupKind,
     pub made_at: chrono::DateTime<chrono::Utc>,
+    /// The one that has made it. Only that one knows what was erased since.
+    pub server: String,
     /// The latest migration of the framework and of each plugin, by the name of their table.
     pub versions: BTreeMap<String, i64>,
     pub plugins: Vec<BackupPlugin>,
@@ -219,6 +221,12 @@ impl Backups {
         backup.plugins.iter().filter(|plugin| !is_here(&plugin.name)).collect()
     }
 
+    /// Whether this server has made a backup. If not, nobody here knows what was erased since.
+    pub async fn is_from_here(&self, backup: &Backup) -> Result<bool, BackupError> {
+        let (own, server) = (self.clone(), backup.server.clone());
+        in_background(move || Ok(own.server_id()? == Some(server))).await
+    }
+
     /// What the site has now.
     pub fn storage(&self) -> &RuntimeStorage {
         &self.storage
@@ -317,6 +325,7 @@ impl Backups {
         let (from, last) = (self.unfinished(own), self.folder.join(&own.id));
         let latest = self.list().await?.into_iter().next();
         let (own, root, plugins) = (own.clone(), root.to_path_buf(), self.plugins.to_vec());
+        let site = self.clone();
         in_background(move || {
             let known = latest.map(|latest| latest.files).unwrap_or_default();
             let known = known.into_iter().map(|file| (file.path.clone(), file));
@@ -334,6 +343,7 @@ impl Backups {
                 id: own.id,
                 kind: own.kind,
                 made_at: own.made_at,
+                server: site.server_id()?.unwrap_or_default(),
                 versions,
                 plugins,
                 probe: own.probe,

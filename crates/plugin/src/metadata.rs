@@ -251,6 +251,8 @@ pub struct PluginMetadata {
     pub after_restore: Option<AfterRestore>,
     /// What stays erased then, such as "deleted form responses".
     pub stays_erased: Option<RestoreNote>,
+    /// What is as it was at the time of the backup, and what to do about it.
+    pub goes_back: Option<RestoreNote>,
     /// What stops working if someone brings a backup to a server with another signing key.
     pub needs_key: Option<RestoreNote>,
     /// Of the plugin that knows who has signed in on the site.
@@ -311,6 +313,7 @@ impl PluginMetadata {
             takes_mail: None,
             after_restore: None,
             stays_erased: None,
+            goes_back: None,
             needs_key: None,
             knows_visitors: None,
             restores_trash: false,
@@ -361,6 +364,7 @@ pub struct PluginMetadataBuilder {
     takes_mail: Option<MailCarrier>,
     after_restore: Option<AfterRestore>,
     stays_erased: Option<RestoreNote>,
+    goes_back: Option<RestoreNote>,
     needs_key: Option<RestoreNote>,
     knows_visitors: Option<VisitorBook>,
     restores_trash: bool,
@@ -599,6 +603,12 @@ impl PluginMetadataBuilder {
         self
     }
 
+    /// What is as it was then, and what to do about it
+    pub fn goes_back(mut self, note: RestoreNote) -> Self {
+        self.goes_back = Some(note);
+        self
+    }
+
     /// What stops working on a server with another signing key
     pub fn needs_key(mut self, note: RestoreNote) -> Self {
         self.needs_key = Some(note);
@@ -698,6 +708,7 @@ impl PluginMetadataBuilder {
             takes_mail: self.takes_mail,
             after_restore: self.after_restore,
             stays_erased: self.stays_erased,
+            goes_back: self.goes_back,
             needs_key: self.needs_key,
             knows_visitors: self.knows_visitors,
             restores_trash: self.restores_trash,

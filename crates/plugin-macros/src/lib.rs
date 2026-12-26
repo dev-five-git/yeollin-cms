@@ -709,6 +709,7 @@ struct PluginDef {
     after_restore: Option<Expr>,
     /// What stays erased then, as part of a sentence.
     stays_erased: Option<Expr>,
+    goes_back: Option<Expr>,
     /// What stops working on a server with another signing key.
     needs_key: Option<Expr>,
     knows_visitors: Option<Expr>,
@@ -757,6 +758,7 @@ impl Parse for PluginDef {
         let mut takes_mail = None;
         let mut after_restore = None;
         let mut stays_erased = None;
+        let mut goes_back = None;
         let mut needs_key = None;
         let mut knows_visitors = None;
         let mut restores_trash = false;
@@ -926,6 +928,9 @@ impl Parse for PluginDef {
                 "stays_erased" => {
                     stays_erased = Some(input.parse()?);
                 }
+                "goes_back" => {
+                    goes_back = Some(input.parse()?);
+                }
                 "needs_key" => {
                     needs_key = Some(input.parse()?);
                 }
@@ -1028,6 +1033,7 @@ impl Parse for PluginDef {
             takes_mail,
             after_restore,
             stays_erased,
+            goes_back,
             needs_key,
             knows_visitors,
             restores_trash,
@@ -1471,6 +1477,9 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
     let stays_erased_setter = def.stays_erased.as_ref().map(|what| {
         quote! { .stays_erased(#what) }
     });
+    let goes_back_setter = def.goes_back.as_ref().map(|note| {
+        quote! { .goes_back(#note) }
+    });
     let needs_key_setter = def.needs_key.as_ref().map(|note| {
         quote! { .needs_key(#note) }
     });
@@ -1548,6 +1557,7 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
                 #takes_mail_setter
                 #after_restore_setter
                 #stays_erased_setter
+                #goes_back_setter
                 #needs_key_setter
                 #knows_visitors_setter
                 #restores_trash_setter

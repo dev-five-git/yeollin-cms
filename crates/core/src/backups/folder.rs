@@ -45,6 +45,12 @@ impl Backups {
         self.storage.root().join(SERVER).exists()
     }
 
+    /// Nothing until it has a folder for backups.
+    pub(super) fn server_id(&self) -> Result<Option<String>, BackupError> {
+        let known: Option<Server> = read(&self.storage.root().join(SERVER))?;
+        Ok(known.map(|own| own.id))
+    }
+
     /// Take the folder over, whatever it was before. Only someone who works on the server can
     /// tell that no other one uses it, such as after this one had to be set up again.
     pub async fn take_over(&self) -> Result<(), BackupError> {

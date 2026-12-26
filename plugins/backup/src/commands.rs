@@ -85,7 +85,8 @@ pub(crate) async fn restore(context: BackupsContext) -> anyhow::Result<()> {
     let found = if is_file { backups.unpack(Path::new(what)).await } else { backups.find(what).await };
     let backup = found.map_err(|error| explain(error, backups))?;
     println!("{}", describe(&backup));
-    for warning in warnings(&backup, backups, seal.as_ref(), is_file || is_of_another) {
+    let is_from_here = backups.is_from_here(&backup).await?;
+    for warning in warnings(&backup, backups, seal.as_ref(), is_from_here) {
         println!("- {warning}");
     }
     if !is_sure {
@@ -93,7 +94,7 @@ pub(crate) async fn restore(context: BackupsContext) -> anyhow::Result<()> {
         return Ok(());
     }
     site.plan(&backup.id, None).await.map_err(|error| explain(error, backups))?;
-    println!("Everything is ready. Start the server again now, and it goes back to this backup.");
+    println!("Everything is ready. Start the server again within a day, and it goes back to this backup. After that the site stays as it is.");
     if is_of_another {
         println!("Look whether everything is there, and run `backup use-folder` after that. Until then this server makes no backups.");
     } else {
@@ -107,11 +108,11 @@ fn warnings(
     backup: &Backup,
     backups: &Backups,
     seal: Option<&Seal>,
-    may_be_of_another: bool,
+    is_from_here: bool,
 ) -> Vec<String> {
     let mut warnings = vec!["Everything that the site has now is replaced, and everyone has to sign in again. Administrators, their passwords, and their roles are those of the backup.".to_string()];
-    if may_be_of_another {
-        warnings.push("If the backup is from another server, nobody knows here what was erased after it was made. That comes back. Make a new backup there right before you move.".to_string());
+    if !is_from_here {
+        warnings.push("Another server has made this backup. Nobody knows here what was erased there after it, and that comes back. If that server still works, make a new backup there right before you move, and bring that one.".to_string());
     }
     match seal {
         Some(seal) if backup.has_key_of(seal) => {}

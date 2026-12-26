@@ -207,13 +207,7 @@ export function Backups() {
         <Text as="h2" color="$title" m="0" typography="h3">
           {text.list.title}
         </Text>
-        <Text
-          color="$caption"
-          fontSize={['12px', '14px']}
-          lineHeight={['1.5', '1.6']}
-          typography="body"
-          wordBreak="keep-all"
-        >
+        <Text color="$caption" typography="caption" wordBreak="keep-all">
           {[
             text.list.kept(
               data?.settings.automatic === false

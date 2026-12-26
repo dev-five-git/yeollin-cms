@@ -42,7 +42,19 @@ const STAYS_ERASED: Record<string, Record<Locale, string>> = {
   inquiries: { en: 'deleted inquiries', ko: '지운 1:1 문의' },
 }
 
+const GOES_BACK: Record<string, Record<Locale, string>> = {
+  members: {
+    en: 'Members are signed out too, and their passwords and restrictions are those of the backup. Restrict those again whom you restricted after it.',
+    ko: '회원도 모두 로그아웃되고, 회원의 비밀번호와 이용 제한도 백업할 때로 돌아갑니다. 백업한 뒤에 제한한 회원은 다시 제한하세요.',
+  },
+}
+
 export const demo: PluginDemo = (server) => {
+  /** What the plugins of this application say. */
+  const told = (all: Record<string, Record<Locale, string>>) =>
+    Object.entries(all)
+      .filter(([name]) => name in server.settings)
+      .map(([, what]) => what)
   const settings: BackupSettings = { automatic: true, keep: 14 }
   let work: BackupState['work'] = null
   let last = 0
@@ -143,13 +155,13 @@ export const demo: PluginDemo = (server) => {
       if (part === 'restores' && action === 'check') {
         return new Promise((answer) => {
           const outlook = {
+            comesBack: [],
+            goesBack: told(GOES_BACK),
             missingPlugins: [],
             otherKey: false,
             room: null,
             state: own.isDamaged ? 'damaged' : 'ready',
-            staysErased: Object.entries(STAYS_ERASED)
-              .filter(([name]) => name in server.settings)
-              .map(([, what]) => what),
+            staysErased: told(STAYS_ERASED),
             withoutKey: [],
           }
           setTimeout(() => answer(json(outlook)), STEP)

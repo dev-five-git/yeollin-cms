@@ -65,10 +65,12 @@ Choose *Restore* on the page. It checks the backup first and tells what it means
   own for 30 days.
 - **The server starts again by itself.** The admin and the public API stop until that is done, so choose
   a time with few visitors.
-- Everyone has to sign in again. Accounts, passwords, and roles of administrators are those of the
-  backup too: **check that nobody is back who should not be.**
+- Everyone has to sign in again, members too. Accounts, passwords, and roles of administrators are
+  those of the backup: **check that nobody is back who should not be.** So are the passwords and
+  restrictions of members: restrict those again whom you restricted since.
 - Members who have left or were erased since, and responses and inquiries that were deleted, do not
-  come back. The server lists them beside the database.
+  come back. The server lists them beside the database. **It only knows its own**, so if another server
+  has made the backup, the page says that they may come back.
 - Mails and webhooks that waited at that time are not sent again. Their history says so.
 
 If the site does not start with the backup, the server takes everything back and says so on the page.
@@ -104,7 +106,7 @@ working directory, and with its environment**: `JWT_SECRET`, `YEOLLIN_STORAGE_DI
 | Command | Purpose |
 |---------|---------|
 | `<app> backup list` | The backups with their IDs. |
-| `<app> backup restore <file or ID>` | What going back to it means. With `--yes` it gets everything ready, and the server goes back to it the next time it starts. |
+| `<app> backup restore <file or ID>` | What going back to it means. With `--yes` it gets everything ready, and the server goes back to it if it starts again **within a day**. After that the site stays as it is. |
 | `<app> backup use-folder` | How many backups of another server the folder has, and of when the latest is. With `--yes` this server takes the folder over. |
 
 ### Moving to another server

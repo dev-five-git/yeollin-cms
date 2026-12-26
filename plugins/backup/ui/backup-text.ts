@@ -121,6 +121,11 @@ const TEXT = {
       title: 'There is no backup to go back to',
     },
     restore: {
+      another: {
+        text: (what: string[]) =>
+          `What was erased on that server after this backup can come back: ${listedInEnglish(what)}. If that server still works, make a new backup there and bring that one.`,
+        title: 'Another server has made this backup',
+      },
       api: {
         text: 'The public API stops too. Do this when there are few visitors.',
         title: 'The site may not show its content during the restore',
@@ -290,12 +295,12 @@ const TEXT = {
           '[지금 백업]을 눌러 보고, 그래도 안 되면 서버의 로그를 확인하세요.',
       },
       last: (time?: string) =>
-        time ? `마지막 성공은 ${time}입니다.` : '마지막 성공은 없습니다.',
+        time ? `마지막 성공은 ${time}입니다.` : '아직 성공한 적이 없습니다.',
       title: (count: number) => `자동 백업이 ${count}번 실패했습니다`,
     },
     folder: {
       counted: (count: number, time?: string) =>
-        `자동 백업은 ${count}번 실패했고, 마지막 성공은 ${time ? `${time}입니다` : '없습니다'}.`,
+        `자동 백업은 ${count}번 실패했고, ${time ? `마지막 성공은 ${time}입니다` : '아직 성공한 적이 없습니다'}.`,
       missing: {
         off: '백업을 저장할 디스크를 찾을 수 없습니다.',
         text: (path: string) =>
@@ -351,6 +356,11 @@ const TEXT = {
       title: '복원할 수 있는 백업이 없습니다',
     },
     restore: {
+      another: {
+        text: (what: string[]) =>
+          `이 백업 뒤에 그 서버에서 ${asTopic(listed(what))} 되살아날 수 있습니다. 그 서버를 아직 쓸 수 있으면 새로 백업해서 가져오세요.`,
+        title: '다른 서버에서 만든 백업입니다',
+      },
       api: {
         text: '공개 API도 함께 멈춥니다. 방문자가 적은 시간에 하세요.',
         title: '복원하는 동안 고객사 사이트의 내용이 나오지 않을 수 있습니다',

@@ -61,6 +61,10 @@ export interface BackupState {
 
 /** What going back to a backup means. */
 export interface RestoreOutlook {
+  /** What may, as another server has made the backup and only that one knows what is gone. */
+  comesBack: Words[]
+  /** What is as it was then, and what to do about it. */
+  goesBack: Words[]
   missingPlugins: { personalData: boolean; title: Words }[]
   /** The secrets in it cannot be read here. */
   otherKey: boolean

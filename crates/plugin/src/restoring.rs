@@ -49,25 +49,46 @@ impl RestoreNote {
 
 /// What every plugin has to say about it.
 #[derive(Clone, Debug, Default)]
-pub struct RestoreNotes(Arc<(Vec<WidgetText>, Vec<WidgetText>)>);
+pub struct RestoreNotes(Arc<Notes>);
+
+#[derive(Debug, Default)]
+struct Notes {
+    stays_erased: Vec<WidgetText>,
+    goes_back: Vec<WidgetText>,
+    without_key: Vec<WidgetText>,
+}
 
 impl RestoreNotes {
-    pub fn new(stays_erased: Vec<RestoreNote>, without_key: Vec<RestoreNote>) -> Self {
+    pub fn new(
+        stays_erased: Vec<RestoreNote>,
+        goes_back: Vec<RestoreNote>,
+        without_key: Vec<RestoreNote>,
+    ) -> Self {
         let in_order = |mut notes: Vec<RestoreNote>| {
             notes.sort_by_key(|note| note.order);
             notes.into_iter().map(|note| note.text).collect()
         };
-        Self(Arc::new((in_order(stays_erased), in_order(without_key))))
+        Self(Arc::new(Notes {
+            stays_erased: in_order(stays_erased),
+            goes_back: in_order(goes_back),
+            without_key: in_order(without_key),
+        }))
     }
 
-    /// What does not come back, such as "deleted form responses".
+    /// What does not come back, such as "deleted form responses". It may if another server has
+    /// made the backup.
     pub fn stays_erased(&self) -> &[WidgetText] {
-        &self.0 .0
+        &self.0.stays_erased
+    }
+
+    /// What is as it was, and what to do about it.
+    pub fn goes_back(&self) -> &[WidgetText] {
+        &self.0.goes_back
     }
 
     /// What needs its secrets again on a server with another key.
     pub fn without_key(&self) -> &[WidgetText] {
-        &self.0 .1
+        &self.0.without_key
     }
 }
 
@@ -79,7 +100,7 @@ mod tests {
     fn what_is_about_visitors_comes_first() {
         let note = |order, text| RestoreNote::new(order, text, "");
         let keys = vec![note(20, "Administrators"), note(10, "Members")];
-        let notes = RestoreNotes::new(vec![], keys);
+        let notes = RestoreNotes::new(vec![], vec![], keys);
         let words: Vec<_> = notes.without_key().iter().map(|text| text.en.as_str()).collect();
         assert_eq!(words, ["Members", "Administrators"]);
     }

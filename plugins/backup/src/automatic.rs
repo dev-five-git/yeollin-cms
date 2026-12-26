@@ -43,6 +43,9 @@ async fn run(
     waiting: &Waiting,
 ) -> anyhow::Result<()> {
     let (backups, now) = (&site.backups, clock.now);
+    if let Err(error) = site.forget_old_plan().await {
+        tracing::warn!(%error, "Could not look for a restore that nobody has finished");
+    }
     let record = backups.record().await?;
     if record.began.is_some() && backups.doing().is_none() {
         // The server has stopped in the middle of the last one.

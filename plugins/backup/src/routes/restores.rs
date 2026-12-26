@@ -53,8 +53,13 @@ pub struct RestoreOutlook {
     pub without_key: Vec<WidgetText>,
     /// Those that have made it, and that this application does not have
     pub missing_plugins: Vec<MissingPlugin>,
+    /// What is as it was then, and what to do about it
+    pub goes_back: Vec<WidgetText>,
     /// What does not come back, such as "deleted form responses"
     pub stays_erased: Vec<WidgetText>,
+    /// The same, if another server has made the backup. Nobody here knows what it has erased
+    /// since.
+    pub comes_back: Vec<WidgetText>,
 }
 
 impl RestoreOutlook {
@@ -65,7 +70,9 @@ impl RestoreOutlook {
             other_key: false,
             without_key: vec![],
             missing_plugins: vec![],
+            goes_back: vec![],
             stays_erased: vec![],
+            comes_back: vec![],
         }
     }
 }
@@ -107,11 +114,16 @@ pub async fn check_backup(
         title: WidgetText::new(&plugin.title, &plugin.title_ko),
         personal_data: plugin.personal_data,
     });
+    let erased = notes.stays_erased().to_vec();
+    let is_from_here = own.is_from_here(&backup).await.map_err(refuse)?;
+    let (stays_erased, comes_back) = if is_from_here { (erased, vec![]) } else { (vec![], erased) };
     Ok(Json(RestoreOutlook {
         other_key,
         without_key: if other_key { notes.without_key().to_vec() } else { vec![] },
         missing_plugins: missing.collect(),
-        stays_erased: notes.stays_erased().to_vec(),
+        goes_back: notes.goes_back().to_vec(),
+        stays_erased,
+        comes_back,
         ..RestoreOutlook::only("ready")
     }))
 }

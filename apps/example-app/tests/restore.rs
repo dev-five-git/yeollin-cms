@@ -263,6 +263,30 @@ async fn what_was_erased_since_the_backup_stays_gone() {
     assert_eq!(site.ask(members).await, json!(["a"]));
 }
 
+/// Someone changes a password or is restricted after the backup, which ends every sign-in.
+#[tokio::test]
+async fn nobody_is_signed_in_after_a_restore() {
+    const TOKEN: &str = "token-of-a-member";
+    const HASH: &str = "21f95fbfd1b05e36082becd6fb598a200634e2df19ec0e31e0c605c9aa7045ef";
+    let mut site = Site::new().await;
+    site.run(PEOPLE).await;
+    let signed_in = format!(
+        "INSERT INTO members_sessions (member_id, token_hash, stays, used_at, expires_at)
+            VALUES ('a', '{HASH}', 1, '2026-12-01T00:00:00+00:00', '2099-01-01T00:00:00+00:00')"
+    );
+    site.run(&signed_in).await;
+    let me = "/api/members/public/me";
+    assert_eq!(site.send("GET", me, TOKEN, Value::Null).await.0, 200);
+    let backup = site.back_up().await;
+    site.done("POST", "/api/members/public/sign-out", TOKEN, json!({})).await;
+    assert_eq!(site.send("GET", me, TOKEN, Value::Null).await.0, 401);
+
+    site.stop().await;
+    site.restoring().plan(&backup.id, None).await.unwrap();
+    site.start().await;
+    assert_eq!(site.send("GET", me, TOKEN, Value::Null).await.0, 401);
+}
+
 /// A plugin that was not there at the restore erases its part once it is.
 #[tokio::test]
 async fn a_plugin_does_its_part_whenever_it_comes_back() {
@@ -337,6 +361,9 @@ async fn an_administrator_goes_back_to_a_backup() {
     let erased: Vec<_> =
         outlook["staysErased"].as_array().unwrap().iter().map(|own| &own["ko"]).collect();
     assert_eq!(erased, ["탈퇴하거나 파기한 회원", "지운 폼 응답", "지운 1:1 문의"]);
+    assert_eq!(outlook["comesBack"], json!([]));
+    let goes_back = outlook["goesBack"][0]["ko"].as_str().unwrap();
+    assert!(goes_back.starts_with("회원도 모두 로그아웃되고"), "{goes_back}");
 
     let process = site.server.as_ref().unwrap().0.id();
     site.done("POST", &format!("/api/backup/restores/{id}"), &token, Value::Null).await;
@@ -414,8 +441,13 @@ async fn a_backup_moves_to_another_server() {
     assert!(refused.contains("there is no such file"), "{refused}");
     let token = new.sign_in().await;
     assert_eq!(new.done("GET", PAGE, &token, Value::Null).await["total"], 0);
+    // Nobody here knows what the old server has erased since.
+    let check = format!("/api/backup/restores/{id}/check");
+    let outlook = new.done("POST", &check, &token, Value::Null).await;
+    assert_eq!((&outlook["state"], &outlook["staysErased"]), (&json!("ready"), &json!([])));
+    assert_eq!(outlook["comesBack"].as_array().unwrap().len(), 3, "{outlook}");
     let ready = new.command(&["backup", "restore", "site.tar", "--yes"]).await.unwrap();
-    assert!(ready.contains("Start the server again"), "{ready}");
+    assert!(ready.contains("Start the server again within a day"), "{ready}");
     new.stop().await;
     new.start().await;
     let token = new.sign_in().await;
@@ -563,4 +595,9 @@ async fn a_new_server_goes_back_to_a_backup_before_it_takes_over_the_folder() {
     assert!(taken.contains("belongs to this server now"), "{taken}");
     let all = new.done("GET", "/api/backup", &token, Value::Null).await;
     assert_eq!((&all["folder"]["state"], &all["backups"][0]["id"]), (&json!("ready"), &json!(id)));
+    // The folder is of this server now, but not what the other one knew.
+    let check = format!("/api/backup/restores/{id}/check");
+    let outlook = new.done("POST", &check, &token, Value::Null).await;
+    assert_eq!(outlook["staysErased"], json!([]));
+    assert_eq!(outlook["comesBack"].as_array().unwrap().len(), 3, "{outlook}");
 }

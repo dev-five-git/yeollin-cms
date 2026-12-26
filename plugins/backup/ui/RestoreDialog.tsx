@@ -18,7 +18,7 @@ import { CloseButton, NoRoomNote } from './NoRoomDialog'
 import { sizeOf } from './size'
 
 /** Tells what a restore means, after the server has looked whether it is possible. Figma:
- * 10:38236, 339:190466, 340:191006, 340:191195, 340:197077, and 340:197327. */
+ * 10:38236, 339:190466, 340:191006, 340:191195, 340:197077, 340:197327, and 344:202164. */
 export function RestoreDialog({
   backup: { id, madeAt, size },
   onBegun,
@@ -120,6 +120,7 @@ export function RestoreDialog({
             aria-busy={busy || !outlook}
             disabled={busy || !agreed}
             onClick={() => void restore()}
+            variant="danger"
           >
             {outlook ? words.confirm : words.checking}
           </Button>
@@ -130,7 +131,14 @@ export function RestoreDialog({
 }
 
 function Effects({
-  outlook: { missingPlugins, otherKey, staysErased, withoutKey },
+  outlook: {
+    comesBack,
+    goesBack,
+    missingPlugins,
+    otherKey,
+    staysErased,
+    withoutKey,
+  },
   text: { restore: words },
 }: {
   outlook: RestoreOutlook
@@ -140,6 +148,7 @@ function Effects({
   const paragraphs = [
     words.replaced,
     words.signIn,
+    ...goesBack.map((what) => what[locale]),
     staysErased.length > 0 &&
       words.erased(staysErased.map((what) => what[locale])),
   ].filter((paragraph) => paragraph !== false)
@@ -172,6 +181,15 @@ function Effects({
             </>
           )}
         </>
+      )}
+      {comesBack.length > 0 && (
+        <Alert
+          description={words.another.text(
+            comesBack.map((what) => what[locale]),
+          )}
+          title={words.another.title}
+          tone="warning"
+        />
       )}
       {missingPlugins.length > 0 && (
         <Alert

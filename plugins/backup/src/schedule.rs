@@ -125,6 +125,7 @@ mod tests {
             id: text.to_string(),
             kind,
             made_at: format!("2026-{made}T{time}:00+09:00").parse().unwrap(),
+            server: String::new(),
             versions: Default::default(),
             plugins: vec![],
             probe: String::new(),

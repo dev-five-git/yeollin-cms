@@ -13,7 +13,7 @@ use crate::{
     digest::Digester,
     disposing::erase_one,
     leaving::{disposal, erase, leave, Leaving, Traces},
-    models::{accounts, barred, resets},
+    models::{accounts, barred, resets, sessions},
 };
 
 pub(crate) const PAUSE: Duration = Duration::from_secs(10 * 60);
@@ -56,8 +56,10 @@ async fn erase_due(events: &EventBus, mailer: Mailer) -> PluginResult<()> {
     Ok(())
 }
 
-/// A backup brings back everyone who has left since it was made, as if they were members.
+/// A backup brings back everyone who has left since it was made, as if they were members. It also
+/// brings back where people were signed in, and a new password or a restriction may have ended that.
 pub(crate) async fn end_again(context: JobContext, erased: Vec<Erasure>) -> anyhow::Result<()> {
+    sessions::Entity::delete_many().exec(&context.db).await?;
     let mut all = BTreeMap::<String, Leaving>::new();
     for Erasure { record_id, note, .. } in erased {
         let next: Leaving = serde_json::from_value(note)?;

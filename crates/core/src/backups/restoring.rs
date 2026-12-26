@@ -27,6 +27,9 @@ const NEXT: &str = "next";
 const PREVIOUS: &str = "previous";
 /// What SQLite keeps beside a database. They only fit the one that they were made for.
 const COMPANIONS: [&str; 3] = ["-journal", "-wal", "-shm"];
+/// How long the server may take to start again. Whoever forgets about it for longer would lose
+/// everything since then on some day.
+const READY_FOR: chrono::Duration = chrono::Duration::days(1);
 /// How often the server tries to start with a backup. The first time may have been cut off.
 const TRIES: u32 = 2;
 
@@ -53,6 +56,12 @@ pub struct Restore {
     pub asked_at: chrono::DateTime<chrono::Utc>,
     stage: Stage,
     tries: u32,
+}
+
+impl Restore {
+    fn is_forgotten(&self) -> bool {
+        self.stage == Stage::Ready && chrono::Utc::now() - self.asked_at > READY_FOR
+    }
 }
 
 /// What the server finds when it starts.
@@ -137,6 +146,7 @@ impl SiteBackups {
     pub async fn begin(&self) -> Result<Begun, BackupError> {
         let own = self.clone();
         in_background(move || {
+            own.forget_old_plan_now()?;
             let Some(mut restore) = own.read()? else {
                 return Ok(Begun::Nothing);
             };
@@ -157,6 +167,24 @@ impl SiteBackups {
             Ok(Begun::Restored(restore))
         })
         .await
+    }
+
+    /// Someone got everything ready, and nobody has started the server again. What is there for
+    /// that has everyone's data, so it does not stay either.
+    pub async fn forget_old_plan(&self) -> Result<(), BackupError> {
+        let own = self.clone();
+        in_background(move || own.forget_old_plan_now()).await
+    }
+
+    fn forget_old_plan_now(&self) -> Result<(), BackupError> {
+        let Some(restore) = self.read()?.filter(Restore::is_forgotten) else {
+            return Ok(());
+        };
+        tracing::warn!(
+            backup = restore.backup,
+            "Nobody has started the server within a day, so it does not go back to the backup"
+        );
+        self.clear()
     }
 
     /// Whatever was erased in the last minute before the server stopped is only in the
@@ -599,6 +627,31 @@ mod tests {
         assert_eq!(site.has().await, new());
         assert_eq!(site.leftovers(), [""; 0]);
         own.backups.check(&site.backup).await.unwrap();
+    }
+
+    /// The server starts again for another reason, weeks after someone got ready.
+    #[rstest]
+    #[case::the_same_day(23, Stage::Ready, true)]
+    #[case::the_next_day(25, Stage::Ready, false)]
+    #[case::in_the_middle(25, Stage::Trying, true)]
+    #[tokio::test]
+    async fn nobody_goes_back_to_a_backup_by_surprise(
+        #[case] hours: i64,
+        #[case] stage: Stage,
+        #[case] goes_back: bool,
+    ) {
+        let site = Site::new().await;
+        let own = &site.restoring;
+        let mut restore = own.plan(&site.backup, None).await.unwrap();
+        restore.asked_at -= chrono::Duration::hours(hours);
+        restore.stage = stage;
+        own.write(&restore).unwrap();
+
+        own.forget_old_plan().await.unwrap();
+        assert_eq!(!site.leftovers().is_empty(), goes_back);
+        let begun = own.begin().await.unwrap();
+        assert_eq!(matches!(begun, Begun::Restored(_)), goes_back, "{begun:?}");
+        assert_eq!(site.has().await, if goes_back { old() } else { new() });
     }
 
     /// Links do not lead there. YEOLLIN_OTHER_DISK is a folder on one, if there is any.

@@ -74,6 +74,11 @@ yeollin_plugin::yeollin_plugin! {
     ],
     after_restore: erasing::end_again,
     stays_erased: RestoreNote::new(10, "members who left or were erased", "탈퇴하거나 파기한 회원"),
+    goes_back: RestoreNote::new(
+        10,
+        "Members are signed out too, and their passwords and restrictions are those of the backup. Restrict those again whom you restricted after it.",
+        "회원도 모두 로그아웃되고, 회원의 비밀번호와 이용 제한도 백업할 때로 돌아갑니다. 백업한 뒤에 제한한 회원은 다시 제한하세요.",
+    ),
     needs_key: RestoreNote::new(
         10,
         "Members who only signed up with another service cannot sign in. Enter the secret keys of the services again.",
