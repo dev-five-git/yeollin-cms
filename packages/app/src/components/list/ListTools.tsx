@@ -77,6 +77,7 @@ export function ListTools({
       ]
     : []
   const leads = filters.some(({ leading }) => leading)
+  const searchWidth = forSearch ? 480 : leads || dense || before ? 280 : 320
   const clearable =
     (Boolean(search) && !forSearch) ||
     Boolean(days?.from) ||
@@ -151,21 +152,13 @@ export function ListTools({
           ]}
           gap={['8px', '12px']}
           minW="0"
-          styleVars={{ boxes: `${320 + filters.length * 152}px` }}
+          styleVars={{
+            boxes: `${searchWidth + filters.length * 152}px`,
+            search: `${searchWidth}px`,
+          }}
         >
           {selects(true)}
-          <Box
-            as="search"
-            flex={[
-              '1',
-              forSearch
-                ? '0 1 480px'
-                : leads || dense || before
-                  ? '0 1 280px'
-                  : '0 1 320px',
-            ]}
-            minW="0"
-          >
+          <Box as="search" flex={['1', '0 1 var(--search)']} minW="0">
             <SearchBox
               key={box}
               focused={forSearch && !search}

@@ -1,0 +1,174 @@
+import { DAY, DEMO_USER } from '@/lib/demo'
+
+import type { InquiryState } from './api'
+
+/** An inquiry as the server keeps it. */
+export interface DemoInquiry {
+  answers: {
+    author: string
+    /** HTML. */
+    body: string
+    createdAt: string
+    failure: string | null
+    id: string
+    state: 'failed' | 'sending' | 'sent'
+  }[]
+  assignee: string | null
+  body: string
+  createdAt: string
+  email: string
+  files: { id: string; name: string; sizeBytes: number }[]
+  id: string
+  name: string
+  number: number
+  state: InquiryState
+  title: string
+}
+
+const HOUR = DAY / 24
+/** Another administrator of the demo. */
+const EDITOR = 'editor'
+const at = (hours: number) => new Date(Date.now() - hours * HOUR).toISOString()
+
+/** Random as the real ones, and always the same. */
+const idOf = (index: number) => {
+  let seed = (index + 41) * 2_654_435_761
+  return Array.from({ length: 4 }, () => {
+    seed = (Math.imul(seed ^ (seed >>> 15), 2_246_822_519) + 11) >>> 0
+    return seed.toString(16).padStart(8, '0')
+  }).join('')
+}
+
+const inquiry = (
+  number: number,
+  hours: number,
+  [name, email]: [string, string],
+  title: string,
+  body: string,
+  more: Partial<DemoInquiry> = {},
+): DemoInquiry => ({
+  answers: [],
+  assignee: null,
+  body,
+  createdAt: at(hours),
+  email,
+  files: [],
+  id: idOf(number),
+  name,
+  number,
+  state: 'received',
+  title,
+  ...more,
+})
+
+const answer = (
+  number: number,
+  hours: number,
+  text: string,
+  more: Partial<DemoInquiry['answers'][number]> = {},
+): DemoInquiry['answers'][number] => ({
+  author: DEMO_USER,
+  body: `<p>${text}</p>`,
+  createdAt: at(hours),
+  failure: null,
+  id: idOf(1000 + number),
+  state: 'sent',
+  ...more,
+})
+
+/** The latest first. */
+export const demoInquiries = (): DemoInquiry[] => [
+  inquiry(
+    812,
+    3,
+    ['이도윤', 'doyun.lee@example.com'],
+    '교육 프로그램 환불 요청',
+    '11월 도예 교실을 신청했는데 일정이 겹쳐서 갈 수 없게 되었습니다.\n환불받으려면 어떻게 해야 하나요?',
+    {
+      files: [{ id: idOf(2812), name: '신청 확인서.pdf', sizeBytes: 184_320 }],
+    },
+  ),
+  inquiry(
+    811,
+    5,
+    ['김하늘', 'sky.kim@example.com'],
+    '단체 관람 예약 문의',
+    '중학교 2학년 25명이 11월 14일 오전에 가려고 합니다.\n해설도 함께 신청할 수 있을까요?',
+    {
+      answers: [
+        answer(
+          811,
+          2,
+          '20명 이상은 2주 전까지 예약하실 수 있습니다. 해설은 오전 10시와 11시에 있습니다.',
+          { failure: 'noAnswer', state: 'failed' },
+        ),
+      ],
+      assignee: DEMO_USER,
+      state: 'working',
+    },
+  ),
+  inquiry(
+    810,
+    19,
+    ['박서준', 'seojun.park@example.com'],
+    '주차장 이용 시간 문의',
+    '전시가 끝난 뒤에도 주차장을 쓸 수 있나요?',
+    {
+      answers: [
+        answer(
+          810,
+          16,
+          '주차장은 밤 9시까지 열려 있습니다. 전시 관람객은 3시간까지 무료입니다.',
+          { author: EDITOR },
+        ),
+      ],
+      assignee: EDITOR,
+      state: 'done',
+    },
+  ),
+  inquiry(
+    809,
+    52,
+    ['최지우', 'jiwoo.choi@example.com'],
+    '유아차를 빌릴 수 있나요?',
+    '두 살 아이와 함께 갑니다. 유아차를 빌려주시는지 궁금합니다.',
+    {
+      answers: [
+        answer(
+          809,
+          47,
+          '1층 안내 데스크에서 무료로 빌려드립니다. 수량이 많지 않아 일찍 오시는 것이 좋습니다.',
+          { author: EDITOR },
+        ),
+      ],
+      assignee: EDITOR,
+      state: 'done',
+    },
+  ),
+  inquiry(
+    808,
+    75,
+    ['정하린', 'harin.jung@example.com'],
+    '전시 도록 구입',
+    '지난봄 전시의 도록을 지금도 살 수 있나요?',
+    { assignee: DEMO_USER, state: 'working' },
+  ),
+  inquiry(
+    807,
+    24 * 38,
+    ['Emma Wilson', 'emma.wilson@example.com'],
+    'English guided tours',
+    'Do you have guided tours in English on weekends?',
+    {
+      answers: [
+        answer(
+          807,
+          24 * 37,
+          'Yes, every Saturday at 2 p.m. You do not have to book.',
+        ),
+      ],
+      assignee: DEMO_USER,
+      state: 'done',
+    },
+  ),
+]

@@ -294,7 +294,7 @@ pub(crate) async fn save(
             locale: None,
             values: vec![
                 (mails::RECEIVED_AT, MailText::Plain(clock.shown(now))),
-                (mails::LINK, MailText::AdminPage(format!("/inquiries/{id}"))),
+                (mails::LINK, MailText::AdminPage(format!("/inquiries?id={id}"))),
             ],
             until: None,
             person: None,
