@@ -75,7 +75,8 @@ Choose *Restore* on the page. It checks the backup first and tells what it means
 - **What happened since then stays on record.** The activity log, the list of erased data, and consent
   that members have withdrawn come over from what the site had. Nobody hears of them again. If that
   does not work, such as if the database was damaged, the restore goes on, and the page says what is
-  missing and what to do about it.
+  missing and what to do about it. If only the backup from right before the restore has these records,
+  the page says so before someone deletes it.
 
 What the site had until then becomes a backup as soon as the restore is over. **If the disk for backups
 is full or gone, the server tries again every minute**, and nobody can go back to another backup until
@@ -97,8 +98,8 @@ cannot restore a backup.
 The secrets in the database can only be read with the `JWT_SECRET` of the time of the backup. If you
 know that one, set it before you restore. Otherwise the page tells what stops working: people enter the
 password for mails, the signing secrets of webhooks, and the keys of social sign-in again, and
-administrators sign in with a recovery code instead of their app. A backup never has `JWT_SECRET`
-itself.
+administrators sign in with a recovery code instead of their app and connect it again. A backup never
+has `JWT_SECRET` itself.
 
 ### Plugins that are not there
 
