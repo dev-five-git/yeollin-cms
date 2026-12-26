@@ -41,7 +41,7 @@ pub(crate) async fn erase_again(
             continue;
         }
         let transaction = context.events.begin().await?;
-        erase(transaction.connection(), context.mailer.clone(), &storage, &id)
+        erase(transaction.connection(), context.mailer, &storage, &id)
             .await
             .map_err(|error| anyhow::anyhow!("{error:?}"))?;
         transaction.commit().await?;
