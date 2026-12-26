@@ -8,6 +8,7 @@ import { Button } from '@/components/common/Button'
 import { Card } from '@/components/common/Card'
 import { InfoRow, InfoTable } from '@/components/common/InfoTable'
 import { PasswordField } from '@/components/common/PasswordField'
+import { secretForm } from '@/lib/secret-form'
 import { changePassword } from '@/lib/session'
 import { showToast } from '@/lib/toast'
 
@@ -82,7 +83,7 @@ export function PasswordCard({
 
   return (
     <Card title={text.title}>
-      <VStack as="form" gap="16px" noValidate onSubmit={submit}>
+      <VStack {...secretForm} as="form" gap="16px" noValidate onSubmit={submit}>
         {/* Lets password managers know which account this belongs to. */}
         <input
           autoComplete="username"

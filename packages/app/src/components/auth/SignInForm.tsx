@@ -18,6 +18,7 @@ import { TextField } from '@/components/common/TextField'
 import { type Locale, useLocale } from '@/lib/locale'
 import { duration, type Lock } from '@/lib/lock'
 import { returnPath } from '@/lib/return-path'
+import { secretForm } from '@/lib/secret-form'
 import { type Credentials, signIn, type SignInResult } from '@/lib/session'
 import { setupQuery } from '@/lib/setup'
 import type { Enrollment } from '@/lib/two-step'
@@ -370,7 +371,12 @@ export function SignInForm() {
       <Text as="h1" color="$title" m="0" typography="h1">
         {text.signIn}
       </Text>
-      <VStack as="form" gap={['28px', '24px']} onSubmit={submit}>
+      <VStack
+        {...secretForm}
+        as="form"
+        gap={['28px', '24px']}
+        onSubmit={submit}
+      >
         <VStack gap="16px">
           <TextField
             autoCapitalize="none"

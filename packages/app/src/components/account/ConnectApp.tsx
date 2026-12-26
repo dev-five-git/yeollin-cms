@@ -19,6 +19,7 @@ import { FieldError } from '@/components/common/Field'
 import { TextInput } from '@/components/common/TextField'
 import { copyText } from '@/lib/clipboard'
 import { useLocale } from '@/lib/locale'
+import { secretForm } from '@/lib/secret-form'
 import { useBrand } from '@/lib/site'
 import { type Answer, type Enrollment, otpAddress } from '@/lib/two-step'
 
@@ -135,7 +136,7 @@ export function ConnectApp({
         </VStack>
       </Flex>
       <Box bg="$borderLight" h="1px" />
-      <VStack as="form" gap="12px" noValidate onSubmit={submit}>
+      <VStack {...secretForm} as="form" gap="12px" noValidate onSubmit={submit}>
         <Text as="h2" color="$title" m="0" typography="h3" wordBreak="keep-all">
           <label htmlFor="otp-code">{text.code.heading}</label>
         </Text>

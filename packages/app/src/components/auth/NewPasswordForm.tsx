@@ -7,6 +7,7 @@ import { Alert } from '@/components/common/Alert'
 import { Button } from '@/components/common/Button'
 import { PasswordField } from '@/components/common/PasswordField'
 import type { Locale } from '@/lib/locale'
+import { secretForm } from '@/lib/secret-form'
 import type { Credentials } from '@/lib/session'
 
 const TEXT = {
@@ -106,7 +107,7 @@ export function NewPasswordForm({
         {text.title}
       </Text>
       <Alert {...text.notice} tone="info" />
-      <VStack as="form" gap="24px" noValidate onSubmit={submit}>
+      <VStack {...secretForm} as="form" gap="24px" noValidate onSubmit={submit}>
         {/* Lets password managers save it for the right account. */}
         <input
           autoComplete="username"
