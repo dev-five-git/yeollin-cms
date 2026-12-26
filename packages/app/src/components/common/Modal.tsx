@@ -298,6 +298,9 @@ export function ModalBody({
       minH="0"
       outline="none"
       overflowY="auto"
+      // Pulling down at the top would otherwise reload the page on a phone, and what someone has
+      // typed would be gone.
+      overscrollBehavior="contain"
       p="4px 24px"
       scrollPaddingBlock="8px"
       tabIndex={isAlone ? 0 : undefined}
