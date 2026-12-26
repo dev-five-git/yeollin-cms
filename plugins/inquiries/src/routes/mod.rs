@@ -415,11 +415,11 @@ pub(crate) mod tests {
     use vespera::tempfile::{tempdir, TempDir};
     use yeollin_plugin::{
         yeollin_core::{migrate_core, AuditFilter},
-        ShownVisitor, SubscriberRegistration, VisitorBook,
+        AccountPlaces, ShownVisitor, SubscriberRegistration, VisitorBook,
     };
 
     use super::*;
-    use crate::state::{begin_anew, forget_long_gone, leave_open};
+    use crate::{audit::AssigneeChanged, state::leave_open};
 
     pub(crate) struct Site {
         pub events: EventBus,
@@ -693,15 +693,6 @@ pub(crate) mod tests {
         const NAME: &'static str = "auth.user.deleted";
     }
 
-    #[derive(Serialize)]
-    struct Created {
-        username: &'static str,
-    }
-
-    impl yeollin_plugin::Event for Created {
-        const NAME: &'static str = "auth.user.created";
-    }
-
     impl Site {
         /// Without the account of someone who is remembered for as long as the activity log is.
         async fn without(&self, username: &'static str) {
@@ -766,32 +757,35 @@ pub(crate) mod tests {
         assert_eq!(now.assignee.as_deref(), Some("lee"));
     }
 
-    #[rstest]
-    #[case::the_log_has_forgotten_it(true)]
-    #[case::someone_else_has_the_username(false)]
     #[tokio::test]
-    async fn nobody_is_taken_for_someone_who_is_long_gone(#[case] by_the_job: bool) {
+    async fn nobody_is_taken_for_someone_who_is_long_gone() {
         let site = Site::new().await;
         site.assign("parking", Some("lee")).await.unwrap();
         site.put("parking", InquiryState::Done).await;
         site.reply("parking", "answer", "sent", 0).await;
         site.without("lee").await;
-        forget_long_gone(site.db()).await.unwrap();
-        assert_eq!(site.assignee_of("parking").await.as_deref(), Some("lee"), "still remembered");
+        // Someone else takes it over after that, which the activity log tells for years.
+        let taken = AssigneeChanged {
+            actor: "kim".to_string(),
+            number: 1,
+            from: Some("lee".to_string()),
+            to: Some("kim".to_string()),
+        };
+        let mut transaction = site.events.begin().await.unwrap();
+        transaction.emit(&taken).await.unwrap();
+        transaction.commit().await.unwrap();
 
-        let gone = auth::models::retired_username::Entity::delete_many();
-        gone.exec(site.db()).await.unwrap();
-        if by_the_job {
-            forget_long_gone(site.db()).await.unwrap();
-        } else {
-            let anew = SubscriberRegistration::inline("anew", ["auth.user.created"], |event, db| {
-                Box::pin(begin_anew(event, db))
-            });
-            let events = EventBus::new(site.db().clone(), [anew.for_plugin("test")]).unwrap();
-            let mut transaction = events.begin().await.unwrap();
-            transaction.emit(&Created { username: "lee" }).await.unwrap();
-            transaction.commit().await.unwrap();
-        }
+        let accounts = AccountPlaces::new(crate::metadata().accounts);
+        let now = chrono::Utc::now().fixed_offset();
+        let yesterday = now - chrono::Duration::days(1);
+        let forget = auth::forget_deleted_accounts;
+        assert_eq!(forget(&site.events, &accounts, yesterday).await.unwrap(), 0);
+        assert_eq!(site.assignee_of("parking").await.as_deref(), Some("lee"), "still remembered");
+        assert_eq!(forget(&site.events, &accounts, now).await.unwrap(), 1);
+
+        let (log, _) = site.events.audited_events(0, 50, &AuditFilter::default()).await.unwrap();
+        let taken = log.iter().find(|record| record.payload["to"] == "kim").unwrap();
+        assert_eq!(taken.payload["from"], "");
         let own = site.open("parking").await.unwrap();
         assert_eq!((own.assignee.as_deref(), own.replies[0].author.as_str()), (Some(""), ""));
         let other = notes::AddInquiryNoteRequest {
@@ -800,7 +794,7 @@ pub(crate) mod tests {
         };
         let events = Extension(site.events.clone());
         let _ = notes::add_inquiry_note(events, kim(), Json(other)).await.unwrap();
-        forget_long_gone(site.db()).await.unwrap();
+        forget(&site.events, &accounts, now).await.unwrap();
         assert_eq!(site.open("parking").await.unwrap().notes[0].author, "kim");
     }
 

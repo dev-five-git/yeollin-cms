@@ -15,9 +15,6 @@ use serde_json::Value;
 
 use crate::models::{disposals as history, retention_periods};
 
-/// What [`Disposal::actor`] is once nobody may know the name of the account anymore.
-pub const FORGOTTEN_ACTOR: &str = "";
-
 /// How long something stays after it is of no use anymore.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Period {
@@ -240,17 +237,4 @@ pub async fn disposals(
         },
     };
     Ok((rows.into_iter().map(entry).collect(), total))
-}
-
-/// Forget which of these accounts erased something, as others can have the usernames now.
-pub async fn forget_who_erased(
-    db: &impl ConnectionTrait,
-    usernames: &[String],
-) -> Result<(), DbErr> {
-    history::Entity::update_many()
-        .col_expr(history::Column::Actor, Expr::value(FORGOTTEN_ACTOR))
-        .filter(history::Column::Actor.is_in(usernames))
-        .exec(db)
-        .await?;
-    Ok(())
 }

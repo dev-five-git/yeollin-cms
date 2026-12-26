@@ -699,6 +699,8 @@ struct PluginDef {
     disposals: Vec<Expr>,
     /// Tables whose names follow the default language of the site.
     names: Vec<Expr>,
+    /// Where its tables and events have usernames of administrators.
+    accounts: Vec<Expr>,
     /// Kinds of mail that the plugin sends.
     mails: Vec<Expr>,
     /// Function of the plugin that sends the mails of all plugins.
@@ -744,6 +746,7 @@ impl Parse for PluginDef {
         let mut trash = vec![];
         let mut disposals = vec![];
         let mut names = vec![];
+        let mut accounts = vec![];
         let mut mails = vec![];
         let mut takes_mail = None;
         let mut knows_visitors = None;
@@ -894,6 +897,13 @@ impl Parse for PluginDef {
                         .into_iter()
                         .collect();
                 }
+                "accounts" => {
+                    let content;
+                    bracketed!(content in input);
+                    accounts = Punctuated::<Expr, Token![,]>::parse_terminated(&content)?
+                        .into_iter()
+                        .collect();
+                }
                 "mails" => {
                     let content;
                     bracketed!(content in input);
@@ -995,6 +1005,7 @@ impl Parse for PluginDef {
             trash,
             disposals,
             names,
+            accounts,
             mails,
             takes_mail,
             knows_visitors,
@@ -1427,6 +1438,9 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
     let name_setters = def.names.iter().map(|table| {
         quote! { .name_table(#table) }
     });
+    let account_setters = def.accounts.iter().map(|place| {
+        quote! { .account(#place) }
+    });
     let mail_setters = def.mails.iter().map(|template| {
         quote! { .mail_template(#template) }
     });
@@ -1499,6 +1513,7 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
                 #(#trash_setters)*
                 #(#disposal_setters)*
                 #(#name_setters)*
+                #(#account_setters)*
                 #(#mail_setters)*
                 #takes_mail_setter
                 #knows_visitors_setter
@@ -1812,6 +1827,14 @@ mod api_base_tests {
             syn::parse_str(r#"name: "faq", names: [NameTable::of::<topics::Entity>()]"#).unwrap();
 
         assert_eq!(def.names.len(), 1);
+    }
+
+    #[test]
+    fn accepts_places_with_usernames() {
+        let source = r#"name: "faq", accounts: [AccountPlace::column(questions::Column::Author)]"#;
+        let def: PluginDef = syn::parse_str(source).unwrap();
+
+        assert_eq!(def.accounts.len(), 1);
     }
 
     #[test]

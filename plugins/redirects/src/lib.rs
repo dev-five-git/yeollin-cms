@@ -15,6 +15,7 @@ yeollin_plugin::yeollin_plugin! {
     description_ko: "열린 CMS 서버로 들어온 옛 주소를 새 주소로 보냅니다.",
     on_init: upgrade::initialize,
     redirect_resolver: routes::resolve_redirect,
+    accounts: [yeollin_plugin::AccountPlace::column(models::rule::Column::CreatedBy)],
 }
 
 pub use models::rule;

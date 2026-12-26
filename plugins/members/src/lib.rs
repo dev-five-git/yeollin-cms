@@ -25,7 +25,7 @@ mod social;
 mod visits;
 
 use sea_orm::{DatabaseConnection, EntityTrait, PaginatorTrait, Set};
-use yeollin_plugin::{yeollin_core::random_id, PluginJob};
+use yeollin_plugin::{yeollin_core::random_id, AccountPlace, PluginJob};
 
 pub(crate) const PLUGIN_NAME: &str = "members";
 
@@ -69,6 +69,14 @@ yeollin_plugin::yeollin_plugin! {
         PluginJob::new("erase members who left", erasing::PAUSE, erasing::run),
         PluginJob::new("forget files of new members", importing::PAUSE, importing::tidy),
         PluginJob::new("forget people who did not join", importing::PAUSE, visits::tidy),
+    ],
+    accounts: [
+        AccountPlace::column(models::accounts::Column::RegisteredBy),
+        AccountPlace::column(models::accounts::Column::LeftBy),
+        AccountPlace::column(models::notes::Column::Author),
+        AccountPlace::column(models::restrictions::Column::CreatedBy),
+        AccountPlace::column(models::restrictions::Column::LiftedBy),
+        AccountPlace::column(models::services::Column::SavedBy),
     ],
 }
 

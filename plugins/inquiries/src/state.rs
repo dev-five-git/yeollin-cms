@@ -7,8 +7,7 @@ use std::{future::Future, pin::Pin};
 
 use chrono::{DateTime, NaiveDate, Utc};
 use sea_orm::{
-    sea_query::Expr,
-    ColumnTrait, ConnectionTrait, DatabaseTransaction, DbErr, EntityTrait, QueryFilter, QueryOrder,
+    ColumnTrait, ConnectionTrait, DatabaseTransaction, EntityTrait, QueryFilter, QueryOrder,
     Set,
 };
 use serde::{Deserialize, Serialize};
@@ -20,7 +19,7 @@ use yeollin_plugin::{
 };
 
 use crate::{
-    models::{entries, notes, replies},
+    models::{entries, replies},
     PLUGIN_NAME,
 };
 
@@ -252,49 +251,6 @@ pub(crate) async fn leave_open(
         .filter(entries::Column::State.ne(InquiryState::Done.name()))
         .exec(db)
         .await?;
-    Ok(())
-}
-
-/// Stands for an account that is long gone, wherever an inquiry has a username.
-pub(crate) const FORGOTTEN: &str = "";
-
-/// Someone has got a username that is free again. What another person did with it before is
-/// not theirs.
-pub(crate) async fn begin_anew(
-    event: EventEnvelope,
-    db: &DatabaseTransaction,
-) -> anyhow::Result<()> {
-    use sea_orm::ExprTrait;
-
-    let username = username_in(&event)?;
-    forget_names(db, |column| column.eq(username)).await?;
-    Ok(())
-}
-
-/// Forget the usernames that no account has, and that the activity log has forgotten as well.
-pub(crate) async fn forget_long_gone(db: &impl ConnectionTrait) -> PluginResult<()> {
-    use sea_orm::ExprTrait;
-
-    let known: Vec<String> =
-        auth::people(db).await?.into_iter().map(|person| person.username).collect();
-    let known = known.iter().map(String::as_str).chain([FORGOTTEN]).collect::<Vec<_>>();
-    Ok(forget_names(db, |column| column.is_not_in(known.iter().copied())).await?)
-}
-
-async fn forget_names(
-    db: &impl ConnectionTrait,
-    which: impl Fn(Expr) -> Expr,
-) -> Result<(), DbErr> {
-    macro_rules! forget {
-        ($($table:ident.$column:ident),*) => {
-            $($table::Entity::update_many()
-                .col_expr($table::Column::$column, Expr::value(FORGOTTEN))
-                .filter(which(Expr::col($table::Column::$column)))
-                .exec(db)
-                .await?;)*
-        };
-    }
-    forget!(entries.Assignee, entries.DraftBy, replies.Author, notes.Author);
     Ok(())
 }
 

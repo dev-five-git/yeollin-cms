@@ -93,7 +93,9 @@ Nobody chooses, resets, or sees the password of someone else.
 
 New usernames have 4 to 32 lowercase letters or digits. The username of a deleted
 account cannot be taken again while the activity log may mention it. Its username and
-last name are forgotten when the longest retention in the audit log settings is over.
+last name are forgotten when the longest retention in the audit log settings is over. What
+the person has written then says "Deleted account", in the trash as well, so that nobody who
+gets the username later is taken for them.
 Accounts from before keep the username they have.
 
 People change their own password at `/account`, and their name with

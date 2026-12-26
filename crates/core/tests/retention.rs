@@ -4,8 +4,8 @@ use chrono::{Duration, NaiveDate, Utc};
 use rstest::rstest;
 use sea_orm::{Database, DatabaseConnection, TransactionTrait};
 use yeollin_core::{
-    disposals, forget_who_erased, migrate_core, period_of, set_period, Disposal, DisposalReason,
-    Period, FORGOTTEN_ACTOR,
+    disposals, migrate_core, AccountPlaces, period_of, set_period, Disposal, DisposalReason,
+    Period, FORGOTTEN_ACCOUNT,
 };
 
 async fn database() -> DatabaseConnection {
@@ -173,7 +173,8 @@ async fn nobody_else_becomes_the_one_who_erased_something() {
         .record(&db)
         .await
         .unwrap();
-    forget_who_erased(&db, &["haneul".to_string()])
+    AccountPlaces::default()
+        .forget(&db, &["haneul".to_string()])
         .await
         .unwrap();
     let (entries, _) = disposals(&db, 1, 20).await.unwrap();
@@ -181,5 +182,5 @@ async fn nobody_else_becomes_the_one_who_erased_something() {
         .iter()
         .map(|entry| entry.what.actor.as_deref())
         .collect();
-    assert_eq!(actors, [None, Some("seojun"), Some(FORGOTTEN_ACTOR)]);
+    assert_eq!(actors, [None, Some("seojun"), Some(FORGOTTEN_ACCOUNT)]);
 }

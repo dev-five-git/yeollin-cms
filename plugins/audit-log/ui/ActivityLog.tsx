@@ -135,7 +135,7 @@ function Records() {
 
   const names = Object.keys(people)
     .map((username) => ({
-      label: personWith(username, people),
+      label: personWith(username, people, locale),
       value: username,
     }))
     .sort((a, b) => a.label.localeCompare(b.label, locale))

@@ -4,6 +4,7 @@ import {
   entryWordsOf,
   isOfContent,
 } from '@/lib/content-activity'
+import { goneAccount } from '@/lib/content-edit'
 import { timeAt } from '@/lib/days'
 import type { ExportReason } from '@/lib/export-reason'
 import type { Locale } from '@/lib/locale'
@@ -57,8 +58,14 @@ export interface DescribeContext {
 }
 
 /** Someone with name and username, such as 김하늘 (kimsky). */
-export const personWith = (username: string, people: People) =>
-  people[username] ? `${people[username]} (${username})` : username
+export const personWith = (
+  username: string,
+  people: People,
+  locale: Locale,
+) => {
+  if (!username) return goneAccount(locale)
+  return people[username] ? `${people[username]} (${username})` : username
+}
 
 /** Who did it, for one line. `by` is for those who are neither of the usual ones. */
 export function whoDid(
@@ -67,7 +74,7 @@ export function whoDid(
   locale: Locale,
   by?: string,
 ) {
-  if (actor) return personWith(actor, people)
+  if (typeof actor === 'string') return personWith(actor, people, locale)
   const text = activityText(locale)
   return by ?? (kind === 'access' ? text.unknown : text.server)
 }
@@ -178,7 +185,7 @@ export function describe(
     file: (described, words) => file(described, record, locale, words),
     locale,
     on,
-    person: (username) => personWith(string(username), people),
+    person: (username) => personWith(string(username), people, locale),
     plugins,
     time: (moment) => timeAt(moment, timeZone),
   }

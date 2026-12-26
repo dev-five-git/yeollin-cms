@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use vespera::Schema;
 use yeollin_plugin::{
     yeollin_core::{
-        disposals, period_of, set_period, DisposalReason, Disposed, Period, FORGOTTEN_ACTOR,
+        disposals, period_of, set_period, DisposalReason, Disposed, Period, FORGOTTEN_ACCOUNT,
     },
     Authorize, CurrentUser, DisposalKind, DisposalKinds, Disposing, EventBus, IntakeWords, Mailer,
     PluginError, PluginResult, RuntimeStorage, Upcoming, WidgetText, WithoutPeriod,
@@ -442,7 +442,7 @@ impl From<Disposed> for PastDisposal {
             reason,
             detail,
             by_itself: what.actor.is_none(),
-            actor: what.actor.filter(|actor| actor != FORGOTTEN_ACTOR),
+            actor: what.actor.filter(|actor| actor != FORGOTTEN_ACCOUNT),
         }
     }
 }

@@ -30,7 +30,10 @@ export function ReviewNotice({
   const who =
     review?.state === 'rejected' ? review.decidedBy : changed?.editedBy
   const person =
-    useQuery({ ...accountNameQuery(who ?? ''), enabled: Boolean(who) }).data ??
+    useQuery({
+      ...accountNameQuery(who ?? ''),
+      enabled: typeof who === 'string',
+    }).data ??
     who ??
     ''
   const words = reviewText(locale).notices

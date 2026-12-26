@@ -94,10 +94,13 @@ export function InfoCard({
       ? [
           {
             label: words.columns.left,
-            value: words.left.by(
-              day(left.at),
-              left.by ? (people[left.by] ?? left.by) : undefined,
-            ),
+            value:
+              left.by === ''
+                ? words.left.byGone(day(left.at))
+                : words.left.by(
+                    day(left.at),
+                    left.by ? (people[left.by] ?? left.by) : undefined,
+                  ),
           },
         ]
       : []),

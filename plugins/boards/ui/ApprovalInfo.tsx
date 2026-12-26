@@ -64,7 +64,10 @@ function Handled({
 }) {
   const by = outcome.how === 'cancelled' ? '' : outcome.by
   const person =
-    useQuery({ ...accountNameQuery(by), enabled: Boolean(by) }).data ?? by
+    useQuery({
+      ...accountNameQuery(by),
+      enabled: outcome.how !== 'cancelled',
+    }).data ?? by
   return outcome.how === 'cancelled' ? (
     <Alert title={text.cancelled} tone="info" />
   ) : (

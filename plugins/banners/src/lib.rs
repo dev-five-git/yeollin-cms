@@ -11,7 +11,7 @@ mod trash;
 mod visibility;
 
 use sea_orm::DatabaseConnection;
-use yeollin_plugin::PluginJob;
+use yeollin_plugin::{AccountPlace, PluginJob};
 
 pub(crate) const PLUGIN_NAME: &str = "banners";
 
@@ -28,6 +28,10 @@ yeollin_plugin::yeollin_plugin! {
     on_init: initialize,
     trash: [trash::banners()],
     jobs: [PluginJob::new("visibility", visibility::PAUSE, visibility::watch)],
+    accounts: [
+        AccountPlace::column(banners::Column::StoppedBy),
+        AccountPlace::column(banners::Column::OptionsEditedBy),
+    ],
 }
 
 /// Nobody could make a banner without a position to put it in.

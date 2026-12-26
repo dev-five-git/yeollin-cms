@@ -125,6 +125,7 @@ collected automatically.
 | `needs` | no | string-literal list | Names of plugins that this one cannot do without, such as `mail`. An application without one of them cannot be assembled. |
 | `trash` | no | expression list | Kinds of things that the plugin deletes into the trash. See [The trash](#the-trash). |
 | `names` | no | expression list | Tables with names that people write in each language, such as `NameTable::of::<categories::Entity>()`. Each has a text column `id` and a JSON column `names`. When the default language changes, rows without a name in the new one take over the one they had. Things in the trash do not: keep the default language with them, and call `names::take_over` when they come back. |
+| `accounts` | if it stores usernames of administrators | expression list | Where they are, such as `AccountPlace::column(notes::Column::Author)`. See [Usernames of administrators](#usernames-of-administrators). |
 | `disposals` | no | expression list | Kinds of personal data that go once a period is over. See [Personal data that goes one day](#personal-data-that-goes-one-day). |
 | `jobs` | no | expression list | Work that goes on while the server runs. See [Jobs](#jobs). |
 | `mails` | no | expression list | Kinds of mail that the plugin sends. See [Mails](#mails). |
@@ -714,6 +715,28 @@ from `CurrentUser`, and what it was done to with `Event::subject`, in words that
 people search for, such as a title. Both default to `None`; a record without an
 actor is shown as work of the server. The IP address of the request is added to
 audited events by itself.
+
+#### Usernames of administrators
+
+The activity log remembers a deleted account for years. After that others can have the
+username, and must not be taken for the author of what the first one has written. So the
+server changes the username to an empty text wherever it is, all at once. List every column
+of your plugin that has one, as `accounts` of `yeollin_plugin!`:
+
+```rust
+accounts: [
+    AccountPlace::column(notes::Column::Author),
+    AccountPlace::event::<AssigneeChanged>(&["from", "to"]),
+],
+```
+
+- The trash and the activity log are covered by the name of the column, also in camelCase:
+  `updated_by` finds `updatedBy` in the payload of an event. If an event has a username under
+  another name, list that with `AccountPlace::event`.
+- What people write into the `fields` of content stays as it is.
+- On your screens an empty username is someone, not nobody: `accountName` and
+  `accountNameQuery` of `@/lib/content-edit` show it as a deleted account. Compare with
+  `null` to find out whether there is anyone.
 
 End the name of an audited event in what was done, after a `.`, `_`, or `-`: the
 activity log shows it by that word and lets people filter by it. It knows

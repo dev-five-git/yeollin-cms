@@ -11,7 +11,7 @@ mod settings;
 mod state;
 mod submit;
 
-use yeollin_plugin::{uploads, PluginJob, SubscriberRegistration};
+use yeollin_plugin::{uploads, AccountPlace, PluginJob, SubscriberRegistration};
 
 use settings::InquirySettings;
 
@@ -41,8 +41,12 @@ yeollin_plugin::yeollin_plugin! {
         SubscriberRegistration::inline("leave open", ["auth.user.deleted"], |event, db| {
             Box::pin(state::leave_open(event, db))
         }),
-        SubscriberRegistration::inline("begin anew", ["auth.user.created"], |event, db| {
-            Box::pin(state::begin_anew(event, db))
-        }),
+    ],
+    accounts: [
+        AccountPlace::column(models::entries::Column::Assignee),
+        AccountPlace::column(models::entries::Column::DraftBy),
+        AccountPlace::column(models::replies::Column::Author),
+        AccountPlace::column(models::notes::Column::Author),
+        AccountPlace::event::<audit::AssigneeChanged>(&["from", "to"]),
     ],
 }

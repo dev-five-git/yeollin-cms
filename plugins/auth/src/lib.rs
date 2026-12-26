@@ -20,7 +20,7 @@ use std::time::Duration;
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection, EntityTrait, PaginatorTrait, QueryFilter, Set,
 };
-use yeollin_plugin::{yeollin_auth::hash_password, yeollin_core::forget_who_erased};
+use yeollin_plugin::{yeollin_auth::hash_password, AccountPlaces, EventBus, EventError};
 
 use crate::models::{retired_username, session, user};
 
@@ -106,21 +106,22 @@ pub async fn prune_expired_sessions(db: &DatabaseConnection) -> anyhow::Result<u
 }
 
 /// Forget the usernames and names of accounts that were deleted before this moment.
-/// Call it once no record mentions them; the usernames can be taken again then.
+/// Call it once the activity log has nothing from before then. The usernames can be taken
+/// again, so nothing of the site has them anymore.
 pub async fn forget_deleted_accounts(
-    db: &DatabaseConnection,
+    events: &EventBus,
+    accounts: &AccountPlaces,
     before: chrono::DateTime<chrono::FixedOffset>,
-) -> Result<u64, sea_orm::DbErr> {
+) -> Result<usize, EventError> {
     let over = retired_username::Column::RetiredAt.lt(before);
+    let transaction = events.begin().await?;
+    let db = transaction.connection();
     let own = retired_username::Entity::find().filter(over.clone()).all(db).await?;
-    if own.is_empty() {
-        return Ok(0);
-    }
-    // This stays for longer than the activity log.
     let usernames: Vec<String> = own.into_iter().map(|account| account.username).collect();
-    forget_who_erased(db, &usernames).await?;
-    let forgotten = retired_username::Entity::delete_many().filter(over).exec(db).await?;
-    Ok(forgotten.rows_affected)
+    accounts.forget(db, &usernames).await?;
+    retired_username::Entity::delete_many().filter(over).exec(db).await?;
+    transaction.commit().await?;
+    Ok(usernames.len())
 }
 
 /// Someone the activity log may mention.
@@ -213,7 +214,7 @@ mod tests {
     use chrono::{Duration as Days, Utc};
     use sea_orm::Database;
     use yeollin_plugin::yeollin_core::{
-        disposals, migrate_core, Disposal, DisposalReason, FORGOTTEN_ACTOR,
+        disposals, migrate_core, Disposal, DisposalReason, FORGOTTEN_ACCOUNT,
     };
 
     use super::*;
@@ -238,12 +239,15 @@ mod tests {
             disposal.record(&db).await.unwrap();
         }
         let before = now - Days::days(365);
-        for forgotten in [1, 0] {
-            assert_eq!(forget_deleted_accounts(&db, before).await.unwrap(), forgotten);
+        let events = EventBus::new(db.clone(), []).unwrap();
+        let accounts = AccountPlaces::default();
+        for expected in [1, 0] {
+            let forgotten = forget_deleted_accounts(&events, &accounts, before).await.unwrap();
+            assert_eq!(forgotten, expected);
         }
         let (entries, _) = disposals(&db, 1, 20).await.unwrap();
         let actors: Vec<_> = entries.iter().map(|own| own.what.actor.as_deref()).collect();
-        assert_eq!(actors, [Some("just-gone"), Some(FORGOTTEN_ACTOR)]);
+        assert_eq!(actors, [Some("just-gone"), Some(FORGOTTEN_ACCOUNT)]);
     }
 
     #[test]

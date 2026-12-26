@@ -79,6 +79,7 @@ pub use vespera;
 pub use yeollin_auth;
 pub use yeollin_core;
 pub use yeollin_core::{
+    AccountPlace, AccountPlaces,
     change_settings, count_content,
     ContentBase, ContentCollectionRegistration, ContentConflict, ContentEdit, ContentError, ContentFields, ContentPage, ContentPart, ContentPatch, FieldsToSave,
     ContentRecord, ContentRepository, ContentStatus, Discarded, AuditFilter, AuditKind, AuditRecord, Event, EventBus, EventEnvelope, EventError,

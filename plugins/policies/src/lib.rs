@@ -14,7 +14,7 @@ mod start;
 mod trash;
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement};
-use yeollin_plugin::{NameTable, PluginJob};
+use yeollin_plugin::{AccountPlace, NameTable, PluginJob};
 
 pub(crate) const PLUGIN_NAME: &str = "policies";
 
@@ -31,6 +31,7 @@ yeollin_plugin::yeollin_plugin! {
     trash: [trash::kinds(), trash::versions()],
     names: [NameTable::of::<kinds::Entity>()],
     jobs: [PluginJob::new("effective versions", start::PAUSE, start::watch)],
+    accounts: [AccountPlace::column(versions::Column::OptionsEditedBy)],
 }
 
 /// The kinds that most sites need are only there at the very beginning, so that they do

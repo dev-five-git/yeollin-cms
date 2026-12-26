@@ -3,6 +3,8 @@ import { Flex, Text } from '@devup-ui/react'
 import { Badge } from '@/components/common/Badge'
 import { Card } from '@/components/common/Card'
 import { HistoryTable } from '@/components/common/HistoryTable'
+import { goneAccount } from '@/lib/content-edit'
+import { useLocale } from '@/lib/locale'
 
 import type { MemberDetail } from './api'
 import type { DetailText } from './detail-text'
@@ -15,9 +17,11 @@ export function RestrictionsCard({
   detail: MemberDetail
   words: DetailText
 }) {
+  const locale = useLocale()
   const text = words.restrictions
   const { columns } = text
-  const nameOf = (username: string) => people[username] ?? username
+  const nameOf = (username: string) =>
+    username ? (people[username] ?? username) : goneAccount(locale)
   return (
     <Card gap="12px" title={text.title}>
       {restrictions.length === 0 ? (
@@ -43,7 +47,8 @@ export function RestrictionsCard({
                 </Badge>
               )
               const period = `${from} ~ ${until ?? text.endless}`
-              const lifted = liftedBy && text.lifted(nameOf(liftedBy))
+              const lifted =
+                liftedBy === null ? '' : text.lifted(nameOf(liftedBy))
               return {
                 badge,
                 cells: [

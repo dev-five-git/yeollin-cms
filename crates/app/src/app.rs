@@ -21,7 +21,7 @@ use std::{path::PathBuf, sync::Arc};
 use vespera::Schema;
 use yeollin_auth::{auth_middleware, AuthConfig, AuthState, SessionUnavailable};
 use yeollin_core::{
-    build_menu, compile_route_manifest, start_erasure_list, start_request_expiry, start_trash_expiry, ContentCollections, EventBus, ExportEnvelope, Images, MenuConfig, PluginInfo,
+    AccountPlaces, build_menu, compile_route_manifest, start_erasure_list, start_request_expiry, start_trash_expiry, ContentCollections, EventBus, ExportEnvelope, Images, MenuConfig, PluginInfo,
     MenuGroup, RouteAccess, RouteEntry, RouteSource, RuntimeStorage, Seal, SettingsRegistration, SettingsStore,
     SubscriberRegistration, EXPORT_ENV_VAR, EXPORT_SCHEMA_VERSION,
 };
@@ -103,6 +103,7 @@ pub struct YeollinApp {
     jobs: Vec<(&'static str, PluginJob)>,
     images: Images,
     mail_templates: MailTemplates,
+    accounts: AccountPlaces,
     mailer: Mailer,
     seal: Seal,
 }
@@ -241,6 +242,7 @@ impl YeollinApp {
                 mail_templates: self.mail_templates,
                 mailer: self.mailer,
                 seal: self.seal,
+                accounts: self.accounts,
             };
             let jobs = self.jobs.into_iter();
             tasks.extend(jobs.map(|(plugin, job)| job.start(plugin, context.clone())));
@@ -555,6 +557,7 @@ impl YeollinAppBuilder {
         let mut takes_mail = None;
         let mut knows_visitors = None;
         let mut name_tables = vec![];
+        let mut accounts = vec![];
         let mut images = Images::Missing;
         let mut shapes = vec![];
         let mut request_body_limit = None;
@@ -726,6 +729,7 @@ impl YeollinAppBuilder {
             trash_kinds.extend(plugin.trash_kinds);
             disposal_kinds.extend(plugin.disposal_kinds);
             name_tables.extend(plugin.name_tables);
+            accounts.extend(plugin.accounts);
             mail_templates.extend(plugin.mail_templates);
             if let Some(take) = plugin.takes_mail {
                 assert!(
@@ -998,6 +1002,7 @@ impl YeollinAppBuilder {
             jobs,
             images,
             mail_templates,
+            accounts: AccountPlaces::new(accounts),
             mailer,
             seal,
         }
