@@ -104,6 +104,7 @@ CI additionally builds the release binary with
 
 ## Further reading
 
+- [배포와 운영 (Korean)](docs/ko/deployment-and-security.md)
 - [Architecture overview](docs/architecture.md)
 - [Plugin authoring](docs/plugin-authoring.md)
 - [Your own repository](docs/your-own-repository.md)

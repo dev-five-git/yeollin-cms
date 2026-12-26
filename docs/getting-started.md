@@ -180,7 +180,8 @@ also while no content uses it.
 
 `apps/example-app` configures Vespera to publish its merged OpenAPI document,
 with Swagger UI at `/docs` and ReDoc at `/redoc`. Both sit behind the auth
-middleware like any other route, so sign in first.
+middleware like any other route, so sign in first. They load their scripts from a CDN. Leave
+`docs_url` and `redoc_url` out of an application that you deliver.
 
 ## Build a release binary
 

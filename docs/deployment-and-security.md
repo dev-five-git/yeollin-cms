@@ -3,6 +3,8 @@
 What a Yeollin CMS deployment needs, what the framework guarantees, and what it
 does not guarantee yet.
 
+[In Korean](ko/deployment-and-security.md): how to install, upgrade, and go back, step by step.
+
 See also: [Getting started](getting-started.md),
 [Plugin authoring](plugin-authoring.md),
 [Architecture overview](architecture.md),
@@ -41,7 +43,8 @@ Deployment notes:
 - A deployed binary is never given a secret automatically. `yeollin dev` mints an
   ephemeral secret for local sessions only; that path does not exist in
   production.
-- Rotating the secret invalidates every outstanding access token. It also disconnects
+- Rotating the secret invalidates every outstanding access token, but signs nobody out: refresh
+  tokens keep working, and browsers get a new access token with them. It also disconnects
   authenticator apps, and [secrets in the database](#secrets-in-the-database) have to be
   entered again.
 - Keep it in your platform's secret store, not in a shell profile or an image
@@ -507,6 +510,52 @@ or every record shows the address of the proxy.
 Yeollin CMS is made for and tested on **Linux**, directly or in a container. macOS works for
 development. Windows is not supported: nobody tests it, and [restoring a backup](backup.md) on the
 page does not work there.
+
+**An executable does not start on a Linux with an older glibc than where it was built.** Compare
+`ldd --version` of both. For an older server, make the frontend with `yeollin build --locked
+--skip-backend`, and run `cargo build --release --locked` in a container with that Linux or an older
+one. The [Korean guide](ko/deployment-and-security.md#오래된-리눅스에서도-켜지게-만들기) has a Dockerfile for that.
+What it builds on Ubuntu 18.04 starts on AlmaLinux 8.
+
+## Servers without internet
+
+The admin asks for nothing from outside, fonts included, and the server needs no packages. Build the
+executable where there is internet, and bring it over as a file together with its `sha256sum`.
+
+These need a connection to somewhere:
+
+- **Social sign-in** needs the services that are on: Naver, Kakao, Google, or Apple.
+- **Mails** need a server, which may be one in the private network.
+- **Webhooks** reach addresses in the private network if the webhook allows it.
+
+Leave `docs_url` and `redoc_url` out of the `yeollin_app!` of what you deliver. These pages load their
+scripts from a CDN, so they stay empty without internet, and they list the APIs of the admin too.
+
+## Upgrade
+
+Replace the executable. The new version changes the database by itself when it starts for the first
+time, and nothing changes it back.
+
+1. Read *Upgrading* in the [changelog](../CHANGELOG.md) for everything after your version.
+2. Make a [backup](backup.md), and go on as soon as it is done. Its ID is in `backup list`.
+3. Stop the server, keep the old executable, put the new one in its place, and start the server.
+4. Sign in, and look for `ERROR` in the log.
+
+### Go back to the version before
+
+**Put back both the executable and the data.** The old executable may start with the new database,
+even without a warning, but it does not know what the new version has written there.
+
+1. Stop the server and put the old executable back.
+2. With the old one, run `backup restore <ID> --yes` for the backup from right before the upgrade, as
+   the account of the server, in its working directory, and with its environment.
+3. Start the server. It goes back to that backup, and everyone signs in again.
+
+What people have written since the upgrade is not on the site anymore. It stays for 30 days in the
+backup from right before the restore, but the old version cannot restore that one, as the new one
+has made it. Go back only if the site is down or its data is wrong, and download what you need as Excel
+files first. **Take care to choose a backup from before the upgrade**: while
+the database is still the new one, the old version does not notice that a backup is too new for it.
 
 ## Known limitations
 
