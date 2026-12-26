@@ -70,9 +70,10 @@ No administrator exists. Open /setup and enter this one-time key: 7H9K-YBT4-QZPK
 않습니다.
 
 **켤 때마다 다시 로그인하지 않으려면** `JWT_SECRET`을 정합니다. 정하지 않으면 켤 때마다 새로 만들어집니다.
+`.env.local`은 커밋되지 않지만 `.env`는 커밋되니, 비밀 값은 `.env.local`에만 적습니다.
 
 ```bash
-export JWT_SECRET="$(openssl rand -base64 48)"   # 한 번 만들어 .env 같은 곳에 보관합니다
+echo "JWT_SECRET=$(openssl rand -base64 48)" >> apps/admin/.env.local   # 한 번만 합니다
 ```
 
 ## 기능 붙이기
@@ -116,6 +117,9 @@ bun yeollin plugin add boards
 
 `apps/admin/src/main.rs`의 `plugins: [...]`와 `apps/admin/Cargo.toml`에서 그 이름을 지웁니다. 메뉴와 화면, API가 함께 사라집니다. DB에
 저장된 내용은 남아 있어서, 다시 붙이면 그대로 나옵니다.
+
+**회원, 폼, 문의처럼 개인정보를 다루는 플러그인은 빼기 전에 저장된 개인정보를 먼저 지웁니다.** 빼면 보관 기간이 지나도 저절로
+파기되지 않습니다.
 
 **고객사에 납품하기 전에는 예제를 뺍니다.** 방법은 [예제 플러그인을 뺍니다](deployment-and-security.md#예제-플러그인을-뺍니다)에
 있습니다.
