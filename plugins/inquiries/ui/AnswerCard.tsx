@@ -66,7 +66,8 @@ export function AnswerCard({
     else requestAnimationFrame(() => editor.current?.focus())
   }, [version])
   const check = (went: boolean) => {
-    if (!went) editor.current?.focus()
+    // The click gives the focus to the button first.
+    if (!went) requestAnimationFrame(() => editor.current?.focus())
   }
 
   const shown = replies.filter(
