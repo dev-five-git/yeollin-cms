@@ -74,7 +74,7 @@ yeollin_plugin::yeollin_plugin! {
     ],
     always_in_menu: true,
     on_init: initialize,
-    public_api_routes: ["/setup", "/setup/verify"],
+    open_routes: ["/setup", "/setup/verify"],
     session_lookup: live::lookup,
     after_restore: end_every_session,
     needs_key: yeollin_plugin::RestoreNote::new(

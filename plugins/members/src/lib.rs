@@ -66,11 +66,9 @@ yeollin_plugin::yeollin_plugin! {
         "/public/social/start",
         "/public/social/finish",
         "/public/social/disconnect",
-        "/oauth/kakao",
-        "/oauth/naver",
-        "/oauth/google",
-        "/oauth/apple",
     ],
+    // The services send people here, not the site.
+    open_routes: ["/oauth/kakao", "/oauth/naver", "/oauth/google", "/oauth/apple"],
     on_init: initialize,
     runtime_storage: true,
     personal_data: true,

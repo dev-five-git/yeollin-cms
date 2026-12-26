@@ -64,7 +64,7 @@ struct Entry<'a> {
     needs: Vec<&'a str>,
     set_up: Vec<Step<'a>>,
     pages: Vec<Page<'a>>,
-    /// Paths that answer without signing in to the admin.
+    /// What the site calls, without signing in to the admin.
     public_api: &'a [String],
     personal_data: bool,
     settings: Option<Settings<'a>>,

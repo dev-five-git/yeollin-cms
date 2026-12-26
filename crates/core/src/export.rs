@@ -159,7 +159,8 @@ pub struct PluginInfo {
     /// Whether it brings `app/settings/page.tsx` without having typed settings.
     #[serde(default)]
     pub own_settings_page: bool,
-    /// Paths that answer without signing in.
+    /// What the site calls without signing in to the admin. A few other paths answer without
+    /// that too, such as the one that makes the first administrator.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[schema(default = "[]")]
     pub public_api_routes: Vec<String>,

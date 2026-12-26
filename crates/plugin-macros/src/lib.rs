@@ -686,6 +686,8 @@ struct PluginDef {
     own_content: Vec<Expr>,
     subscribers: Vec<Expr>,
     public_api_routes: Vec<LitStr>,
+    /// Those that answer without signing in too, but that no site calls.
+    open_routes: Vec<LitStr>,
     needs: Vec<LitStr>,
     /// What to do before the plugin works.
     set_up: Vec<Expr>,
@@ -744,6 +746,7 @@ impl Parse for PluginDef {
         let mut own_content = vec![];
         let mut subscribers = vec![];
         let mut public_api_routes = vec![];
+        let mut open_routes = vec![];
         let mut needs = vec![];
         let mut set_up = vec![];
         let mut runtime_storage = false;
@@ -857,6 +860,13 @@ impl Parse for PluginDef {
                         Punctuated::<LitStr, Token![,]>::parse_terminated(&content)?
                             .into_iter()
                             .collect();
+                }
+                "open_routes" => {
+                    let content;
+                    bracketed!(content in input);
+                    open_routes = Punctuated::<LitStr, Token![,]>::parse_terminated(&content)?
+                        .into_iter()
+                        .collect();
                 }
                 "needs" => {
                     let content;
@@ -1031,6 +1041,7 @@ impl Parse for PluginDef {
             own_content,
             subscribers,
             public_api_routes,
+            open_routes,
             needs,
             set_up,
             runtime_storage,
@@ -1306,17 +1317,19 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
         Err(error) => return TokenStream::from(error.to_compile_error()),
     };
 
-    let public_api_routes = match def
-        .public_api_routes
-        .iter()
-        .map(|suffix| resolve_public_api_route(&api_prefix, suffix))
-        .collect::<syn::Result<Vec<_>>>()
-    {
-        Ok(routes) => routes,
-        Err(error) => return TokenStream::from(error.to_compile_error()),
+    let resolve = |suffixes: &[LitStr]| {
+        suffixes
+            .iter()
+            .map(|suffix| resolve_public_api_route(&api_prefix, suffix))
+            .collect::<syn::Result<Vec<_>>>()
     };
+    let (public_api_routes, open_routes) =
+        match resolve(&def.public_api_routes).and_then(|own| Ok((own, resolve(&def.open_routes)?))) {
+            Ok(routes) => routes,
+            Err(error) => return TokenStream::from(error.to_compile_error()),
+        };
     let mut unique_public_routes = std::collections::HashSet::new();
-    for route in &public_api_routes {
+    for route in public_api_routes.iter().chain(&open_routes) {
         if !unique_public_routes.insert(route) {
             return TokenStream::from(
                 syn::Error::new(
@@ -1330,6 +1343,10 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
     let public_api_setters = public_api_routes.iter().map(|route| {
         let route = LitStr::new(route, name_lit.span());
         quote! { .public_api_route(#route) }
+    });
+    let open_route_setters = open_routes.iter().map(|route| {
+        let route = LitStr::new(route, name_lit.span());
+        quote! { .open_route(#route) }
     });
     let runtime_storage_setter = def
         .runtime_storage
@@ -1581,6 +1598,7 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
                 #(#own_content_setters)*
                 #(#subscriber_setters)*
                 #(#public_api_setters)*
+                #(#open_route_setters)*
                 #runtime_storage_setter
                 #request_body_limit_setter
                 #redirect_resolver_setter

@@ -138,7 +138,8 @@ collected automatically.
 | `takes_mail` | no | `MailCarrier` | Send the mails of all plugins, and tell whether they can go out. For the `mail` plugin, or one that takes its place. |
 | `knows_visitors` | no | `VisitorBook` | Tell other plugins who has signed in on the site, and administrators who that is. For the `members` plugin, or one that takes its place. |
 | `commands` | no | expression list | Register tasks an operator runs on the server. See [Server commands](#server-commands). |
-| `public_api_routes` | no | string-literal list | Exact, fixed suffixes below this plugin's API namespace that do not require authentication. |
+| `public_api_routes` | no | string-literal list | Exact, fixed suffixes below this plugin's API namespace that the site calls. They do not require authentication, and are the public API in the catalog and in the list of plugins. |
+| `open_routes` | no | string-literal list | The same for what is not for the site, such as where another service sends people back to. No list of the public API has them. |
 | `runtime_storage` | no | bool literal | Require the host to configure a writable `RuntimeStorage` extension. |
 | `request_body_limit` | no | byte-count expression | Raise Axum's outer body ceiling; the handler must still enforce its tighter semantic limit. |
 
