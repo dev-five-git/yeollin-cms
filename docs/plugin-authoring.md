@@ -1557,7 +1557,7 @@ to `page.tsx`. There are no `route.ts` config files.
 | `label` | string | the last URL segment | Display name in the menu. |
 | `labelKo` | string | `label` | Display name when the interface is in Korean. |
 | `group` | `"boards"` \| `"content"` \| `"members"` \| `"engagement"` \| `"commerce"` \| `"site"` \| `"security"` \| `"system"` | none | Menu section. Entries without one are listed on their own. Standard users do not see `site`, `security`, and `system`; guard the API as well, since the menu is not an access rule. |
-| `icon` | string | none | Icon name carried into the menu entry. |
+| `icon` | string | four squares | Icon in the menu, for an entry without a `group`: sections have icons of their own. A name from [Phosphor](https://phosphoricons.com), written like `Flag` or `FileText`. A build imports only the ones in use, and fails for a name that does not exist. |
 | `order` | integer | `50` | Sort key. Lower sorts first. |
 | `access` | `"authenticated"` \| `"public"` \| `"guest"` | `"authenticated"` | Who may reach the page. |
 | `adminOnly` | boolean | `false` | For a page that only administrators use in a section that everyone sees. Standard users do not see the entry, and are refused on its page and the ones below it. Guard the API as well. |

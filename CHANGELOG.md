@@ -9,6 +9,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Upgrading
 
+- **The `icon` in the `route.meta.json` of your own plugins is drawn now**, for entries without a `group`. It takes a name from [Phosphor](https://phosphoricons.com), written like `Flag` or `FileText`. Any other had no effect until now and fails the build: correct it, or leave `icon` out.
 - **Take vespera 0.11 in your application too**: `vespera = "0.11"` in its `Cargo.toml`, then `cargo update`. With 0.10 beside it Cargo builds two versions and the types do not match. `VESPERA_TARGET_DIR` in `.cargo/config.toml` is no longer needed.
 - **Plugins of your own that use vespertide should take 0.5**: a migration that adds a constraint with 0.3 can delete valid rows, and leaves the checks of a model out of new tables. Tables that exist do not get those checks by themselves.
 - **Commit the `yeollin.lock` that the next build writes next to your application**, and deploy with `yeollin build --locked`. Until then a build takes the latest packages that fit, as before.
@@ -208,6 +209,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 - The routes of a plugin that `yeollin init` creates are at `/api/<name>`. They were at `/api/<name>/api/<name>`. The example route also asks for a role now, and the created files pass the lint rules.
 - `yeollin plugin add` keeps the order of the plugins, which people see in the menu, instead of sorting them.
 - `yeollin dev` ends when one of its servers does, instead of hanging.
+- Plugins without a section have their own icon in the menu. All of them had the same four squares, whatever their `icon` said.
 - On an iPhone the choices of the first field no longer open by themselves when a dialog comes up, such as the one that asks why you export personal data. They covered its title.
 - The reason why something cannot be sent again no longer covers the buttons above. It only comes up for the mouse and the keyboard, in the history of webhooks too.
 - The activity log calls what people did with the order, categories, and positions of banners, popups, FAQs, and policies by its name, such as *Changed*, instead of *Other*, and finds it by that.
