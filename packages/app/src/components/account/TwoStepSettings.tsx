@@ -35,6 +35,11 @@ const FEW_CODES = 3
 /** Says why the app no longer works, and what each sign-in costs until then. */
 function Disconnected({ left, text }: { left: number; text: TwoStepText }) {
   const words = text.disconnected
+  if (left === 0) {
+    return (
+      <Alert description={words.noneLeft} title={words.title} tone="warning" />
+    )
+  }
   const [before, count, after] = words.left(left)
   return (
     <Alert
@@ -53,7 +58,7 @@ function Disconnected({ left, text }: { left: number; text: TwoStepText }) {
   )
 }
 
-/** Figma: CM-03 (10:21074), and 340:198581 with an app that no longer works. */
+/** Figma: CM-03 (10:21074), and 340:198581 and 354:205723 with an app that no longer works. */
 export function TwoStepSettings() {
   const locale = useLocale()
   const page = accountText(locale)

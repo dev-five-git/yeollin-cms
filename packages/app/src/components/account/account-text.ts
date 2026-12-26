@@ -63,6 +63,8 @@ const ko = {
         '서버의 비밀 키가 바뀌어 지금 연결한 앱은 쓸 수 없습니다. 다시 연결하지 않으면 로그인할 때마다 복구 코드를 하나씩 씁니다.',
       /** The middle stands out if only a few are left. */
       left: (count: number) => ['남은 복구 코드는 ', `${count}개`, '입니다.'],
+      noneLeft:
+        '서버의 비밀 키가 바뀌어 지금 연결한 앱은 쓸 수 없습니다. 남은 복구 코드가 없으니, 지금 다시 연결하지 않으면 다음에는 로그인할 수 없습니다.',
       open: '앱 다시 연결',
       question: '앱을 다시 연결하기 전에 본인인지 확인합니다.',
       required:
@@ -184,6 +186,8 @@ const en: typeof ko = {
       description:
         'The server has another signing key now, so the connected app does not work. Until you connect it again, each sign-in takes a recovery code.',
       left: (count) => ['Recovery codes left: ', String(count), ''],
+      noneLeft:
+        'The server has another signing key now, so the connected app does not work. You have no recovery codes left, so you cannot sign in next time unless you connect it again now.',
       open: 'Connect the app again',
       question: 'Confirm it is you before connecting the app again.',
       required:
