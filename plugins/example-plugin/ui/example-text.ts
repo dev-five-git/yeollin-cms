@@ -11,7 +11,7 @@ const TEXT = {
     settings: {
       maintenance: 'Maintenance mode',
       message: 'Message on the first page',
-      messageHelp: 'Nothing shows if it is empty',
+      messageHelp: 'An example of how settings are saved. No page shows it',
       off: 'Off',
       on: 'On',
       saveFailed: 'Could not save. Try again in a moment.',
@@ -33,7 +33,8 @@ const TEXT = {
     settings: {
       maintenance: '점검 모드',
       message: '첫 화면의 인사말',
-      messageHelp: '비우면 보이지 않습니다',
+      messageHelp:
+        '저장하는 방법을 보여 주는 예입니다. 화면에는 나오지 않습니다',
       off: '사용 안 함',
       on: '사용',
       saveFailed: '저장하지 못했습니다. 잠시 뒤 다시 시도하세요.',

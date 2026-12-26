@@ -56,7 +56,7 @@ export function DeleteMemo({
       danger
       onClose={onClose}
       onConfirm={() => void remove()}
-      title={text.deleteTitle(title)}
+      title={text.deleteTitle}
     >
       <NameList more={String} names={[title]} />
       <Text color="$text" typography="body" wordBreak="keep-all">

@@ -16,7 +16,9 @@ import {
 
 import { hovers } from '@/lib/hover'
 import { useLocale } from '@/lib/locale'
+import { dismissError } from '@/lib/toast'
 
+import { LeaveGuard } from './LeaveGuard'
 import { ToastArea } from './ToastArea'
 
 const fadeIn = keyframes({ from: { opacity: 0 } })
@@ -25,6 +27,9 @@ const grow = keyframes({ from: { opacity: 0, transform: 'scale(0.96)' } })
 const shrink = keyframes({ to: { opacity: 0, transform: 'scale(0.96)' } })
 
 const CloseContext = createContext(() => {})
+
+/** Whether someone has closed the surrounding modal, which is still on its way out. */
+const ClosingContext = createContext(false)
 
 /** Closes the surrounding modal the way its X button does. */
 export const useCloseModal = () => useContext(CloseContext)
@@ -104,7 +109,11 @@ export function Modal({
   const [closing, setClosing] = useState(false)
   const titleId = useId()
   const locale = useLocale()
-  const close = () => setClosing(true)
+  const close = () => {
+    // It was about what people have written here.
+    dismissError()
+    setClosing(true)
+  }
   // Figma: 124:195685. Dialogs of more than 520px take all of a small screen.
   const large = medium || pairs || table || wide
 
@@ -247,7 +256,9 @@ export function Modal({
             <XIcon aria-hidden="true" size={20} />
           </Button>
         </Flex>
-        <CloseContext value={close}>{children}</CloseContext>
+        <CloseContext value={close}>
+          <ClosingContext value={closing}>{children}</ClosingContext>
+        </CloseContext>
       </VStack>
       <ToastArea inDialog />
     </Box>
@@ -314,14 +325,21 @@ export function ModalBody({
   )
 }
 
-/** A form with a `ModalBody` and `ModalActions` in it. */
+/**
+ * A form with a `ModalBody` and `ModalActions` in it. While something in it has `changed`,
+ * going back and closing the tab ask first. Esc, X, and the button that cancels do not.
+ */
 export function ModalForm({
+  changed = false,
   children,
   onSubmit,
 }: {
+  /** Whether people have written something that is not saved. */
+  changed?: boolean
   children: ReactNode
   onSubmit: (event: FormEvent) => void
 }) {
+  const closing = useContext(ClosingContext)
   return (
     <VStack
       as="form"
@@ -332,6 +350,7 @@ export function ModalForm({
       onSubmit={onSubmit}
     >
       {children}
+      {changed && !closing && <LeaveGuard />}
     </VStack>
   )
 }

@@ -60,10 +60,11 @@ function MemoForm({ memo, text }: Props) {
   const close = useCloseModal()
   const client = useQueryClient()
   const once = useMakeOnce<MemoDraft>(memosQuery.queryKey)
-  const [draft, setDraft] = useState<MemoDraft>({
+  const [begun] = useState<MemoDraft>({
     content: memo?.content ?? '',
     title: memo?.title ?? '',
   })
+  const [draft, setDraft] = useState(begun)
   const [errors, setErrors] = useState<Partial<MemoDraft>>({})
   const [saving, setSaving] = useState(false)
 
@@ -93,8 +94,7 @@ function MemoForm({ memo, text }: Props) {
     setSaving(true)
     try {
       if (memo) {
-        const { content, title } = memo
-        await changeMemo(memo.id, changedFields({ content, title }, draft))
+        await changeMemo(memo.id, changedFields(begun, draft))
       } else {
         await once.make(draft, {
           changed: changedFields,
@@ -115,7 +115,10 @@ function MemoForm({ memo, text }: Props) {
   }
 
   return (
-    <ModalForm onSubmit={(event) => void save(event)}>
+    <ModalForm
+      changed={Object.keys(changedFields(begun, draft)).length > 0}
+      onSubmit={(event) => void save(event)}
+    >
       <ModalBody>
         <TextField
           error={errors.title}

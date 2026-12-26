@@ -1,5 +1,4 @@
 import type { Locale } from '@/lib/locale'
-import { asObject } from '@/lib/particles'
 
 const TEXT = {
   en: {
@@ -12,7 +11,7 @@ const TEXT = {
     deleted: 'Deleted.',
     deleteFailed: 'Could not delete the memo. Try again in a moment.',
     deleteOf: (title: string) => `Delete ${title}`,
-    deleteTitle: (title: string) => `Delete ${title}?`,
+    deleteTitle: 'Delete the memo?',
     edit: 'Edit memo',
     empty: 'There are no memos yet',
     gone: 'Someone has deleted this memo.',
@@ -37,8 +36,7 @@ const TEXT = {
     deleted: '삭제했습니다.',
     deleteFailed: '메모를 삭제하지 못했습니다. 잠시 뒤 다시 시도하세요.',
     deleteOf: (title: string) => `${title} 삭제`,
-    // The particle depends on how the title ends.
-    deleteTitle: (title: string) => `${asObject(title)} 삭제할까요?`,
+    deleteTitle: '메모를 삭제할까요?',
     edit: '메모 수정',
     empty: '아직 추가한 메모가 없습니다',
     gone: '다른 관리자가 삭제한 메모입니다.',

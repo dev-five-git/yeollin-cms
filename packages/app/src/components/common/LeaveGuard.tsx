@@ -4,11 +4,8 @@ import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 
 import { LeaveDialog, type LeaveText } from '@/components/common/LeaveDialog'
-import { LEAVING } from '@/lib/leave'
+import { GUARD, LEAVING } from '@/lib/leave'
 import { SIGNING_OUT } from '@/lib/session'
-
-/** Marks the second entry of a page in the history of the tab. */
-const GUARD = 'yeollinGuard'
 
 /** Asks before a link, a button, or a closed tab throws edits away. Figma: MD-02. */
 export function LeaveGuard({ text }: { text?: LeaveText }) {
