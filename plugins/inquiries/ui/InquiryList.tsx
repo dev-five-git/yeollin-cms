@@ -225,6 +225,7 @@ export function InquiryList({
       </Flex>
       {asking && (
         <ExportDialog
+          amount={data && !isPlaceholderData ? text.amount(total) : undefined}
           note={text.exportNote}
           onClose={() => setAsking(false)}
           onExport={download}

@@ -7,6 +7,7 @@ const inquiries = (count: number) =>
 
 const TEXT = {
   en: {
+    amount: inquiries,
     columns: {
       answers: 'Answers',
       assignee: 'Assignee',
@@ -46,6 +47,7 @@ const TEXT = {
     total: (count: number) => `${count.toLocaleString()} in all`,
   },
   ko: {
+    amount: (count: number) => `문의 ${count.toLocaleString()}건`,
     columns: {
       answers: '답변',
       assignee: '담당자',
