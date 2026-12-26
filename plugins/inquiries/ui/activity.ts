@@ -1,3 +1,4 @@
+import { nativeName } from '@/lib/content-edit'
 import type { PluginActivity } from '@/lib/plugin-parts'
 
 const TEXT = {
@@ -83,8 +84,9 @@ export const activity: PluginActivity = {
   },
   // The text itself is too long for a record, whichever part of it is another one.
   settingIn: (key, locale) => {
-    if (key.split('.')[0] !== 'consents') return
-    const label = TEXT[locale].consents
+    const [part, language] = key.split('.')
+    if (part !== 'consents') return
+    const label = `${TEXT[locale].consents} (${nativeName(language)})`
     return { label, notes: () => [{ label, value: '' }] }
   },
   settings: (locale) => {
