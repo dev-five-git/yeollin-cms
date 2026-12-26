@@ -726,6 +726,7 @@ of your plugin that has one, as `accounts` of `yeollin_plugin!`:
 ```rust
 accounts: [
     AccountPlace::column(notes::Column::Author),
+    AccountPlace::json(forms::Column::Edits, &["editedBy"]),
     AccountPlace::event::<AssigneeChanged>(&["from", "to"]),
 ],
 ```
@@ -733,6 +734,9 @@ accounts: [
 - The trash and the activity log are covered by the name of the column, also in camelCase:
   `updated_by` finds `updatedBy` in the payload of an event. If an event has a username under
   another name, list that with `AccountPlace::event`.
+- A test of the example application finds columns that are not listed, but only by their names:
+  `author`, `actor`, `assignee`, and those that end in `by`. It cannot look into JSON. List
+  those with `AccountPlace::json`, and the names in it.
 - What people write into the `fields` of content stays as it is.
 - On your screens an empty username is someone, not nobody: `accountName` and
   `accountNameQuery` of `@/lib/content-edit` show it as a deleted account. Compare with

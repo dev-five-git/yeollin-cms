@@ -2235,6 +2235,14 @@ async fn assembled_system_takes_nobody_for_someone_long_gone() {
     }
     done(&server, &admin, Method::DELETE, &pages[1], Value::Null).await;
     done(&server, &haneul, Method::DELETE, &pages[2], Value::Null).await;
+    let field = |label: &str| {
+        let field = json!({ "id": "email", "label": label, "kind": "email", "required": true });
+        json!({ "name": "문의", "fields": [field] })
+    };
+    let form = done(&server, &haneul, Method::POST, "/api/forms", field("이메일")).await;
+    let form = format!("/api/forms/{}", form["id"].as_str().unwrap());
+    let edited = done(&server, &haneul, Method::PUT, &form, field("메일")).await;
+    assert!(edited["edits"].to_string().contains("haneul"), "{edited}");
     let account = format!("/api/auth/users/{id}");
     done(&server, &admin, Method::DELETE, &account, Value::Null).await;
     // The activity log keeps it for as long as the site wants.
@@ -2257,6 +2265,10 @@ async fn assembled_system_takes_nobody_for_someone_long_gone() {
         assert_eq!(page["author"], "");
         assert_eq!(page["fields"]["excerpt"], "haneul", "that is what someone wrote");
     }
+
+    let form = done(&server, &admin, Method::GET, &form, Value::Null).await;
+    assert_eq!(form["createdBy"], "");
+    assert!(!form["edits"].to_string().contains("haneul"), "{form}");
 
     // Only the new account has it.
     let database = Database::connect(server.database_url()).await.unwrap();

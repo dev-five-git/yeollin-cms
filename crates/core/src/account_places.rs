@@ -11,8 +11,8 @@ use std::{
 
 use sea_orm::{
     sea_query::{Alias, Expr, ExprTrait, Query},
-    ColumnTrait, ConnectionTrait, DbErr, EntityName, EntityTrait, FromQueryResult, IdenStatic,
-    QueryFilter, QuerySelect, Set,
+    ColumnTrait, ConnectionTrait, DbBackend, DbErr, EntityName, EntityTrait, FromQueryResult,
+    IdenStatic, QueryFilter, QuerySelect, Set, Statement,
 };
 use serde_json::Value;
 
@@ -34,6 +34,8 @@ const WRITTEN: &str = "fields";
 pub enum AccountPlace {
     /// Also under the name of the column in what the trash and the events have.
     Column { table: &'static str, column: &'static str },
+    /// Under these names, anywhere in a JSON column.
+    Json { table: &'static str, column: &'static str, keys: &'static [&'static str] },
     /// Under names that mean something else in other events.
     Event { name: &'static str, keys: &'static [&'static str] },
 }
@@ -41,6 +43,12 @@ pub enum AccountPlace {
 impl AccountPlace {
     pub fn column<C: ColumnTrait>(column: C) -> Self {
         Self::Column { table: C::EntityName::default().table_name(), column: column.as_str() }
+    }
+
+    /// `keys` as the JSON of the column has them.
+    pub fn json<C: ColumnTrait>(column: C, keys: &'static [&'static str]) -> Self {
+        let table = C::EntityName::default().table_name();
+        Self::Json { table, column: column.as_str(), keys }
     }
 
     /// `keys` of what the event says, which are not named like a column.
@@ -107,7 +115,15 @@ impl AccountPlaces {
             }
         }
         let gone: BTreeSet<&str> = usernames.iter().map(String::as_str).collect();
-        forget_in_trash(db, &gone, &names).await?;
+        for place in self.0.iter() {
+            if let AccountPlace::Json { table, column, keys } = *place {
+                let names = keys.iter().map(ToString::to_string).collect();
+                forget_in_json(db, (table, column), &gone, &names, None).await?;
+            }
+        }
+        // Whatever comes back from the trash is written as it was.
+        let trash = (trash::Entity.table_name(), trash::Column::Data.as_str());
+        forget_in_json(db, trash, &gone, &names, Some(WRITTEN)).await?;
         self.forget_in_events(db, &gone, &names).await
     }
 
@@ -135,7 +151,7 @@ impl AccountPlaces {
                         }
                     }
                 }
-                if forget_in(&mut payload, gone, &names) {
+                if forget_in(&mut payload, gone, &names, Some(WRITTEN)) {
                     let change = events::ActiveModel { payload: Set(payload), ..Default::default() };
                     events::Entity::update_many()
                         .set(change)
@@ -156,62 +172,65 @@ struct Said {
     payload: Value,
 }
 
-#[derive(FromQueryResult)]
-struct Kept {
-    id: String,
-    data: Value,
-}
-
-/// Whatever comes back from there is written as it was.
-async fn forget_in_trash(
+/// Forget usernames in the rows of a table that have JSON, apart from what is under `written`.
+async fn forget_in_json(
     db: &impl ConnectionTrait,
+    (table, column): (&str, &str),
     gone: &BTreeSet<&str>,
     names: &HashSet<String>,
+    written: Option<&str>,
 ) -> Result<(), DbErr> {
+    let run = |sql: String, values: Vec<sea_orm::Value>| {
+        Statement::from_sql_and_values(DbBackend::Sqlite, sql, values)
+    };
     for username in gone {
-        let found = trash::Entity::find()
-            .select_only()
-            .columns([trash::Column::Id, trash::Column::Data])
-            .filter(mentions(trash::Column::Data.as_str(), username))
-            .into_model::<Kept>()
-            .all(db)
-            .await?;
-        for Kept { id, mut data } in found {
-            if forget_in(&mut data, gone, names) {
-                trash::Entity::update_many()
-                    .set(trash::ActiveModel { data: Set(data), ..Default::default() })
-                    .filter(trash::Column::Id.eq(id))
-                    .exec(db)
-                    .await?;
+        let sql = format!(
+            r#"SELECT rowid AS "row", "{column}" AS "data" FROM "{table}" WHERE instr("{column}", ?) > 0"#
+        );
+        for row in db.query_all_raw(run(sql, vec![quoted(username).into()])).await? {
+            let mut data: Value = row.try_get("", "data")?;
+            if forget_in(&mut data, gone, names, written) {
+                let sql = format!(r#"UPDATE "{table}" SET "{column}" = ? WHERE rowid = ?"#);
+                let id: i64 = row.try_get("", "row")?;
+                db.execute_raw(run(sql, vec![data.into(), id.into()])).await?;
             }
         }
     }
     Ok(())
 }
 
-/// Whether the text of a JSON column has this as a whole string somewhere.
-fn mentions(column: &'static str, username: &str) -> Expr {
-    let quoted = Value::from(username).to_string();
-    Expr::cust_with_values(format!(r#"instr("{column}", ?) > 0"#), [quoted])
+fn quoted(username: &str) -> String {
+    Value::from(username).to_string()
 }
 
-/// Forget usernames under any of these names. Answers whether there were any.
-fn forget_in(value: &mut Value, gone: &BTreeSet<&str>, names: &HashSet<String>) -> bool {
+/// Whether the text of a JSON column has this as a whole string somewhere.
+fn mentions(column: &'static str, username: &str) -> Expr {
+    Expr::cust_with_values(format!(r#"instr("{column}", ?) > 0"#), [quoted(username)])
+}
+
+/// Forget usernames under any of these names, but not in what is `written`. Answers whether
+/// there were any.
+fn forget_in(
+    value: &mut Value,
+    gone: &BTreeSet<&str>,
+    names: &HashSet<String>,
+    written: Option<&str>,
+) -> bool {
     let mut any = false;
     match value {
         Value::Array(items) => {
             for item in items {
-                any |= forget_in(item, gone, names);
+                any |= forget_in(item, gone, names, written);
             }
         }
         Value::Object(own) => {
-            for (name, value) in own.iter_mut().filter(|(name, _)| *name != WRITTEN) {
+            for (name, value) in own.iter_mut().filter(|(name, _)| Some(name.as_str()) != written) {
                 any |= match value {
                     Value::String(text) if names.contains(name) && gone.contains(text.as_str()) => {
                         *text = FORGOTTEN_ACCOUNT.to_string();
                         true
                     }
-                    _ => forget_in(value, gone, names),
+                    _ => forget_in(value, gone, names, written),
                 };
             }
         }

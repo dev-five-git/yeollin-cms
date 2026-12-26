@@ -64,6 +64,32 @@ async fn what_comes_back_from_the_trash_is_of_a_deleted_account(
     assert_eq!(one(&db, left).await, json!(["about"]));
 }
 
+/// A part of a form is called `fields`, like what people write into content.
+#[tokio::test]
+async fn a_json_column_forgets_only_what_it_is_asked_to() {
+    let db = site().await;
+    db.execute_unprepared(
+        r#"CREATE TABLE plugin_forms (id TEXT PRIMARY KEY, edits TEXT);
+        INSERT INTO plugin_forms VALUES
+            ('a', '{"fields":{"editedBy":"haneul","revision":2},"name":{"editedBy":"seojun","author":"haneul"}}'),
+            ('b', '{"name":{"editedBy":"haneul2"}}')"#,
+    )
+    .await
+    .unwrap();
+    let edits = AccountPlace::Json { table: "plugin_forms", column: "edits", keys: &["editedBy"] };
+    AccountPlaces::new(vec![edits]).forget(&db, &["haneul".to_string()]).await.unwrap();
+
+    let left = "SELECT json_group_array(json(edits)) FROM plugin_forms ORDER BY id";
+    let expected = json!([
+        {
+            "fields": { "editedBy": "", "revision": 2 },
+            "name": { "editedBy": "seojun", "author": "haneul" },
+        },
+        { "name": { "editedBy": "haneul2" } },
+    ]);
+    assert_eq!(one(&db, left).await, expected);
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Changed {

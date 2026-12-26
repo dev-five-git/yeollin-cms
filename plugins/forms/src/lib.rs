@@ -29,6 +29,7 @@ yeollin_plugin::yeollin_plugin! {
     jobs: [PluginJob::new("erase-responses", keeping::PAUSE, keeping::run)],
     accounts: [
         AccountPlace::column(definition::Column::CreatedBy),
+        AccountPlace::json(definition::Column::Edits, &["editedBy"]),
         AccountPlace::column(models::deletion::Column::DeletedBy),
     ],
 }
