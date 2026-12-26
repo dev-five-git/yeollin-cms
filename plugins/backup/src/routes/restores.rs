@@ -12,7 +12,7 @@ use serde::Serialize;
 use tokio::sync::watch;
 use vespera::Schema;
 use yeollin_plugin::{
-    yeollin_core::{BackupError, BackupWork, RestoreFailure, RestoreStep, SiteBackups},
+    yeollin_core::{BackupError, BackupWork, RestoreFailure, RestoreStep, Room, SiteBackups},
     Authorize, CurrentUser, PluginError, PluginResult, Restart, RestoreNotes, Seal, WidgetText,
 };
 
@@ -25,6 +25,8 @@ const ANSWERS_WITHIN: Duration = Duration::from_secs(20);
 enum Checked {
     Whole,
     Damaged,
+    /// What was there before the last restore has no backup yet.
+    Waits(Option<Room>),
     Failed,
 }
 
@@ -44,7 +46,8 @@ pub struct MissingPlugin {
 #[serde(rename_all = "camelCase")]
 pub struct RestoreOutlook {
     /// `checking` if it takes longer, so ask again. `ready`, or why it is not possible:
-    /// `damaged`, `newer` than the application, or `noRoom`.
+    /// `damaged`, `newer` than the application, `noRoom`, or `waits` as it would delete what
+    /// was there before the last restore, which has no backup yet.
     pub state: String,
     pub room: Option<RoomNeeded>,
     /// Whether nobody can read the secrets in it, as the server has another signing key
@@ -60,6 +63,8 @@ pub struct RestoreOutlook {
     /// The same, if another server has made the backup. Nobody here knows what it has erased
     /// since.
     pub comes_back: Vec<WidgetText>,
+    /// What to do about it if that server is gone
+    pub advice: Vec<WidgetText>,
 }
 
 impl RestoreOutlook {
@@ -73,6 +78,7 @@ impl RestoreOutlook {
             goes_back: vec![],
             stays_erased: vec![],
             comes_back: vec![],
+            advice: vec![],
         }
     }
 }
@@ -90,11 +96,22 @@ pub async fn check_backup(
     current.require_role("admin")?;
     let own = &site.backups;
     let backup = own.find(&id).await.map_err(refuse)?;
-    match checked(&site, &id).await {
+    match checked(&site, &seal, &id).await {
         None => return Ok(Json(RestoreOutlook::only("checking"))),
         Some(Checked::Damaged) => {
             own.note_damaged(&id).await.map_err(refuse)?;
             return Ok(Json(RestoreOutlook::only("damaged")));
+        }
+        Some(Checked::Waits(room)) => {
+            let room = match room {
+                Some(room) => {
+                    let all = own.list().await.map_err(refuse)?;
+                    let record = own.record().await.map_err(refuse)?;
+                    Some(needed(&site, &all, &record, room).await?)
+                }
+                None => None,
+            };
+            return Ok(Json(RestoreOutlook { room, ..RestoreOutlook::only("waits") }));
         }
         Some(Checked::Failed) => return Err(PluginError::internal()),
         Some(Checked::Whole) => {}
@@ -116,6 +133,7 @@ pub async fn check_backup(
     });
     let erased = notes.stays_erased().to_vec();
     let is_from_here = own.is_from_here(&backup).await.map_err(refuse)?;
+    let advice = if is_from_here || erased.is_empty() { vec![] } else { notes.of_another() };
     let (stays_erased, comes_back) = if is_from_here { (erased, vec![]) } else { (vec![], erased) };
     Ok(Json(RestoreOutlook {
         other_key,
@@ -124,15 +142,16 @@ pub async fn check_backup(
         goes_back: notes.goes_back().to_vec(),
         stays_erased,
         comes_back,
+        advice,
         ..RestoreOutlook::only("ready")
     }))
 }
 
 /// Nothing if it takes longer than someone can wait.
-async fn checked(site: &SiteBackups, id: &str) -> Option<Checked> {
+async fn checked(site: &SiteBackups, seal: &Seal, id: &str) -> Option<Checked> {
     let mut answer = {
         let mut checks = CHECKS.lock().unwrap_or_else(PoisonError::into_inner);
-        checks.entry(id.to_string()).or_insert_with(|| begin_check(site, id)).clone()
+        checks.entry(id.to_string()).or_insert_with(|| begin_check(site, seal, id)).clone()
     };
     let found = tokio::time::timeout(ANSWERS_WITHIN, answer.wait_for(Option::is_some)).await.ok()?;
     let found = found.ok().and_then(|found| *found).unwrap_or(Checked::Failed);
@@ -141,11 +160,17 @@ async fn checked(site: &SiteBackups, id: &str) -> Option<Checked> {
     Some(found)
 }
 
-fn begin_check(site: &SiteBackups, id: &str) -> watch::Receiver<Option<Checked>> {
+fn begin_check(site: &SiteBackups, seal: &Seal, id: &str) -> watch::Receiver<Option<Checked>> {
     let (tell, answer) = watch::channel(None);
-    let (backups, id) = (site.backups.clone(), id.to_string());
+    let (site, seal, id) = (site.clone(), seal.clone(), id.to_string());
     tokio::spawn(async move {
-        let found = match backups.check(&id).await {
+        if let Err(error) = site.make_way(Some(&seal)).await {
+            tracing::warn!(%error, "Another restore has to wait");
+            let room = if let BackupError::PreviousWaits(room) = error { room } else { None };
+            tell.send_replace(Some(Checked::Waits(room)));
+            return;
+        }
+        let found = match site.backups.check(&id).await {
             Ok(_) => Checked::Whole,
             Err(BackupError::Damaged(what)) => {
                 tracing::error!(backup = id, what, "A backup is damaged");
@@ -166,6 +191,7 @@ fn begin_check(site: &SiteBackups, id: &str) -> watch::Receiver<Option<Checked>>
 #[vespera::route(post, path = "/{id}", tags = ["backup"])]
 pub async fn restore_backup(
     Extension(site): Extension<SiteBackups>,
+    Extension(seal): Extension<Seal>,
     Extension(restart): Extension<Restart>,
     Extension(current): Extension<CurrentUser>,
     Path(id): Path<String>,
@@ -181,7 +207,7 @@ pub async fn restore_backup(
     note_failure(&site, None).await?;
     let chosen = BackupChosen { id: id.clone() };
     tokio::spawn(async move {
-        match site.plan(&id, Some(current.sub)).await {
+        match site.plan(&id, Some(current.sub), Some(&seal)).await {
             Ok(_) => {
                 restart.ask();
                 // Nothing else may begin before the server is gone.

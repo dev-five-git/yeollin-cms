@@ -2,11 +2,20 @@ import { Alert } from '@/components/common/Alert'
 
 import type { BackupState } from './api'
 import type { BackupText } from './backup-text'
+import { RestoreAlerts } from './RestoreAlerts'
 
 /** What someone has to know or do. Figma: 56:38095, 340:193421, 340:193603, 340:199179,
  * 340:200343, and 340:201851. */
 export function BackupAlerts({
-  data: { backups, failed, failedRestore, folder, lastSuccessAt, work },
+  data: {
+    aftermaths,
+    backups,
+    failed,
+    failedRestore,
+    folder,
+    lastSuccessAt,
+    work,
+  },
   text,
   time,
 }: {
@@ -41,6 +50,11 @@ export function BackupAlerts({
           tone="info"
         />
       )}
+      <RestoreAlerts
+        aftermaths={aftermaths.filter(({ state }) => state !== 'waits')}
+        isApart={folder.isApart}
+        text={text}
+      />
       {failedRestore && (
         <Alert
           description={text.restoreFailed[failedRestore]}
@@ -79,6 +93,11 @@ export function BackupAlerts({
           />
         )
       )}
+      <RestoreAlerts
+        aftermaths={aftermaths.filter(({ state }) => state === 'waits')}
+        isApart={folder.isApart}
+        text={text}
+      />
     </>
   )
 }

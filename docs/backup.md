@@ -72,6 +72,15 @@ Choose *Restore* on the page. It checks the backup first and tells what it means
   come back. The server lists them beside the database. **It only knows its own**, so if another server
   has made the backup, the page says that they may come back.
 - Mails and webhooks that waited at that time are not sent again. Their history says so.
+- **What happened since then stays on record.** The activity log, the list of erased data, and consent
+  that members have withdrawn come over from what the site had. Nobody hears of them again. If that
+  does not work, such as if the database was damaged, the restore goes on, and the page says what is
+  missing and what to do about it.
+
+What the site had until then becomes a backup as soon as the restore is over. **If the disk for backups
+is full or gone, the server tries again every minute**, and nobody can go back to another backup until
+then, as that would delete it. After 30 days it goes, whether it has a backup or not. If nobody can read
+it, there is nothing to wait for. A server that has not taken over a folder yet does not wait either.
 
 If the site does not start with the backup, the server takes everything back and says so on the page.
 
@@ -106,7 +115,7 @@ working directory, and with its environment**: `JWT_SECRET`, `YEOLLIN_STORAGE_DI
 | Command | Purpose |
 |---------|---------|
 | `<app> backup list` | The backups with their IDs. |
-| `<app> backup restore <file or ID>` | What going back to it means. With `--yes` it gets everything ready, and the server goes back to it if it starts again **within a day**. After that the site stays as it is. |
+| `<app> backup restore <file or ID>` | What going back to it means. With `--yes` it gets everything ready, and the server goes back to it if it starts again **within a day**. After that the site stays as it is. It refuses as long as what the site had before the last restore has no backup. |
 | `<app> backup use-folder` | How many backups of another server the folder has, and of when the latest is. With `--yes` this server takes the folder over. |
 
 ### Moving to another server

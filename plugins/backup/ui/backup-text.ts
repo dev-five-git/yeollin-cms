@@ -1,5 +1,5 @@
 import type { Locale } from '@/lib/locale'
-import { asTopic, listed, listedInEnglish } from '@/lib/particles'
+import { asSubject, asTopic, listed, listedInEnglish } from '@/lib/particles'
 import type { RestoreProgress } from '@/lib/restore'
 
 import type { Backup, DownloadReason, RoomNeeded } from './api'
@@ -120,6 +120,28 @@ const TEXT = {
       text: 'All backups are damaged. Make a new one with [Back up now], and check whether the disk of the server is all right.',
       title: 'There is no backup to go back to',
     },
+    aftermath: {
+      gone: {
+        nothingLost:
+          'Nobody can go back to what was there before the restore. All records from after the backup are here.',
+        text: (what: string[]) =>
+          `${asBefore(what)} at the time of the backup, and no 'pre-restore' backup could be made.`,
+        title: 'Records from after the backup are lost',
+        titleOfBackup: "The 'pre-restore' backup could not be made",
+      },
+      kept: {
+        text: (what: string[], day?: string) =>
+          `${asBefore(what)} at the time of the backup. The 'pre-restore' backup still has them, so download it${day ? ` before it is deleted on ${day}` : ''}.`,
+        title: 'Records from after the backup could not be kept',
+      },
+      waits: {
+        lost: (what: string[]) =>
+          `${asBefore(what)} at the time of the backup.`,
+        text: (isApart: boolean, day: string) =>
+          `What was there before the restore is still on the server. ${isApart ? 'Check the disk for backups and its free space.' : 'Check the free space of the server.'} The backup is made by itself once that works, and no other backup can be restored until then. If it cannot be made, this data is deleted after ${day}.`,
+        title: "The 'pre-restore' backup is not made yet",
+      },
+    },
     restore: {
       another: {
         text: (what: string[]) =>
@@ -171,6 +193,12 @@ const TEXT = {
       signIn:
         'Everyone is signed out at the end. Administrators, passwords, and roles are those of the backup too, so sign in again and check them.',
       title: 'Go back to this backup?',
+      waits: {
+        text: (isApart: boolean) =>
+          `Restoring now would delete it. ${isApart ? 'Check the disk for backups and its free space, and try again.' : 'Check the free space of the server, and try again.'}`,
+        title: 'What was there before the last restore has no backup yet',
+        titleOfDialog: 'No backup can be restored now',
+      },
       unable:
         'This server runs on Windows, where the page cannot restore a backup.',
     },
@@ -355,6 +383,28 @@ const TEXT = {
       text: '저장된 백업이 모두 망가졌습니다. [지금 백업]으로 새로 만드세요. 서버의 디스크에 문제가 없는지도 확인하세요.',
       title: '복원할 수 있는 백업이 없습니다',
     },
+    aftermath: {
+      gone: {
+        nothingLost:
+          '복원하기 전으로는 되돌릴 수 없습니다. 기록은 모두 옮겼습니다.',
+        text: (what: string[]) =>
+          `${asSubject(listed(what))} 백업할 때로 돌아갔고, '복원 직전' 백업도 만들지 못했습니다.`,
+        title: '백업한 뒤의 기록을 되살릴 수 없습니다',
+        titleOfBackup: "'복원 직전' 백업을 만들지 못했습니다",
+      },
+      kept: {
+        text: (what: string[], day?: string) =>
+          `${asSubject(listed(what))} 백업할 때로 돌아갔습니다. '복원 직전' 백업에는 남아 있으니, ${day ? `지워지는 ${day} 전에 ` : ''}내려받아 보관하세요.`,
+        title: '백업한 뒤의 기록을 옮기지 못했습니다',
+      },
+      waits: {
+        lost: (what: string[]) =>
+          `${asSubject(listed(what))} 백업할 때로 돌아갔습니다.`,
+        text: (isApart: boolean, day: string) =>
+          `복원하기 전의 데이터는 서버에 남아 있습니다. ${isApart ? '백업 디스크의 연결과 빈 공간을' : '서버의 빈 공간을'} 확인하세요. 해결되면 저절로 만들고, 그 전에는 다른 백업으로 복원할 수 없습니다. 만들지 못한 채 ${asSubject(day)} 지나면 이 데이터를 지웁니다.`,
+        title: "'복원 직전' 백업을 아직 만들지 못했습니다",
+      },
+    },
     restore: {
       another: {
         text: (what: string[]) =>
@@ -406,6 +456,12 @@ const TEXT = {
         '끝나면 모두 로그아웃됩니다. 백업한 뒤에 지운 관리자 계정과 바꾼 비밀번호, 역할도 예전으로 돌아가니, 다시 로그인해서 관리자 계정을 확인하세요.',
       title: '이 백업으로 복원할까요?',
       unable: 'Windows 서버에서는 화면에서 복원할 수 없습니다.',
+      waits: {
+        text: (isApart: boolean) =>
+          `지금 복원하면 그 데이터가 사라집니다. ${isApart ? '백업 디스크의 연결과 빈 공간을' : '서버의 빈 공간을'} 확인한 뒤 다시 하세요.`,
+        title: '앞서 복원하기 전의 데이터를 아직 백업하지 못했습니다',
+        titleOfDialog: '지금은 복원할 수 없습니다',
+      },
     },
     restoreFailed: {
       reading:
@@ -484,4 +540,11 @@ const TEXT = {
 }
 
 export type BackupText = (typeof TEXT)[Locale]
+/** The activity log is as it was, or The activity log and withdrawn consent are as they were */
+function asBefore(what: string[]) {
+  const words = listedInEnglish(what)
+  const begins = words.charAt(0).toUpperCase() + words.slice(1)
+  return `${begins} ${what.length === 1 ? 'is as it was' : 'are as they were'}`
+}
+
 export const backupText = (locale: Locale): BackupText => TEXT[locale]

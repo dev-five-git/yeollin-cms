@@ -292,6 +292,7 @@ export function ModalBody({
     <Box
       ref={body}
       {...{ [BODY]: hasMore ? 'more' : '' }}
+      _focusVisible={{ boxShadow: 'inset 0 0 0 2px $primary' }}
       flex="1"
       // Up to the edges of the dialog, with room for the focus of its controls.
       m="-4px -24px"

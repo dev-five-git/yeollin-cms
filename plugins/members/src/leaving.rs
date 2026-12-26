@@ -44,6 +44,9 @@ pub(crate) struct Leaving {
     pub erase_at: Option<DateTime<FixedOffset>>,
     /// Until when the same person cannot join again.
     pub barred_until: Option<DateTime<FixedOffset>>,
+    /// Whether an administrator did it, but not who.
+    #[serde(default)]
+    pub by_admin: bool,
 }
 
 impl Leaving {
@@ -69,6 +72,7 @@ impl Leaving {
                 let longest = now + LONGEST_BAR;
                 own.ends_at.map_or(longest, |end| end.min(longest))
             }),
+            by_admin: false,
         })
     }
 }
@@ -148,6 +152,7 @@ pub(crate) async fn leave(
     traces: Traces,
     by: Option<(&str, &str)>,
 ) -> PluginResult<()> {
+    let leaving = Leaving { by_admin: leaving.by_admin || by.is_some(), ..leaving };
     let db = transaction.connection();
     let own = accounts::Entity::find_by_id(&member.id).filter(accounts::Column::LeftAt.is_null());
     if own.one(db).await?.is_none() {
@@ -199,6 +204,7 @@ pub(crate) async fn leave(
             password_hash: Set(None),
             left_at: Set(Some(leaving.left_at)),
             left_by: Set(by.map(|(who, _)| who.to_string())),
+            left_by_admin: Set(leaving.by_admin),
             left_reason: Set(by.map(|(_, reason)| reason.to_string())),
             erase_at: Set(Some(erase_at)),
             ..Default::default()

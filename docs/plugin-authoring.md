@@ -129,6 +129,7 @@ collected automatically.
 | `disposals` | no | expression list | Kinds of personal data that go once a period is over. See [Personal data that goes one day](#personal-data-that-goes-one-day). |
 | `jobs` | no | expression list | Work that goes on while the server runs. See [Jobs](#jobs). |
 | `after_restore` | if it erases personal data or sends something | function | Put the data right after someone went back to a backup. See [After a restore](#after-a-restore). |
+| `carries_over` | if it keeps records that nobody may take back | `CarryOver` | Bring them over from what was there before a restore. See [After a restore](#after-a-restore). |
 | `stays_erased` | with `after_restore` | `RestoreNote` | What does not come back then, such as "deleted form responses". |
 | `goes_back` | no | `RestoreNote` | What is as it was then, and what to do about it. |
 | `needs_key` | if it stores secrets | `RestoreNote` | What stops working if the backup is of a server with another `JWT_SECRET`, and what to do about it. |
@@ -1351,6 +1352,34 @@ yeollin_plugin::yeollin_plugin! {
 - It may run twice if the server stops in between, so a record that is gone already is no error.
 - If it fails, the site goes back to what it had before the restore.
 - A plugin that is not in the application at the restore does its part when it is back.
+
+Some records must not go back with the rest, such as who did what, or consent that someone has
+withdrawn. `carries_over` brings them from the database that was there before:
+
+```rust
+use yeollin_plugin::{yeollin_core::Previous, CarryOver, JobContext};
+
+async fn carry_over(context: JobContext, previous: Previous) -> anyhow::Result<()> {
+    let newer = letters::Entity::find().filter(letters::Column::SentAt.gte(previous.since));
+    for letter in newer.all(&previous.db).await? {
+        add_unless_there(&context.db, letter).await?;
+    }
+    Ok(())
+}
+
+// In yeollin_plugin!:
+carries_over: CarryOver::new(40, "sent letters", "보낸 편지", carry_over)
+    .until_checked("Do not send letters again before you have checked.", "확인하기 전에는 편지를 다시 보내지 마세요."),
+```
+
+- **Only bring what must not be taken back.** People choose a backup because they want the rest as it
+  was.
+- It runs before `after_restore`, or after that of every plugin with `.after_erasing()`.
+- It may run twice, so add nothing that is there already.
+- If it fails, the restore goes on. The page names what is missing, with `until_checked` if there is a
+  backup of it, or `if_gone` if there is not. `of_another` is for the question before a restore, as
+  records of another server cannot come over.
+- `previous.is_from_here` is `false` if another server has made the backup.
 
 `stays_erased`, `goes_back`, and `needs_key` are for the page that asks before a restore. A small first
 number puts what is about visitors before the rest. `stays_erased` is part of a sentence, and the others

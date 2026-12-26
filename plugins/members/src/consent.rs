@@ -10,12 +10,17 @@ use chrono::Utc;
 use policies::{policy_outlines, VersionOutline};
 use sea_orm::{
     sea_query::{OnConflict, Query},
-    ColumnTrait, ConnectionTrait, DatabaseConnection, EntityTrait, PaginatorTrait, QueryFilter,
-    QueryOrder, QuerySelect, Set,
+    ActiveModelTrait, ActiveValue::NotSet, ColumnTrait, ConnectionTrait, DatabaseConnection,
+    EntityTrait, IntoActiveModel, PaginatorTrait, QueryFilter, QueryOrder, QuerySelect, Set,
+    TransactionTrait,
 };
 use serde::{Deserialize, Serialize};
 use vespera::Schema;
-use yeollin_plugin::{names::Names, yeollin_core::Images, EventBus, PluginResult};
+use yeollin_plugin::{
+    names::Names,
+    yeollin_core::{Images, Previous},
+    EventBus, JobContext, PluginResult,
+};
 
 use crate::{
     models::{accounts, consents, documents, quiet_versions},
@@ -247,6 +252,43 @@ pub(crate) async fn store(
         .await?;
     }
     Ok(())
+}
+
+/// A backup brings back consent that members have withdrawn since. Whoever agreed again after that
+/// has it already. What people have agreed to since stays behind, as they can do that again.
+pub(crate) async fn carry_over(context: JobContext, previous: Previous) -> anyhow::Result<()> {
+    let said = consents::Entity::find()
+        .filter(consents::Column::DecidedAt.gte(previous.since))
+        .order_by_asc(consents::Column::Id)
+        .all(&previous.db)
+        .await?;
+    let mut latest = HashMap::new();
+    for row in said {
+        latest.insert((row.member_id.clone(), row.kind_id.clone()), row);
+    }
+    let mut withdrawn: Vec<_> =
+        latest.into_values().filter(|row| row.decision == WITHDRAWN).collect();
+    withdrawn.sort_by_key(|row| row.id);
+    let transaction = context.db.begin().await?;
+    for row in withdrawn {
+        let is_member = accounts::Entity::find_by_id(&row.member_id).count(&transaction).await? > 0;
+        let own = consents::Entity::find()
+            .filter(consents::Column::MemberId.eq(&row.member_id))
+            .filter(consents::Column::KindId.eq(&row.kind_id))
+            .order_by_desc(consents::Column::Id)
+            .one(&transaction)
+            .await?;
+        // The server may have begun with this before.
+        let is_there = own.is_some_and(|own| {
+            own.decision == WITHDRAWN && own.decided_at == row.decided_at
+        });
+        if is_member && !is_there {
+            let mut row = row.into_active_model().reset_all();
+            row.id = NotSet;
+            consents::Entity::insert(row).exec_without_returning(&transaction).await?;
+        }
+    }
+    Ok(transaction.commit().await?)
 }
 
 /// How many are members now.

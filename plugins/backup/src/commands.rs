@@ -93,7 +93,7 @@ pub(crate) async fn restore(context: BackupsContext) -> anyhow::Result<()> {
         println!("Nothing has changed yet. Add --yes to go back to this backup.");
         return Ok(());
     }
-    site.plan(&backup.id, None).await.map_err(|error| explain(error, backups))?;
+    site.plan(&backup.id, None, seal.as_ref()).await.map_err(|error| explain(error, backups))?;
     println!("Everything is ready. Start the server again within a day, and it goes back to this backup. After that the site stays as it is.");
     if is_of_another {
         println!("Look whether everything is there, and run `backup use-folder` after that. Until then this server makes no backups.");
@@ -112,7 +112,7 @@ fn warnings(
 ) -> Vec<String> {
     let mut warnings = vec!["Everything that the site has now is replaced, and everyone has to sign in again. Administrators, their passwords, and their roles are those of the backup.".to_string()];
     if !is_from_here {
-        warnings.push("Another server has made this backup. Nobody knows here what was erased there after it, and that comes back. If that server still works, make a new backup there right before you move, and bring that one.".to_string());
+        warnings.push("Another server has made this backup. Nobody knows here what was erased there after it, and that comes back, as does consent that members have withdrawn. If that server still works, make a new backup there right before you move, and bring that one.".to_string());
     }
     match seal {
         Some(seal) if backup.has_key_of(seal) => {}
@@ -134,6 +134,13 @@ fn explain(error: BackupError, backups: &Backups) -> anyhow::Error {
         BackupError::FolderOfAnother => format!("{folder} has the backups of another server. If that one is gone, run `backup use-folder`"),
         BackupError::Newer => "a newer version of the application has made it. Upgrade this server, start it once, and try again".to_string(),
         BackupError::NoRoom(room) => format!("there is not enough room: {} MB are free, and {} MB are needed", room.free / MB, room.needed.div_ceil(MB)),
+        BackupError::PreviousWaits(room) => {
+            let why = match room {
+                Some(room) => format!("There is not enough room: {} MB are free, and {} MB are needed.", room.free / MB, room.needed.div_ceil(MB)),
+                None => format!("Make sure that {folder} is there and has room, and that JWT_SECRET is set."),
+            };
+            format!("what the site had before the last restore has no backup yet, and this would delete it. {why}")
+        }
         BackupError::Unknown => "there is no such file, and no backup with this ID".to_string(),
         _ => return error.into(),
     };

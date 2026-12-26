@@ -126,6 +126,7 @@ pub(crate) async fn erase_one(
         left_at,
         erase_at: None,
         barred_until: None,
+        by_admin: member.left_by_admin,
     };
     erase(transaction, mailer, &member.id, leaving).await?;
     Ok(true)

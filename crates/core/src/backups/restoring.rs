@@ -12,16 +12,18 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use sea_orm::{Database, DatabaseConnection};
+use sea_orm::{Database, DatabaseConnection, DbErr};
 use serde::{Deserialize, Serialize};
 
 use super::{
-    copy_database, entries, in_background, link_or_copy, migration_versions, Backup, BackupError,
-    BackupKind, Backups, RestoreStep, Unnamed, DATABASE, FILES, OBJECTS, PROBE, PROBE_PLACE,
+    check_open, copy_database, entries, in_background, link_or_copy, migration_versions, Backup,
+    BackupError, BackupKind, Backups, PreviousState, RestoreStep, Unnamed, DATABASE, FILES, OBJECTS,
+    PROBE, PROBE_PLACE,
 };
-use crate::{random_id, write_down_erasures, Seal};
+use crate::{random_id, Seal};
 
 const PLAN: &str = "restore.json";
+const LOCK: &str = "restore.lock";
 const FOLDER: &str = "restore";
 const NEXT: &str = "next";
 const PREVIOUS: &str = "previous";
@@ -42,6 +44,8 @@ enum Stage {
     Trying,
     /// The server works with the backup. What was there before is not a backup yet.
     Done,
+    /// The same, but nobody can read what was there before.
+    Lost,
 }
 
 /// What someone has asked for, for as long as it is not over.
@@ -54,6 +58,9 @@ pub struct Restore {
     /// Username of the administrator, or nobody for a command on the server.
     pub asked_by: Option<String>,
     pub asked_at: chrono::DateTime<chrono::Utc>,
+    /// Whether this server has made the backup.
+    #[serde(default)]
+    pub is_from_here: bool,
     stage: Stage,
     tries: u32,
 }
@@ -74,7 +81,7 @@ pub enum Begun {
     /// It could not start with the backup, so everything is as it was.
     Undone(Restore),
     /// It works with the backup already. Call [`SiteBackups::keep_previous`].
-    Settled(Restore),
+    Settled,
 }
 
 /// What a site has, and the backups that can take its place.
@@ -106,9 +113,16 @@ impl SiteBackups {
         self.backups.make(db, seal, kind).await
     }
 
-    /// Get everything ready. The backup is used once the server starts again.
-    pub async fn plan(&self, id: &str, asked_by: Option<String>) -> Result<Restore, BackupError> {
+    /// Get everything ready. The backup is used once the server starts again. The seal is of no
+    /// use unless something of the last restore still has to become a backup.
+    pub async fn plan(
+        &self,
+        id: &str,
+        asked_by: Option<String>,
+        seal: Option<&Seal>,
+    ) -> Result<Restore, BackupError> {
         self.backups.reach(RestoreStep::Checking);
+        self.make_way(seal).await?;
         // It reads everything once, and puts everything somewhere else after that.
         self.backups.expect_work(self.backups.find(id).await?.size() * 2);
         let backup = self.backups.check(id).await?;
@@ -124,6 +138,7 @@ impl SiteBackups {
             since: backup.made_at,
             asked_by,
             asked_at: chrono::Utc::now(),
+            is_from_here: self.backups.is_from_here(&backup).await?,
             stage: Stage::Ready,
             tries: 0,
         };
@@ -150,8 +165,8 @@ impl SiteBackups {
             let Some(mut restore) = own.read()? else {
                 return Ok(Begun::Nothing);
             };
-            if restore.stage == Stage::Done {
-                return Ok(Begun::Settled(restore));
+            if matches!(restore.stage, Stage::Done | Stage::Lost) {
+                return Ok(Begun::Settled);
             }
             if restore.tries >= TRIES {
                 own.step_back()?;
@@ -187,14 +202,10 @@ impl SiteBackups {
         self.clear()
     }
 
-    /// Whatever was erased in the last minute before the server stopped is only in the
-    /// database that was there before. Everyone would be back who is in there.
-    pub async fn write_down_erasures(&self) -> Result<usize, BackupError> {
+    /// The database that was there before. Close it before anything else happens to it.
+    pub async fn open_previous(&self) -> Result<DatabaseConnection, DbErr> {
         let previous = format!("sqlite://{}?mode=rw", self.beside(PREVIOUS).display());
-        let db = Database::connect(previous).await?;
-        let written = write_down_erasures(&db, &self.backups.storage).await;
-        db.close().await?;
-        Ok(written?)
+        Database::connect(previous).await
     }
 
     /// The server works with the backup, so there is no way back from now on.
@@ -211,13 +222,121 @@ impl SiteBackups {
         in_background(move || own.step_back()).await
     }
 
-    /// Make a backup of what was there before, in case someone has chosen the wrong one. The
-    /// restore is over then.
-    pub async fn keep_previous(
-        &self,
-        restore: &Restore,
-        seal: &Seal,
-    ) -> Result<Backup, BackupError> {
+    /// Make a backup of what was there before the last restore, in case someone has chosen the
+    /// wrong one. Nothing if there is nothing left to do. If it fails, try again later: the disk
+    /// for backups may come back, or someone may make room.
+    pub async fn keep_previous(&self, seal: &Seal) -> Result<Option<Backup>, BackupError> {
+        let _alone = self.lock().await?;
+        let kept = self.try_to_keep(seal).await;
+        if kept.is_err() {
+            self.backups.note(|record| record.previous_is(PreviousState::Waits)).await?;
+        }
+        kept
+    }
+
+    async fn try_to_keep(&self, seal: &Seal) -> Result<Option<Backup>, BackupError> {
+        let Some(restore) = self.waiting().await? else { return Ok(None) };
+        let room = self.backups.room_to_keep(&self.beside(PREVIOUS), &self.files(PREVIOUS)).await?;
+        if !room.is_enough() {
+            return Err(BackupError::NoRoom(room));
+        }
+        match self.keep(&restore, seal).await {
+            Ok(backup) => {
+                let id = backup.id.clone();
+                self.backups.note(|record| record.previous_is(PreviousState::Backup(id))).await?;
+                Ok(Some(backup))
+            }
+            Err(error) if self.can_read_previous().await => Err(error),
+            Err(error) => {
+                tracing::error!(%error, "Nobody can read what was there before the restore");
+                let lost = Restore { stage: Stage::Lost, ..restore };
+                let own = self.clone();
+                in_background(move || own.write(&lost)).await?;
+                self.backups.note(|record| record.previous_is(PreviousState::Unreadable)).await?;
+                Ok(None)
+            }
+        }
+    }
+
+    /// Whether what was there before the last restore still has to become a backup.
+    pub async fn has_waiting(&self) -> Result<bool, BackupError> {
+        Ok(self.waiting().await?.is_some())
+    }
+
+    /// Delete what was there before the last restore. It has everyone's data, so it must not
+    /// stay longer than a backup does.
+    pub async fn forget_previous(&self) -> Result<(), BackupError> {
+        let _alone = self.lock().await?;
+        let own = self.clone();
+        let forgot = in_background(move || {
+            let is_over = |own: &Restore| matches!(own.stage, Stage::Done | Stage::Lost);
+            let found = own.read()?.is_some_and(|restore| is_over(&restore));
+            if found {
+                own.clear()?;
+            }
+            Ok(found)
+        });
+        if forgot.await? {
+            self.backups
+                .note(|record| record.aftermaths.retain(|own| !own.is_open()))
+                .await?;
+        }
+        Ok(())
+    }
+
+    async fn waiting(&self) -> Result<Option<Restore>, BackupError> {
+        let own = self.clone();
+        in_background(move || Ok(own.read()?.filter(|own| own.stage == Stage::Done))).await
+    }
+
+    /// Another restore puts what is there now where that of the last one still is.
+    pub async fn make_way(&self, seal: Option<&Seal>) -> Result<(), BackupError> {
+        if !self.has_waiting().await? {
+            return Ok(());
+        }
+        let Some(seal) = seal else { return Err(BackupError::PreviousWaits(None)) };
+        match self.keep_previous(seal).await {
+            Ok(_) => Ok(()),
+            // Someone sets this server up instead of one that broke, and may choose again.
+            Err(BackupError::FolderOfAnother) => Ok(()),
+            Err(BackupError::NoRoom(room)) => Err(BackupError::PreviousWaits(Some(room))),
+            Err(error) => {
+                tracing::error!(%error, "Could not keep what was there before the last restore");
+                Err(BackupError::PreviousWaits(None))
+            }
+        }
+    }
+
+    /// A command may work at the same time as the server.
+    async fn lock(&self) -> Result<fs::File, BackupError> {
+        let path = self.backups.storage.root().join(LOCK);
+        in_background(move || {
+            let file = fs::File::options().create(true).append(true).open(path)?;
+            file.lock()?;
+            Ok(file)
+        })
+        .await
+    }
+
+    /// Whether another try can work. A disk that is full or gone says nothing about the data.
+    async fn can_read_previous(&self) -> bool {
+        let checked = async {
+            // Not only for reading, as it may have been cut off in the middle of a change.
+            let db = self.open_previous().await?;
+            let checked = check_open(&db).await;
+            db.close().await?;
+            checked
+        };
+        match checked.await {
+            Ok(()) => true,
+            Err(error) => {
+                tracing::warn!(%error, "The database from before the restore is damaged");
+                false
+            }
+        }
+    }
+
+    async fn keep(&self, restore: &Restore, seal: &Seal) -> Result<Backup, BackupError> {
         let own = Unnamed {
             id: random_id(),
             kind: BackupKind::BeforeRestore,
@@ -235,8 +354,7 @@ impl SiteBackups {
         let files = self.files(PREVIOUS);
         self.backups.bring_files(&files, own).await?;
         // It may have been cut off in the middle of a change, which only SQLite can tell.
-        let previous = format!("sqlite://{}?mode=rw", self.beside(PREVIOUS).display());
-        let db = Database::connect(previous).await?;
+        let db = self.open_previous().await?;
         let copied = copy_database(&db, &self.backups.unfinished(own).join(DATABASE)).await;
         let versions = migration_versions(&db).await;
         db.close().await?;
@@ -520,6 +638,7 @@ mod tests {
                 .map(|entry| entry.file_name().to_string_lossy().into_owned());
             names
                 .filter(|name| name.contains("restore") || name.contains("db.sqlite."))
+                .filter(|name| name != LOCK)
                 .collect()
         }
     }
@@ -544,7 +663,7 @@ mod tests {
         let own = &site.restoring;
         assert_eq!(own.begin().await.unwrap(), Begun::Nothing);
         let planned = own
-            .plan(&site.backup, Some("kimsky".to_string()))
+            .plan(&site.backup, Some("kimsky".to_string()), None)
             .await
             .unwrap();
         assert_eq!(
@@ -561,10 +680,11 @@ mod tests {
             (&planned.backup, &planned.asked_by)
         );
         assert_eq!(site.has().await, old());
-        let restore = own.settle(restore).await.unwrap();
+        own.settle(restore).await.unwrap();
         // It stops before it has kept the rest.
-        assert_eq!(own.begin().await.unwrap(), Begun::Settled(restore.clone()));
-        let kept = own.keep_previous(&restore, &Seal::new(KEY)).await.unwrap();
+        assert_eq!(own.begin().await.unwrap(), Begun::Settled);
+        let kept = own.keep_previous(&Seal::new(KEY)).await.unwrap().unwrap();
+        assert_eq!(own.keep_previous(&Seal::new(KEY)).await.unwrap(), None, "only once");
         assert_eq!(
             (kept.kind, kept.made_at),
             (BackupKind::BeforeRestore, planned.asked_at)
@@ -575,7 +695,7 @@ mod tests {
         own.backups.check(&site.backup).await.unwrap();
         site.write("written after that").await;
         own.backups.check(&site.backup).await.unwrap();
-        own.plan(&kept.id, None).await.unwrap();
+        own.plan(&kept.id, None, None).await.unwrap();
         own.begin().await.unwrap();
         assert_eq!(site.has().await, new());
     }
@@ -592,7 +712,7 @@ mod tests {
         let own = &site.restoring;
         let journal = with_suffix(&own.database, "-journal");
         fs::write(&journal, "").unwrap();
-        let mut restore = own.plan(&site.backup, None).await.unwrap();
+        let mut restore = own.plan(&site.backup, None, None).await.unwrap();
         restore.stage = Stage::Trying;
         restore.tries = if works { 1 } else { TRIES };
         own.write(&restore).unwrap();
@@ -642,7 +762,7 @@ mod tests {
     ) {
         let site = Site::new().await;
         let own = &site.restoring;
-        let mut restore = own.plan(&site.backup, None).await.unwrap();
+        let mut restore = own.plan(&site.backup, None, None).await.unwrap();
         restore.asked_at -= chrono::Duration::hours(hours);
         restore.stage = stage;
         own.write(&restore).unwrap();
@@ -699,16 +819,94 @@ mod tests {
 
         own.backups.delete(&first.id).await.unwrap();
         own.backups.check(&second.id).await.unwrap();
-        own.plan(&site.backup, None).await.unwrap();
+        own.plan(&site.backup, None, None).await.unwrap();
         let Begun::Restored(restore) = own.begin().await.unwrap() else {
             panic!("not restored")
         };
         assert_eq!(site.has().await, old());
-        let kept = own.keep_previous(&restore, &seal).await.unwrap();
+        own.settle(restore).await.unwrap();
+        let kept = own.keep_previous(&seal).await.unwrap().unwrap();
         own.backups.check(&kept.id).await.unwrap();
-        own.plan(&kept.id, None).await.unwrap();
+        own.plan(&kept.id, None, None).await.unwrap();
         own.begin().await.unwrap();
         assert_eq!(site.has().await, new());
+    }
+
+    /// The disk for backups is gone, and someone wants another backup before it is back.
+    #[tokio::test]
+    async fn what_was_there_before_waits_for_its_backup() {
+        let folder = tempfile::tempdir().unwrap();
+        let (disk, away) = (folder.path().join("disk"), folder.path().join("away"));
+        let site = Site::with(Some(disk.clone())).await;
+        let own = &site.restoring;
+        let seal = Seal::new(KEY);
+        let restore = own.plan(&site.backup, None, None).await.unwrap();
+        assert!(restore.is_from_here);
+        own.begin().await.unwrap();
+        own.settle(restore).await.unwrap();
+        own.backups.note(|record| record.has_restored("x", vec![])).await.unwrap();
+
+        fs::rename(&disk, &away).unwrap();
+        fs::create_dir(&disk).unwrap();
+        for _ in 0..2 {
+            let kept = own.keep_previous(&seal).await;
+            assert!(matches!(kept, Err(BackupError::FolderMissing)), "{kept:?}");
+        }
+        assert!(own.has_waiting().await.unwrap());
+        let record = own.backups.record().await.unwrap();
+        assert_eq!(record.aftermaths[0].previous, PreviousState::Waits);
+        let planned = own.plan(&site.backup, None, Some(&seal)).await;
+        assert!(matches!(planned, Err(BackupError::PreviousWaits(None))), "{planned:?}");
+        assert!(own.has_waiting().await.unwrap(), "it is still there");
+
+        fs::remove_dir(&disk).unwrap();
+        fs::rename(&away, &disk).unwrap();
+        // Another restore makes the backup first.
+        own.plan(&site.backup, None, Some(&seal)).await.unwrap();
+        let all = own.backups.list().await.unwrap();
+        let kept = all.iter().find(|own| own.kind == BackupKind::BeforeRestore).unwrap();
+        let record = own.backups.record().await.unwrap();
+        assert_eq!(record.aftermaths[0].previous, PreviousState::Backup(kept.id.clone()));
+        own.plan(&kept.id, None, Some(&seal)).await.unwrap();
+        own.begin().await.unwrap();
+        assert_eq!(site.has().await, new());
+    }
+
+    /// People go back to a backup because their database is damaged.
+    #[tokio::test]
+    async fn damaged_data_does_not_wait() {
+        let site = Site::new().await;
+        let own = &site.restoring;
+        let seal = Seal::new(KEY);
+        let restore = own.plan(&site.backup, None, None).await.unwrap();
+        fs::write(&own.database, "not a database, whatever it was before").unwrap();
+        own.begin().await.unwrap();
+        own.settle(restore).await.unwrap();
+        own.backups.note(|record| record.has_restored("x", vec![])).await.unwrap();
+        assert_eq!(own.keep_previous(&seal).await.unwrap(), None);
+        let record = own.backups.record().await.unwrap();
+        assert_eq!(record.aftermaths[0].previous, PreviousState::Unreadable);
+        assert!(!own.has_waiting().await.unwrap());
+        assert_eq!(own.begin().await.unwrap(), Begun::Settled);
+
+        own.plan(&site.backup, None, Some(&seal)).await.unwrap();
+        own.begin().await.unwrap();
+        assert_eq!(site.has().await, old());
+    }
+
+    #[tokio::test]
+    async fn what_was_there_before_does_not_stay_forever() {
+        let site = Site::new().await;
+        let own = &site.restoring;
+        let restore = own.plan(&site.backup, None, None).await.unwrap();
+        own.forget_previous().await.unwrap();
+        assert!(matches!(own.begin().await.unwrap(), Begun::Restored(_)), "nothing is over yet");
+        own.settle(restore).await.unwrap();
+        own.backups.note(|record| record.has_restored("x", vec![])).await.unwrap();
+        own.forget_previous().await.unwrap();
+        assert_eq!(site.leftovers(), [""; 0]);
+        assert_eq!(own.backups.record().await.unwrap().aftermaths, []);
+        assert_eq!(site.has().await, old());
     }
 
     #[tokio::test]
@@ -717,7 +915,7 @@ mod tests {
         let own = &site.restoring;
         let database = own.backups.folder().join(&site.backup).join(DATABASE);
         fs::write(database, "not a database").unwrap();
-        let planned = own.plan(&site.backup, None).await;
+        let planned = own.plan(&site.backup, None, None).await;
         assert!(
             matches!(planned, Err(BackupError::Damaged(_))),
             "{planned:?}"

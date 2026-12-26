@@ -4,6 +4,7 @@
 
 mod account_places;
 mod backups;
+mod carrying;
 mod contact;
 mod content;
 mod content_collections;
@@ -35,6 +36,7 @@ mod trash;
 
 pub use account_places::*;
 pub use backups::*;
+pub use carrying::*;
 pub use contact::*;
 pub use content::*;
 pub use content_collections::*;

@@ -53,6 +53,36 @@ pub enum RestoreFailure {
     Starting,
 }
 
+/// What became of the data that a site had before a restore.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", tag = "as", content = "id")]
+pub enum PreviousState {
+    /// The server is about to make a backup of it.
+    New,
+    /// That did not work, and the server tries again.
+    Waits,
+    /// Nobody can read it, so there will be no backup.
+    Unreadable,
+    Backup(String),
+}
+
+/// What people should know after a restore.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Aftermath {
+    pub at: DateTime<Utc>,
+    pub previous: PreviousState,
+    /// Plugins whose newer records could not be brought over.
+    pub lost: Vec<String>,
+}
+
+impl Aftermath {
+    /// Whether there can still be a backup of what was there before.
+    pub fn is_open(&self) -> bool {
+        matches!(self.previous, PreviousState::New | PreviousState::Waits)
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct BackupRecord {
@@ -73,6 +103,8 @@ pub struct BackupRecord {
     pub is_apart: bool,
     /// The latest restore, if it did not work.
     pub restore: Option<(DateTime<Utc>, RestoreFailure)>,
+    /// Of restores, the latest last.
+    pub aftermaths: Vec<Aftermath>,
     /// The migrations that the application has had when it last started.
     pub versions: BTreeMap<String, i64>,
 }
@@ -87,6 +119,24 @@ impl BackupRecord {
     pub fn has_failed(&mut self, failure: BackupFailure) {
         self.failures = self.failures.saturating_add(1);
         self.failure = Some(failure);
+    }
+
+    /// The site has gone back to a backup. If someone has changed their mind that way, it has
+    /// everything again that was lost then.
+    pub fn has_restored(&mut self, backup: &str, lost: Vec<String>) {
+        self.aftermaths.retain(|own| match &own.previous {
+            PreviousState::New | PreviousState::Waits => false,
+            PreviousState::Unreadable => true,
+            PreviousState::Backup(id) => id != backup,
+        });
+        self.aftermaths.push(Aftermath { at: Utc::now(), previous: PreviousState::New, lost });
+    }
+
+    /// What has become of the data from before the latest restore.
+    pub(super) fn previous_is(&mut self, previous: PreviousState) {
+        if let Some(own) = self.aftermaths.iter_mut().find(|own| own.is_open()) {
+            own.previous = previous;
+        }
     }
 }
 

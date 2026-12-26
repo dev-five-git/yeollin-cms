@@ -78,6 +78,7 @@ export const demo: PluginDemo = (server) => {
   const state = (): BackupState => {
     let newer = 0
     return {
+      aftermaths: [],
       backups: backups.map((backup) => {
         const at = Date.parse(backup.madeAt)
         const counts =
@@ -155,6 +156,7 @@ export const demo: PluginDemo = (server) => {
       if (part === 'restores' && action === 'check') {
         return new Promise((answer) => {
           const outlook = {
+            advice: [],
             comesBack: [],
             goesBack: told(GOES_BACK),
             missingPlugins: [],

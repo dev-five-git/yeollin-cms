@@ -301,6 +301,7 @@ export function Backups() {
       {open?.name === 'restore' && (
         <RestoreDialog
           backup={open.backup}
+          isApart={data?.folder.isApart ?? false}
           onBegun={() => setOpen({ backup: open.backup, name: 'restoring' })}
           onClose={() => {
             close()

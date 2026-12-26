@@ -282,6 +282,7 @@ export const demo: PluginDemo = (server) => {
         own.left = {
           at: now(),
           by: DEMO_USER,
+          byAdmin: true,
           reason: body.reason as string,
         }
       } else {

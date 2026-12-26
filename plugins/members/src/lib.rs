@@ -26,7 +26,7 @@ mod visits;
 mod widgets;
 
 use sea_orm::{DatabaseConnection, EntityTrait, PaginatorTrait, Set};
-use yeollin_plugin::{yeollin_core::random_id, AccountPlace, PluginJob, RestoreNote};
+use yeollin_plugin::{yeollin_core::random_id, AccountPlace, CarryOver, PluginJob, RestoreNote};
 
 pub(crate) const PLUGIN_NAME: &str = "members";
 
@@ -73,6 +73,24 @@ yeollin_plugin::yeollin_plugin! {
         PluginJob::new("forget people who did not join", importing::PAUSE, visits::tidy),
     ],
     after_restore: erasing::end_again,
+    carries_over: CarryOver::new(
+        30,
+        "withdrawn consent",
+        "회원이 거둔 동의",
+        consent::carry_over,
+    )
+    .until_checked(
+        "Do not send advertising before you have checked who withdrew consent.",
+        "옮기지 못한 동의를 확인하기 전에는 광고를 보내지 마세요.",
+    )
+    .if_gone(
+        "Ask for consent again before you send advertising.",
+        "광고를 보내기 전에 동의를 다시 받으세요.",
+    )
+    .of_another(
+        "If not, members who withdrew consent may be back to having given it, so ask for consent again before you send advertising.",
+        "그럴 수 없으면 회원이 거둔 동의도 '동의'로 돌아갈 수 있으니, 광고를 보내기 전에 동의를 다시 받으세요.",
+    ),
     stays_erased: RestoreNote::new(10, "members who left or were erased", "탈퇴하거나 파기한 회원"),
     goes_back: RestoreNote::new(
         10,

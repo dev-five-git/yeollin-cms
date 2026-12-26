@@ -58,6 +58,22 @@ impl Backups {
         .await
     }
 
+    /// For a backup of what is not the site anymore, but still on its disk.
+    pub(super) async fn room_to_keep(
+        &self,
+        database: &Path,
+        files: &Path,
+    ) -> Result<Room, BackupError> {
+        self.claim().await?;
+        let latest = self.list().await?.into_iter().next();
+        let (own, database, files) = (self.clone(), database.to_path_buf(), files.to_path_buf());
+        in_background(move || {
+            let files = own.new_files(&files, latest.as_ref())?;
+            own.room_for(size_of(&database)? + files)
+        })
+        .await
+    }
+
     /// For the site to go back to a backup, and for keeping what was there before.
     pub async fn room_to_restore(
         &self,

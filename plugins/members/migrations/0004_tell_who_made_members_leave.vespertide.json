@@ -1,0 +1,21 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/migration.schema.json",
+  "actions": [
+    {
+      "column": {
+        "comment": "Whether an administrator did it. Nobody knows who after someone went back to a backup",
+        "default": false,
+        "name": "left_by_admin",
+        "nullable": false,
+        "type": "boolean"
+      },
+      "fill_with": null,
+      "table": "accounts",
+      "type": "add_column"
+    }
+  ],
+  "comment": "tell who made members leave",
+  "created_at": "2026-12-26T12:26:38Z",
+  "id": "f552eb04-d4db-4073-bf32-9b7dff72d4a5",
+  "version": 4
+}

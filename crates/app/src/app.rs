@@ -23,12 +23,12 @@ use std::{path::PathBuf, sync::Arc};
 use vespera::Schema;
 use yeollin_auth::{auth_middleware, AuthConfig, AuthState, SessionUnavailable};
 use yeollin_core::{
-    address_taken_by, erasures_since, finish_restore, left_to_restore, migration_versions, note_restore, read_erasures, write_down_erasures, AccountPlaces, BackupPlugin, BackupWork, Backups, Begun, Restore, RestoreFailure, SiteBackups, build_menu, compile_route_manifest, start_erasure_list, start_request_expiry, start_trash_expiry, ContentCollections, EventBus, ExportEnvelope, Images, MenuConfig, PluginInfo,
+    address_taken_by, erasures_since, finish_restore, left_to_restore, migration_versions, note_restore, read_erasures, write_down_erasures, AccountPlaces, Previous, BackupPlugin, BackupWork, Backups, Begun, Restore, RestoreFailure, SiteBackups, build_menu, compile_route_manifest, start_erasure_list, start_request_expiry, start_trash_expiry, ContentCollections, EventBus, ExportEnvelope, Images, MenuConfig, PluginInfo,
     MenuGroup, RouteAccess, RouteEntry, RouteSource, RuntimeStorage, Seal, SettingsRegistration, SettingsStore,
     SubscriberRegistration, EXPORT_ENV_VAR, EXPORT_SCHEMA_VERSION, TEMPLATE_PAGES,
 };
 use yeollin_plugin::{
-    AdminPages, AfterRestore, BackupsContext, ClientIp, CommandContext, DisposalKinds, JobContext, MailTemplates, Mailer, NameTables, PluginCommand, PluginJob, PluginMetadata, RedirectResolver, Restart, RestoreNotes, ShortcutRegistry, Trash, TrashKind,
+    AdminPages, AfterRestore, BackupsContext, CarryOver, ClientIp, CommandContext, DisposalKinds, JobContext, MailTemplates, Mailer, NameTables, PluginCommand, PluginJob, PluginMetadata, RedirectResolver, Restart, RestoreNotes, ShortcutRegistry, Trash, TrashKind,
     TrashKinds, TrustedProxies, Visitors, WidgetRegistry, WidgetText,
 };
 
@@ -100,6 +100,7 @@ pub struct YeollinApp {
     seal: Seal,
     /// What plugins do after someone went back to a backup.
     after_restore: Vec<(&'static str, AfterRestore)>,
+    carries_over: Vec<(&'static str, CarryOver)>,
     restart: Restart,
     disposals: DisposalKinds,
 }
@@ -196,15 +197,15 @@ impl YeollinApp {
             tasks.extend(jobs.map(|(plugin, job)| job.start(plugin, context.clone())));
         }
         if let Some(own) = restoring {
-            let previous = match begun {
-                Begun::Restored(restore) | Begun::Settled(restore) => Some(restore),
-                Begun::Nothing | Begun::Undone(_) => None,
+            let has_previous = match begun {
+                Begun::Restored(_) | Begun::Settled => true,
+                Begun::Nothing | Begun::Undone(_) => false,
             };
             // Nobody else begins with a backup before that is over.
             let working = own.backups.begin(BackupWork::Making);
             let seal = self.seal.clone();
             tasks.push(tokio::spawn(async move {
-                tidy_backups(own, previous, seal).await;
+                tidy_backups(own, has_previous, seal).await;
                 drop(working);
             }));
         }
@@ -333,21 +334,63 @@ impl YeollinApp {
         };
         if let (Some(own), Begun::Restored(restore)) = (restoring, begun) {
             tracing::info!(backup = restore.backup, "The site has gone back to a backup");
-            // The database may have been damaged, which is why someone went back.
-            if let Err(error) = own.write_down_erasures().await {
-                tracing::error!(%error, "Could not read what was erased right before the restore");
-            }
             note_restore(&context.db, restore).await?;
-        }
-        self.finish_restores(&context).await?;
-        if let (Some(own), Begun::Restored(restore)) = (restoring, begun) {
+            // The database may have been damaged, which is why someone went back.
+            let previous = self.open_previous(own, restore).await;
+            let mut lost = self.carry_over(&context, previous.as_ref(), false).await;
+            self.finish_restores(&context).await?;
+            lost.extend(self.carry_over(&context, previous.as_ref(), true).await);
+            if let Some(previous) = previous {
+                previous.db.close().await?;
+            }
+            let backup = restore.backup.clone();
+            own.backups.note(move |record| record.has_restored(&backup, lost)).await?;
             own.settle(restore.clone()).await?;
+        } else {
+            self.finish_restores(&context).await?;
         }
         if let Some(own) = restoring {
             let versions = migration_versions(&context.db).await?;
             own.backups.note(|record| record.versions = versions).await?;
         }
         Ok(Some(context))
+    }
+
+    /// What was erased in the last minute before the server stopped is only in there, and
+    /// everyone would be back otherwise.
+    async fn open_previous(&self, own: &SiteBackups, restore: &Restore) -> Option<Previous> {
+        let db = match own.open_previous().await {
+            Ok(db) => db,
+            Err(error) => {
+                tracing::error!(%error, "Could not open what was there before the restore");
+                return None;
+            }
+        };
+        if let Err(error) = write_down_erasures(&db, own.backups.storage()).await {
+            tracing::error!(%error, "Could not read what was erased right before the restore");
+        }
+        Some(Previous { db, since: restore.since.into(), is_from_here: restore.is_from_here })
+    }
+
+    /// Answers the names of the plugins whose records stay behind.
+    async fn carry_over(
+        &self,
+        context: &JobContext,
+        previous: Option<&Previous>,
+        is_last: bool,
+    ) -> Vec<String> {
+        let mut lost = vec![];
+        for (plugin, own) in self.carries_over.iter().filter(|(_, own)| own.is_last() == is_last) {
+            let done = match previous {
+                Some(previous) => own.run(context.clone(), previous.clone()).await,
+                None => Err(anyhow::anyhow!("nobody can read them")),
+            };
+            if let Err(error) = done {
+                tracing::error!(plugin, %error, "Records from after the backup are not in the site");
+                lost.push((*plugin).to_string());
+            }
+        }
+        lost
     }
 
     /// Plugins put their data right. One that was not installed at the restore does it now.
@@ -688,6 +731,7 @@ impl YeollinAppBuilder {
         let mut name_tables = vec![];
         let mut accounts = vec![];
         let mut after_restore = vec![];
+        let mut carries_over: Vec<(&'static str, CarryOver)> = vec![];
         let mut stays_erased = vec![];
         let mut goes_back = vec![];
         let mut needs_key = vec![];
@@ -865,6 +909,7 @@ impl YeollinAppBuilder {
             name_tables.extend(plugin.name_tables);
             accounts.extend(plugin.accounts);
             after_restore.extend(plugin.after_restore.map(|run| (plugin.name, run)));
+            carries_over.extend(plugin.carries_over.map(|own| (plugin.name, own)));
             stays_erased.extend(plugin.stays_erased);
             goes_back.extend(plugin.goes_back);
             needs_key.extend(plugin.needs_key);
@@ -1000,6 +1045,9 @@ impl YeollinAppBuilder {
         let shared_plugins = SharedPlugins(Arc::new(plugins.clone()));
         let runtime_storage = self.storage_dir.map(RuntimeStorage::new);
 
+        let restore_notes = RestoreNotes::new(stays_erased, goes_back, needs_key)
+            .with_carried(carries_over.iter().map(|(plugin, own)| (*plugin, own)));
+
         // Add core routes with vespera
         router = router
             .route("/health", axum::routing::get(health_check))
@@ -1015,7 +1063,7 @@ impl YeollinAppBuilder {
             .layer(Extension(ShortcutRegistry::new(shortcuts)))
             .layer(Extension(TrashKinds::new(trash_kinds)))
             .layer(Extension(disposals.clone()))
-            .layer(Extension(RestoreNotes::new(stays_erased, goes_back, needs_key)))
+            .layer(Extension(restore_notes))
             .layer(Extension(NameTables::new(name_tables)))
             .layer(Extension(restart.clone()))
             .layer(Extension(mail_templates.clone()))
@@ -1158,6 +1206,7 @@ impl YeollinAppBuilder {
             mailer,
             seal,
             after_restore,
+            carries_over,
             restart,
             disposals,
         }
@@ -1177,14 +1226,20 @@ fn file_of(url: &str) -> Option<PathBuf> {
 
 /// What the last server has left behind: half a backup, and what the site had before a restore,
 /// which becomes one. It reads every file, and nobody has to wait for that.
-async fn tidy_backups(own: SiteBackups, restore: Option<Restore>, seal: Seal) {
+async fn tidy_backups(own: SiteBackups, has_previous: bool, seal: Seal) {
     if let Err(error) = own.backups.remove_unfinished().await {
         // Such as if its disk is not there. The screen says so as well.
         tracing::warn!(%error, "Could not look into the folder with the backups");
     }
-    let Some(restore) = restore else { return };
-    match own.keep_previous(&restore, &seal).await {
-        Ok(kept) => tracing::info!(backup = kept.id, "Kept what was there before the restore"),
+    if !has_previous {
+        return;
+    }
+    match own.keep_previous(&seal).await {
+        Ok(Some(kept)) => {
+            tracing::info!(backup = kept.id, "Kept what was there before the restore");
+        }
+        Ok(None) => {}
+        // The plugin for backups tries again.
         Err(error) => tracing::error!(%error, "Could not keep what was there before the restore"),
     }
 }

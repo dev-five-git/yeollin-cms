@@ -72,6 +72,7 @@ const TEXT = {
           ? `${day} · by the administrator ${name}`
           : `${day} · by the member`,
       byGone: (day: string) => `${day} · by a deleted administrator account`,
+      bySomeone: (day: string) => `${day} · by an administrator`,
       kept: (months: number) =>
         months % 12
           ? `kept for ${months} ${months === 1 ? 'month' : 'months'}`
@@ -181,6 +182,7 @@ const TEXT = {
       by: (day: string, name?: string) =>
         name ? `${day} · 관리자 ${asSubject(name)} 처리` : `${day} · 회원 본인`,
       byGone: (day: string) => `${day} · 지운 관리자 계정이 처리`,
+      bySomeone: (day: string) => `${day} · 관리자가 처리`,
       kept: (months: number) =>
         months % 12 ? `보관 기간 ${months}개월` : `보관 기간 ${months / 12}년`,
       on: (day: string) => `탈퇴일 ${day}`,
