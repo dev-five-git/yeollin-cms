@@ -135,14 +135,6 @@ export function BoardRows({
         _hover: { textDecoration: 'underline' },
         borderRadius: '4px',
         color: 'inherit',
-        // Fingers need more room than one line of text.
-        _before: {
-          content: '""',
-          display: ['block', 'none'],
-          inset: '-15px -8px',
-          pos: 'absolute',
-        },
-        pos: 'relative',
         textDecoration: 'none',
       })}
       href={postsAddress(board.slug)}
@@ -325,7 +317,8 @@ export function BoardRows({
                 /{board.slug}
               </Text>
               <Text color="$caption" typography="caption">
-                {countLink(board, text.categories.postsIn(board.posts ?? 0))}
+                {/* No link: the switch below it saves at once, and fingers would hit that. */}
+                {text.categories.postsIn(board.posts ?? 0)}
                 {categoriesOf(board) &&
                   ` · ${text.categories.countOf(board.categories.length)}`}
               </Text>
