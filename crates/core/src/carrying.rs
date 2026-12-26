@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, HashSet};
 use chrono::{DateTime, Duration, FixedOffset, Utc};
 use sea_orm::{
     ActiveModelTrait, ActiveValue::NotSet, ColumnTrait, ConnectionTrait, DatabaseConnection, DbErr,
-    EntityTrait, IntoActiveModel, PaginatorTrait, QueryFilter, QueryOrder, Set, TransactionTrait,
+    EntityTrait, IntoActiveModel, QueryFilter, QueryOrder, QuerySelect, Set, TransactionTrait,
 };
 
 use crate::models::{disposals, events};
@@ -35,13 +35,20 @@ pub async fn carry_activity(db: &DatabaseConnection, previous: &Previous) -> Res
     // The backup may have some of the same moment, and the server may have begun with this
     // before.
     let known: HashSet<_> = own.iter().map(same_event).collect();
-    let mut pages = events::Entity::find()
-        .filter(events::Column::Audit.eq(true))
-        .filter(newer)
-        .order_by_asc(events::Column::Id)
-        .paginate(&previous.db, AT_ONCE as u64);
     let transaction = db.begin().await?;
-    while let Some(page) = pages.fetch_and_next().await? {
+    let mut last = 0;
+    loop {
+        // Nobody can get into the site meanwhile, so it must not begin at the first one again.
+        let page = events::Entity::find()
+            .filter(events::Column::Id.gt(last))
+            .filter(events::Column::Audit.eq(true))
+            .filter(newer.clone())
+            .order_by_asc(events::Column::Id)
+            .limit(AT_ONCE as u64)
+            .all(&previous.db)
+            .await?;
+        let Some(end) = page.last() else { break };
+        last = end.id;
         let left = page.into_iter().filter(|event| !known.contains(&same_event(event)));
         let rows: Vec<_> = left
             .map(|event| {
