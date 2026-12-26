@@ -227,6 +227,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 ### Fixed
 
 - **Forms that people send before the page is ready no longer lose the press or what was typed.** The button looks turned off from the first press, and signing in, the first setup, and a change of the password or the name go on by themselves, once. The setup key vanished before, and a new password counted as empty although it was in the field.
+- On iPhones the page no longer gets larger, and stays cut off after signing in, if someone goes to a field before the page is ready.
 - After signing in, the button stays off until the next page is there. It looked ready to press again for a moment.
 - **`yeollin plugin add` no longer upgrades the framework along the way.** Cargo took the latest commit of the branch for all of it, and the first build after that failed. The plugin comes from the commit in `Cargo.lock` now. If it is not there, nothing changes, and the command says to upgrade first.
 - Buttons at the end of a dialog are below each other on phones where their words do not fit side by side, instead of cut off.

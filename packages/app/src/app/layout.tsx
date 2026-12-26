@@ -12,6 +12,7 @@ import { TabIcons } from '@/components/layout/TabIcons'
 import { Providers } from '@/components/providers'
 import { holdEarlyForms } from '@/lib/early-form'
 import { defineFallbackFonts } from '@/lib/fallback-fonts'
+import { keepScale } from '@/lib/keep-scale'
 import { keepOneBuild } from '@/lib/one-build'
 
 function escapeScriptClosingTag(script: string): string {
@@ -25,7 +26,9 @@ const oneBuild =
   build &&
   escapeScriptClosingTag(`(${keepOneBuild})(${JSON.stringify(build)})`)
 
-const earlyForms = escapeScriptClosingTag(`(${holdEarlyForms})()`)
+const beforeScripts = escapeScriptClosingTag(
+  `(${holdEarlyForms})();(${keepScale})()`,
+)
 
 export const metadata: Metadata = {
   title: 'Yeollin CMS',
@@ -64,7 +67,7 @@ export default function RootLayout({
     <html lang="en" suppressHydrationWarning>
       <head>
         {oneBuild && <script data-one-build="">{oneBuild}</script>}
-        <script data-early-forms="">{earlyForms}</script>
+        <script data-before-scripts="">{beforeScripts}</script>
         <ThemeScript />
         <FontPreload />
       </head>
