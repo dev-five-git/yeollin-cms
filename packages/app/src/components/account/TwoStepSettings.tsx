@@ -143,7 +143,12 @@ export function TwoStepSettings() {
         <Text color="$text" typography="body">
           {text.connected(isoDate(enabledAt))}
         </Text>
-        <Flex gap="12px">
+        <Flex
+          flexWrap="wrap"
+          gap="12px"
+          // From 0, the wider padding of the second one would make it wider.
+          selectors={{ '& > button': { flex: ['1 1 48px', '0 0 auto'] } }}
+        >
           <Button
             icon={
               <Flex color={isCutOff ? 'inherit' : '$caption'}>
