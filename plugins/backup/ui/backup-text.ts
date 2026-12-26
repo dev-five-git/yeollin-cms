@@ -83,10 +83,10 @@ const TEXT = {
         title: 'Another server uses this folder for its backups',
       },
       refused: {
-        off: 'The server may not use the folder for backups.',
+        off: 'The server cannot use the folder for backups.',
         text: (path: string) =>
-          `Let the account that runs the server read and write the folder (${path}). You do not have to start the server again.`,
-        title: 'The server may not use the folder for backups',
+          `Give the account that runs the server read and write access to the folder (${path}). Backups work right after that, without starting the server again. If it has access already, check whether the disk or the settings of the server make the folder read-only.`,
+        title: 'The server cannot use the folder for backups',
       },
     },
     kinds: {
@@ -361,10 +361,10 @@ const TEXT = {
         title: '다른 서버가 쓰는 백업 폴더입니다',
       },
       refused: {
-        off: '백업 폴더를 쓸 권한이 없습니다.',
+        off: '서버가 백업 폴더를 쓸 수 없습니다.',
         text: (path: string) =>
-          `서버를 돌리는 계정이 폴더(${path})를 읽고 쓸 수 있게 권한을 바꾸세요. 바꾼 뒤에 서버를 다시 켜지 않아도 됩니다.`,
-        title: '백업 폴더를 쓸 권한이 없습니다',
+          `서버를 실행하는 계정에 폴더(${path})의 읽기와 쓰기 권한을 주세요. 권한을 주면 서버를 다시 켜지 않아도 바로 백업할 수 있습니다. 권한이 있는데도 안 되면 디스크나 서버 설정에서 폴더가 읽기 전용인지 확인하세요.`,
+        title: '서버가 백업 폴더를 쓸 수 없습니다',
       },
     },
     kinds: {

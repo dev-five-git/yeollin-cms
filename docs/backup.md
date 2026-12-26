@@ -46,7 +46,8 @@ backup now and then. If a whole server can be lost, only a copy elsewhere helps.
 
 - The server creates the folder so that only its own account can read it. If you create it yourself,
   do the same with `chmod 700`, and make it the folder of that account with `chown`. Without the rights
-  there are no backups, and the page says so.
+  there are no backups, and the page says so. The same goes for a folder that is read-only, such as one
+  that `ReadWritePaths` of a systemd unit with `ProtectSystem=strict` does not name.
 - **When you choose another folder, move the old backups there or delete them.** They are not in the
   list anymore, and nothing deletes them after 30 days, although they have what was erased since.
 - The server leaves a mark in the folder. If the mark is gone, such as when the disk is not mounted,
