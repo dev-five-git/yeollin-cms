@@ -111,7 +111,7 @@ export const demo: PluginDemo = (server) => {
   return {
     answer: ({ body, method, path }) => {
       if (path === '/api/restore') return json({ restoring: progress() })
-      if (!/^\/api\/backup(\/|$)/.test(path)) return null
+      if (!/^\/api\/backup(\/.|$)/.test(path)) return null
       if (restored) return refuse('UNAUTHORIZED', 401)
       const [part = '', id, action] = path.split('/').slice(3)
       if (!part && method === 'POST') {

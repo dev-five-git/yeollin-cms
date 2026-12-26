@@ -39,6 +39,12 @@ impl Backups {
         in_background(move || own.claim_now(false)).await
     }
 
+    /// Whether this server has had a backup, or has looked for one. An application may do
+    /// without them, and then nobody needs the folder.
+    pub(super) fn is_in_use(&self) -> bool {
+        self.storage.root().join(SERVER).exists()
+    }
+
     /// Take the folder over, whatever it was before. Only someone who works on the server can
     /// tell that no other one uses it, such as after this one had to be set up again.
     pub async fn take_over(&self) -> Result<(), BackupError> {

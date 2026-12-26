@@ -100,7 +100,7 @@ export function Backups() {
     if (starting || !ids) return
     setStarting(true)
     try {
-      const { room } = await request<{ room: null | RoomNeeded }>('/', 'POST')
+      const { room } = await request<{ room: null | RoomNeeded }>('', 'POST')
       if (room) setOpen({ name: 'noRoom', room })
       await reload()
       // Only now, or it would seem to be over before it has begun.

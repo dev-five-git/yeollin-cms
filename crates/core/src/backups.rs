@@ -348,7 +348,7 @@ impl Backups {
             let mut backups = vec![];
             for entry in entries(&folder)? {
                 let name = entry.file_name().to_string_lossy().into_owned();
-                if name.starts_with(UNFINISHED) {
+                if name.starts_with(UNFINISHED) || !entry.path().is_dir() {
                     continue;
                 }
                 match read(&entry.path()) {
@@ -397,6 +397,9 @@ impl Backups {
     /// Remove what is left of backups that the server has not finished. Call it before it makes
     /// any.
     pub async fn remove_unfinished(&self) -> Result<(), BackupError> {
+        if !self.is_in_use() {
+            return Ok(());
+        }
         self.claim().await?;
         let folder = self.folder.clone();
         in_background(move || {

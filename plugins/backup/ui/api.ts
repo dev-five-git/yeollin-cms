@@ -80,7 +80,7 @@ export const request = requestTo('/api/backup')
 const WHILE_WORKING = 2000
 
 export const backupsQuery = queryOptions({
-  queryFn: () => request<BackupState>('/'),
+  queryFn: () => request<BackupState>(''),
   queryKey: ['backup'],
   // The server goes on with it by itself.
   refetchInterval: ({ state }) => (state.data?.work ? WHILE_WORKING : false),
