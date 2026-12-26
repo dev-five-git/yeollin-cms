@@ -1034,8 +1034,9 @@ pub async fn submit(
 - It answers nothing for requests without a token, and in applications without such a plugin.
 - A session that is over is an error, `401` with the code `SIGNED_OUT`. Nobody should believe to be
   known when that is not so.
-- For administrators, `visitors.show(&db, &id)` has what they know the person by, and the address of
-  the person in the admin. It answers nothing once the person is erased.
+- For administrators, `visitors.show(&db, &id)` has the username, or else the name without its
+  middle, and the address of the person in the admin. There may be no name at all. It never has an
+  email address, and answers nothing once the person is erased.
 - Only keep the ID. When someone is erased, the event `members.erased` has it as `memberId`. Hear of
   it with `SubscriberRegistration::inline`, which is part of the same transaction: either everyone
   forgets the person, or nobody does.
