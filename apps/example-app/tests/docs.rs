@@ -5,6 +5,7 @@ use std::{path::Path, process::Command};
 use yeollin::{ExportEnvelope, MenuItem, PluginInfo, EXPORT_ENV_VAR};
 
 const GUIDE: &str = "../../docs/ko/plugins.md";
+const SCREENS: &str = "../../docs/ko/ui-patterns.md";
 
 fn exported() -> ExportEnvelope {
     let output = Command::new(env!("CARGO_BIN_EXE_example-app"))
@@ -23,6 +24,11 @@ fn part<'a>(guide: &'a str, plugin: &PluginInfo) -> Option<&'a str> {
 
 fn paths(items: &[MenuItem]) -> Vec<String> {
     items.iter().flat_map(|item| [vec![item.path.clone()], paths(&item.children)].concat()).collect()
+}
+
+/// Lines of a file, however far they are indented.
+fn lines(text: &str) -> Vec<&str> {
+    text.lines().map(str::trim).filter(|line| !line.is_empty()).collect()
 }
 
 /// Run `yeollin plugin catalog --lang ko` and take over what has changed if this fails.
@@ -50,6 +56,33 @@ fn the_guide_tells_what_the_plugins_do() {
         );
     }
     assert!(missing.is_empty(), "{GUIDE} lacks:\n{}", missing.join("\n"));
+}
+
+/// Every piece of code in the guide to the screens is from a file, which its first line names.
+/// Take over the lines of that file if this fails.
+#[test]
+fn the_guide_to_the_screens_shows_what_the_code_does() {
+    let guide = std::fs::read_to_string(SCREENS).expect("the guide is there");
+    let blocks = guide.split("\n```").skip(1).step_by(2).filter_map(|part| part.split_once('\n'));
+    let mut wrong = vec![];
+    let mut checked = 0;
+    for (_, code) in blocks.filter(|(language, _)| language.starts_with("ts")) {
+        let (name, code) = code.split_once('\n').expect("the first line names the file");
+        let name = name.trim_start_matches("// ");
+        let file = std::fs::read_to_string(Path::new("../..").join(name)).unwrap_or_default();
+        let (file, code) = (lines(&file), lines(code));
+        let mut from = 0;
+        for part in code.split(|line| *line == "// …") {
+            let place = file[from..].windows(part.len()).position(|own| own == part);
+            match place {
+                Some(place) => from += place + part.len(),
+                None => wrong.push(format!("{name}: {}", part.join("\n    "))),
+            }
+        }
+        checked += 1;
+    }
+    assert!(checked > 15, "only {checked} pieces");
+    assert!(wrong.is_empty(), "{SCREENS} shows what is not there:\n{}", wrong.join("\n"));
 }
 
 #[test]
