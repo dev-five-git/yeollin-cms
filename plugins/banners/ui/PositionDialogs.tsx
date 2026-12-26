@@ -4,7 +4,12 @@ import { Text, VStack } from '@devup-ui/react'
 import { type FormEvent, useId, useState } from 'react'
 
 import { Button } from '@/components/common/Button'
-import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import {
+  Modal,
+  ModalActions,
+  ModalBody,
+  useCloseModal,
+} from '@/components/common/Modal'
 import { TextField } from '@/components/common/TextField'
 import { useKeepsDeleted } from '@/components/layout/build-context'
 import { ContentRequestError } from '@/lib/content'
@@ -92,38 +97,40 @@ export function PositionDialog({
 
   return (
     <Modal onClose={onClose} title={position ? words.rename : words.add}>
-      <VStack as="form" gap="20px" id={form} noValidate onSubmit={save}>
-        <TextField
-          error={errors.name}
-          id="position-name"
-          label={words.name}
-          maxLength={100}
-          onChange={(event) => {
-            setName(event.target.value)
-            setErrors(({ slug: kept }) => ({ slug: kept }))
-          }}
-          placeholder={words.namePlaceholder}
-          value={name}
-        />
-        {!position && (
+      <ModalBody>
+        <VStack as="form" gap="20px" id={form} noValidate onSubmit={save}>
           <TextField
-            autoCapitalize="none"
-            autoComplete="off"
-            error={errors.slug}
-            help={words.slugHelp}
-            id="position-slug"
-            label={words.slug}
+            error={errors.name}
+            id="position-name"
+            label={words.name}
             maxLength={100}
             onChange={(event) => {
-              setSlug(event.target.value)
-              setErrors(({ name: kept }) => ({ name: kept }))
+              setName(event.target.value)
+              setErrors(({ slug: kept }) => ({ slug: kept }))
             }}
-            placeholder={words.slugPlaceholder}
-            spellCheck={false}
-            value={slug}
+            placeholder={words.namePlaceholder}
+            value={name}
           />
-        )}
-      </VStack>
+          {!position && (
+            <TextField
+              autoCapitalize="none"
+              autoComplete="off"
+              error={errors.slug}
+              help={words.slugHelp}
+              id="position-slug"
+              label={words.slug}
+              maxLength={100}
+              onChange={(event) => {
+                setSlug(event.target.value)
+                setErrors(({ name: kept }) => ({ name: kept }))
+              }}
+              placeholder={words.slugPlaceholder}
+              spellCheck={false}
+              value={slug}
+            />
+          )}
+        </VStack>
+      </ModalBody>
       <ModalActions>
         <Cancel>{text.cancel}</Cancel>
         <Button aria-busy={busy} disabled={busy} form={form} type="submit">
@@ -163,7 +170,7 @@ export function KeptPosition({
       role="alertdialog"
       title={words.inUseTitle}
     >
-      <VStack gap="16px" id="kept-position">
+      <ModalBody id="kept-position">
         <Text color="$text" typography="body" wordBreak="keep-all">
           {only
             ? words.last
@@ -176,7 +183,7 @@ export function KeptPosition({
             {words.inUseTrash(inTrash)}
           </Text>
         )}
-      </VStack>
+      </ModalBody>
       <ModalActions>
         <Cancel>{text.close}</Cancel>
         {!only &&

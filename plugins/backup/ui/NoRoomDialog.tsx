@@ -4,7 +4,12 @@ import { Text, VStack } from '@devup-ui/react'
 
 import { Alert } from '@/components/common/Alert'
 import { Button } from '@/components/common/Button'
-import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import {
+  Modal,
+  ModalActions,
+  ModalBody,
+  useCloseModal,
+} from '@/components/common/Modal'
 
 import type { RoomNeeded } from './api'
 import type { BackupText } from './backup-text'
@@ -64,7 +69,9 @@ export function NoRoomDialog({
       role="alertdialog"
       title={title}
     >
-      <NoRoomNote room={room} text={text} />
+      <ModalBody>
+        <NoRoomNote room={room} text={text} />
+      </ModalBody>
       <ModalActions>
         <CloseButton>{text.close}</CloseButton>
       </ModalActions>

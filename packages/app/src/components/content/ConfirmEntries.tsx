@@ -1,9 +1,14 @@
 'use client'
 
-import { Text, VStack } from '@devup-ui/react'
+import { Text } from '@devup-ui/react'
 
 import { Button } from '@/components/common/Button'
-import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import {
+  Modal,
+  ModalActions,
+  ModalBody,
+  useCloseModal,
+} from '@/components/common/Modal'
 import { NameList } from '@/components/common/NameList'
 import { useRestoreNote } from '@/components/common/restore-note'
 import { useLocale } from '@/lib/locale'
@@ -73,7 +78,7 @@ export function ConfirmEntries({
           : text.unpublishTitle
       }
     >
-      <VStack gap="16px" id="confirm-entries">
+      <ModalBody id="confirm-entries">
         <NameList
           more={text.more}
           names={named.map(({ title }) => title || text.untitled)}
@@ -98,7 +103,7 @@ export function ConfirmEntries({
               (drafts ? text.unpublishDrafts(drafts) : '')}
           {note}
         </Text>
-      </VStack>
+      </ModalBody>
       <Actions
         danger={removing}
         label={removing ? text.delete : text.unpublishConfirm}

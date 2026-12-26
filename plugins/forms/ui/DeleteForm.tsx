@@ -3,7 +3,12 @@
 import { Text, VStack } from '@devup-ui/react'
 
 import { Button } from '@/components/common/Button'
-import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import {
+  Modal,
+  ModalActions,
+  ModalBody,
+  useCloseModal,
+} from '@/components/common/Modal'
 
 import type { Form } from './api'
 import type { FormText } from './form-text'
@@ -37,7 +42,7 @@ export function DeleteForm({
       role="alertdialog"
       title={text.deleteTitle}
     >
-      <VStack gap="16px" id="delete-form">
+      <ModalBody id="delete-form">
         <VStack bg="$gray100" borderRadius="8px" px="16px" py="12px">
           <Text color="$title" overflowWrap="anywhere" typography="body600">
             {form.name}
@@ -51,7 +56,7 @@ export function DeleteForm({
         <Text color="$caption" typography="caption">
           {text.undone}
         </Text>
-      </VStack>
+      </ModalBody>
       <ModalActions>
         <CancelButton>{text.cancel}</CancelButton>
         <Button

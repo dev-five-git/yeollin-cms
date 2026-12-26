@@ -1,11 +1,16 @@
 'use client'
 
-import { VStack } from '@devup-ui/react'
 import { type FormEvent, useState } from 'react'
 
 import { Alert } from '@/components/common/Alert'
 import { Button } from '@/components/common/Button'
-import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import {
+  Modal,
+  ModalActions,
+  ModalBody,
+  ModalForm,
+  useCloseModal,
+} from '@/components/common/Modal'
 import { TextField } from '@/components/common/TextField'
 import { isEmail } from '@/lib/email'
 import { useLocale } from '@/lib/locale'
@@ -86,8 +91,8 @@ function TestForm({
   }
 
   return (
-    <VStack as="form" gap="24px" noValidate onSubmit={send}>
-      <VStack gap="16px">
+    <ModalForm onSubmit={send}>
+      <ModalBody>
         {failure && (
           <Alert description={failure} title={text.failed} tone="error" />
         )}
@@ -104,7 +109,7 @@ function TestForm({
           }}
           value={to}
         />
-      </VStack>
+      </ModalBody>
       <ModalActions>
         <Button onClick={close} variant="secondary">
           {text.cancel}
@@ -113,6 +118,6 @@ function TestForm({
           {text.send}
         </Button>
       </ModalActions>
-    </VStack>
+    </ModalForm>
   )
 }

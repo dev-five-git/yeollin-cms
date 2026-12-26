@@ -3,7 +3,12 @@
 import { Text } from '@devup-ui/react'
 
 import { Button } from '@/components/common/Button'
-import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import {
+  Modal,
+  ModalActions,
+  ModalBody,
+  useCloseModal,
+} from '@/components/common/Modal'
 import { useLocale } from '@/lib/locale'
 
 const TEXT = {
@@ -56,14 +61,16 @@ export function LeaveDialog({
       small
       title={text.title}
     >
-      <Text
-        color="$text"
-        id="leave-description"
-        typography="body"
-        wordBreak="keep-all"
-      >
-        {text.description}
-      </Text>
+      <ModalBody>
+        <Text
+          color="$text"
+          id="leave-description"
+          typography="body"
+          wordBreak="keep-all"
+        >
+          {text.description}
+        </Text>
+      </ModalBody>
       <Choices onLeave={onLeave} text={text} />
     </Modal>
   )

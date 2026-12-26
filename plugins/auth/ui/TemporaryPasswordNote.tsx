@@ -6,7 +6,12 @@ import { CopyIcon } from '@phosphor-icons/react/dist/ssr/Copy'
 import { Alert } from '@/components/common/Alert'
 import { Button } from '@/components/common/Button'
 import { Field } from '@/components/common/Field'
-import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import {
+  Modal,
+  ModalActions,
+  ModalBody,
+  useCloseModal,
+} from '@/components/common/Modal'
 import { TextField, TextInput } from '@/components/common/TextField'
 import { copyText } from '@/lib/clipboard'
 
@@ -34,7 +39,7 @@ export function TemporaryPasswordNote({
       role="alertdialog"
       title={words.title}
     >
-      <VStack gap="16px">
+      <ModalBody>
         <TextField
           id="temporary-username"
           label={text.create.username}
@@ -71,7 +76,7 @@ export function TemporaryPasswordNote({
         <div id="temporary-warning">
           <Alert {...words.warning} tone="warning" />
         </div>
-      </VStack>
+      </ModalBody>
       <ModalActions>
         <Done>{words.confirm}</Done>
       </ModalActions>

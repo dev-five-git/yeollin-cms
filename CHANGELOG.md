@@ -197,6 +197,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Changed
 
+- **The title and the buttons of every dialog stay in place on a small screen**, on computers as well as phones. Only what is between them scrolls, and a line above the buttons says that there is more below. In plugins of your own, put that part into `ModalBody`, and use `ModalForm` for a form around it and its `ModalActions`. Without them the whole dialog scrolls, as before.
 - The window that asks why someone downloads an Excel file tells how much the file will hold, in the lists of members, form responses, and activity.
 - **The body of a page is formatted text now.** The API, also the public one, answers `fields.body` as `{"html": "<p>…</p>"}` instead of a string. **Breaking** for sites that show the string: put the HTML on the page, and resolve `media:` references in `<img src>` with the media endpoint. The HTML only has the formats of the editor and links to `https`, `http`, `mailto`, `tel`, or a path, so it needs no filter of its own. Bodies from before keep every character and line break, and a plain string is still accepted when saving. A body of empty paragraphs counts as empty and cannot be published. Collections of plugins can use the same type, `RichText`.
 - Drafts of a page may lack a title and a body. Publishing needs both, and an alternative text for the image. **A published page that has an image without one can only be saved after `heroAlt` is filled in.**

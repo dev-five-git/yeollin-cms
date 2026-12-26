@@ -1,11 +1,17 @@
 'use client'
 
-import { Box, Flex, VStack } from '@devup-ui/react'
+import { Box, Flex } from '@devup-ui/react'
 import { useState } from 'react'
 
 import { Button } from '@/components/common/Button'
 import { LabeledCheckbox } from '@/components/common/LabeledCheckbox'
-import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import {
+  Modal,
+  ModalActions,
+  ModalBody,
+  ModalForm,
+  useCloseModal,
+} from '@/components/common/Modal'
 import { TextField } from '@/components/common/TextField'
 import { isLinkAddress } from '@/lib/rich-text-paste'
 
@@ -71,8 +77,7 @@ export function LinkDialog({
 
   return (
     <Modal onClose={onClose} title={editing ? text.editLink : text.insertLink}>
-      <form
-        noValidate
+      <ModalForm
         onSubmit={(event) => {
           event.preventDefault()
           // The editor may be inside the form of a page.
@@ -81,39 +86,37 @@ export function LinkDialog({
           if (!errors.address && !errors.text) onSave({ ...value, address })
         }}
       >
-        <VStack gap="24px">
-          <VStack gap="16px">
-            <TextField
-              error={tried ? errors.text : undefined}
-              id="link-text"
-              label={text.text}
-              onChange={(event) =>
-                setValue({ ...value, text: event.target.value })
-              }
-              value={value.text}
-            />
-            <TextField
-              error={tried ? errors.address : undefined}
-              id="link-address"
-              inputMode="url"
-              label={text.address}
-              onChange={(event) =>
-                setValue({ ...value, address: event.target.value })
-              }
-              value={value.address}
-            />
-            <Flex>
-              <LabeledCheckbox
-                checked={value.newWindow}
-                onChange={(newWindow) => setValue({ ...value, newWindow })}
-              >
-                {text.newWindow}
-              </LabeledCheckbox>
-            </Flex>
-          </VStack>
-          <Actions editing={editing} onRemove={onRemove} text={text} />
-        </VStack>
-      </form>
+        <ModalBody>
+          <TextField
+            error={tried ? errors.text : undefined}
+            id="link-text"
+            label={text.text}
+            onChange={(event) =>
+              setValue({ ...value, text: event.target.value })
+            }
+            value={value.text}
+          />
+          <TextField
+            error={tried ? errors.address : undefined}
+            id="link-address"
+            inputMode="url"
+            label={text.address}
+            onChange={(event) =>
+              setValue({ ...value, address: event.target.value })
+            }
+            value={value.address}
+          />
+          <Flex>
+            <LabeledCheckbox
+              checked={value.newWindow}
+              onChange={(newWindow) => setValue({ ...value, newWindow })}
+            >
+              {text.newWindow}
+            </LabeledCheckbox>
+          </Flex>
+        </ModalBody>
+        <Actions editing={editing} onRemove={onRemove} text={text} />
+      </ModalForm>
     </Modal>
   )
 }

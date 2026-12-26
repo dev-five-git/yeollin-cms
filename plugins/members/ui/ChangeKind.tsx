@@ -3,7 +3,12 @@
 import { useState } from 'react'
 
 import { Button } from '@/components/common/Button'
-import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import {
+  Modal,
+  ModalActions,
+  ModalBody,
+  useCloseModal,
+} from '@/components/common/Modal'
 import { SelectField } from '@/components/common/SelectField'
 import { showToast } from '@/lib/toast'
 
@@ -71,15 +76,17 @@ function Form({
 
   return (
     <>
-      <SelectField
-        disabled={busy}
-        id="member-kind"
-        label={words.label}
-        note={now ? words.now(now.name) : words.several}
-        onChange={setKindId}
-        options={kinds.map(({ id, name }) => ({ label: name, value: id }))}
-        value={kindId}
-      />
+      <ModalBody>
+        <SelectField
+          disabled={busy}
+          id="member-kind"
+          label={words.label}
+          note={now ? words.now(now.name) : words.several}
+          onChange={setKindId}
+          options={kinds.map(({ id, name }) => ({ label: name, value: id }))}
+          value={kindId}
+        />
+      </ModalBody>
       <ModalActions>
         <Button onClick={close} variant="secondary">
           {text.cancel}

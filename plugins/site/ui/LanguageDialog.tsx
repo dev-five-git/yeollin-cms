@@ -5,7 +5,12 @@ import { useRef } from 'react'
 
 import { Alert } from '@/components/common/Alert'
 import { Button } from '@/components/common/Button'
-import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import {
+  Modal,
+  ModalActions,
+  ModalBody,
+  useCloseModal,
+} from '@/components/common/Modal'
 import { NameList } from '@/components/common/NameList'
 import { useVisit } from '@/lib/leave'
 
@@ -140,7 +145,7 @@ function Question({
   }[question.kind]
   return (
     <>
-      <VStack gap="16px">
+      <ModalBody>
         {question.kind === 'remove' && (
           <NameList more={String} names={[question.row]} />
         )}
@@ -177,7 +182,7 @@ function Question({
             {text.switching.stands(question.name)}
           </Text>
         )}
-      </VStack>
+      </ModalBody>
       <ModalActions>
         <Button onClick={close} variant="secondary">
           {text.cancel}

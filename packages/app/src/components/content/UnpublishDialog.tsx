@@ -1,9 +1,14 @@
 'use client'
 
-import { Text, VStack } from '@devup-ui/react'
+import { Text } from '@devup-ui/react'
 
 import { Button } from '@/components/common/Button'
-import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import {
+  Modal,
+  ModalActions,
+  ModalBody,
+  useCloseModal,
+} from '@/components/common/Modal'
 import { NameList } from '@/components/common/NameList'
 
 import type { EditorWords } from './editor-words'
@@ -45,14 +50,14 @@ export function UnpublishDialog({
       role="alertdialog"
       title={words.unpublishTitle}
     >
-      <VStack gap="16px" id="unpublish-description">
+      <ModalBody id="unpublish-description">
         {name && <NameList more={String} names={[name]} />}
         <Text color="$text" typography="body" wordBreak="keep-all">
           {words.unpublishNote}
           <br />
           {words.unpublishNote2}
         </Text>
-      </VStack>
+      </ModalBody>
       <Actions onConfirm={onConfirm} words={words} />
     </Modal>
   )

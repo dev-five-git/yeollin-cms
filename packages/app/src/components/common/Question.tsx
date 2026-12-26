@@ -1,10 +1,14 @@
 'use client'
 
-import { VStack } from '@devup-ui/react'
 import type { ReactNode } from 'react'
 
 import { Button } from '@/components/common/Button'
-import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import {
+  Modal,
+  ModalActions,
+  ModalBody,
+  useCloseModal,
+} from '@/components/common/Modal'
 
 function Cancel({ children }: { children: string }) {
   return (
@@ -41,9 +45,7 @@ export function Question({
       role="alertdialog"
       title={title}
     >
-      <VStack gap="16px" id="question">
-        {children}
-      </VStack>
+      <ModalBody id="question">{children}</ModalBody>
       <ModalActions>
         <Cancel>{cancel}</Cancel>
         <Button

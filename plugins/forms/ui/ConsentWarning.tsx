@@ -1,9 +1,9 @@
 'use client'
 
-import { Text, VStack } from '@devup-ui/react'
+import { Text } from '@devup-ui/react'
 
 import { Button } from '@/components/common/Button'
-import { Modal, ModalActions } from '@/components/common/Modal'
+import { Modal, ModalActions, ModalBody } from '@/components/common/Modal'
 
 import type { FormText } from './form-text'
 
@@ -29,7 +29,7 @@ export function ConsentWarning({
       role="alertdialog"
       title={text.title}
     >
-      <VStack gap="16px" id="without-consent">
+      <ModalBody id="without-consent">
         <Text
           color="$text"
           overflowWrap="anywhere"
@@ -41,7 +41,7 @@ export function ConsentWarning({
         <Text color="$caption" typography="caption" wordBreak="keep-all">
           {text.note}
         </Text>
-      </VStack>
+      </ModalBody>
       <ModalActions>
         <Button onClick={onSave} variant="secondary">
           {text.save}

@@ -9,7 +9,13 @@ import { Alert } from '@/components/common/Alert'
 import { Button } from '@/components/common/Button'
 import { Field, FieldError } from '@/components/common/Field'
 import { LabeledCheckbox } from '@/components/common/LabeledCheckbox'
-import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import {
+  Modal,
+  ModalActions,
+  ModalBody,
+  ModalForm,
+  useCloseModal,
+} from '@/components/common/Modal'
 import { Skeleton } from '@/components/common/Skeleton'
 import { TextField, TextInput } from '@/components/common/TextField'
 import { useLocale } from '@/lib/locale'
@@ -158,8 +164,8 @@ function WebhookForm({
   const notes = EVENTS.flatMap(({ note }) => (note ? [note[locale]] : []))
 
   return (
-    <VStack as="form" gap="24px" noValidate onSubmit={submit}>
-      <VStack gap="16px">
+    <ModalForm onSubmit={submit}>
+      <ModalBody>
         {webhook?.needsSecret && (
           <Alert
             description={words.secretLost.text}
@@ -341,7 +347,7 @@ function WebhookForm({
             {words.allowPrivate}
           </LabeledCheckbox>
         </Flex>
-      </VStack>
+      </ModalBody>
       <ModalActions>
         <Button onClick={close} variant="secondary">
           {text.cancel}
@@ -350,6 +356,6 @@ function WebhookForm({
           {webhook ? words.save : words.add}
         </Button>
       </ModalActions>
-    </VStack>
+    </ModalForm>
   )
 }

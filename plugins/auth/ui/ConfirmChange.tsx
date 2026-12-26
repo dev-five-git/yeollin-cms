@@ -1,10 +1,15 @@
 'use client'
 
-import { Text, VStack } from '@devup-ui/react'
+import { Text } from '@devup-ui/react'
 
 import { Alert } from '@/components/common/Alert'
 import { Button } from '@/components/common/Button'
-import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import {
+  Modal,
+  ModalActions,
+  ModalBody,
+  useCloseModal,
+} from '@/components/common/Modal'
 import { parts } from '@/plugin-parts/account'
 
 import type { Administrator, Role } from './administrators-api'
@@ -42,7 +47,7 @@ export function ConfirmChange({
       role="alertdialog"
       title={kind === 'role' ? text.role.title[change.role] : text[kind].title}
     >
-      <VStack gap="16px" id="confirm-change">
+      <ModalBody id="confirm-change">
         {kind === 'otp' ? (
           <>
             <Text color="$text" typography="body" wordBreak="keep-all">
@@ -83,7 +88,7 @@ export function ConfirmChange({
             </Text>
           </>
         )}
-      </VStack>
+      </ModalBody>
       <ModalActions>
         <Cancel>{text.cancel}</Cancel>
         <Button

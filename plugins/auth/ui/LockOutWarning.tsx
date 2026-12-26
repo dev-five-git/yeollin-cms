@@ -3,7 +3,12 @@
 import { Text } from '@devup-ui/react'
 
 import { Button } from '@/components/common/Button'
-import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import {
+  Modal,
+  ModalActions,
+  ModalBody,
+  useCloseModal,
+} from '@/components/common/Modal'
 
 import type { AccessText } from './access-text'
 
@@ -26,15 +31,17 @@ export function LockOutWarning({
       role="alertdialog"
       title={text.title}
     >
-      <Text
-        color="$text"
-        id="lock-out"
-        overflowWrap="anywhere"
-        typography="body"
-        wordBreak="keep-all"
-      >
-        {text.text(address)}
-      </Text>
+      <ModalBody>
+        <Text
+          color="$text"
+          id="lock-out"
+          overflowWrap="anywhere"
+          typography="body"
+          wordBreak="keep-all"
+        >
+          {text.text(address)}
+        </Text>
+      </ModalBody>
       <Actions onSave={onSave} text={text} />
     </Modal>
   )

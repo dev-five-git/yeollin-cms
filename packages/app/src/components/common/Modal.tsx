@@ -4,6 +4,7 @@ import { Box, Button, Flex, keyframes, Text, VStack } from '@devup-ui/react'
 import { XIcon } from '@phosphor-icons/react/dist/ssr/X'
 import {
   createContext,
+  type FormEvent,
   type ReactNode,
   useContext,
   useEffect,
@@ -28,8 +29,14 @@ const CloseContext = createContext(() => {})
 /** Closes the surrounding modal the way its X button does. */
 export const useCloseModal = () => useContext(CloseContext)
 
-/** Marks the part that scrolls. */
+/** Marks the part that scrolls, and says whether there is more below. */
 const BODY = 'data-modal-body'
+
+/** Between the paddings of a dialog, which keeps 16px from the edges of the screen. */
+const ROOM = 'calc(100dvh - 80px)'
+
+/** What the keyboard can reach. From there it scrolls what is around it. */
+const CONTROLS = 'a[href], button, input, select, textarea, [tabindex]'
 
 /** What people fill in. Searching is only one way to choose, and needs no keyboard on screen. */
 const FIELDS = ['input', 'select', 'textarea']
@@ -199,8 +206,8 @@ export function Modal({
         }}
         selectors={{
           // Of a dialog that does not take all of the screen.
-          [`&:has(> [${BODY}])`]: {
-            maxH: [large ? 'none' : 'calc(100dvh - 80px)', 'none'],
+          [`&:has([${BODY}])`]: {
+            maxH: [large ? 'none' : ROOM, ROOM],
           },
         }}
       >
@@ -248,21 +255,80 @@ export function Modal({
 }
 
 /**
- * Between the title and the buttons of a modal that may be higher than a phone. There only
- * this part scrolls, so the buttons stay in reach. Figma: 225:55897.
+ * Everything between the title and the buttons of a modal. Only this part scrolls if the
+ * screen is too small, so the buttons stay in reach. Figma: 225:55897, 344:202632.
  */
-export function ModalBody({ children }: { children: ReactNode }) {
+export function ModalBody({
+  children,
+  gap = '16px',
+  id,
+}: {
+  children: ReactNode
+  gap?: string
+  /** For `describedBy` of the modal. */
+  id?: string
+}) {
+  const body = useRef<HTMLDivElement>(null)
+  const end = useRef<HTMLDivElement>(null)
+  const [hasMore, setHasMore] = useState(false)
+  /** Whether only its own focus lets the keyboard scroll it. */
+  const [isAlone, setAlone] = useState(false)
+
+  useEffect(() => {
+    if (!body.current || !end.current) return
+    const own = body.current
+    const observer = new IntersectionObserver(
+      ([{ isIntersecting }]) => {
+        setHasMore(!isIntersecting)
+        if (!isIntersecting) setAlone(!own.querySelector(CONTROLS))
+      },
+      { root: own },
+    )
+    observer.observe(end.current)
+    return () => observer.disconnect()
+  }, [])
+
+  return (
+    <Box
+      ref={body}
+      {...{ [BODY]: hasMore ? 'more' : '' }}
+      flex="1"
+      // Up to the edges of the dialog, with room for the focus of its controls.
+      m="-4px -24px"
+      minH="0"
+      outline="none"
+      overflowY="auto"
+      // Pulling down at the top would otherwise reload the page on a phone, and what someone has
+      // typed would be gone.
+      overscrollBehavior="contain"
+      p="4px 24px"
+      scrollPaddingBlock="8px"
+      tabIndex={isAlone ? 0 : undefined}
+    >
+      <VStack gap={gap} id={id}>
+        {children}
+      </VStack>
+      <Box ref={end} aria-hidden="true" h="1px" mt="-1px" />
+    </Box>
+  )
+}
+
+/** A form with a `ModalBody` and `ModalActions` in it. */
+export function ModalForm({
+  children,
+  onSubmit,
+}: {
+  children: ReactNode
+  onSubmit: (event: FormEvent) => void
+}) {
   return (
     <VStack
-      {...{ [BODY]: '' }}
-      flex={['1', '0 0 auto']}
-      gap="16px"
-      // Up to the edge of the screen, with room for the focus of its controls.
-      m={['-4px -24px', '0']}
+      as="form"
+      flex="1"
+      gap="24px"
       minH="0"
-      overflowY={['auto', 'visible']}
-      p={['4px 24px', '0']}
-      scrollPaddingBlock="8px"
+      noValidate
+      onSubmit={onSubmit}
     >
       {children}
     </VStack>
@@ -275,7 +341,20 @@ export function ModalActions({ children }: { children: ReactNode }) {
     <Flex
       gap="12px"
       justifyContent="flex-end"
-      selectors={{ '& > button': { flex: ['1', '0 0 auto'] } }}
+      pos="relative"
+      selectors={{
+        '& > button': { flex: ['1', '0 0 auto'] },
+        // Not every device shows a scroll bar.
+        [`[${BODY}=more] ~ &::before`]: {
+          bg: '$borderLight',
+          content: '""',
+          h: '1px',
+          left: '-24px',
+          pos: 'absolute',
+          right: '-24px',
+          top: '-13px',
+        },
+      }}
     >
       {children}
     </Flex>

@@ -5,7 +5,13 @@ import { type FormEvent, useState } from 'react'
 
 import { Alert } from '@/components/common/Alert'
 import { Button } from '@/components/common/Button'
-import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import {
+  Modal,
+  ModalActions,
+  ModalBody,
+  ModalForm,
+  useCloseModal,
+} from '@/components/common/Modal'
 import { TextArea } from '@/components/common/TextArea'
 
 import type { ApprovalsText } from './approvals-text'
@@ -99,7 +105,7 @@ export function ApproveDialog({
       role="alertdialog"
       title={text.question.approve(reviews.length)}
     >
-      <VStack gap="16px" id="approve-description">
+      <ModalBody id="approve-description">
         <Names {...names} />
         {facts.length > 0 && (
           <Alert
@@ -113,7 +119,7 @@ export function ApproveDialog({
           <br />
           {text.manyPlanned}
         </Text>
-      </VStack>
+      </ModalBody>
       <ModalActions>
         <Cancel>{text.cancel}</Cancel>
         <Button aria-busy={busy} disabled={busy} onClick={onConfirm}>
@@ -150,8 +156,8 @@ export function RejectDialog({
       onClose={onClose}
       title={text.question.reject(reviews.length)}
     >
-      <VStack as="form" gap="24px" noValidate onSubmit={submit}>
-        <VStack gap="16px">
+      <ModalForm onSubmit={submit}>
+        <ModalBody>
           <VStack id="reject-description">
             <Names {...names} />
           </VStack>
@@ -167,7 +173,7 @@ export function RejectDialog({
             }}
             value={reason}
           />
-        </VStack>
+        </ModalBody>
         <ModalActions>
           <Cancel>{text.cancel}</Cancel>
           <Button
@@ -179,7 +185,7 @@ export function RejectDialog({
             {several ? text.sure.reject(reviews.length) : text.reject}
           </Button>
         </ModalActions>
-      </VStack>
+      </ModalForm>
     </Modal>
   )
 }

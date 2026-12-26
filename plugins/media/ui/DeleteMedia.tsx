@@ -5,7 +5,12 @@ import { FileTextIcon } from '@phosphor-icons/react/dist/ssr/FileText'
 import { useQuery } from '@tanstack/react-query'
 
 import { Button } from '@/components/common/Button'
-import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import {
+  Modal,
+  ModalActions,
+  ModalBody,
+  useCloseModal,
+} from '@/components/common/Modal'
 import { useRestoreNote } from '@/components/common/restore-note'
 import { Skeleton } from '@/components/common/Skeleton'
 import { useLocale } from '@/lib/locale'
@@ -68,7 +73,7 @@ export function DeleteMedia({
       role="alertdialog"
       title={text.deleteTitle}
     >
-      <VStack gap="16px" id="delete-media">
+      <ModalBody id="delete-media">
         <Text
           bg="$gray100"
           borderRadius="8px"
@@ -138,7 +143,7 @@ export function DeleteMedia({
         <Text color="$caption" typography="caption">
           {warning + (kept ? text.deleteNote : '')}
         </Text>
-      </VStack>
+      </ModalBody>
       <Actions
         onConfirm={onConfirm}
         ready={Boolean(uses) && !isError}

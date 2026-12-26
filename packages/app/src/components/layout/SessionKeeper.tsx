@@ -4,7 +4,12 @@ import { Box, Text, VStack } from '@devup-ui/react'
 import { useEffect, useState } from 'react'
 
 import { Button } from '@/components/common/Button'
-import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import {
+  Modal,
+  ModalActions,
+  ModalBody,
+  useCloseModal,
+} from '@/components/common/Modal'
 import {
   endedSince,
   isUploading,
@@ -188,34 +193,40 @@ function Warning({ left, locale }: { left: number; locale: Locale }) {
   }, [])
 
   return (
-    <VStack gap="24px">
-      <Text
-        color="$text"
-        id="session-warning"
-        typography="body"
-        wordBreak="keep-all"
-      >
-        {text.unsaved}
-      </Text>
-      <VStack alignItems="center" aria-hidden="true" gap="4px">
-        <Text color="$title" fontVariantNumeric="tabular-nums" typography="h1">
-          {`00:${String(Math.min(left, 59)).padStart(2, '0')}`}
+    <>
+      <ModalBody gap="24px">
+        <Text
+          color="$text"
+          id="session-warning"
+          typography="body"
+          wordBreak="keep-all"
+        >
+          {text.unsaved}
         </Text>
-        <Text color="$caption" typography="caption">
-          {text.left}
-        </Text>
-      </VStack>
-      {/* Read out every 15 seconds. Every second would never stop talking. */}
-      <Box
-        aria-live="polite"
-        clipPath="inset(50%)"
-        h="1px"
-        overflow="hidden"
-        pos="absolute"
-        w="1px"
-      >
-        {text.seconds(Math.ceil(left / 15) * 15)}
-      </Box>
+        <VStack alignItems="center" aria-hidden="true" gap="4px">
+          <Text
+            color="$title"
+            fontVariantNumeric="tabular-nums"
+            typography="h1"
+          >
+            {`00:${String(Math.min(left, 59)).padStart(2, '0')}`}
+          </Text>
+          <Text color="$caption" typography="caption">
+            {text.left}
+          </Text>
+        </VStack>
+        {/* Read out every 15 seconds. Every second would never stop talking. */}
+        <Box
+          aria-live="polite"
+          clipPath="inset(50%)"
+          h="1px"
+          overflow="hidden"
+          pos="absolute"
+          w="1px"
+        >
+          {text.seconds(Math.ceil(left / 15) * 15)}
+        </Box>
+      </ModalBody>
       <ModalActions>
         <Button onClick={() => void signOut()} variant="secondary">
           {text.signOut}
@@ -224,6 +235,6 @@ function Warning({ left, locale }: { left: number; locale: Locale }) {
           {text.stay}
         </Button>
       </ModalActions>
-    </VStack>
+    </>
   )
 }

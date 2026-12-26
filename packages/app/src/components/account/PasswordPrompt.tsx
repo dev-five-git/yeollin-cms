@@ -1,10 +1,16 @@
 'use client'
 
-import { Text, VStack } from '@devup-ui/react'
+import { Text } from '@devup-ui/react'
 import { type FormEvent, useEffect, useState } from 'react'
 
 import { Button } from '@/components/common/Button'
-import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import {
+  Modal,
+  ModalActions,
+  ModalBody,
+  ModalForm,
+  useCloseModal,
+} from '@/components/common/Modal'
 import { PasswordField } from '@/components/common/PasswordField'
 import type { Refusal } from '@/lib/two-step'
 
@@ -67,8 +73,8 @@ function PasswordForm({
   }
 
   return (
-    <VStack as="form" gap="24px" noValidate onSubmit={submit}>
-      <VStack gap="16px">
+    <ModalForm onSubmit={submit}>
+      <ModalBody>
         <Text color="$text" typography="body" wordBreak="keep-all">
           {description}
         </Text>
@@ -84,7 +90,7 @@ function PasswordForm({
           placeholder={text.password}
           value={password}
         />
-      </VStack>
+      </ModalBody>
       <ModalActions>
         <Button onClick={close} variant="secondary">
           {text.cancel}
@@ -98,6 +104,6 @@ function PasswordForm({
           {confirm}
         </Button>
       </ModalActions>
-    </VStack>
+    </ModalForm>
   )
 }

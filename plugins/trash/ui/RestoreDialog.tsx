@@ -1,10 +1,16 @@
 'use client'
 
-import { Text, VStack } from '@devup-ui/react'
+import { Text } from '@devup-ui/react'
 import { type FormEvent, useState } from 'react'
 
 import { Button } from '@/components/common/Button'
-import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import {
+  Modal,
+  ModalActions,
+  ModalBody,
+  ModalForm,
+  useCloseModal,
+} from '@/components/common/Modal'
 import { TextField } from '@/components/common/TextField'
 import { isSlug } from '@/lib/content-draft'
 
@@ -47,13 +53,8 @@ function Fields({
   }
 
   return (
-    <VStack
-      as="form"
-      gap="24px"
-      noValidate
-      onSubmit={(event: FormEvent) => void submit(event)}
-    >
-      <VStack gap="16px">
+    <ModalForm onSubmit={(event) => void submit(event)}>
+      <ModalBody>
         <Text
           color="$text"
           id="restore-description"
@@ -78,7 +79,7 @@ function Fields({
           spellCheck={false}
           value={slug}
         />
-      </VStack>
+      </ModalBody>
       <ModalActions>
         <Button onClick={close} variant="secondary">
           {text.cancel}
@@ -87,7 +88,7 @@ function Fields({
           {text.slugConfirm}
         </Button>
       </ModalActions>
-    </VStack>
+    </ModalForm>
   )
 }
 

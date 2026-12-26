@@ -3,7 +3,12 @@
 import { Text, VStack } from '@devup-ui/react'
 
 import { Button } from '@/components/common/Button'
-import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import {
+  Modal,
+  ModalActions,
+  ModalBody,
+  useCloseModal,
+} from '@/components/common/Modal'
 
 import type { Redirect } from './api'
 import type { RedirectsText } from './redirects-text'
@@ -37,7 +42,7 @@ export function DeleteRedirect({
       role="alertdialog"
       title={text.deleteTitle}
     >
-      <VStack gap="16px" id="delete-redirect">
+      <ModalBody id="delete-redirect">
         <VStack bg="$gray100" borderRadius="8px" px="16px" py="12px">
           <Text color="$title" overflowWrap="anywhere" typography="body600">
             {redirect.sourcePath} → {redirect.destinationPath}
@@ -49,7 +54,7 @@ export function DeleteRedirect({
         <Text color="$caption" typography="caption">
           {text.undone}
         </Text>
-      </VStack>
+      </ModalBody>
       <ModalActions>
         <CancelButton>{text.cancel}</CancelButton>
         <Button

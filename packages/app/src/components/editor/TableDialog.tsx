@@ -1,11 +1,17 @@
 'use client'
 
-import { Flex, VStack } from '@devup-ui/react'
+import { Flex } from '@devup-ui/react'
 import { useState } from 'react'
 
 import { Button } from '@/components/common/Button'
 import { LabeledCheckbox } from '@/components/common/LabeledCheckbox'
-import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import {
+  Modal,
+  ModalActions,
+  ModalBody,
+  ModalForm,
+  useCloseModal,
+} from '@/components/common/Modal'
 import { TextField } from '@/components/common/TextField'
 
 import type { EditorText } from './editor-text'
@@ -48,8 +54,7 @@ export function TableDialog({
 
   return (
     <Modal onClose={onClose} title={text.insertTable}>
-      <form
-        noValidate
+      <ModalForm
         onSubmit={(event) => {
           event.preventDefault()
           event.stopPropagation()
@@ -62,35 +67,33 @@ export function TableDialog({
           })
         }}
       >
-        <VStack gap="24px">
-          <VStack gap="16px">
-            <Flex gap="12px">
-              {(['rows', 'cols'] as const).map((name) => (
-                <TextField
-                  key={name}
-                  error={tried ? wrong(name) : undefined}
-                  id={`table-${name}`}
-                  inputMode="numeric"
-                  label={name === 'rows' ? text.row : text.column}
-                  onChange={(event) =>
-                    setSize({ ...size, [name]: event.target.value })
-                  }
-                  value={size[name]}
-                />
-              ))}
-            </Flex>
-            <Flex>
-              <LabeledCheckbox checked={withHeaderRow} onChange={setHeaderRow}>
-                {text.headerRow}
-              </LabeledCheckbox>
-            </Flex>
-          </VStack>
-          <ModalActions>
-            <CancelButton>{text.cancel}</CancelButton>
-            <Button type="submit">{text.insert}</Button>
-          </ModalActions>
-        </VStack>
-      </form>
+        <ModalBody>
+          <Flex gap="12px">
+            {(['rows', 'cols'] as const).map((name) => (
+              <TextField
+                key={name}
+                error={tried ? wrong(name) : undefined}
+                id={`table-${name}`}
+                inputMode="numeric"
+                label={name === 'rows' ? text.row : text.column}
+                onChange={(event) =>
+                  setSize({ ...size, [name]: event.target.value })
+                }
+                value={size[name]}
+              />
+            ))}
+          </Flex>
+          <Flex>
+            <LabeledCheckbox checked={withHeaderRow} onChange={setHeaderRow}>
+              {text.headerRow}
+            </LabeledCheckbox>
+          </Flex>
+        </ModalBody>
+        <ModalActions>
+          <CancelButton>{text.cancel}</CancelButton>
+          <Button type="submit">{text.insert}</Button>
+        </ModalActions>
+      </ModalForm>
     </Modal>
   )
 }

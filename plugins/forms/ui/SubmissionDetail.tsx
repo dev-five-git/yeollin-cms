@@ -11,7 +11,12 @@ import { type ReactNode, useEffect, useState } from 'react'
 
 import { Button } from '@/components/common/Button'
 import { IconButton } from '@/components/common/IconButton'
-import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import {
+  Modal,
+  ModalActions,
+  ModalBody,
+  useCloseModal,
+} from '@/components/common/Modal'
 import { Skeleton } from '@/components/common/Skeleton'
 import { listText } from '@/components/list/list-text'
 import { ListMessage } from '@/components/list/ListMessage'
@@ -161,7 +166,7 @@ export function SubmissionDetail({
           role="alertdialog"
           title={text.deleteTitle}
         >
-          <VStack gap="16px" id="delete-submission">
+          <ModalBody id="delete-submission">
             <Text
               bg="$gray100"
               borderRadius="8px"
@@ -179,7 +184,7 @@ export function SubmissionDetail({
             <Text color="$caption" typography="caption" wordBreak="keep-all">
               {text.undone}
             </Text>
-          </VStack>
+          </ModalBody>
           <DeleteActions onDelete={() => void remove()} text={text} />
         </Modal>
       )}

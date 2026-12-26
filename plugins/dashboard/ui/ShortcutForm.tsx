@@ -1,10 +1,15 @@
 'use client'
 
-import { VStack } from '@devup-ui/react'
 import { type FormEvent, useState } from 'react'
 
 import { Button } from '@/components/common/Button'
-import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import {
+  Modal,
+  ModalActions,
+  ModalBody,
+  ModalForm,
+  useCloseModal,
+} from '@/components/common/Modal'
 import { TextField } from '@/components/common/TextField'
 
 import { isAddress, type Shortcut } from './api'
@@ -57,8 +62,8 @@ function Fields({ initial, onDone, text }: ShortcutFormProps) {
   })
 
   return (
-    <VStack as="form" gap="24px" noValidate onSubmit={submit}>
-      <VStack gap="24px">
+    <ModalForm onSubmit={submit}>
+      <ModalBody gap="24px">
         <TextField {...field('name')} autoComplete="off" maxLength={50} />
         <TextField
           {...field('address')}
@@ -69,14 +74,14 @@ function Fields({ initial, onDone, text }: ShortcutFormProps) {
           maxLength={2000}
           spellCheck={false}
         />
-      </VStack>
+      </ModalBody>
       <ModalActions>
         <Button onClick={close} variant="secondary">
           {text.cancel}
         </Button>
         <Button type="submit">{initial ? text.apply : text.add}</Button>
       </ModalActions>
-    </VStack>
+    </ModalForm>
   )
 }
 
