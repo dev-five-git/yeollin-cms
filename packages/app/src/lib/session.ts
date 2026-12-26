@@ -84,9 +84,13 @@ export function useRename() {
       method: 'PATCH',
     })
     if (!response.ok) throw new Error(`auth/me answered ${response.status}`)
-    queryClient.setQueryData(currentUserQuery.queryKey, (user) =>
-      user ? { ...user, name } : user,
-    )
+    // An answer that is still on its way has the name from before.
+    await queryClient.cancelQueries(currentUserQuery)
+    if (queryClient.getQueryData(currentUserQuery.queryKey))
+      queryClient.setQueryData(currentUserQuery.queryKey, (user) =>
+        user ? { ...user, name } : user,
+      )
+    else await queryClient.invalidateQueries(currentUserQuery)
   }
 }
 
