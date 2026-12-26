@@ -135,7 +135,9 @@ export const demo: PluginDemo = (server) => {
       const own = backup ?? backups.find((other) => other.id === part)
       if (!own) return refuse('NOT_FOUND', 404)
       if (part === 'downloads') {
-        const file = new Blob(['This is only a demo.'], { type: 'text/plain' })
+        const file = new Blob(['This is only a demo.'], {
+          type: 'application/x-tar',
+        })
         return json({ address: URL.createObjectURL(file) })
       }
       if (part === 'restores' && action === 'check') {

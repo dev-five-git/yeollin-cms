@@ -182,6 +182,8 @@ export function Modal({
         if (locked) currentTarget.showModal()
         else onClose()
       }}
+      // It has the focus itself if there is nothing to press.
+      outline="none"
       p="24px"
       role={role}
       w={[large ? '100%' : 'calc(100% - 32px)', 'calc(100% - 32px)']}
