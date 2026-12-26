@@ -26,7 +26,7 @@ send it later. All administrators see the same one.
   you have written another answer since then, it follows the one that failed. Nothing goes out
   until you send it.
 - **An earlier one failed:** you can send it again as it was, below its text. What you have saved
-  stays.
+  stays, and so does the state of the inquiry as long as the last answer has not gone out either.
 
 The history of mails has them as well. A mail that failed can go out again from there for 7 days,
 and from the inquiry as long as that stays.

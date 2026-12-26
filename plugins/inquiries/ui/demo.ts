@@ -232,7 +232,7 @@ export const demo: PluginDemo = (server) => {
       if (own.draft) own.draftRevision += 1
       own.draft = null
     }
-    if (!own.draft) move(own, 'done')
+    if (!own.draft && own.answers.at(-1)?.state !== 'failed') move(own, 'done')
     setTimeout(() => {
       own.answers = own.answers.map((one) =>
         one.id === reply.id ? { ...one, state: 'sent' } : one,

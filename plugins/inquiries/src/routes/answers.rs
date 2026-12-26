@@ -24,7 +24,7 @@ use crate::{
     audit::{ReplySent, ReplySentAgain},
     mails,
     models::{entries, replies},
-    state::{change_to, end_now, InquiryState, ReplyState},
+    state::{change_to, end_now, has_more, InquiryState, ReplyState},
 };
 
 const MAX_ANSWER_CHARS: usize = 10_000;
@@ -341,13 +341,12 @@ pub async fn send_inquiry_answer_again(
     }
     let one = replies::Entity::update_many().set(change).filter(replies::Column::Id.eq(&id));
     one.exec(db).await?;
-    let corrected = request.body.is_some();
-    if corrected && entry.draft.is_some() {
+    if request.body.is_some() && entry.draft.is_some() {
         set_draft(db, &entry, None, None).await?;
     }
     let body = request.body.unwrap_or_else(|| RichText::from_html(&own.body));
     deliver(&transaction, mailer, &entry, &id, body).await?;
-    if corrected || entry.draft.is_none() {
+    if !has_more(db, &entry.id).await? {
         end_now(db, &entry.id).await?;
     }
     transaction.emit(&ReplySentAgain { actor: current.sub, number: entry.number }).await?;
@@ -726,6 +725,31 @@ mod tests {
             let own = site.open("group").await.unwrap();
             assert_eq!((own.state, own.draft.is_some()), (state, has_draft));
         }
+    }
+
+    #[rstest]
+    #[case::from_the_inquiry(false)]
+    #[case::from_the_history(true)]
+    #[tokio::test]
+    async fn an_older_answer_does_not_hide_that_the_last_one_failed(#[case] from_history: bool) {
+        let site = Site::new().await;
+        let first = site.send("kim", &html("먼저"), 0, None).await;
+        let first = first.replies[0].id.as_str();
+        let both = site.send("kim", &html("나중"), 0, Some(first)).await;
+        let last = both.replies[1].id.as_str();
+        for id in [first, last] {
+            site.mail_ends(id, MailOutcome::Failed("noAnswer")).await;
+        }
+        if from_history {
+            site.mail_ends(first, MailOutcome::Again).await;
+        } else {
+            site.send_again(first, None).await;
+        }
+        site.mail_ends(first, MailOutcome::Sent).await;
+        let own = site.open("group").await.unwrap();
+        assert_eq!((own.state, own.erase_on), (InquiryState::Working, None));
+        let sent = site.send_again(last, None).await;
+        assert_eq!(sent.state, InquiryState::Done, "nothing is left to do");
     }
 
     #[rstest]
