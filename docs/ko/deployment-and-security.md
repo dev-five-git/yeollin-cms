@@ -173,7 +173,7 @@ curl -fsS http://127.0.0.1:3001/health && echo 켜졌습니다
 |---|---|---|
 | `JWT_SECRET` | 예 | 로그인과 비밀 값을 지키는 열쇠. 32바이트보다 짧으면 서버가 켜지지 않습니다. |
 | `YEOLLIN_STORAGE_DIR` | 예 | 올린 파일을 두는 폴더. 절대 경로로 적습니다. 비우면 실행한 폴더의 `storage`입니다. |
-| `YEOLLIN_BACKUP_DIR` | 예 | 백업을 두는 폴더. 다른 디스크로, 서버마다 따로 정합니다. 비우면 저장 폴더의 `backups`입니다. |
+| `YEOLLIN_BACKUP_DIR` | 다른 디스크가 있으면 | 백업을 두는 폴더. 다른 디스크로, 서버마다 따로 정합니다. 비우면 저장 폴더의 `backups`입니다. |
 | `YEOLLIN_TRUSTED_PROXIES` | 프록시가 있으면 | 앞에 있는 프록시의 주소. 쉼표로 여러 개, `10.0.0.0/8`처럼 범위로도 적습니다. |
 | `PORT` | 아니요 | 여는 포트. 비우면 3001입니다. |
 | `YEOLLIN_SETUP_KEY` | 아니요 | 첫 관리자를 만들 때 넣는 설치 확인 키. 글자와 숫자 12자 이상입니다. 비우면 서버가 만들어 로그에 적습니다. |
@@ -405,7 +405,7 @@ sudo journalctl -u yeollin -n 50 --no-pager
 - [ ] 실행 파일을 Ubuntu 18.04 컨테이너에서 만들었고, `sha256sum`이 만든 곳과 같음
 - [ ] `JWT_SECRET`을 서버와 백업이 아닌 안전한 곳에도 보관함
 - [ ] `WorkingDirectory`와 `YEOLLIN_STORAGE_DIR`이 절대 경로임
-- [ ] `YEOLLIN_BACKUP_DIR`이 다른 디스크이고, 다른 서버와 함께 쓰지 않음
+- [ ] 다른 디스크가 있으면 `YEOLLIN_BACKUP_DIR`이 그 디스크이고, 다른 서버와 함께 쓰지 않음
 - [ ] `YEOLLIN_DEV_PROXY`가 없고, 앱에 `docs_url`과 `redoc_url`이 없음
 - [ ] `YEOLLIN_ADMIN_PASSWORD`를 썼으면 지우고 다시 켬
 - [ ] HTTPS로만 열리고, 서버의 포트는 바깥에서 열리지 않음

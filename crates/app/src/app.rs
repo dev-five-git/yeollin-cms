@@ -784,6 +784,7 @@ impl YeollinAppBuilder {
                 plugin
                     .public_api_routes
                     .iter()
+                    .chain(&plugin.open_routes)
                     .map(|route| route.to_string()),
             );
             let content_before = shapes.len();
@@ -842,6 +843,7 @@ impl YeollinAppBuilder {
                 personal_data: plugin.personal_data,
                 shows_activity: plugin.shows_activity,
                 needs: plugin.needs.iter().map(|name| name.to_string()).collect(),
+                set_up: plugin.set_up.clone(),
                 serves_images: plugin.serves_images,
                 needs_images: plugin.needs_images,
                 // Known once the menu is built below.
@@ -1424,6 +1426,25 @@ mod tests {
         })
         .with_label_ko("글");
         PluginMetadata::builder(name, "1.0.0").own_content(posts).build()
+    }
+
+    /// Where people come back to from another service is nothing that a site calls.
+    #[test]
+    fn open_routes_are_not_listed_as_the_public_api() {
+        let plugin = PluginMetadata::builder("members", "1.0.0")
+            .public_api_route("/api/members/public")
+            .open_route("/api/members/oauth/kakao")
+            .build();
+        let app = YeollinAppBuilder::new()
+            .with_auth(yeollin_auth::AuthConfig::new("a-secret-of-at-least-32-characters"))
+            .register_plugin(plugin)
+            .build();
+
+        assert_eq!(app.plugins()[0].public_api_routes, ["/api/members/public"]);
+        let open = &app.auth_config.as_ref().expect("a secret").public_routes;
+        for route in ["/api/members/public", "/api/members/oauth/kakao"] {
+            assert!(open.iter().any(|own| own == route), "{route} is not in {open:?}");
+        }
     }
 
     #[test]

@@ -11,7 +11,7 @@ use std::pin::Pin;
 use yeollin_auth::{CurrentUser, SessionState};
 use yeollin_core::{
     AccountPlace, ContentCollectionRegistration, EventBus, OwnContent, Seal,
-    SettingsRegistration, SiteBackups, SubscriberRegistration,
+    SetUpStep, SettingsRegistration, SiteBackups, SubscriberRegistration,
 };
 
 /// A typed content registration paired with the concrete generated handlers.
@@ -221,6 +221,8 @@ pub struct PluginMetadata {
     pub subscribers: Vec<SubscriberRegistration>,
     /// Exact API paths that are reachable without authentication.
     pub public_api_routes: Vec<&'static str>,
+    /// Those that answer without authentication too, but that no site calls.
+    pub open_routes: Vec<&'static str>,
     /// Whether startup must provide writable runtime storage.
     pub requires_runtime_storage: bool,
     /// Axum body budget required before stricter route-level validation runs.
@@ -277,6 +279,8 @@ pub struct PluginMetadata {
     pub shows_activity: bool,
     /// Names of plugins that it cannot do without.
     pub needs: Vec<&'static str>,
+    /// What to do before it works.
+    pub set_up: Vec<SetUpStep>,
 }
 
 impl PluginMetadata {
@@ -302,6 +306,7 @@ impl PluginMetadata {
             own_content: vec![],
             subscribers: vec![],
             public_api_routes: vec![],
+            open_routes: vec![],
             requires_runtime_storage: false,
             request_body_limit: None,
             redirect_resolver: None,
@@ -330,6 +335,7 @@ impl PluginMetadata {
             personal_data: false,
             shows_activity: false,
             needs: vec![],
+            set_up: vec![],
         }
     }
 }
@@ -355,6 +361,7 @@ pub struct PluginMetadataBuilder {
     own_content: Vec<OwnContent>,
     subscribers: Vec<SubscriberRegistration>,
     public_api_routes: Vec<&'static str>,
+    open_routes: Vec<&'static str>,
     requires_runtime_storage: bool,
     request_body_limit: Option<usize>,
     redirect_resolver: Option<RedirectResolver>,
@@ -383,6 +390,7 @@ pub struct PluginMetadataBuilder {
     personal_data: bool,
     shows_activity: bool,
     needs: Vec<&'static str>,
+    set_up: Vec<SetUpStep>,
 }
 
 impl PluginMetadataBuilder {
@@ -500,6 +508,12 @@ impl PluginMetadataBuilder {
     /// Declare one fully resolved, exact public API path.
     pub fn public_api_route(mut self, route: &'static str) -> Self {
         self.public_api_routes.push(route);
+        self
+    }
+
+    /// Declare one that answers without authentication, but is not for the site.
+    pub fn open_route(mut self, route: &'static str) -> Self {
+        self.open_routes.push(route);
         self
     }
 
@@ -680,6 +694,12 @@ impl PluginMetadataBuilder {
         self
     }
 
+    /// Tell what to do before the plugin works. The steps come in the order of the calls.
+    pub fn set_up(mut self, step: SetUpStep) -> Self {
+        self.set_up.push(step);
+        self
+    }
+
     /// Only work in applications that also show who used the personal data.
     pub fn personal_data(mut self) -> Self {
         self.personal_data = true;
@@ -714,6 +734,7 @@ impl PluginMetadataBuilder {
             own_content: self.own_content,
             subscribers: self.subscribers,
             public_api_routes: self.public_api_routes,
+            open_routes: self.open_routes,
             requires_runtime_storage: self.requires_runtime_storage,
             request_body_limit: self.request_body_limit,
             redirect_resolver: self.redirect_resolver,
@@ -742,6 +763,7 @@ impl PluginMetadataBuilder {
             personal_data: self.personal_data,
             shows_activity: self.shows_activity,
             needs: self.needs,
+            set_up: self.set_up,
         }
     }
 }

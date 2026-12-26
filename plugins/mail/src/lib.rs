@@ -26,6 +26,13 @@ yeollin_plugin::yeollin_plugin! {
     title_ko: "메일",
     description: "Connects a mail server, and manages what mails say and which were sent.",
     description_ko: "메일 서버를 연결하고, 메일 문구와 발송 이력을 관리합니다.",
+    set_up: [
+        yeollin_plugin::SetUpStep::required(
+            "Connect a mail server. No mail goes out before that.",
+            "메일 서버를 연결합니다. 그 전에는 메일이 나가지 않습니다.",
+        )
+        .at("/mail/settings"),
+    ],
     own_content: [template::content()],
     on_init: initialize,
     personal_data: true,

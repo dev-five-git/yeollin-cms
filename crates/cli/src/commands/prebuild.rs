@@ -1630,6 +1630,7 @@ mod assembly_tests {
             personal_data: false,
             shows_activity: false,
             needs: vec![],
+            set_up: vec![],
             serves_images: false,
             needs_images: false,
             in_menu: false,

@@ -75,6 +75,36 @@ pub struct PluginSettingsInfo {
     pub custom_page: bool,
 }
 
+/// Something to do before a plugin works, or before it does all that it can.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Schema)]
+pub struct SetUpStep {
+    /// Whether the plugin does not work without it, or the site must not open without it.
+    pub required: bool,
+    pub text: String,
+    pub text_ko: String,
+    /// Page of the admin where people do it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<String>,
+}
+
+impl SetUpStep {
+    /// The plugin does not work before someone has done it, or the site must not open before.
+    pub fn required(en: &str, ko: &str) -> Self {
+        Self { required: true, text: en.to_string(), text_ko: ko.to_string(), page: None }
+    }
+
+    /// The site can open without it.
+    pub fn optional(en: &str, ko: &str) -> Self {
+        Self { required: false, ..Self::required(en, ko) }
+    }
+
+    #[must_use]
+    pub fn at(mut self, page: &str) -> Self {
+        self.page = Some(page.to_string());
+        self
+    }
+}
+
 /// Plugin information exposed to the CLI and the plugins API.
 #[derive(Debug, Clone, Serialize, Deserialize, Schema)]
 pub struct PluginInfo {
@@ -113,6 +143,10 @@ pub struct PluginInfo {
     #[serde(default)]
     #[schema(default = "[]")]
     pub needs: Vec<String>,
+    /// What to do before it works, in this order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schema(default = "[]")]
+    pub set_up: Vec<SetUpStep>,
     /// Whether it serves the images that content refers to.
     #[serde(default)]
     pub serves_images: bool,
@@ -125,7 +159,8 @@ pub struct PluginInfo {
     /// Whether it brings `app/settings/page.tsx` without having typed settings.
     #[serde(default)]
     pub own_settings_page: bool,
-    /// Paths that answer without signing in.
+    /// What the site calls without signing in to the admin. A few other paths answer without
+    /// that too, such as the one that makes the first administrator.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[schema(default = "[]")]
     pub public_api_routes: Vec<String>,

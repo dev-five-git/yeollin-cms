@@ -61,9 +61,20 @@ yeollin_plugin::yeollin_plugin! {
     title_ko: "관리자·보안",
     description: "Manages administrator accounts, signing in, and two-step verification.",
     description_ko: "관리자 계정, 로그인, 2단계 인증을 관리합니다.",
+    set_up: [
+        yeollin_plugin::SetUpStep::required(
+            "Make the first administrator with the key that the server writes to its log.",
+            "서버 로그에 나오는 설치 확인 키로 첫 관리자를 만듭니다.",
+        )
+        .at("/setup"),
+        yeollin_plugin::SetUpStep::optional(
+            "Behind a proxy, set `YEOLLIN_TRUSTED_PROXIES` on the server to its address. Everyone seems to have the same IP address otherwise.",
+            "앞에 프록시가 있으면 서버의 `YEOLLIN_TRUSTED_PROXIES`에 그 주소를 적습니다. 적지 않으면 모든 사람이 같은 IP로 보입니다.",
+        ),
+    ],
     always_in_menu: true,
     on_init: initialize,
-    public_api_routes: ["/setup", "/setup/verify"],
+    open_routes: ["/setup", "/setup/verify"],
     session_lookup: live::lookup,
     after_restore: end_every_session,
     needs_key: yeollin_plugin::RestoreNote::new(
