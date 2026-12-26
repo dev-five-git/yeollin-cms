@@ -79,12 +79,13 @@ const TEXT = {
     },
     kinds: {
       automatic: 'Automatic',
-      beforeRestore: 'Before a restore',
+      beforeRestore: 'Pre-restore',
       manual: 'Manual',
     } satisfies Record<Backup['kind'], string>,
     list: {
       goesOn: 'Deleted on',
-      goesOnShort: (day: string) => `deleted on ${day}`,
+      goesOnShort: (day: null | string) =>
+        day ? `deleted on ${day}` : 'deleted after the next one that works',
       later: 'After the next one that works',
       made: 'Backed up at',
       kind: 'Type',
@@ -161,7 +162,7 @@ const TEXT = {
       noRoom: 'There is not enough room for a restore',
       refused: 'This backup cannot be restored',
       replaced:
-        "The backup replaces all data and uploaded files. What is there now stays as a backup 'before a restore', so you can take this back within 30 days.",
+        "The backup replaces all data and uploaded files. What is there now stays as a 'pre-restore' backup, so you can take this back within 30 days.",
       signIn:
         'Everyone is signed out at the end. Administrators, passwords, and roles are those of the backup too, so sign in again and check them.',
       title: 'Go back to this backup?',
@@ -314,7 +315,8 @@ const TEXT = {
     } satisfies Record<Backup['kind'], string>,
     list: {
       goesOn: '삭제 예정일',
-      goesOnShort: (day: string) => `${day} 삭제 예정`,
+      goesOnShort: (day: null | string) =>
+        day ? `${day} 삭제 예정` : '다음 성공 뒤 삭제',
       later: '다음 성공 뒤',
       made: '백업 일시',
       kind: '종류',

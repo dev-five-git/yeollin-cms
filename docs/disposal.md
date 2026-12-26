@@ -61,8 +61,9 @@ The name of a deleted administrator goes when the activity log forgets it. The e
 
 ## After restoring a backup
 
-A backup still has what was erased since. The server lists that beside the database. See
-[Deployment and security](deployment-and-security.md).
+A backup still has what was erased since. The server lists that beside the database, and erases it
+again right after a restore. Backups go after 30 days, and with them the last copy. See
+[Backups](backup.md).
 
 To have such data in a plugin of your own, see
 [Personal data that goes one day](plugin-authoring.md#personal-data-that-goes-one-day).

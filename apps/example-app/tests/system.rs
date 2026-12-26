@@ -7257,9 +7257,12 @@ async fn assembled_system_arranges_the_dashboard() {
     );
     assert_eq!(shown["shortcuts"].as_array().unwrap().len(), 1);
     let (_, every) = get("/api/dashboard/arrangement", &admin).await;
-    let last = every["widgets"].as_array().unwrap().last().unwrap();
-    assert_eq!((&last["id"], &last["new"]), (&"members.sign-up-trend".into(), &true.into()));
-    assert_eq!(last["shown"], false, "a chart waits for an administrator");
+    let every = every["widgets"].as_array().unwrap();
+    let trend = every.iter().find(|own| own["id"] == "members.sign-up-trend").unwrap();
+    assert_eq!(trend["new"], true);
+    assert_eq!(trend["shown"], false, "a chart waits for an administrator");
+    let last = every.last().unwrap();
+    assert_eq!((&last["id"], &last["shown"]), (&"backup.failed-backups".into(), &true.into()));
 
     let (_, history) = get("/api/audit-log?eventName=settings.changed", &admin).await;
     assert_eq!(history["total"], 1);

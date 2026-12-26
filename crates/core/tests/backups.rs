@@ -418,7 +418,7 @@ async fn a_backup_travels_as_one_file() {
 
 #[rstest]
 #[case::cut_off(|bytes: &mut Vec<u8>| bytes.truncate(bytes.len() - 2_000))]
-#[case::changed(|bytes: &mut Vec<u8>| { let at = bytes.len() - 1_500; bytes[at] ^= 1 })]
+#[case::changed(|bytes: &mut Vec<u8>| { let at = bytes.len() / 2; bytes[at] ^= 1 })]
 #[case::something_else(|bytes: &mut Vec<u8>| *bytes = b"a letter".repeat(200))]
 #[case::empty(|bytes: &mut Vec<u8>| bytes.clear())]
 #[tokio::test]

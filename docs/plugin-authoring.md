@@ -128,6 +128,9 @@ collected automatically.
 | `accounts` | if it stores usernames of administrators | expression list | Where they are, such as `AccountPlace::column(notes::Column::Author)`. See [Usernames of administrators](#usernames-of-administrators). |
 | `disposals` | no | expression list | Kinds of personal data that go once a period is over. See [Personal data that goes one day](#personal-data-that-goes-one-day). |
 | `jobs` | no | expression list | Work that goes on while the server runs. See [Jobs](#jobs). |
+| `after_restore` | if it erases personal data or sends something | function | Put the data right after someone went back to a backup. See [After a restore](#after-a-restore). |
+| `stays_erased` | with `after_restore` | `RestoreNote` | What does not come back then, such as "deleted form responses". |
+| `needs_key` | if it stores secrets | `RestoreNote` | What stops working if the backup is of a server with another `JWT_SECRET`, and what to do about it. |
 | `mails` | no | expression list | Kinds of mail that the plugin sends. See [Mails](#mails). |
 | `takes_mail` | no | `MailCarrier` | Send the mails of all plugins, and tell whether they can go out. For the `mail` plugin, or one that takes its place. |
 | `knows_visitors` | no | `VisitorBook` | Tell other plugins who has signed in on the site, and administrators who that is. For the `members` plugin, or one that takes its place. |
@@ -943,6 +946,9 @@ Write results to stdout; logs go to stderr. The site may be running at the same
 time, so change related rows in one transaction, and use `context.events` when the
 audit log should record the change.
 
+`PluginCommand::on_backups` is for a command about the backups, which has to work when the
+database does not. It gets a `BackupsContext` instead, and `on_init` does not run.
+
 ## Jobs
 
 Some things have to happen without anyone asking for them, such as telling webhooks when
@@ -1313,6 +1319,40 @@ gone.record_since(&transaction, began).await?;
 `record_since` adds to the entry like it since then, so that a night is one entry. `record` always
 makes a new one. Never tell the history whose data it was. Tell `Erasure::remember` what is gone, so
 that it can stay gone after someone restores a backup.
+
+## After a restore
+
+When someone goes back to a [backup](backup.md), the site has what it had then: people who have left
+since, responses that were erased, and mails that waited and have been sent long ago. Each plugin puts
+its own part right before the site opens:
+
+```rust
+use yeollin_plugin::{yeollin_core::Erasure, JobContext, RestoreNote};
+
+async fn erase_again(context: JobContext, erasures: Vec<Erasure>) -> anyhow::Result<()> {
+    for gone in erasures {
+        erase(&context, &gone.record_id).await?;
+    }
+    Ok(())
+}
+
+yeollin_plugin::yeollin_plugin! {
+    name: "letters",
+    after_restore: erase_again,
+    stays_erased: RestoreNote::new(40, "deleted letters", "지운 편지"),
+}
+```
+
+- It gets what the plugin has told `Erasure::remember` about every record that something happened to
+  since the backup was made, in the order in which it happened.
+- **Whatever waits to be sent has been sent since.** Mark it as stopped, so that nobody gets it twice.
+- It may run twice if the server stops in between, so a record that is gone already is no error.
+- If it fails, the site goes back to what it had before the restore.
+- A plugin that is not in the application at the restore does its part when it is back.
+
+`stays_erased` and `needs_key` are for the page that asks before a restore. A small first number puts
+what is about visitors before the rest. `stays_erased` is part of a sentence, and `needs_key` is one or
+two whole ones.
 
 ## API routes: how URLs are derived
 

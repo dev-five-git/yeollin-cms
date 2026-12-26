@@ -167,12 +167,10 @@ mod tests {
         );
         first.claim().await.unwrap();
         first.claim().await.unwrap();
-        for refused in [second.claim().await, second.remove_unfinished().await] {
-            assert!(
-                matches!(refused, Err(BackupError::FolderOfAnother)),
-                "{refused:?}"
-            );
-        }
+        let refused = second.claim().await;
+        assert!(matches!(refused, Err(BackupError::FolderOfAnother)), "{refused:?}");
+        // It has never had any, so there is nothing to remove.
+        second.remove_unfinished().await.unwrap();
         assert!(matches!(
             second.list().await,
             Err(BackupError::FolderOfAnother)

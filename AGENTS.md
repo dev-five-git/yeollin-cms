@@ -147,6 +147,7 @@ bun tsc --noEmit                    # TypeScript (in packages/app)
 | `PORT` | API server port (default: 3001) |
 | `JWT_SECRET` | **Required to serve.** Min 32 bytes; startup fails otherwise. `yeollin dev` injects an ephemeral one |
 | `YEOLLIN_DEV_PROXY` | Enable dev proxy to vinext port. Also gates the dev-asset auth exemption |
+| `YEOLLIN_BACKUP_DIR` | Folder for backups, best on another disk. Default: `backups/` below the storage root |
 | `YEOLLIN_EXPORT` | Print one `ExportEnvelope` JSON on stdout and exit (used by prebuild) |
 
 ## NOTES

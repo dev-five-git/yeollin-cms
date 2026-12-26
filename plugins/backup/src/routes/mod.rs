@@ -8,6 +8,7 @@ pub mod downloads;
 pub mod restores;
 
 use axum::{extract::Path, Extension, Json};
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use site::Clock;
 use vespera::Schema;
@@ -144,12 +145,17 @@ pub async fn list_backups(
             BackupWork::Deleting => None,
         }),
         can_restore: Restart::IS_POSSIBLE,
-        failed_restore: record.restore.map(|(_, failure)| match failure {
+        failed_restore: record.restore.filter(|(at, _)| is_recent(&clock, *at)).map(|(_, failure)| match failure {
             RestoreFailure::Reading => "reading".to_string(),
             RestoreFailure::Starting => "starting".to_string(),
         }),
         backups: items.collect(),
     }))
+}
+
+/// Nobody has to be told of a failed restore forever.
+fn is_recent(clock: &Clock, at: DateTime<Utc>) -> bool {
+    clock.now.signed_duration_since(at) < chrono::Duration::days(1)
 }
 
 async fn failed(

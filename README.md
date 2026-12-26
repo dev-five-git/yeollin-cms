@@ -25,7 +25,7 @@ Try the serverless [interactive demo](https://dev-five-git.github.io/yeollin-cms
 |------|----------|
 | `crates/` | The Rust workspace crates: `core` (shared types), `auth` (JWT, Argon2, middleware), `plugin` (`PluginMetadata`, `FrontendAssets`), `plugin-macros` (`yeollin_plugin!`, `yeollin_app!`), `app` (`YeollinAppBuilder` runtime), `cli` (`init`, `prebuild`, `dev`, `build`). |
 | `packages/` | The Node workspace. `packages/app` is the vinext frontend template that gets extracted into `.yeollin/app/` at prebuild time. It is a template, not the running app. |
-| `plugins/` | Plugin crates. `auth` owns accounts and sessions; `audit-log` reads explicitly marked outbox events; `forms` owns validated public forms and a private submission inbox; `redirects` owns exact permanent legacy URL redirects; `media` owns runtime image uploads; `content` demonstrates compile-time typed draft/publish collections; `search` finds content in every language of the site; `dashboard` arranges the widgets of the other plugins on the first page; `site` owns the site name, content language, and time zone; `trash` shows deleted pages and files and restores them; `disposal` shows when personal data is erased and lets administrators choose for how long it stays; `webhooks` delivers signed events with retry and dead-letter history; `example-plugin` is a minimal library plugin; `example-memo-plugin` demonstrates database CRUD, typed settings, and audited events. |
+| `plugins/` | Plugin crates. `auth` owns accounts and sessions; `audit-log` reads explicitly marked outbox events; `forms` owns validated public forms and a private submission inbox; `redirects` owns exact permanent legacy URL redirects; `media` owns runtime image uploads; `content` demonstrates compile-time typed draft/publish collections; `search` finds content in every language of the site; `dashboard` arranges the widgets of the other plugins on the first page; `site` owns the site name, content language, and time zone; `trash` shows deleted pages and files and restores them; `disposal` shows when personal data is erased and lets administrators choose for how long it stays; `backup` copies the database and the files every night and goes back to such a copy; `webhooks` delivers signed events with retry and dead-letter history; `example-plugin` is a minimal library plugin; `example-memo-plugin` demonstrates database CRUD, typed settings, and audited events. |
 | `apps/` | Standalone application crates. `apps/example-app` wires the example plugins together with `yeollin_app!` and is the entry point used for local development. |
 
 `.yeollin/` is generated during prebuild and is gitignored. Never edit it by hand.
@@ -53,6 +53,7 @@ routes and proxies everything else to an internal vinext dev server on port
 | `YEOLLIN_TRUSTED_PROXIES` | Addresses or ranges of the reverse proxies in front of the server, such as `127.0.0.1` or `10.0.0.0/8`, with commas between them. Needed to tell visitors apart behind a proxy. See [deployment](docs/deployment-and-security.md#run-behind-tls). |
 | `YEOLLIN_DEV_PROXY` | Enables the dev proxy to the vinext port. |
 | `YEOLLIN_STORAGE_DIR` | Writable runtime-object root. `apps/example-app` defaults to `./storage`; mount and back it up when using `media`. |
+| `YEOLLIN_BACKUP_DIR` | Folder for the backups, best on another disk. `backups/` below the storage root when unset. See [backups](docs/backup.md). |
 | `YEOLLIN_EXPORT` | Makes the binary print one metadata JSON document on stdout and exit, which is how prebuild discovers its plugins, menus, and routes. |
 
 ## Build
@@ -116,6 +117,7 @@ CI additionally builds the release binary with
 - [Inquiries](docs/inquiries.md)
 - [Mails](docs/mail.md)
 - [Erasing personal data](docs/disposal.md)
+- [Backups](docs/backup.md)
 - [Redirects plugin](docs/redirects.md)
 - [Contributing guide](CONTRIBUTING.md)
 - [Security policy](SECURITY.md)

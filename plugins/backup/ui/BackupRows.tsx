@@ -44,6 +44,16 @@ export function BackupRows({
       {text.kinds[kind]}
     </Badge>
   )
+  /** Only breaks between the day and the time. */
+  const moment = ({ madeAt }: Backup) =>
+    time(madeAt)
+      .split(' ')
+      .flatMap((part, index) => [
+        index > 0 && ' ',
+        <Text key={part} as="span" whiteSpace="nowrap">
+          {part}
+        </Text>,
+      ])
   const damaged = <Badge tone="error">{text.damaged.badge}</Badge>
 
   const buttons = (backup: Backup) => {
@@ -82,16 +92,17 @@ export function BackupRows({
       <Box
         border="solid 1px $borderLight"
         borderRadius="12px"
-        display={['none', 'block']}
+        display={['none', null, 'block']}
         overflowX="auto"
       >
         <Box
           aria-label={words.title}
           as="table"
           borderCollapse="collapse"
-          minW="616px"
-          selectors={{ '& tbody tr:last-child td': { borderBottom: 0 } }}
-          tableLayout="fixed"
+          selectors={{
+            '& :is(td, th)': { px: [null, null, '12px', '16px'] },
+            '& tbody tr:last-child td': { borderBottom: 0 },
+          }}
           w="100%"
         >
           <thead>
@@ -108,7 +119,7 @@ export function BackupRows({
                 {...head}
                 as="th"
                 scope="col"
-                w={['98px', null, null, '100px']}
+                w={[null, null, null, '100px']}
               >
                 {words.kind}
               </Box>
@@ -116,8 +127,8 @@ export function BackupRows({
                 {...head}
                 as="th"
                 scope="col"
-                w={['104px', null, null, '160px']}
-                whiteSpace={['normal', null, null, 'nowrap']}
+                w={[null, null, '84px', '160px']}
+                whiteSpace={[null, null, 'normal', 'nowrap']}
                 wordBreak="keep-all"
               >
                 {words.size}
@@ -126,7 +137,7 @@ export function BackupRows({
                 {...head}
                 as="th"
                 scope="col"
-                w={['110px', null, null, '160px']}
+                w={[null, null, null, '160px']}
               >
                 {words.goesOn}
               </Box>
@@ -135,7 +146,7 @@ export function BackupRows({
                 aria-label={text.actions}
                 as="th"
                 scope="col"
-                w={['194px', null, null, '240px']}
+                w={[null, null, null, '240px']}
               />
             </Box>
           </thead>
@@ -167,7 +178,7 @@ export function BackupRows({
                 >
                   <Box {...cell} as="td">
                     <Flex alignItems="center" flexWrap="wrap" gap="4px 8px">
-                      <Text>{time(backup.madeAt)}</Text>
+                      <Text>{moment(backup)}</Text>
                       {backup.isDamaged && damaged}
                     </Flex>
                   </Box>
@@ -192,11 +203,11 @@ export function BackupRows({
       </Box>
 
       {message ? (
-        <Box display={['block', 'none']}>{message}</Box>
+        <Box display={['block', null, 'none']}>{message}</Box>
       ) : (
         <VStack
           as="ul"
-          display={['flex', 'none']}
+          display={['flex', null, 'none']}
           gap="8px"
           listStyle="none"
           m="0"
@@ -204,40 +215,46 @@ export function BackupRows({
         >
           {!rows &&
             LOADING_ROWS.map((row) => (
-              <Box key={row} as="li" h="161px">
+              <Box key={row} as="li" h={['161px', '99px']}>
                 <Skeleton height="100%" width="100%" />
               </Box>
             ))}
           {rows?.map((backup) => (
-            <VStack
+            <Flex
               key={backup.id}
+              alignItems={['stretch', 'center']}
               as="li"
               border="solid 1px $borderLight"
               borderRadius="12px"
-              gap="6px"
+              flexDirection={['column', 'row']}
+              gap={['10px', '16px']}
               p="16px"
             >
-              <Text color="$title" typography="body600">
-                {time(backup.madeAt)}
-              </Text>
-              <Text color="$caption" typography="caption" wordBreak="keep-all">
-                {[
-                  sizeOf(backup.size),
-                  words.goesOnShort(backup.goesOn ?? words.later),
-                ].join(' · ')}
-              </Text>
-              <Flex flexWrap="wrap" gap="6px 8px">
-                {kind(backup)}
-                {backup.isDamaged && damaged}
-              </Flex>
+              <VStack flex={['none', '1']} gap="6px" minW="0">
+                <Text color="$title" typography="body600">
+                  {moment(backup)}
+                </Text>
+                <Text
+                  color="$caption"
+                  typography="caption"
+                  wordBreak="keep-all"
+                >
+                  {[sizeOf(backup.size), words.goesOnShort(backup.goesOn)].join(
+                    ' · ',
+                  )}
+                </Text>
+                <Flex flexWrap="wrap" gap="6px 8px">
+                  {kind(backup)}
+                  {backup.isDamaged && damaged}
+                </Flex>
+              </VStack>
               <Flex
                 gap="8px"
-                pt="4px"
-                selectors={{ '& > button': { flex: '1' } }}
+                selectors={{ '& > button': { flex: ['1', 'none'] } }}
               >
                 {buttons(backup)}
               </Flex>
-            </VStack>
+            </Flex>
           ))}
         </VStack>
       )}
