@@ -63,7 +63,7 @@ export const demoRecords: DemoRecord[] = [
   {
     action: 'settingsChanged',
     actor: DEMO_USER,
-    hours: 24 * 40,
+    hours: 24 * 44,
     kind: 'change',
     name: 'settings.changed',
     payload: {
