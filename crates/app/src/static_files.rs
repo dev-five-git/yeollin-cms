@@ -12,6 +12,13 @@ use axum::{
 };
 use include_dir::Dir;
 use std::path::Path;
+use tower_http::compression::{
+    predicate::{DefaultPredicate, NotForContentType, Predicate},
+    CompressionLayer,
+};
+
+/// Files below it are named after what is in them, or after the build.
+const NAMED_AFTER_CONTENT: &str = "_next/static/";
 
 /// Create a router that serves embedded static files
 ///
@@ -26,9 +33,14 @@ use std::path::Path;
 /// let router = static_router(&STATIC_DIR);
 /// ```
 pub fn static_router(dir: &'static Dir<'static>) -> Router {
-    Router::new().fallback(get(move |req: Request<Body>| async move {
-        serve_static_file(dir, req.uri().path())
-    }))
+    // Only the screens, which are the same for everyone. How long an answer of the API gets
+    // when it is compressed could tell something about the secrets in it.
+    let worth_it = DefaultPredicate::new().and(NotForContentType::const_new("font/"));
+    Router::new()
+        .fallback(get(move |req: Request<Body>| async move {
+            serve_static_file(dir, req.uri().path())
+        }))
+        .layer(CompressionLayer::new().compress_when(worth_it))
 }
 
 /// Serve a static file from an embedded directory
@@ -113,12 +125,18 @@ fn try_serve_file(dir: &'static Dir<'static>, path: &str) -> Option<Response<Bod
     let contents = file.contents();
 
     let content_type = guess_content_type(path);
+    // Another version of the application brings other names, so nobody has to ask again.
+    let keep = match path.starts_with(NAMED_AFTER_CONTENT) {
+        true => "public, max-age=31536000, immutable",
+        false => "no-cache",
+    };
 
     Response::builder()
         .status(StatusCode::OK)
         .header(header::CONTENT_TYPE, content_type)
         .header(header::CONTENT_LENGTH, contents.len())
-        .body(Body::from(contents.to_vec()))
+        .header(header::CACHE_CONTROL, keep)
+        .body(Body::from(contents))
         .ok()
 }
 
@@ -155,7 +173,55 @@ fn guess_content_type(path: &str) -> &'static str {
 
 #[cfg(test)]
 mod tests {
+    use include_dir::{DirEntry, File};
+    use rstest::rstest;
+    use tower::ServiceExt;
+
     use super::*;
+
+    const LONG: &[u8] = &[b'a'; 4_000];
+    static SCREENS: Dir = Dir::new(
+        "",
+        &[
+            DirEntry::File(File::new("signin.html", LONG)),
+            DirEntry::File(File::new("404.html", LONG)),
+            DirEntry::Dir(Dir::new(
+                "_next",
+                &[DirEntry::Dir(Dir::new(
+                    "_next/static",
+                    &[
+                        DirEntry::File(File::new("_next/static/a1.js", LONG)),
+                        DirEntry::File(File::new("_next/static/b2.woff2", LONG)),
+                    ],
+                ))],
+            )),
+        ],
+    );
+    const FOR_LONG: &str = "public, max-age=31536000, immutable";
+
+    #[rstest]
+    #[case::a_page("/signin", "gzip", StatusCode::OK, true, "no-cache")]
+    #[case::a_script("/_next/static/a1.js", "gzip, br", StatusCode::OK, true, FOR_LONG)]
+    #[case::without_compression("/_next/static/a1.js", "identity", StatusCode::OK, false, FOR_LONG)]
+    #[case::a_font_is_compressed_already("/_next/static/b2.woff2", "gzip", StatusCode::OK, false, FOR_LONG)]
+    // Whoever still has the page of another version must not keep the answer.
+    #[case::a_script_that_is_gone("/_next/static/old.js", "gzip", StatusCode::NOT_FOUND, true, "no-cache")]
+    #[tokio::test]
+    async fn screens_are_small_and_kept(
+        #[case] path: &str,
+        #[case] takes: &str,
+        #[case] status: StatusCode,
+        #[case] is_small: bool,
+        #[case] keep: &str,
+    ) {
+        let request = Request::get(path).header(header::ACCEPT_ENCODING, takes);
+        let answer = static_router(&SCREENS).oneshot(request.body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(answer.status(), status);
+        assert_eq!(answer.headers().contains_key(header::CONTENT_ENCODING), is_small);
+        assert_eq!(answer.headers()[header::CACHE_CONTROL], keep);
+        let length = axum::body::to_bytes(answer.into_body(), usize::MAX).await.unwrap().len();
+        assert!(if is_small { length < 100 } else { length == LONG.len() }, "{length}");
+    }
 
     #[test]
     fn test_content_type_guessing() {
