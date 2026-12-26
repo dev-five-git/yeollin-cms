@@ -100,7 +100,7 @@ export function BackupRows({
           as="table"
           borderCollapse="collapse"
           selectors={{
-            '& :is(td, th)': { px: [null, null, '12px', '16px'] },
+            '& :is(td, th)': { px: [null, null, '10px', '16px'] },
             '& tbody tr:last-child td': { borderBottom: 0 },
           }}
           w="100%"
@@ -127,7 +127,7 @@ export function BackupRows({
                 {...head}
                 as="th"
                 scope="col"
-                w={[null, null, '84px', '160px']}
+                w={[null, null, '88px', '160px']}
                 whiteSpace={[null, null, 'normal', 'nowrap']}
                 wordBreak="keep-all"
               >
@@ -188,7 +188,12 @@ export function BackupRows({
                   <Box {...cell} as="td" whiteSpace="nowrap">
                     {sizeOf(backup.size)}
                   </Box>
-                  <Box {...cell} as="td" wordBreak="keep-all">
+                  <Box
+                    {...cell}
+                    as="td"
+                    whiteSpace={backup.goesOn ? 'nowrap' : 'normal'}
+                    wordBreak="keep-all"
+                  >
                     {backup.goesOn ?? words.later}
                   </Box>
                   <Box {...cell} as="td">
