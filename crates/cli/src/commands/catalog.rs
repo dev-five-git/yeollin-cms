@@ -192,7 +192,10 @@ impl<'a> Entry<'a> {
             format!("{} (`{}`{only})", say(&page.label), page.path)
         });
         let public: Vec<_> = self.public_api.iter().map(String::as_str).collect();
-        writeln!(text, "\n## {} (`{}`)\n\n{}\n", say(&self.title), self.name, say(&self.description)).expect("a string takes everything");
+        writeln!(text, "\n## {} (`{}`)\n\n{}", say(&self.title), self.name, say(&self.description)).expect("a string takes everything");
+        if !(self.needs.is_empty() && self.pages.is_empty() && self.public_api.is_empty()) || self.personal_data {
+            text.push('\n');
+        }
         let mut line = |label: &str, what: String| {
             if !what.is_empty() {
                 writeln!(text, "- **{label}:** {what}").expect("a string takes everything");
@@ -274,7 +277,7 @@ mod tests {
         "- **Pages:** Members (`/members`, only for the role `admin`), Settings (`/members/settings`, only for the role `admin`)\n",
         "- **Public API:** `/api/members/public`\n",
         "\nBefore it works:\n\n1. **required** Choose how. (`/members/settings`)\n2. **optional** Set a folder.\n",
-        "\n## pictures (`pictures`)\n",
+        "\n## pictures (`pictures`)\n\n\n\n## log (`log`)\n",
     ])]
     #[case::korean(Language::Ko, &[
         "# 플러그인 목록\n\n## 회원 (`members`)\n\n가입하게 합니다.\n\n- **함께 필요한 플러그인:** `mail`, `pictures`, `log`\n",

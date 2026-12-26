@@ -127,6 +127,7 @@ yeollin_plugin::yeollin_plugin! {
 yeollin init my-plugin              # scaffold plugins/my-plugin
 yeollin plugin add my-plugin        # register with the app (Cargo.toml + yeollin_app!)
 yeollin plugin doctor               # verify both sites agree, non-zero on drift
+yeollin plugin catalog --lang ko    # what the plugins do, need, and bring (--json for tools)
 
 # Development (from app dir)
 cd apps/example-app

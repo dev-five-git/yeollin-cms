@@ -123,6 +123,7 @@ collected automatically.
 | `personal_data` | no | bool literal | The plugin handles personal data of visitors. An application with it cannot be assembled without a plugin that shows who used the data. |
 | `shows_activity` | no | bool literal | This plugin shows who did what with personal data. For the `audit-log` plugin, or one that takes its place. |
 | `needs` | no | string-literal list | Names of plugins that this one cannot do without, such as `mail`. An application without one of them cannot be assembled. |
+| `set_up` | if something has to be done first | expression list | What to do before the plugin works, in that order. See [What to do first](#what-to-do-first). |
 | `trash` | no | expression list | Kinds of things that the plugin deletes into the trash. See [The trash](#the-trash). |
 | `names` | no | expression list | Tables with names that people write in each language, such as `NameTable::of::<categories::Entity>()`. Each has a text column `id` and a JSON column `names`. When the default language changes, rows without a name in the new one take over the one they had. Things in the trash do not: keep the default language with them, and call `names::take_over` when they come back. |
 | `accounts` | if it stores usernames of administrators | expression list | Where they are, such as `AccountPlace::column(notes::Column::Author)`. See [Usernames of administrators](#usernames-of-administrators). |
@@ -145,6 +146,33 @@ Anything else is a compile error: the macro rejects unknown fields.
 
 The version and licence come from the crate manifest via `CARGO_PKG_VERSION` and
 `CARGO_PKG_LICENSE`, so there is nothing to keep in sync by hand.
+
+### What to do first
+
+Some plugins are of no use until someone has set them up. Say so in the plugin, in both languages:
+
+```rust
+set_up: [
+    yeollin_plugin::SetUpStep::required(
+        "Connect a mail server. No mail goes out before that.",
+        "메일 서버를 연결합니다. 그 전에는 메일이 나가지 않습니다.",
+    )
+    .at("/mail/settings"),
+],
+```
+
+Use `required` if nothing works before, and `optional` if only a part waits for it. `at` is the page of
+the admin where people do it. Leave it out for something on the server, such as an environment variable.
+Do not list what is there from the beginning, and what people simply use the plugin for.
+
+`yeollin plugin catalog` prints these steps with everything else that an application knows about its
+plugins: what each does, which others it needs, its pages, and its public API. It builds the application
+first and reads the binary, so the list is always that of the plugins that are installed.
+
+```bash
+yeollin plugin catalog --lang ko    # Markdown in Korean, or in English without --lang
+yeollin plugin catalog --json       # both languages, and the schema of the settings
+```
 
 ### Export identifier
 
