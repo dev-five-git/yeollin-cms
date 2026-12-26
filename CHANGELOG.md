@@ -228,6 +228,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 ### Fixed
 
 - **Lists show every column in a window of 1280px.** The last ones of posts, members, banners, popups, and pages were cut off until someone scrolled sideways. Columns with room to spare get narrower below 1440px.
+- **The marks of four or more languages ran over the next column** in lists of banners, popups, and FAQ, and `ZH-HANS` broke in the middle. They take a second line now, also in the cards on phones.
 - **The page for backups opens if the server may not use their folder**, and says what to do. It answered with an error, as with a folder in a container that belongs to `root`.
 - **Forms that people send before the page is ready no longer lose the press or what was typed.** The button looks turned off from the first press, and signing in, the first setup, and a change of the password or the name go on by themselves, once. The setup key vanished before, and a new password counted as empty although it was in the field.
 - On iPhones the page no longer gets larger, and stays cut off after signing in, if someone goes to a field before the page is ready.

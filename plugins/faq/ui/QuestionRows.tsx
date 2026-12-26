@@ -16,6 +16,7 @@ import { LanguageMarks } from '@/components/content/LanguageMarks'
 import { contentText } from '@/components/content/list-words'
 import { OrderButtons } from '@/components/list/OrderButtons'
 import { cell, head, oneLine } from '@/components/list/table'
+import { marksWidth } from '@/lib/column-width'
 import { useLocale } from '@/lib/locale'
 import { nameOf } from '@/lib/names'
 import { pressTitle } from '@/lib/press-title'
@@ -181,7 +182,13 @@ export function QuestionRows({
                   </Box>
                 )}
                 {translated && (
-                  <Box {...head} as="th" scope="col" w="130px">
+                  <Box
+                    {...head}
+                    as="th"
+                    scope="col"
+                    styleVars={{ width: marksWidth(languages.length) }}
+                    w="var(--width)"
+                  >
                     {text.languages}
                   </Box>
                 )}

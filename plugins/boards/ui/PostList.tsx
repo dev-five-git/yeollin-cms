@@ -357,7 +357,6 @@ export function PostList({
   const cellOf = (value?: string | null) => (
     <CellText muted={!value}>{value || '-'}</CellText>
   )
-  const wide = languages.length > 5 ? 266 : 240
   const columns: EntryColumn<Post>[] = [
     {
       cell: title,
@@ -393,10 +392,7 @@ export function PostList({
             ),
             key: 'languages',
             title: shared.columns.languages,
-            width: columnWidth(
-              Math.min(marksWidth(languages.length), wide),
-              wide,
-            ),
+            width: marksWidth(languages.length, 240),
           },
         ]
       : []),
@@ -404,7 +400,7 @@ export function PostList({
       cell: (post) => cellOf(writerOf(post)),
       key: 'author',
       title: text.author,
-      width: '120px',
+      width: columnWidth(languages.length > 2 ? 100 : 120, 120),
     },
     {
       cell: (post) => cellOf(dayOf(post)),

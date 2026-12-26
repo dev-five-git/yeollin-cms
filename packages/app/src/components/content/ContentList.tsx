@@ -29,7 +29,7 @@ import { ListPages } from '@/components/list/ListPages'
 import { ListTools } from '@/components/list/ListTools'
 import { SelectionBar } from '@/components/list/SelectionBar'
 import { useSelection } from '@/components/list/use-selection'
-import { columnWidth, LIST_WIDTH, marksWidth } from '@/lib/column-width'
+import { LIST_WIDTH, marksWidth } from '@/lib/column-width'
 import {
   type ContentEntry,
   contentPageQuery,
@@ -279,10 +279,7 @@ export function ContentList({
             ),
             key: 'languages',
             title: text.columns.languages,
-            width: columnWidth(
-              Math.min(marksWidth(languages.length), 260),
-              260,
-            ),
+            width: marksWidth(languages.length, 260, 260),
           },
         ]
       : []),

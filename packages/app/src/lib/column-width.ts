@@ -12,7 +12,9 @@ export const LIST_WIDTH = 940
 export const columnWidth = (narrow: number, wide: number) =>
   `clamp(${narrow}px, ${narrow}px + (100vw - ${NARROW}px) * ${(wide - narrow) / (WIDE - NARROW)}, ${wide}px)`
 
-const MARK = 42
-/** Room for the languages of an entry: 130px for two. More than six show as five and a number. */
-export const marksWidth = (languages: number) =>
-  130 + MARK * (Math.min(Math.max(languages, 2), 6) - 2)
+/**
+ * Of the column that says how far each language is. Two are beside each other, and more take a
+ * second line. `two` and `more` are the widths in a window of 1440px. Figma: 212:48380.
+ */
+export const marksWidth = (languages: number, two = 130, more = 240) =>
+  languages > 2 ? columnWidth(190, more) : columnWidth(130, two)
