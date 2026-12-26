@@ -66,6 +66,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Added
 
+- The public API in Korean, `docs/ko/api.md`: every address that a site calls, with examples that a test compares with the application.
 - A guide to all plugins in Korean, `docs/ko/plugins.md`, with their screens, what to set, and what sites get from them. `yeollin plugin catalog` also tells that the pages of the site, security, and system sections are only for the role `admin`.
 - **`yeollin plugin catalog` lists the plugins of an application**: what each does, which others it needs, its pages, its public API, and what to do before it works. It prints Markdown in English or Korean (`--lang ko`), or JSON with both and the schema of the settings (`--json`). Plugins of your own say what to do first with `set_up`, and keep paths that are open but not for the site out of the public API with `open_routes`, as `auth` does with `/setup` and `members` with `/oauth/…`.
 - **A server does not start with a database that a newer version has changed**, and says what to do: put the newer version back, or let the data go back as well. `backup list` and `backup restore` still work then, and no version restores a backup of a newer one anymore, whatever its database says. Plugins of your own are part of this if they have a `vespertide.json`. While you develop, this also stops a branch with fewer migrations than your local database has.
@@ -227,6 +228,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Fixed
 
+- **Sites on another address may send the token of a member from a browser** also once browsers follow the standard, which does not let `*` stand for `Authorization`. Chrome and Safari still allow it for now.
 - **Lists show every column in a window of 1280px.** The last ones of posts, members, banners, popups, and pages were cut off until someone scrolled sideways. Columns with room to spare get narrower below 1440px.
 - **The marks of four or more languages ran over the next column** in lists of banners, popups, and FAQ, and `ZH-HANS` broke in the middle. They take a second line now, also in the cards on phones.
 - **A folder for backups that becomes read-only later** counted as ready, so that [Back up now] failed without a reason. The page says why now, and the backups in it can still be downloaded.

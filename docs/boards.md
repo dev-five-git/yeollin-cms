@@ -108,3 +108,7 @@ Subscribe a webhook to `content.published`, `content.updated`, `content.unpublis
 `content.deleted`. For posts `collection` is `posts`, and `board` and `number` take the
 place of `slug`. Planned posts and posts whose last day is over are told as well, at most
 ten seconds later. The public API itself is always exact.
+
+When a board becomes public or private, a webhook tells it of each of its posts. No webhook
+tells when administrators rename or move a board, give it another slug, or change its
+categories. Read the boards again every few minutes, also if you wait for webhooks otherwise.
