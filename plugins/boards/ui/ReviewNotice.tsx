@@ -76,7 +76,9 @@ export function ReviewNotice({
     }
     if (changed && !board.approvalEnabled) {
       return {
-        description: words.applyingNote(person, time(changed.editedAt)),
+        description: changed.editedBy
+          ? words.applyingNote(person, time(changed.editedAt))
+          : words.applyingNoteGone(time(changed.editedAt)),
         title: planned ? words.applyingPlanned : words.applying,
         tone: 'warning',
       }
