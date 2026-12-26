@@ -18,6 +18,8 @@ use crate::random_id;
 const SERVER: &str = "server.json";
 /// In the folder with the backups.
 const MARK: &str = "yeollin-backups.json";
+/// Beside the mark for a moment, to see whether that works.
+const TRIAL: &str = "yeollin-backups.trial";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -33,10 +35,38 @@ struct Mark {
 }
 
 impl Backups {
-    /// Make sure that the folder is there and belongs to this server.
+    /// Make sure that the folder is there and belongs to this server. It may be that nobody can
+    /// write to it anymore: whoever wants to download a backup then has to be able to.
     pub async fn claim(&self) -> Result<(), BackupError> {
         let own = self.clone();
         in_background(move || own.claim_now(false)).await
+    }
+
+    /// The same, before something in the folder changes. A disk that breaks often only lets
+    /// people read from then on. Nobody writes to the folder of another server, whoever may
+    /// read it.
+    pub async fn claim_to_write(&self) -> Result<(), BackupError> {
+        let own = Self { reads_any: false, ..self.clone() };
+        in_background(move || {
+            own.claim_now(false)?;
+            own.try_to_write()
+        })
+        .await
+    }
+
+    /// Nothing but writing tells for sure. Rights and mounts do not know of every disk that has
+    /// stopped to take anything. If something else is wrong, such as a full disk, whoever writes
+    /// a backup finds out what.
+    fn try_to_write(&self) -> Result<(), BackupError> {
+        let trial = self.folder.join(TRIAL);
+        match fs::File::create(&trial).map_err(|error| for_folder(error.into())) {
+            Err(BackupError::FolderRefused) => Err(BackupError::FolderRefused),
+            _ => {
+                // Another one may have removed it already.
+                let _ = fs::remove_file(trial);
+                Ok(())
+            }
+        }
     }
 
     /// Whether this server has had a backup, or has looked for one. An application may do
@@ -157,8 +187,8 @@ mod tests {
     use rstest::rstest;
     use tempfile::TempDir;
 
-    use super::*;
-    use crate::RuntimeStorage;
+    use super::{super::Unnamed, *};
+    use crate::{BackupKind, RuntimeStorage};
 
     struct Servers {
         folder: TempDir,
@@ -204,6 +234,7 @@ mod tests {
         // Looking changes nothing.
         let looking = second.clone().of_any_server();
         assert_eq!(looking.list().await.unwrap(), []);
+        assert!(matches!(looking.claim_to_write().await, Err(BackupError::FolderOfAnother)));
         first.claim().await.unwrap();
         assert!(matches!(second.claim().await, Err(BackupError::FolderOfAnother)));
 
@@ -238,6 +269,40 @@ mod tests {
         allow(0o700);
         assert!(is_root || matches!(listed, Err(BackupError::FolderRefused)), "{listed:?}");
         assert_eq!(own.list().await.unwrap(), [], "the server does not have to start again");
+    }
+
+    /// Such as after a disk has broken. What is there may be all that is left.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_folder_may_only_be_read_one_day() {
+        use std::os::unix::fs::PermissionsExt;
+        let servers = servers();
+        let own = servers.one("a", Some("disk"));
+        own.claim_to_write().await.unwrap();
+        assert_eq!(fs::read_dir(own.folder()).unwrap().count(), 1, "only the mark stays");
+        let allow = |mode| fs::set_permissions(own.folder(), fs::Permissions::from_mode(mode)).unwrap();
+        allow(0o500);
+        // Nothing is forbidden to root, who runs the tests in some containers.
+        let is_root = fs::write(own.folder().join("probe"), "").is_ok();
+        let (listed, claimed) = (own.list().await, own.claim_to_write().await);
+        let deleted = own.delete("abc").await;
+        let unnamed = Unnamed {
+            id: random_id(),
+            kind: BackupKind::Manual,
+            made_at: chrono::Utc::now(),
+            probe: String::new(),
+        };
+        // SQLite has words of its own for it.
+        let made = own.or_nothing(&unnamed, Err(BackupError::Damaged("the database".into()))).await;
+        allow(0o700);
+        assert_eq!(listed.unwrap(), []);
+        assert!(is_root || matches!(claimed, Err(BackupError::FolderRefused)), "{claimed:?}");
+        assert!(is_root || matches!(deleted, Err(BackupError::FolderRefused)), "{deleted:?}");
+        assert!(is_root || matches!(made, Err(BackupError::FolderRefused)), "{made:?}");
+        own.claim_to_write().await.unwrap();
+        // Everything else keeps its name.
+        let made = own.or_nothing(&unnamed, Err(BackupError::Unknown)).await;
+        assert!(matches!(made, Err(BackupError::Unknown)), "{made:?}");
     }
 
     #[rstest]

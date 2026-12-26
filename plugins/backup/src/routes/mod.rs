@@ -55,8 +55,11 @@ pub struct FailedBackups {
 #[derive(Debug, Serialize, Schema)]
 #[serde(rename_all = "camelCase")]
 pub struct BackupFolder {
-    /// `ready`, `missing` if its disk is not there, or `ofAnother` server
+    /// `ready`, `missing` if its disk is not there, `ofAnother` server, or `refused` if the
+    /// account of the server cannot write to it
     pub state: String,
+    /// Whether `backups` has what is there, also if nobody can write to it anymore
+    pub is_readable: bool,
     pub path: String,
     /// Whether it is on another disk than the site
     pub is_apart: bool,
@@ -112,7 +115,7 @@ pub struct BackupsResponse {
     pub failed_restore: Option<String>,
     /// Of restores that need attention, the latest first
     pub aftermaths: Vec<RestoreAftermath>,
-    /// The latest first. Empty if the folder is not ready.
+    /// The latest first. Empty if nobody can read the folder.
     pub backups: Vec<BackupItem>,
 }
 
@@ -126,13 +129,24 @@ pub async fn list_backups(
 ) -> Result<Json<BackupsResponse>, PluginError> {
     current.require_role("admin")?;
     let own = &site.backups;
-    let (state, all) = match own.list().await {
-        Ok(all) => ("ready", all),
-        Err(BackupError::FolderMissing) => ("missing", vec![]),
-        Err(BackupError::FolderOfAnother) => ("ofAnother", vec![]),
-        Err(BackupError::FolderRefused) => ("refused", vec![]),
-        Err(error) => return Err(refuse(error)),
+    let state_of = |error| match error {
+        BackupError::FolderMissing => Ok("missing"),
+        BackupError::FolderOfAnother => Ok("ofAnother"),
+        BackupError::FolderRefused => Ok("refused"),
+        error => Err(refuse(error)),
     };
+    let (state, all) = match own.list().await {
+        // Those that are there can still be downloaded if nobody can write to it anymore.
+        Ok(all) => (own.claim_to_write().await.map_or_else(state_of, |()| Ok("ready"))?, Some(all)),
+        Err(error) => (state_of(error)?, None),
+    };
+    let folder = BackupFolder {
+        state: state.to_string(),
+        is_readable: all.is_some(),
+        path: own.folder().display().to_string(),
+        is_apart: own.is_apart().await.map_err(refuse)?,
+    };
+    let all = all.unwrap_or_default();
     let clock = Clock::read(&db).await?;
     let settings = BackupSettings::read(&db).await?;
     let record = own.record().await.map_err(refuse)?;
@@ -153,7 +167,7 @@ pub async fn list_backups(
     });
     let items: Vec<_> = items.collect();
     let aftermaths = record.aftermaths.iter().rev();
-    let aftermaths = aftermaths.filter_map(|own| aftermath(own, &items, state, &notes, &clock));
+    let aftermaths = aftermaths.filter_map(|own| aftermath(own, &items, &folder, &notes, &clock));
     let aftermaths = aftermaths.collect();
     Ok(Json(BackupsResponse {
         settings,
@@ -162,11 +176,7 @@ pub async fn list_backups(
             true => failed(&site, &all, &record).await?,
             false => None,
         },
-        folder: BackupFolder {
-            state: state.to_string(),
-            path: own.folder().display().to_string(),
-            is_apart: own.is_apart().await.map_err(refuse)?,
-        },
+        folder,
         work: own.doing().and_then(|work| match work {
             BackupWork::Making => Some("making".to_string()),
             BackupWork::Restoring(_) => Some("restoring".to_string()),
@@ -186,7 +196,7 @@ pub async fn list_backups(
 fn aftermath(
     own: &Aftermath,
     backups: &[BackupItem],
-    folder: &str,
+    folder: &BackupFolder,
     notes: &RestoreNotes,
     clock: &Clock,
 ) -> Option<RestoreAftermath> {
@@ -197,7 +207,7 @@ fn aftermath(
         // It only takes a moment, unless something is wrong.
         PreviousState::New => return None,
         // Someone sets this server up, and has not taken over the folder yet.
-        PreviousState::Waits if folder == "ofAnother" => return None,
+        PreviousState::Waits if folder.state == "ofAnother" => return None,
         PreviousState::Waits => ("waits", last_day),
         PreviousState::Unreadable => ("gone", last_day),
         PreviousState::Backup(_) if lost.is_empty() => return None,
@@ -207,7 +217,7 @@ fn aftermath(
                 Some(backup) if backup.is_damaged => ("damaged", backup.goes_on.clone()),
                 Some(backup) => ("kept", backup.goes_on.clone()),
                 // Someone has just deleted it.
-                None if folder == "ready" => return None,
+                None if folder.is_readable => return None,
                 None => ("kept", None),
             }
         }

@@ -70,6 +70,8 @@ export interface BackupState {
   folder: {
     /** Whether it is on another disk than the site. */
     isApart: boolean
+    /** Whether the backups in it are known, also if nobody can write to it anymore. */
+    isReadable: boolean
     path: string
     state: 'missing' | 'ofAnother' | 'ready' | 'refused'
   }

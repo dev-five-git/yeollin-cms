@@ -196,13 +196,14 @@ async fn tidy(
     has_new: bool,
 ) -> Result<(), BackupError> {
     let backups = &site.backups;
-    let all = match backups.list().await {
+    match backups.claim_to_write().await {
         // Whoever looks at the screen knows of it already.
         Err(
             BackupError::FolderMissing | BackupError::FolderOfAnother | BackupError::FolderRefused,
         ) => return Ok(()),
-        all => all?,
-    };
+        claimed => claimed?,
+    }
+    let all = backups.list().await?;
     let damaged = backups.record().await?.damaged;
     let fates = schedule::fates(&all, &damaged, settings, clock);
     for (backup, fate) in all.iter().zip(fates) {

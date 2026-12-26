@@ -77,7 +77,7 @@ pub enum BackupError {
     FolderMissing,
     #[error("the folder has the backups of another server")]
     FolderOfAnother,
-    /// Such as one that someone else has made on the server.
+    /// Such as one that someone else has made on the server, or one on a disk that is read-only.
     #[error("the account of the server may not read or write the folder for backups")]
     FolderRefused,
     #[error("a newer version of the application has made the backup")]
@@ -263,7 +263,7 @@ impl Backups {
             made_at: chrono::Utc::now(),
             probe: seal.seal(PROBE_PLACE, PROBE)?,
         };
-        self.claim().await?;
+        self.claim_to_write().await?;
         let files = self.storage.root().to_path_buf();
         // Once before the database, as someone may delete a file in the meantime, and once
         // after it, as someone may add one. So it has whatever the database speaks of.
@@ -278,18 +278,22 @@ impl Backups {
         self.or_nothing(&own, made.await).await
     }
 
-    /// Leave nothing behind of a backup that failed.
+    /// Leave nothing behind of a backup that failed. If the folder is why, that is what people
+    /// have to know, whatever the database or the disk calls it.
     async fn or_nothing(
         &self,
         own: &Unnamed,
         made: Result<Backup, BackupError>,
     ) -> Result<Backup, BackupError> {
-        if made.is_err() {
-            if let Err(error) = remove_folder(self.unfinished(own)).await {
-                tracing::warn!(%error, "Could not remove an unfinished backup");
-            }
+        let Err(error) = made else { return made };
+        if let Err(error) = remove_folder(self.unfinished(own)).await {
+            tracing::warn!(%error, "Could not remove an unfinished backup");
         }
-        made
+        if let Err(refused @ BackupError::FolderRefused) = self.claim_to_write().await {
+            tracing::warn!(%error, "The folder for backups cannot be written to anymore");
+            return Err(refused);
+        }
+        Err(error)
     }
 
     fn unfinished(&self, own: &Unnamed) -> PathBuf {
@@ -382,7 +386,8 @@ impl Backups {
             let mut backups = vec![];
             for entry in entries(&folder)? {
                 let name = entry.file_name().to_string_lossy().into_owned();
-                if name.starts_with(UNFINISHED) || !entry.path().is_dir() {
+                // Such as one that is not whole yet, or `lost+found` of a disk.
+                if !is_id(&name) || !entry.path().is_dir() {
                     continue;
                 }
                 match read(&entry.path()) {
@@ -413,7 +418,7 @@ impl Backups {
 
     /// Delete a backup. Files that the site or another backup has stay there.
     pub async fn delete(&self, id: &str) -> Result<(), BackupError> {
-        self.claim().await?;
+        self.claim_to_write().await?;
         let last = self.folder_of(id)?;
         // It is not a backup anymore from now on, even if the server stops in the middle.
         let going = self.folder.join(format!("{UNFINISHED}{id}"));

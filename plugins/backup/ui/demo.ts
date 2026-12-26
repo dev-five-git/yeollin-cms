@@ -90,7 +90,12 @@ export const demo: PluginDemo = (server) => {
       canRestore: true,
       failed: null,
       failedRestore: null,
-      folder: { isApart: false, path: 'storage/backups', state: 'ready' },
+      folder: {
+        isApart: false,
+        isReadable: true,
+        path: 'storage/backups',
+        state: 'ready',
+      },
       lastSuccessAt:
         backups.find(
           ({ isDamaged, kind }) => kind === 'automatic' && !isDamaged,

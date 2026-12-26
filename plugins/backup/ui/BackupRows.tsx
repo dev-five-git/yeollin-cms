@@ -17,12 +17,13 @@ import { sizeOf } from './size'
 const LOADING_ROWS = [0, 1, 2]
 
 /** All backups: a table, or cards where that has no room. Figma: 10:37956, 124:184106,
- * and 340:198997. */
+ * 340:198997, and 361:207381 with a folder that nobody can write to. */
 export function BackupRows({
   busy,
   canRestore,
   message,
   onOpen,
+  refused,
   rows,
   text,
   time,
@@ -33,6 +34,8 @@ export function BackupRows({
   /** In place of the rows. */
   message?: ReactNode
   onOpen: (name: 'delete' | 'download' | 'restore', backup: Backup) => void
+  /** Why nothing in the folder can change. Those in it can still be downloaded. */
+  refused?: string
   /** Nothing while they load. */
   rows?: Backup[]
   text: BackupText
@@ -59,26 +62,21 @@ export function BackupRows({
   const buttons = (backup: Backup) => {
     const at = time(backup.madeAt)
     const damage = backup.isDamaged ? text.damaged.refused : undefined
+    const unable = canRestore ? undefined : text.restore.unable
     const all = [
-      { ...text.download, name: 'download', refused: damage },
-      {
-        ...text.restore,
-        name: 'restore',
-        refused: damage ?? (canRestore ? undefined : text.restore.unable),
-      },
-      { ...text.delete, name: 'delete', refused: undefined },
+      { ...text.download, name: 'download', why: damage },
+      { ...text.restore, name: 'restore', why: damage ?? refused ?? unable },
+      { ...text.delete, name: 'delete', why: refused },
     ] as const
-    return all.map(({ label, labelOf, name, refused }) => (
+    return all.map(({ label, labelOf, name, why }) => (
       <Button
         key={name}
-        aria-disabled={refused ? true : undefined}
-        aria-haspopup={refused ? undefined : 'dialog'}
+        aria-disabled={why ? true : undefined}
+        aria-haspopup={why ? undefined : 'dialog'}
         aria-label={labelOf(at)}
         disabled={busy}
         {...{ [`data-${name}`]: '' }}
-        onClick={() =>
-          refused ? showToast(refused, 'error') : onOpen(name, backup)
-        }
+        onClick={() => (why ? showToast(why, 'error') : onOpen(name, backup))}
         size="sm"
         variant="secondary"
       >

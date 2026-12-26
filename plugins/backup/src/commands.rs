@@ -89,6 +89,12 @@ pub(crate) async fn restore(context: BackupsContext) -> anyhow::Result<()> {
     for warning in warnings(&backup, backups, seal.as_ref(), is_from_here) {
         println!("- {warning}");
     }
+    // This is the last way back if the site is broken as well, so it goes on.
+    let is_read_only = matches!(backups.claim_to_write().await, Err(BackupError::FolderRefused));
+    let folder = backups.folder().display();
+    if is_read_only {
+        println!("- Nobody can write to {folder} now, so what the site has cannot become a backup yet. It stays on the server, and becomes one once the server can write to the folder. Until then nobody can go back to another backup, and after 30 days it is deleted.");
+    }
     if !is_sure {
         println!("Nothing has changed yet. Add --yes to go back to this backup.");
         return Ok(());
@@ -97,6 +103,8 @@ pub(crate) async fn restore(context: BackupsContext) -> anyhow::Result<()> {
     println!("Everything is ready. Start the server again within a day, and it goes back to this backup. After that the site stays as it is.");
     if is_of_another {
         println!("Look whether everything is there, and run `backup use-folder` after that. Until then this server makes no backups.");
+    } else if is_read_only {
+        println!("What the site has until then stays on the server, and becomes a backup once the server can write to {folder}.");
     } else {
         println!("What the site has until then stays as a backup of its own.");
     }
@@ -138,7 +146,7 @@ fn explain(error: BackupError, backups: &Backups) -> anyhow::Error {
         BackupError::PreviousWaits(room) => {
             let why = match room {
                 Some(room) => format!("There is not enough room: {} MB are free, and {} MB are needed.", room.free / MB, room.needed.div_ceil(MB)),
-                None => format!("Make sure that {folder} is there and has room, and that JWT_SECRET is set."),
+                None => format!("Make sure that {folder} is there, that the account of the server can write to it, and that JWT_SECRET is set. If the folder cannot be saved, set YEOLLIN_BACKUP_DIR to another one and start the server again."),
             };
             format!("what the site had before the last restore has no backup yet, and this would delete it. {why}")
         }

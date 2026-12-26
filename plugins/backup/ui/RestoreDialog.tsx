@@ -7,7 +7,6 @@ import { Alert } from '@/components/common/Alert'
 import { Button } from '@/components/common/Button'
 import { LabeledCheckbox } from '@/components/common/LabeledCheckbox'
 import { Modal, ModalActions, ModalBody } from '@/components/common/Modal'
-import { ContentRequestError } from '@/lib/content'
 import { useLocale } from '@/lib/locale'
 import { watchRestore } from '@/lib/restore'
 import { showToast } from '@/lib/toast'
@@ -15,6 +14,7 @@ import { showToast } from '@/lib/toast'
 import { type Backup, check, request, type RestoreOutlook } from './api'
 import type { BackupText } from './backup-text'
 import { CloseButton, NoRoomNote } from './NoRoomDialog'
+import { refusalOf } from './refusal'
 import { sizeOf } from './size'
 
 /** Tells what a restore means, after the server has looked whether it is possible. Figma:
@@ -60,9 +60,7 @@ export function RestoreDialog({
       onBegun()
     } catch (cause) {
       watchRestore(false)
-      const isBusy =
-        cause instanceof ContentRequestError && cause.body.code === 'BUSY'
-      showToast(isBusy ? text.busy : words.failed, 'error')
+      showToast(refusalOf(cause, text) ?? words.failed, 'error')
       setBusy(false)
     }
   }

@@ -84,7 +84,7 @@ impl Backups {
 
     /// Bring a packed backup into the folder. Nothing is there if it is damaged or not whole.
     pub async fn unpack(&self, archive: &Path) -> Result<Backup, BackupError> {
-        self.claim().await?;
+        self.claim_to_write().await?;
         let (own, archive) = (self.clone(), archive.to_path_buf());
         let unpacked = in_background(move || {
             let room = own.room_for(fs::metadata(&archive)?.len())?;

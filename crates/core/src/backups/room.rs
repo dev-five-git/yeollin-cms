@@ -48,7 +48,7 @@ impl RestoreRoom {
 impl Backups {
     /// For the next backup of a database in this file.
     pub async fn room_to_make(&self, database: &Path) -> Result<Room, BackupError> {
-        self.claim().await?;
+        self.claim_to_write().await?;
         let latest = self.list().await?.into_iter().next();
         let (own, database) = (self.clone(), database.to_path_buf());
         in_background(move || {
@@ -64,7 +64,7 @@ impl Backups {
         database: &Path,
         files: &Path,
     ) -> Result<Room, BackupError> {
-        self.claim().await?;
+        self.claim_to_write().await?;
         let latest = self.list().await?.into_iter().next();
         let (own, database, files) = (self.clone(), database.to_path_buf(), files.to_path_buf());
         in_background(move || {
