@@ -3,6 +3,7 @@
 use crate::dev_proxy::dev_proxy_router;
 use crate::hidden_menus::{get_hidden_menus, show_in_menu};
 use crate::mail_state::get_mail_state;
+use crate::restore_state::{get_restore_state, wait_for_restore};
 use crate::server::{Server, Stopped, TRUSTED_PROXIES_VAR};
 use crate::state::AppState;
 use crate::static_files::static_router;
@@ -14,6 +15,7 @@ use axum::{
     response::{IntoResponse, Redirect, Response},
     Extension, Json, Router,
 };
+use chrono::Utc;
 use include_dir::Dir;
 use sea_orm::DatabaseConnection;
 use serde::Serialize;
@@ -21,12 +23,12 @@ use std::{path::PathBuf, sync::Arc};
 use vespera::Schema;
 use yeollin_auth::{auth_middleware, AuthConfig, AuthState, SessionUnavailable};
 use yeollin_core::{
-    address_taken_by, erasures_since, finish_restore, left_to_restore, note_restore, read_erasures, write_down_erasures, AccountPlaces, BackupError, Backups, Begun, Restore, SiteBackups, build_menu, compile_route_manifest, start_erasure_list, start_request_expiry, start_trash_expiry, ContentCollections, EventBus, ExportEnvelope, Images, MenuConfig, PluginInfo,
+    address_taken_by, erasures_since, finish_restore, left_to_restore, migration_versions, note_restore, read_erasures, write_down_erasures, AccountPlaces, BackupPlugin, BackupWork, Backups, Begun, Restore, RestoreFailure, SiteBackups, build_menu, compile_route_manifest, start_erasure_list, start_request_expiry, start_trash_expiry, ContentCollections, EventBus, ExportEnvelope, Images, MenuConfig, PluginInfo,
     MenuGroup, RouteAccess, RouteEntry, RouteSource, RuntimeStorage, Seal, SettingsRegistration, SettingsStore,
     SubscriberRegistration, EXPORT_ENV_VAR, EXPORT_SCHEMA_VERSION, TEMPLATE_PAGES,
 };
 use yeollin_plugin::{
-    AdminPages, AfterRestore, ClientIp, CommandContext, DisposalKinds, JobContext, MailTemplates, Mailer, NameTables, PluginCommand, PluginJob, PluginMetadata, RedirectResolver, Restart, ShortcutRegistry, Trash, TrashKind,
+    AdminPages, AfterRestore, BackupsContext, ClientIp, CommandContext, DisposalKinds, JobContext, MailTemplates, Mailer, NameTables, PluginCommand, PluginJob, PluginMetadata, RedirectResolver, Restart, RestoreNotes, ShortcutRegistry, Trash, TrashKind,
     TrashKinds, TrustedProxies, Visitors, WidgetRegistry, WidgetText,
 };
 
@@ -99,6 +101,7 @@ pub struct YeollinApp {
     /// What plugins do after someone went back to a backup.
     after_restore: Vec<(&'static str, AfterRestore)>,
     restart: Restart,
+    disposals: DisposalKinds,
 }
 
 impl YeollinApp {
@@ -150,13 +153,23 @@ impl YeollinApp {
             tracing::info!(root = %storage.root().display(), "Runtime storage initialized");
         }
 
-        let restoring = self.restoring()?;
+        let restoring = self.site_backups();
+        if let Some(own) = &restoring {
+            // Nobody may add anything that is gone in a moment.
+            let wait = middleware::from_fn_with_state(own.backups.clone(), wait_for_restore);
+            self.router = std::mem::take(&mut self.router).layer(Extension(own.clone())).layer(wait);
+        }
         let begun = match &restoring {
             Some(own) => own.begin().await?,
             None => Begun::Nothing,
         };
         if let Begun::Undone(restore) = &begun {
             tracing::error!(backup = restore.backup, "The server could not start with a backup, so the site has what it had before");
+            if let Some(own) = &restoring {
+                own.backups
+                    .note(|record| record.restore = Some((Utc::now(), RestoreFailure::Starting)))
+                    .await?;
+            }
         }
         let context = match self.open(restoring.as_ref(), &begun).await {
             Err(error) if matches!(begun, Begun::Restored(_)) => {
@@ -182,13 +195,17 @@ impl YeollinApp {
             let jobs = self.jobs.into_iter();
             tasks.extend(jobs.map(|(plugin, job)| job.start(plugin, context.clone())));
         }
-        if let (Some(own), Begun::Restored(restore) | Begun::Settled(restore)) = (restoring, begun) {
-            // It reads every file, and nobody has to wait for that.
+        if let Some(own) = restoring {
+            let previous = match begun {
+                Begun::Restored(restore) | Begun::Settled(restore) => Some(restore),
+                Begun::Nothing | Begun::Undone(_) => None,
+            };
+            // Nobody else begins with a backup before that is over.
+            let working = own.backups.begin(BackupWork::Making);
             let seal = self.seal.clone();
             tasks.push(tokio::spawn(async move {
-                if let Err(error) = keep_previous(own, restore, seal).await {
-                    tracing::error!(%error, "Could not keep what was there before the restore");
-                }
+                tidy_backups(own, previous, seal).await;
+                drop(working);
             }));
         }
         let server = Server::new(self.router, self.state, proxies);
@@ -209,14 +226,21 @@ impl YeollinApp {
     }
 
     /// Where the backups go to and come from, if the site has a database in a file.
-    fn restoring(&self) -> anyhow::Result<Option<SiteBackups>> {
-        let (Some(url), Some(storage)) = (&self.database_url, &self.runtime_storage) else {
-            return Ok(None);
-        };
-        let Some(database) = file_of(url) else { return Ok(None) };
+    fn site_backups(&self) -> Option<SiteBackups> {
+        let database = file_of(self.database_url.as_ref()?)?;
+        let storage = self.runtime_storage.clone()?;
         let folder = std::env::var_os(BACKUP_DIR_VAR).filter(|folder| !folder.is_empty());
-        let backups = Backups::new(storage.clone(), folder.map(PathBuf::from));
-        Ok(Some(SiteBackups { database, backups }))
+        let plugins = self.plugins.iter().map(|plugin| {
+            let title = plugin.title.as_ref().unwrap_or(&plugin.name);
+            BackupPlugin {
+                name: plugin.name.clone(),
+                title: title.clone(),
+                title_ko: plugin.title_ko.as_ref().unwrap_or(title).clone(),
+                personal_data: plugin.personal_data,
+            }
+        });
+        let backups = Backups::new(storage, folder.map(PathBuf::from));
+        Some(SiteBackups { database, backups: backups.with_plugins(plugins.collect()) })
     }
 
     /// Get everything ready that needs the database, and nothing that others notice yet.
@@ -304,6 +328,8 @@ impl YeollinApp {
             mailer: self.mailer,
             seal: self.seal.clone(),
             accounts: self.accounts.clone(),
+            disposals: self.disposals.clone(),
+            backups: restoring.cloned(),
         };
         if let (Some(own), Begun::Restored(restore)) = (restoring, begun) {
             tracing::info!(backup = restore.backup, "The site has gone back to a backup");
@@ -316,6 +342,10 @@ impl YeollinApp {
         self.finish_restores(&context).await?;
         if let (Some(own), Begun::Restored(restore)) = (restoring, begun) {
             own.settle(restore.clone()).await?;
+        }
+        if let Some(own) = restoring {
+            let versions = migration_versions(&context.db).await?;
+            own.backups.note(|record| record.versions = versions).await?;
         }
         Ok(Some(context))
     }
@@ -368,6 +398,19 @@ impl YeollinApp {
             }
             anyhow::bail!("unknown command `{}`\n{usage}", arguments.join(" "));
         };
+        if command.is_on_backups() {
+            let site = self.site_backups().context("the application has no backups")?;
+            // In the wrong directory this must fail, and not begin with another site.
+            for path in [site.database.as_path(), site.backups.storage().root()] {
+                if !path.exists() {
+                    anyhow::bail!("there is no {}; run this where the server runs, with the same environment, once it has started", path.display());
+                }
+            }
+            let has_key = self.auth_config.as_ref().is_some_and(|own| own.validate().is_ok());
+            let seal = has_key.then_some(self.seal);
+            let args = arguments[2..].to_vec();
+            return command.run_on_backups(BackupsContext { site, seal, args }).await;
+        }
 
         let db = match (self.database, self.database_url) {
             (Some(db), _) => db,
@@ -645,6 +688,8 @@ impl YeollinAppBuilder {
         let mut name_tables = vec![];
         let mut accounts = vec![];
         let mut after_restore = vec![];
+        let mut stays_erased = vec![];
+        let mut needs_key = vec![];
         let restart = Restart::default();
         let mut images = Images::Missing;
         let mut shapes = vec![];
@@ -819,6 +864,8 @@ impl YeollinAppBuilder {
             name_tables.extend(plugin.name_tables);
             accounts.extend(plugin.accounts);
             after_restore.extend(plugin.after_restore.map(|run| (plugin.name, run)));
+            stays_erased.extend(plugin.stays_erased);
+            needs_key.extend(plugin.needs_key);
             mail_templates.extend(plugin.mail_templates);
             if let Some(take) = plugin.takes_mail {
                 assert!(
@@ -941,6 +988,7 @@ impl YeollinAppBuilder {
             true => Trash::Kept,
             false => Trash::Skipped,
         };
+        let disposals = DisposalKinds::new(disposal_kinds);
         let mail_templates = MailTemplates::new(mail_templates);
         let mailer = Mailer::new(takes_mail);
         let signing_key = self.auth_config.as_ref().map(|config| config.jwt_secret.as_str());
@@ -957,13 +1005,15 @@ impl YeollinAppBuilder {
             .route("/api/menus/hidden", axum::routing::get(get_hidden_menus))
             .route("/api/plugins", axum::routing::get(get_plugins))
             .route("/api/mail-state", axum::routing::get(get_mail_state))
+            .route("/api/restore", axum::routing::get(get_restore_state))
             .route("/api/plugins/{name}/menu", axum::routing::put(show_in_menu))
             .layer(Extension(shared_menus))
             .layer(Extension(shared_plugins))
             .layer(Extension(WidgetRegistry::new(widgets)))
             .layer(Extension(ShortcutRegistry::new(shortcuts)))
             .layer(Extension(TrashKinds::new(trash_kinds)))
-            .layer(Extension(DisposalKinds::new(disposal_kinds)))
+            .layer(Extension(disposals.clone()))
+            .layer(Extension(RestoreNotes::new(stays_erased, needs_key)))
             .layer(Extension(NameTables::new(name_tables)))
             .layer(Extension(restart.clone()))
             .layer(Extension(mail_templates.clone()))
@@ -1107,6 +1157,7 @@ impl YeollinAppBuilder {
             seal,
             after_restore,
             restart,
+            disposals,
         }
     }
 }
@@ -1122,11 +1173,18 @@ fn file_of(url: &str) -> Option<PathBuf> {
     (!path.is_empty() && path != ":memory:").then(|| PathBuf::from(path))
 }
 
-/// Make a backup of what the site had before, once it works with another one.
-async fn keep_previous(own: SiteBackups, restore: Restore, seal: Seal) -> Result<(), BackupError> {
-    let kept = own.keep_previous(&restore, &seal).await?;
-    tracing::info!(backup = kept.id, "Kept what was there before the restore");
-    Ok(())
+/// What the last server has left behind: half a backup, and what the site had before a restore,
+/// which becomes one. It reads every file, and nobody has to wait for that.
+async fn tidy_backups(own: SiteBackups, restore: Option<Restore>, seal: Seal) {
+    if let Err(error) = own.backups.remove_unfinished().await {
+        // Such as if its disk is not there. The screen says so as well.
+        tracing::warn!(%error, "Could not look into the folder with the backups");
+    }
+    let Some(restore) = restore else { return };
+    match own.keep_previous(&restore, &seal).await {
+        Ok(kept) => tracing::info!(backup = kept.id, "Kept what was there before the restore"),
+        Err(error) => tracing::error!(%error, "Could not keep what was there before the restore"),
+    }
 }
 
 /// Put a new process in the place of this one, with the same ID, arguments, and environment.

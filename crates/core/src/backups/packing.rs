@@ -140,7 +140,7 @@ impl Backups {
         check_now(unfinished, &|_| {})?;
         // A damaged one of the same name gives way.
         match fs::remove_dir_all(last) {
-            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error.into()),
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error.into()),
             _ => Ok(fs::rename(unfinished, last)?),
         }
     }

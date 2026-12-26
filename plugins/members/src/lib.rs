@@ -26,7 +26,7 @@ mod visits;
 mod widgets;
 
 use sea_orm::{DatabaseConnection, EntityTrait, PaginatorTrait, Set};
-use yeollin_plugin::{yeollin_core::random_id, AccountPlace, PluginJob};
+use yeollin_plugin::{yeollin_core::random_id, AccountPlace, KeyNote, PluginJob, WidgetText};
 
 pub(crate) const PLUGIN_NAME: &str = "members";
 
@@ -73,6 +73,12 @@ yeollin_plugin::yeollin_plugin! {
         PluginJob::new("forget people who did not join", importing::PAUSE, visits::tidy),
     ],
     after_restore: erasing::end_again,
+    stays_erased: WidgetText::new("members who left or were erased", "탈퇴하거나 파기한 회원"),
+    needs_key: KeyNote::new(
+        10,
+        "Members who only signed up with another service cannot sign in. Enter the secret keys of the services again.",
+        "간편 가입으로만 가입한 회원은 로그인할 수 없습니다. 간편 가입 비밀 키를 다시 넣으면 됩니다.",
+    ),
     accounts: [
         AccountPlace::column(models::accounts::Column::RegisteredBy),
         AccountPlace::column(models::accounts::Column::LeftBy),

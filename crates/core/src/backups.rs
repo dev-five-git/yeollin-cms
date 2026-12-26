@@ -209,6 +209,11 @@ impl Backups {
         backup.plugins.iter().filter(|plugin| !is_here(&plugin.name)).collect()
     }
 
+    /// What the site has now.
+    pub fn storage(&self) -> &RuntimeStorage {
+        &self.storage
+    }
+
     pub fn folder(&self) -> &Path {
         &self.folder
     }
@@ -397,6 +402,32 @@ impl Backups {
         in_background(move || {
             for entry in entries(&folder)? {
                 if entry.file_name().to_string_lossy().starts_with(UNFINISHED) {
+                    fs::remove_dir_all(entry.path())?;
+                }
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    /// Remove backups that nobody can read anymore, as nobody could delete them otherwise and
+    /// they still have everyone's data. Nothing says when they were made, only their folder.
+    pub async fn remove_unreadable(
+        &self,
+        until: chrono::DateTime<chrono::Utc>,
+    ) -> Result<(), BackupError> {
+        self.claim().await?;
+        let folder = self.folder.clone();
+        in_background(move || {
+            for entry in entries(&folder)? {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                // Someone may have put something else there.
+                let is_ours = name.len() == random_id().len() && is_id(&name);
+                if !is_ours || read(&entry.path()).is_ok_and(|backup| backup.id == name) {
+                    continue;
+                }
+                if chrono::DateTime::<chrono::Utc>::from(entry.metadata()?.modified()?) <= until {
+                    tracing::warn!(name, "Removed a backup that nobody can read");
                     fs::remove_dir_all(entry.path())?;
                 }
             }

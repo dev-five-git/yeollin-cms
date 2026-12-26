@@ -8,7 +8,7 @@ mod routes;
 
 use std::time::Duration;
 
-use yeollin_plugin::{PluginJob, SubscriberRegistration};
+use yeollin_plugin::{KeyNote, PluginJob, SubscriberRegistration};
 
 const A_DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
@@ -34,4 +34,9 @@ yeollin_plugin::yeollin_plugin! {
     ],
     jobs: [PluginJob::new("seal secrets", A_DAY, delivery::seal_secrets)],
     after_restore: delivery::after_restore,
+    needs_key: KeyNote::new(
+        30,
+        "Webhooks stop. Enter their signing secrets again.",
+        "웹훅이 멈춥니다. 웹훅 서명 비밀값을 다시 넣으면 됩니다.",
+    ),
 }

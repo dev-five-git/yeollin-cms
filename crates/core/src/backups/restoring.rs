@@ -7,12 +7,12 @@
 //! on where it was. If it cannot start with the backup, everything steps back.
 
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::BTreeSet,
     fs, io,
     path::{Path, PathBuf},
 };
 
-use sea_orm::Database;
+use sea_orm::{Database, DatabaseConnection};
 use serde::{Deserialize, Serialize};
 
 use super::{
@@ -83,19 +83,27 @@ struct Part {
 }
 
 impl SiteBackups {
-    /// Get everything ready. The backup is used once the server starts again. `versions` are
-    /// the migrations that this application knows.
-    pub async fn plan(
+    /// Make a backup, unless that would fill the disk.
+    pub async fn make(
         &self,
-        id: &str,
-        asked_by: Option<String>,
-        versions: &BTreeMap<String, i64>,
-    ) -> Result<Restore, BackupError> {
+        db: &DatabaseConnection,
+        seal: &Seal,
+        kind: BackupKind,
+    ) -> Result<Backup, BackupError> {
+        let room = self.backups.room_to_make(&self.database).await?;
+        if !room.is_enough() {
+            return Err(BackupError::NoRoom(room));
+        }
+        self.backups.make(db, seal, kind).await
+    }
+
+    /// Get everything ready. The backup is used once the server starts again.
+    pub async fn plan(&self, id: &str, asked_by: Option<String>) -> Result<Restore, BackupError> {
         self.backups.reach(RestoreStep::Checking);
         // It reads everything once, and puts everything somewhere else after that.
         self.backups.expect_work(self.backups.find(id).await?.size() * 2);
         let backup = self.backups.check(id).await?;
-        if !backup.newer_than(versions).is_empty() {
+        if self.backups.is_newer(&backup).await? {
             return Err(BackupError::Newer);
         }
         let room = self.backups.room_to_restore(&self.database, &backup).await?;
@@ -388,8 +396,6 @@ mod tests {
     use crate::RuntimeStorage;
 
     const KEY: &str = "0123456789abcdef0123456789abcdef";
-    /// Nobody has a migration here.
-    const ANY: BTreeMap<String, i64> = BTreeMap::new();
 
     struct Site {
         folder: TempDir,
@@ -510,7 +516,7 @@ mod tests {
         let own = &site.restoring;
         assert_eq!(own.begin().await.unwrap(), Begun::Nothing);
         let planned = own
-            .plan(&site.backup, Some("kimsky".to_string()), &ANY)
+            .plan(&site.backup, Some("kimsky".to_string()))
             .await
             .unwrap();
         assert_eq!(
@@ -541,7 +547,7 @@ mod tests {
         own.backups.check(&site.backup).await.unwrap();
         site.write("written after that").await;
         own.backups.check(&site.backup).await.unwrap();
-        own.plan(&kept.id, None, &ANY).await.unwrap();
+        own.plan(&kept.id, None).await.unwrap();
         own.begin().await.unwrap();
         assert_eq!(site.has().await, new());
     }
@@ -558,7 +564,7 @@ mod tests {
         let own = &site.restoring;
         let journal = with_suffix(&own.database, "-journal");
         fs::write(&journal, "").unwrap();
-        let mut restore = own.plan(&site.backup, None, &ANY).await.unwrap();
+        let mut restore = own.plan(&site.backup, None).await.unwrap();
         restore.stage = Stage::Trying;
         restore.tries = if works { 1 } else { TRIES };
         own.write(&restore).unwrap();
@@ -640,14 +646,14 @@ mod tests {
 
         own.backups.delete(&first.id).await.unwrap();
         own.backups.check(&second.id).await.unwrap();
-        own.plan(&site.backup, None, &ANY).await.unwrap();
+        own.plan(&site.backup, None).await.unwrap();
         let Begun::Restored(restore) = own.begin().await.unwrap() else {
             panic!("not restored")
         };
         assert_eq!(site.has().await, old());
         let kept = own.keep_previous(&restore, &seal).await.unwrap();
         own.backups.check(&kept.id).await.unwrap();
-        own.plan(&kept.id, None, &ANY).await.unwrap();
+        own.plan(&kept.id, None).await.unwrap();
         own.begin().await.unwrap();
         assert_eq!(site.has().await, new());
     }
@@ -658,7 +664,7 @@ mod tests {
         let own = &site.restoring;
         let database = own.backups.folder().join(&site.backup).join(DATABASE);
         fs::write(database, "not a database").unwrap();
-        let planned = own.plan(&site.backup, None, &ANY).await;
+        let planned = own.plan(&site.backup, None).await;
         assert!(
             matches!(planned, Err(BackupError::Damaged(_))),
             "{planned:?}"

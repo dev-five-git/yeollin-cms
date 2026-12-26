@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 use chrono::{DateTime, FixedOffset, Utc};
 use sea_orm::{
     ActiveModelTrait, ConnectionTrait, DatabaseConnection, DbErr, EntityTrait, IntoActiveModel,
-    Set,
+    QueryOrder, Set,
 };
 
 use crate::{models::restores, Erasure, Restore};
@@ -26,6 +26,14 @@ pub async fn note_restore(db: &impl ConnectionTrait, restore: &Restore) -> Resul
     };
     own.insert(db).await?;
     Ok(())
+}
+
+/// When the backup was made that the site went back to last, and who wanted that.
+pub async fn latest_restore(
+    db: &impl ConnectionTrait,
+) -> Result<Option<(DateTime<FixedOffset>, Option<String>)>, DbErr> {
+    let latest = restores::Entity::find().order_by_desc(restores::Column::Id).one(db).await?;
+    Ok(latest.map(|own| (own.since, own.asked_by)))
 }
 
 /// What this plugin still has to do: everything since then. Nothing if it is done.

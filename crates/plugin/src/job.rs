@@ -4,9 +4,9 @@ use std::{future::Future, pin::Pin, time::Duration};
 
 use sea_orm::DatabaseConnection;
 use tokio::{task::JoinHandle, time::MissedTickBehavior};
-use yeollin_core::{AccountPlaces, EventBus, Images, RuntimeStorage, Seal};
+use yeollin_core::{AccountPlaces, EventBus, Images, RuntimeStorage, Seal, SiteBackups};
 
-use crate::{MailTemplates, Mailer};
+use crate::{DisposalKinds, MailTemplates, Mailer};
 
 /// What a [`PluginJob`] works with.
 #[derive(Clone)]
@@ -24,6 +24,10 @@ pub struct JobContext {
     pub seal: Seal,
     /// Of every plugin.
     pub accounts: AccountPlaces,
+    /// Of every plugin.
+    pub disposals: DisposalKinds,
+    /// Of a site whose database is a file.
+    pub backups: Option<SiteBackups>,
 }
 
 type JobFn = Box<

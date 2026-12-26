@@ -66,6 +66,11 @@ yeollin_plugin::yeollin_plugin! {
     public_api_routes: ["/setup", "/setup/verify"],
     session_lookup: live::lookup,
     after_restore: end_every_session,
+    needs_key: yeollin_plugin::KeyNote::new(
+        40,
+        "Administrators cannot sign in with codes from an authenticator app. Have the recovery codes of that time ready, and choose [Use a recovery code] when you sign in. Without one, `auth recover-admin` on the server lets you in.",
+        "관리자는 OTP 앱의 번호로 로그인할 수 없습니다. 백업할 때 쓰던 복구 코드를 먼저 준비하고, 로그인할 때 [복구 코드로 로그인]을 누르세요. 없으면 서버에서 auth recover-admin으로 풀 수 있습니다.",
+    ),
     commands: [
         yeollin_plugin::PluginCommand::new(
             "recover-admin",

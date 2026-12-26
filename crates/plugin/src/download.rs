@@ -5,14 +5,15 @@ use axum::{
     http::{header, HeaderValue, Response},
 };
 use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
+use tokio::io::AsyncRead;
 use tokio_util::io::ReaderStream;
 
 use crate::{PluginError, PluginResult};
 
 /// Answer with a file that browsers save under its name, and never open as a page.
-/// `caching` is the value of `Cache-Control`.
+/// `caching` is the value of `Cache-Control`. If less than `size_bytes` comes, browsers say so.
 pub fn download(
-    file: tokio::fs::File,
+    file: impl AsyncRead + Send + 'static,
     name: &str,
     mime_type: &str,
     size_bytes: i64,

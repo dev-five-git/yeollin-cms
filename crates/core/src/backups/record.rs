@@ -3,12 +3,15 @@
 //! It is with the files of the site and not in the database, which goes back with a restore.
 //! It is not with the backups either, whose disk may not be there.
 
-use std::{collections::BTreeSet, sync::PoisonError};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::PoisonError,
+};
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
-use super::{folder, in_background, BackupError, Backups, Room};
+use super::{folder, in_background, Backup, BackupError, Backups, Room};
 
 const RECORD: &str = "backup-record.json";
 
@@ -63,8 +66,15 @@ pub struct BackupRecord {
     pub damaged: BTreeSet<String>,
     /// Automatic backups that were due before that are over, whether they worked or not.
     pub looked_at: Option<DateTime<Utc>>,
+    /// When the automatic backup began that is not over. If nobody makes one, the server has
+    /// stopped in the middle.
+    pub began: Option<DateTime<Utc>>,
+    /// Whether the backups were on another disk when someone could look last.
+    pub is_apart: bool,
     /// The latest restore, if it did not work.
     pub restore: Option<(DateTime<Utc>, RestoreFailure)>,
+    /// The migrations that the application has had when it last started.
+    pub versions: BTreeMap<String, i64>,
 }
 
 impl BackupRecord {
@@ -98,6 +108,25 @@ impl Backups {
     pub async fn record(&self) -> Result<BackupRecord, BackupError> {
         let own = self.clone();
         in_background(move || own.read_record()).await
+    }
+
+    /// Whether the backups are on another disk than the site, as far as anyone knows. An empty
+    /// folder where a disk was does not say.
+    pub async fn is_apart(&self) -> Result<bool, BackupError> {
+        let known = self.record().await?.is_apart;
+        if self.claim().await.is_err() {
+            return Ok(known);
+        }
+        let is_apart = !self.is_on_the_same_disk();
+        if is_apart != known {
+            self.note(move |record| record.is_apart = is_apart).await?;
+        }
+        Ok(is_apart)
+    }
+
+    /// Whether a newer version of the application has made a backup.
+    pub async fn is_newer(&self, backup: &Backup) -> Result<bool, BackupError> {
+        Ok(!backup.newer_than(&self.record().await?.versions).is_empty())
     }
 
     /// Change the record, and answer what it is then.

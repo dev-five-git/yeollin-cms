@@ -12,6 +12,7 @@ use super::Backups;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BackupWork {
     Making,
+    Deleting,
     Restoring(RestoreStep),
 }
 

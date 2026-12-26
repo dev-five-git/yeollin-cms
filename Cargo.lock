@@ -627,6 +627,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "backup"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "chrono",
+ "rstest",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "site",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "vespera",
+ "yeollin-plugin",
+]
+
+[[package]]
 name = "banners"
 version = "0.1.0"
 dependencies = [
@@ -1543,6 +1562,7 @@ dependencies = [
  "audit-log",
  "auth",
  "axum",
+ "backup",
  "banners",
  "boards",
  "chrono",
@@ -5788,6 +5808,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "axum",
+ "chrono",
  "futures-util",
  "hyper",
  "include_dir",

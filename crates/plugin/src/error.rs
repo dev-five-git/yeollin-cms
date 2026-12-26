@@ -200,6 +200,11 @@ impl PluginError {
         Self::new(StatusCode::TOO_MANY_REQUESTS, "TOO_MANY_ATTEMPTS", message)
     }
 
+    /// Something is on its way that others have to wait for.
+    pub fn unavailable(message: impl Into<String>) -> Self {
+        Self::new(StatusCode::SERVICE_UNAVAILABLE, "UNAVAILABLE", message)
+    }
+
     /// A failure the caller can do nothing about.
     ///
     /// Takes no message on purpose: internal failures are logged server-side and

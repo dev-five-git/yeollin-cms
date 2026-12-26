@@ -27,6 +27,7 @@ include_dir = { workspace = true }
 audit-log = { path = "../../plugins/audit-log" }
 trash = { path = "../../plugins/trash" }
 disposal = { path = "../../plugins/disposal" }
+backup = { path = "../../plugins/backup" }
 media = { path = "../../plugins/media" }
 content = { path = "../../plugins/content" }
 webhooks = { path = "../../plugins/webhooks" }

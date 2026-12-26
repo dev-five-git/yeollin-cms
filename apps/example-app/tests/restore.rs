@@ -17,24 +17,45 @@ const SECRET: &str = "0123456789abcdef0123456789abcdef0123456789abcdef";
 struct Site {
     folder: TempDir,
     server: Option<(Child, String)>,
+    /// Of the backups, if someone has chosen one.
+    disk: Option<PathBuf>,
 }
 
 impl Site {
     async fn new() -> Self {
-        let mut site = Self { folder: TempDir::new().unwrap(), server: None };
+        Self::with(None).await
+    }
+
+    async fn with(disk: Option<PathBuf>) -> Self {
+        let mut site = Self { folder: TempDir::new().unwrap(), server: None, disk };
         site.start().await;
         site
+    }
+
+    /// The server, or one of its commands.
+    fn program(&self) -> Command {
+        let mut program = Command::new(env!("CARGO_BIN_EXE_example-app"));
+        program.current_dir(self.folder.path()).env("JWT_SECRET", SECRET).env("NO_COLOR", "1");
+        if let Some(disk) = &self.disk {
+            program.env("YEOLLIN_BACKUP_DIR", disk);
+        }
+        program
+    }
+
+    /// Answers what a command says.
+    async fn command(&self, arguments: &[&str]) -> Result<String, String> {
+        let output = self.program().args(arguments).output().await.unwrap();
+        let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
+        if output.status.success() { Ok(text(&output.stdout)) } else { Err(text(&output.stderr)) }
     }
 
     async fn start(&mut self) {
         let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
         let path = self.folder.path().join("server.log");
         let log = File::options().create(true).append(true).open(path).unwrap();
-        let mut child = Command::new(env!("CARGO_BIN_EXE_example-app"))
-            .current_dir(self.folder.path())
+        let mut child = self
+            .program()
             .env("PORT", port.to_string())
-            .env("JWT_SECRET", SECRET)
-            .env("NO_COLOR", "1")
             .env("YEOLLIN_ADMIN_USERNAME", "admin")
             .env("YEOLLIN_ADMIN_PASSWORD", PASSWORD)
             .stdout(log.try_clone().unwrap())
@@ -107,6 +128,29 @@ impl Site {
         answer
     }
 
+    /// What the screen shows once this is so.
+    async fn until(&self, token: &str, is_so: impl Fn(&Value) -> bool) -> Value {
+        let mut answer = Value::Null;
+        for _ in 0..240 {
+            answer = self.done("GET", "/api/backup", token, Value::Null).await;
+            if is_so(&answer) {
+                return answer;
+            }
+            tokio::time::sleep(Duration::from_millis(125)).await;
+        }
+        panic!("it never was: {answer}\n{}", self.log());
+    }
+
+    /// As if the server had been off since the day before yesterday.
+    fn miss_a_night(&self) {
+        let path = self.folder.path().join("storage/backup-record.json");
+        let text = std::fs::read(&path).unwrap();
+        let mut record: Value = serde_json::from_slice(&text).unwrap();
+        let before = chrono::Utc::now() - chrono::Duration::days(2);
+        record["lookedAt"] = json!(before.to_rfc3339());
+        std::fs::write(path, record.to_string()).unwrap();
+    }
+
     async fn sign_in(&self) -> String {
         let person = json!({ "username": "admin", "password": PASSWORD });
         let tokens = self.done("POST", "/api/auth/login", "", person).await;
@@ -172,7 +216,7 @@ async fn what_was_erased_since_the_backup_stays_gone() {
 
     // The power goes off, so the last erasures are only in the database.
     site.stop().await;
-    site.restoring().plan(&backup.id, Some("admin".to_string()), &BTreeMap::new()).await.unwrap();
+    site.restoring().plan(&backup.id, Some("admin".to_string())).await.unwrap();
     site.start().await;
 
     let (refused, _) = site.send("GET", &about, &token, Value::Null).await;
@@ -193,7 +237,7 @@ async fn what_was_erased_since_the_backup_stays_gone() {
     let waits = "(SELECT json_array(status, last_error) FROM webhook_deliveries)";
     assert_eq!(site.ask(waits).await, json!(["dead_letter", "restored"]));
     let done = "(SELECT done FROM restores)";
-    let expected = ["auth", "forms", "inquiries", "mail", "members", "webhooks"];
+    let expected = ["auth", "backup", "forms", "inquiries", "mail", "members", "webhooks"];
     let mut done: Vec<_> =
         site.ask(done).await.as_array().unwrap().iter().map(|own| own.to_string()).collect();
     done.sort();
@@ -211,7 +255,7 @@ async fn what_was_erased_since_the_backup_stays_gone() {
     }
     let kept = kept.expect("a backup from right before the restore");
     site.stop().await;
-    site.restoring().plan(&kept.id, None, &BTreeMap::new()).await.unwrap();
+    site.restoring().plan(&kept.id, None).await.unwrap();
     site.start().await;
     let token = site.sign_in().await;
     assert_eq!(site.done("GET", &about, &token, Value::Null).await["title"], "새 소개");
@@ -227,12 +271,12 @@ async fn a_plugin_does_its_part_whenever_it_comes_back() {
     let backup = site.back_up().await;
     site.done("DELETE", "/api/inquiries/goes", &token, Value::Null).await;
     site.stop().await;
-    site.restoring().plan(&backup.id, None, &BTreeMap::new()).await.unwrap();
+    site.restoring().plan(&backup.id, None).await.unwrap();
     site.start().await;
     // As it would be if the application had no inquiries then.
     site.stop().await;
     site.run(
-        "UPDATE restores SET done = '[\"auth\",\"forms\",\"mail\",\"members\",\"webhooks\"]';
+        "UPDATE restores SET done = '[\"auth\",\"backup\",\"forms\",\"mail\",\"members\",\"webhooks\"]';
         INSERT INTO inquiries_entries (id, number, name, email, title, body, consent, consent_details, state)
             VALUES ('goes', 2, '이도윤', 'b@example.com', '환불', '내용', '', '', 'received');",
     )
@@ -251,7 +295,7 @@ async fn a_site_that_does_not_work_with_the_backup_keeps_what_it_has() {
     let backup = site.back_up().await;
     site.done("PUT", &about, &token, page("새 소개")).await;
     site.stop().await;
-    site.restoring().plan(&backup.id, None, &BTreeMap::new()).await.unwrap();
+    site.restoring().plan(&backup.id, None).await.unwrap();
     // Whole, but the plugin cannot work with it.
     let next = site.folder.path().join("db.sqlite.next");
     let next = Database::connect(format!("sqlite://{}?mode=rw", next.display())).await.unwrap();
@@ -264,4 +308,178 @@ async fn a_site_that_does_not_work_with_the_backup_keeps_what_it_has() {
     assert!(site.log().contains("goes back to what it had"), "{}", site.log());
     assert_eq!(site.ask("(SELECT json_group_array(id) FROM restores)").await, json!([]));
     site.restoring().backups.check(&backup.id).await.unwrap();
+}
+
+/// All of it as on the screen: the same process goes on with the backup.
+#[tokio::test]
+async fn an_administrator_goes_back_to_a_backup() {
+    let mut site = Site::new().await;
+    let token = site.sign_in().await;
+    let about = site.done("POST", PAGE, &token, page("소개")).await;
+    let about = format!("{PAGE}/{}", about["id"].as_str().unwrap());
+    let begun = site.done("POST", "/api/backup", &token, Value::Null).await;
+    assert_eq!(begun, json!({ "room": null }));
+    let is_made = |own: &Value| own["work"].is_null() && own["backups"][0]["id"].is_string();
+    let all = site.until(&token, is_made).await;
+    let backup = &all["backups"][0];
+    assert_eq!((&backup["kind"], &backup["isDamaged"]), (&json!("manual"), &json!(false)));
+    assert_eq!(all["lastSuccessAt"], Value::Null, "only of automatic ones");
+    let id = backup["id"].as_str().unwrap();
+    let room = site.done("GET", &format!("/api/backup/{id}/room"), &token, Value::Null).await;
+    assert!(room["frees"].as_u64().unwrap() > 0);
+    site.done("PUT", &about, &token, page("새 소개")).await;
+
+    let check = format!("/api/backup/restores/{id}/check");
+    let outlook = site.done("POST", &check, &token, Value::Null).await;
+    assert_eq!((&outlook["state"], &outlook["otherKey"]), (&json!("ready"), &json!(false)));
+    assert_eq!(outlook["missingPlugins"], json!([]));
+    let erased: Vec<_> =
+        outlook["staysErased"].as_array().unwrap().iter().map(|own| &own["ko"]).collect();
+    assert_eq!(erased, ["지운 폼 응답", "지운 1:1 문의", "탈퇴하거나 파기한 회원"]);
+
+    let process = site.server.as_ref().unwrap().0.id();
+    site.done("POST", &format!("/api/backup/restores/{id}"), &token, Value::Null).await;
+    // Somewhere on the way nothing answers, and after that everyone is signed out.
+    let (_, base) = site.server.as_ref().unwrap();
+    let client = reqwest::Client::new();
+    let mut last = 0;
+    for _ in 0..240 {
+        let asked = client.get(format!("{base}/api/backup")).bearer_auth(&token).send().await;
+        last = asked.map(|answer| answer.status().as_u16()).unwrap_or_default();
+        if last == 401 {
+            break;
+        }
+        assert!([0, 200, 503].contains(&last), "{last}: {}", site.log());
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(last, 401, "{}", site.log());
+    let server = &mut site.server.as_mut().unwrap().0;
+    assert!(server.try_wait().unwrap().is_none(), "it never stopped");
+    assert_eq!(server.id(), process);
+    let state = site.done("GET", "/api/restore", "", Value::Null).await;
+    assert_eq!(state, json!({ "restoring": null }));
+
+    let token = site.sign_in().await;
+    assert_eq!(site.done("GET", &about, &token, Value::Null).await["title"], "소개");
+    let all = site.until(&token, |own| own["backups"].as_array().unwrap().len() == 2).await;
+    assert_eq!(all["backups"][0]["kind"], "beforeRestore");
+    assert_eq!(all["failedRestore"], Value::Null);
+    let noted = "(SELECT json_group_array(json(payload)) FROM events WHERE name = 'backup.restored')";
+    let noted = site.ask(noted).await;
+    assert_eq!(noted[0]["actor"], "admin");
+    assert_eq!(noted.as_array().unwrap().len(), 1);
+    assert_eq!(noted[0]["madeAt"].as_str().unwrap()[..19], backup["madeAt"].as_str().unwrap()[..19]);
+
+    let gone = site.send("DELETE", &format!("/api/backup/{id}"), &token, Value::Null).await;
+    assert_eq!(gone.0, 200);
+    let (status, _) = site.send("POST", &check, &token, Value::Null).await;
+    assert_eq!(status, 404);
+}
+
+/// Someone takes a backup along to another server.
+#[tokio::test]
+async fn a_backup_moves_to_another_server() {
+    let old = Site::new().await;
+    let token = old.sign_in().await;
+    old.done("POST", PAGE, &token, page("소개")).await;
+    old.done("POST", "/api/backup", &token, Value::Null).await;
+    let all = old.until(&token, |own| own["backups"][0]["id"].is_string()).await;
+    let id = all["backups"][0]["id"].as_str().unwrap().to_string();
+    let ask = format!("/api/backup/downloads/{id}");
+    let (status, refused) = old.send("POST", &ask, &token, json!({ "reason": "other" })).await;
+    assert_eq!((status, &refused["problems"]["reasonDetail"]), (400, &json!("missing")));
+    let link = old.done("POST", &ask, &token, json!({ "reason": "move" })).await;
+    let link = link["address"].as_str().unwrap();
+    let (_, base) = old.server.as_ref().unwrap();
+    let get = async || {
+        let asked = reqwest::Client::new().get(format!("{base}{link}")).bearer_auth(&token);
+        asked.send().await.unwrap()
+    };
+    let file = get().await;
+    let name = file.headers()["content-disposition"].to_str().unwrap().to_string();
+    assert!(name.contains("yeollin%2Dbackup%2D") && name.ends_with("%2Etar"), "{name}");
+    let bytes = file.bytes().await.unwrap();
+    assert_eq!(get().await.status(), 404, "it works once");
+    let noted = "(SELECT json_group_array(json(payload)) FROM events WHERE name = 'backup.downloaded')";
+    let noted = old.ask(noted).await;
+    assert_eq!((&noted[0]["reason"], &noted[0]["actor"]), (&json!("move"), &json!("admin")));
+
+    let mut new = Site::new().await;
+    std::fs::write(new.folder.path().join("site.tar"), &bytes).unwrap();
+    let asked = new.command(&["backup", "restore", "site.tar"]).await.unwrap();
+    assert!(asked.contains("Nothing has changed yet") && asked.contains("right before you move"), "{asked}");
+    assert!(new.command(&["backup", "list"]).await.unwrap().contains(&id));
+    let refused = new.command(&["backup", "restore", "nothing.tar"]).await.unwrap_err();
+    assert!(refused.contains("there is no such file"), "{refused}");
+    let token = new.sign_in().await;
+    assert_eq!(new.done("GET", PAGE, &token, Value::Null).await["total"], 0);
+    let ready = new.command(&["backup", "restore", "site.tar", "--yes"]).await.unwrap();
+    assert!(ready.contains("Start the server again"), "{ready}");
+    new.stop().await;
+    new.start().await;
+    let token = new.sign_in().await;
+    assert_eq!(new.done("GET", PAGE, &token, Value::Null).await["total"], 1);
+}
+
+/// It waits for personal data to go, and the site knows if it does not work.
+#[tokio::test]
+async fn there_is_a_backup_after_every_night() {
+    let disk = TempDir::new().unwrap();
+    let folder = disk.path().join("backups");
+    let mut site = Site::with(Some(folder.clone())).await;
+    let token = site.sign_in().await;
+    let form = json!({
+        "name": "문의",
+        "fields": [{ "id": "email", "label": "이메일", "kind": "email", "required": true }],
+    });
+    let form = site.done("POST", "/api/forms", &token, form).await;
+    let answer = json!({ "formId": form["id"], "values": { "email": "ada@example.com" } });
+    site.done("POST", "/api/forms/submit", "", answer).await;
+    let all = site.until(&token, |own| own["work"].is_null()).await;
+    assert_eq!(all["backups"], json!([]), "the first one waits for the night");
+    assert_eq!(all["settings"], json!({ "automatic": true, "keep": 14 }));
+
+    site.stop().await;
+    site.run("UPDATE forms_submissions SET erase_at = '2026-01-01T18:00:00+00:00'").await;
+    site.miss_a_night();
+    site.start().await;
+    // The first look may be too early, and the next one is a minute later.
+    let mut made = Value::Null;
+    for _ in 0..100 {
+        made = site.done("GET", "/api/backup", &token, Value::Null).await;
+        if made["lastSuccessAt"].is_string() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
+    assert_eq!(made["backups"][0]["kind"], "automatic", "{}", site.log());
+    assert_eq!(made["failed"], Value::Null);
+    let copy = folder.join(made["backups"][0]["id"].as_str().unwrap()).join("db.sqlite");
+    let copy = Database::connect(format!("sqlite://{}?mode=ro", copy.display())).await.unwrap();
+    let left = "SELECT COUNT(*) FROM forms_submissions".to_string();
+    let left = copy.query_one_raw(Statement::from_string(DbBackend::Sqlite, left)).await.unwrap();
+    assert_eq!(left.unwrap().try_get_by_index::<i64>(0).unwrap(), 0, "it was gone before");
+    copy.close().await.unwrap();
+
+    // Only an empty folder is left where the disk was.
+    site.stop().await;
+    std::fs::rename(&folder, disk.path().join("away")).unwrap();
+    std::fs::create_dir(&folder).unwrap();
+    site.miss_a_night();
+    site.start().await;
+    let failed = site.until(&token, |own| own["failed"].is_object()).await;
+    assert_eq!(failed["failed"], json!({ "count": 1, "reason": "folderMissing", "room": null }));
+    assert_eq!(failed["folder"]["state"], "missing");
+    assert_eq!(failed["lastSuccessAt"], made["lastSuccessAt"], "the server remembers it");
+    let (status, refused) = site.send("POST", "/api/backup", &token, Value::Null).await;
+    assert_eq!((status, &refused["code"]), (409, &json!("FOLDER_MISSING")));
+
+    std::fs::remove_dir(&folder).unwrap();
+    std::fs::rename(disk.path().join("away"), &folder).unwrap();
+    let back = site.done("GET", "/api/backup", &token, Value::Null).await;
+    assert_eq!(back["backups"], made["backups"]);
+    let off = json!({ "automatic": false });
+    site.done("PATCH", "/api/backup/settings", &token, off).await;
+    let off = site.done("GET", "/api/backup", &token, Value::Null).await;
+    assert_eq!(off["failed"], Value::Null, "nobody has to know what is off");
 }

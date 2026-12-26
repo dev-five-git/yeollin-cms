@@ -21,6 +21,10 @@ pub struct Clock {
 }
 
 impl Clock {
+    pub fn new(now: DateTime<Utc>, zone: Tz) -> Self {
+        Self { now, zone }
+    }
+
     pub async fn read(db: &impl ConnectionTrait) -> PluginResult<Self> {
         let site = SettingsStore::read_persisted::<SiteSettings>(db, PLUGIN_NAME).await?;
         Ok(Self {
@@ -72,7 +76,7 @@ impl Clock {
     }
 
     /// When clocks at the site show this.
-    fn when(&self, local: NaiveDateTime) -> DateTime<Utc> {
+    pub fn when(&self, local: NaiveDateTime) -> DateTime<Utc> {
         // Clocks skip an hour in spring.
         let later = |quarters: i64| local.checked_add_signed(Duration::minutes(15 * quarters));
         let found = (0..=8)
