@@ -39,10 +39,15 @@ export interface Backup {
 export interface Aftermath {
   /** What to do about it. */
   advice: Words[]
+  /** The same if someone deletes the backup. */
+  adviceOnDeleting: Words[]
+  /** Of what was there before, if there is one. */
+  backup: null | string
   /** Records from after the backup that are not in the site. */
   lost: Words[]
-  /** Whether what was there before has a backup, still waits for one, or cannot be read. */
-  state: 'gone' | 'kept' | 'waits'
+  /** Whether what was there before has a backup, has a damaged one, still waits for one, or
+   * cannot be read. */
+  state: 'damaged' | 'gone' | 'kept' | 'waits'
   /** The day on which that backup goes, or the last one of what waits. */
   until: null | string
 }

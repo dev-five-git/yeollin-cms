@@ -86,6 +86,9 @@ pub struct UserResponse {
     pub locale: Option<String>,
     /// When two-step verification was turned on, if it is.
     pub otp_enabled_at: Option<String>,
+    /// How many recovery codes are left if the app no longer works, as the server has another
+    /// signing key. Each sign-in takes one until an app is connected again.
+    pub recovery_codes_left: Option<u64>,
     /// Whether everyone needs two-step verification, so it cannot be turned off.
     pub otp_required: bool,
     /// How long the page may sit unused before it signs the person out.
@@ -224,6 +227,10 @@ async fn issue_tokens(
 /// `PASSWORD_CHANGE_REQUIRED` until it carries a new password. If everyone needs
 /// two-step verification, one without it answers `OTP_SETUP_REQUIRED` until the
 /// request connects an app.
+///
+/// If the server has another signing key than when an app was connected, its codes are of no
+/// use. The account answers `OTP_DISCONNECTED` until the request carries a recovery code, which
+/// is only used up once an app is connected if everyone needs one.
 #[vespera::route(post, path = "/login", tags = ["auth"])]
 pub async fn login(
     Extension(db): Extension<DatabaseConnection>,
@@ -287,7 +294,13 @@ async fn sign_in(
 
     throttle::clear(&bucket);
     let new_password = replacement_password(&account, body)?;
-    if let Some(nonce) = &account.otp_nonce {
+    let is_cut_off = otp::is_cut_off(config, &account);
+    let has_to_connect = settings.require_otp && (is_cut_off || account.otp_nonce.is_none());
+    let mut recovery = None;
+    if is_cut_off {
+        let code = body.recovery_code.as_deref();
+        recovery = otp::verify_recovery(db, &account, limit, code, has_to_connect).await?;
+    } else if let Some(nonce) = &account.otp_nonce {
         otp::verify_second_step(
             db,
             config,
@@ -303,9 +316,9 @@ async fn sign_in(
     if let Some(new_password) = new_password {
         apply_new_password(db, account.clone(), new_password).await?;
     }
-    let recovery_codes = if settings.require_otp && account.otp_nonce.is_none() {
+    let recovery_codes = if has_to_connect {
         let (enrollment, code) = (body.enrollment.as_deref(), body.otp_code.as_deref());
-        Some(otp::connect_first_app(db, config, &account, enrollment, code).await?)
+        Some(otp::connect_app(db, config, &account, enrollment, code, recovery).await?)
     } else {
         None
     };
@@ -445,17 +458,20 @@ pub async fn logout(
 #[vespera::route(get, path = "/me", tags = ["auth"])]
 pub async fn me(
     Extension(db): Extension<DatabaseConnection>,
+    Extension(config): Extension<Arc<AuthConfig>>,
     Extension(current): Extension<CurrentUser>,
 ) -> Result<Json<UserResponse>, PluginError> {
     // Read rather than echoed from the token, which outlives a role change.
     let settings = SecuritySettings::load(&db).await?;
-    Ok(Json(profile(current_account(&db, &current).await?, &settings)))
+    let account = current_account(&db, &current).await?;
+    Ok(Json(profile(&db, &config, account, &settings).await?))
 }
 
 /// Save the caller's own name and preferences. What is left out stays.
 #[vespera::route(patch, path = "/me", tags = ["auth"])]
 pub async fn update_me(
     Extension(db): Extension<DatabaseConnection>,
+    Extension(config): Extension<Arc<AuthConfig>>,
     Extension(events): Extension<EventBus>,
     Extension(current): Extension<CurrentUser>,
     Json(body): Json<UpdateProfileRequest>,
@@ -493,7 +509,7 @@ pub async fn update_me(
     }
     transaction.commit().await?;
     let settings = SecuritySettings::load(&db).await?;
-    Ok(Json(profile(account, &settings)))
+    Ok(Json(profile(&db, &config, account, &settings).await?))
 }
 
 async fn current_account(
@@ -507,8 +523,19 @@ async fn current_account(
         .ok_or_else(invalid_credentials)
 }
 
-fn profile(account: user::Model, settings: &SecuritySettings) -> UserResponse {
-    UserResponse {
+async fn profile(
+    db: &DatabaseConnection,
+    config: &AuthConfig,
+    account: user::Model,
+    settings: &SecuritySettings,
+) -> Result<UserResponse, PluginError> {
+    let recovery_codes_left = if otp::is_cut_off(config, &account) {
+        Some(otp::count_recovery_codes(db, account.id).await?)
+    } else {
+        None
+    };
+    Ok(UserResponse {
+        recovery_codes_left,
         username: account.username,
         role: account.role,
         name: account.name,
@@ -516,7 +543,7 @@ fn profile(account: user::Model, settings: &SecuritySettings) -> UserResponse {
         otp_enabled_at: account.otp_enabled_at.map(|at| at.to_rfc3339()),
         otp_required: settings.require_otp,
         idle_timeout_seconds: settings.idle_timeout().as_secs(),
-    }
+    })
 }
 
 /// What to call an account in a sentence.

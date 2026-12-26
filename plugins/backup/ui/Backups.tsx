@@ -270,6 +270,9 @@ export function Backups() {
       )}
       {open?.name === 'delete' && (
         <DeleteDialog
+          aftermath={data?.aftermaths.find(
+            ({ backup }) => backup === open.backup.id,
+          )}
           backup={open.backup}
           isLast={total === 1}
           onClose={close}

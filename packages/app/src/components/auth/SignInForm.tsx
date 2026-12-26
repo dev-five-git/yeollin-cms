@@ -135,12 +135,14 @@ type Outcome =
   | { lock: Lock; status: 'locked' }
   | { status: 'failed' | 'invalid' | 'restoring' | 'temporaryExpired' }
 
-type Step = { credentials: Credentials } & (
-  | { enrollment: Enrollment; name: 'setup' }
-  /** Locked if earlier codes already used up the limit. */
-  | { lock?: Lock; name: 'code' }
-  | { name: 'password' }
-)
+type Step = { credentials: Credentials } &
+  /** With a recovery code if the app that was connected no longer works. */
+  (
+    | { enrollment: Enrollment; name: 'setup'; recoveryCode?: string }
+    /** Locked if earlier codes already used up the limit. */
+    | { disconnected?: boolean; lock?: Lock; name: 'code' }
+    | { name: 'password' }
+  )
 
 /** Why this page opened, if it was not to sign in for the first time. */
 interface Arrival {
@@ -239,6 +241,23 @@ export function SignInForm() {
     router.push(returnPath(window.location.search, window.location.origin))
     router.refresh()
   }
+  /** Each sign-in takes a recovery code until an app is connected again. */
+  const enterToConnect = () => {
+    router.push('/account/two-step')
+    router.refresh()
+  }
+  const setUp = (
+    { newPassword, password, username }: Credentials,
+    enrollment: Enrollment,
+    recoveryCode?: string,
+  ) =>
+    setStep({
+      // The new password is saved by now and signs in from here on.
+      credentials: { password: newPassword ?? password, username },
+      enrollment,
+      name: 'setup',
+      recoveryCode,
+    })
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -261,17 +280,13 @@ export function SignInForm() {
       setStep({ credentials, name: 'password' })
     else if (answer.status === 'codeRequired')
       setStep({ credentials, name: 'code' })
+    else if (answer.status === 'codeDisconnected')
+      setStep({ credentials, disconnected: true, name: 'code' })
     else if (answer.status === 'codeLocked')
       setStep({ credentials, lock: answer.lock, name: 'code' })
-    else if (answer.status === 'setupRequired') {
-      const { newPassword, password, username } = credentials
-      setStep({
-        // The new password is saved by now and signs in from here on.
-        credentials: { password: newPassword ?? password, username },
-        enrollment: answer.enrollment,
-        name: 'setup',
-      })
-    } else if (answer.status === 'failed' && step) return false
+    else if (answer.status === 'setupRequired')
+      setUp(credentials, answer.enrollment)
+    else if (answer.status === 'failed' && step) return false
     else refuseStep(answer)
     return true
   }
@@ -310,6 +325,7 @@ export function SignInForm() {
           onLeave={() => setStep(null)}
           onRefused={refuseStep}
           onSignedIn={enter}
+          recoveryCode={step.recoveryCode}
         />
       </AuthCard>
     )
@@ -333,11 +349,17 @@ export function SignInForm() {
       <AuthCard dense locale={locale}>
         <TwoStepForm
           credentials={step.credentials}
+          disconnected={step.disconnected}
           locale={locale}
           lock={step.lock}
           onBack={() => setStep(null)}
           onRefused={refuseStep}
-          onSignedIn={enter}
+          onSetup={(enrollment, recoveryCode) =>
+            setUp(step.credentials, enrollment, recoveryCode)
+          }
+          onSignedIn={(disconnected) =>
+            disconnected ? enterToConnect() : enter()
+          }
         />
       </AuthCard>
     )

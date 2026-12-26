@@ -3,11 +3,14 @@ import { CheckCircleIcon } from '@phosphor-icons/react/dist/ssr/CheckCircle'
 import { InfoIcon } from '@phosphor-icons/react/dist/ssr/Info'
 import { WarningIcon } from '@phosphor-icons/react/dist/ssr/Warning'
 import { WarningCircleIcon } from '@phosphor-icons/react/dist/ssr/WarningCircle'
+import type { ReactNode } from 'react'
 
 import { WholeDays } from './WholeDays'
 
 export interface AlertProps {
   description?: string
+  /** Goes on after the description, for words that stand out. */
+  more?: ReactNode
   title: string
   tone: 'error' | 'info' | 'success' | 'warning'
 }
@@ -20,7 +23,7 @@ const ICONS = {
 }
 
 /** Figma: 02_Components / Alert (10:4357). Errors interrupt; other tones wait. */
-export function Alert({ description, title, tone }: AlertProps) {
+export function Alert({ description, more, title, tone }: AlertProps) {
   const Icon = ICONS[tone]
   return (
     <Flex
@@ -65,6 +68,7 @@ export function Alert({ description, title, tone }: AlertProps) {
             wordBreak="keep-all"
           >
             <WholeDays>{description}</WholeDays>
+            {more}
           </Text>
         )}
       </VStack>

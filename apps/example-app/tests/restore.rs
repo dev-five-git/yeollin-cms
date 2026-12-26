@@ -835,6 +835,23 @@ async fn the_server_tries_again_by_itself() {
     assert_eq!(about["lost"].as_array().unwrap().len(), 2, "that is still so");
     assert_eq!(about["advice"][0]["ko"], "옮기지 못한 동의를 확인하기 전에는 광고를 보내지 마세요.");
     assert!(!site.has_previous());
+
+    // Nobody can download it once it is damaged, and once it is gone there is nothing to say.
+    let id = told["backups"][0]["id"].as_str().unwrap().to_string();
+    assert_eq!(about["backup"], id);
+    let copy = disk.path().join("backups").join(&id).join("db.sqlite");
+    std::fs::write(copy, "damaged").unwrap();
+    let check = format!("/api/backup/restores/{id}/check");
+    assert_eq!(site.done("POST", &check, &token, Value::Null).await["state"], "damaged");
+    let told = site.done("GET", "/api/backup", &token, Value::Null).await;
+    let about = &told["aftermaths"][0];
+    assert_eq!(about["state"], "damaged");
+    for advice in ["advice", "adviceOnDeleting"] {
+        assert_eq!(about[advice][0]["ko"], "광고를 보내기 전에 동의를 다시 받으세요.");
+    }
+    site.done("DELETE", &format!("/api/backup/{id}"), &token, Value::Null).await;
+    let told = site.done("GET", "/api/backup", &token, Value::Null).await;
+    assert_eq!(told["aftermaths"], json!([]));
 }
 
 /// It has everyone's data, so it goes as a backup would.
@@ -858,4 +875,132 @@ async fn what_nobody_could_back_up_goes_after_30_days() {
         let all = site.done("GET", "/api/backup", &token, Value::Null).await;
         assert_eq!(all["aftermaths"].as_array().unwrap().is_empty(), !stays);
     }
+}
+
+const OTHER_SECRET: &str = "another-secret-of-at-least-32-bytes-for-this-test";
+
+impl Site {
+    /// Sign in with whatever comes after the password.
+    async fn enter(&self, more: Value) -> (u16, Value) {
+        let mut body = json!({ "username": "admin", "password": PASSWORD });
+        body.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        self.send("POST", "/api/auth/login", "", body).await
+    }
+
+    /// Answers the secret of the app and the recovery codes.
+    async fn connect_app(&self, token: &str, password: Option<&str>) -> (Vec<u8>, Vec<String>) {
+        let ask = json!({ "currentPassword": password });
+        let started = self.done("POST", "/api/auth/otp/start", token, ask).await;
+        let secret = secret_of(&started);
+        let first = json!({
+            "enrollment": started["enrollment"],
+            "code": otp_code(&secret, 0),
+            "currentPassword": password,
+        });
+        let done = self.done("POST", "/api/auth/otp", token, first).await;
+        (secret, serde_json::from_value(done["recoveryCodes"].clone()).unwrap())
+    }
+
+    async fn start_with(&mut self, secret: &'static str) {
+        self.stop().await;
+        self.secret = secret;
+        self.start().await;
+    }
+}
+
+fn secret_of(answer: &Value) -> Vec<u8> {
+    let secret = answer["secret"].as_str().unwrap();
+    data_encoding::BASE32_NOPAD.decode(secret.as_bytes()).unwrap()
+}
+
+/// Of the current step, or of one after it.
+fn otp_code(secret: &[u8], ahead: i64) -> String {
+    auth::otp::code_at(secret, auth::otp::step_at(chrono::Utc::now().timestamp()) + ahead)
+}
+
+/// The server has another signing key, after a restore or because someone has changed it. The
+/// codes of the app would all be wrong, and lock the recovery codes as well.
+#[tokio::test]
+async fn an_app_that_no_longer_works_does_not_lock_anyone_out() {
+    let mut site = Site::new().await;
+    let token = site.sign_in().await;
+    let (secret, codes) = site.connect_app(&token, None).await;
+    let (status, asked) = site.enter(json!({})).await;
+    assert_eq!((status, &asked["code"]), (401, &json!("OTP_REQUIRED")));
+
+    site.start_with(OTHER_SECRET).await;
+    for _ in 0..7 {
+        let (status, told) = site.enter(json!({ "otpCode": otp_code(&secret, 1) })).await;
+        assert_eq!((status, &told["code"]), (401, &json!("OTP_DISCONNECTED")), "it does not count");
+    }
+    let (status, wrong) = site.enter(json!({ "recoveryCode": "AAAA-AAAA" })).await;
+    assert_eq!((status, &wrong["code"]), (401, &json!("OTP_INVALID")));
+    assert_eq!(wrong["remainingAttempts"], 4);
+    let (status, entered) = site.enter(json!({ "recoveryCode": codes[0] })).await;
+    assert_eq!(status, 200, "{entered}");
+    let token = entered["access_token"].as_str().unwrap();
+    let me = site.done("GET", "/api/auth/me", token, Value::Null).await;
+    assert_eq!(me["recoveryCodesLeft"], 9);
+    let (status, _) = site.enter(json!({ "recoveryCode": codes[0] })).await;
+    assert_eq!(status, 401, "each one works once");
+
+    // Connected again, it works as before, and only this account does.
+    let (secret, _) = site.connect_app(token, Some(PASSWORD)).await;
+    let me = site.done("GET", "/api/auth/me", token, Value::Null).await;
+    assert_eq!(me["recoveryCodesLeft"], Value::Null);
+    assert_eq!(site.enter(json!({})).await.1["code"], "OTP_REQUIRED");
+    assert_eq!(site.enter(json!({ "otpCode": otp_code(&secret, 1) })).await.0, 200);
+
+    // With the key of that time nothing is wrong anymore.
+    site.start_with(SECRET).await;
+    assert_eq!(site.enter(json!({})).await.1["code"], "OTP_DISCONNECTED");
+    site.start_with(OTHER_SECRET).await;
+    assert_eq!(site.enter(json!({})).await.1["code"], "OTP_REQUIRED");
+}
+
+/// A phone may load the page anew while its owner is in the app. That must not cost a code.
+#[tokio::test]
+async fn whoever_has_to_connect_an_app_again_uses_up_one_code() {
+    let mut site = Site::new().await;
+    let token = site.sign_in().await;
+    let (_, codes) = site.connect_app(&token, None).await;
+    let require = json!({ "settings": { "requireOtp": true } });
+    site.done("PATCH", "/api/auth/security", &token, require).await;
+    site.start_with(OTHER_SECRET).await;
+
+    let (status, told) = site.enter(json!({})).await;
+    assert_eq!((status, &told["code"]), (401, &json!("OTP_DISCONNECTED")));
+    let recovery = json!({ "recoveryCode": codes[0] });
+    let (status, asked) = site.enter(recovery.clone()).await;
+    assert_eq!((status, &asked["code"]), (401, &json!("OTP_SETUP_REQUIRED")), "{asked}");
+    let same = json!({ "recoveryCode": codes[0], "enrollment": asked["enrollment"] });
+    let (_, again) = site.enter(same).await;
+    assert_eq!(again["secret"], asked["secret"], "the page was loaded again");
+    let secret = secret_of(&asked);
+    let first = |code: &str| json!({
+        "recoveryCode": codes[0], "enrollment": asked["enrollment"], "otpCode": code,
+    });
+    assert_eq!(site.enter(first("not-a-code")).await.1["code"], "OTP_INVALID");
+    // Without a recovery code the password alone would be enough to connect another app.
+    let without = json!({ "enrollment": asked["enrollment"], "otpCode": otp_code(&secret, 0) });
+    assert_eq!(site.enter(without).await.1["code"], "OTP_DISCONNECTED");
+    let (status, entered) = site.enter(first(&otp_code(&secret, 0))).await;
+    assert_eq!(status, 200, "{entered}");
+    assert_eq!(entered["recovery_codes"].as_array().unwrap().len(), 10);
+    assert_eq!(site.enter(recovery).await.1["code"], "OTP_INVALID", "the old ones are gone");
+}
+
+/// Nobody can tell which key an app from an earlier version was connected with.
+#[tokio::test]
+async fn an_app_from_before_tells_its_key_once_it_works() {
+    let mut site = Site::new().await;
+    let token = site.sign_in().await;
+    let (secret, _) = site.connect_app(&token, None).await;
+    site.run("UPDATE auth_users SET otp_key = NULL").await;
+    site.start_with(OTHER_SECRET).await;
+    assert_eq!(site.enter(json!({})).await.1["code"], "OTP_REQUIRED");
+    site.start_with(SECRET).await;
+    assert_eq!(site.enter(json!({ "otpCode": otp_code(&secret, 1) })).await.0, 200);
+    site.start_with(OTHER_SECRET).await;
+    assert_eq!(site.enter(json!({})).await.1["code"], "OTP_DISCONNECTED");
 }

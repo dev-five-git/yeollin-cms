@@ -11,6 +11,7 @@ import { TextField } from '@/components/common/TextField'
 import type { Locale } from '@/lib/locale'
 import { duration, type Lock } from '@/lib/lock'
 import { type Credentials, signIn, type SignInResult } from '@/lib/session'
+import type { Enrollment } from '@/lib/two-step'
 
 const TEXT = {
   en: {
@@ -25,6 +26,12 @@ const TEXT = {
     },
     back: 'Back to sign-in',
     confirm: 'Confirm',
+    disconnected: {
+      description:
+        'The server has another signing key now, so your app is disconnected. Sign in with a recovery code and connect the app again.',
+      lost: 'If you have no recovery codes, ask another administrator to reset your two-step verification. If nobody can sign in, ask whoever runs the server to recover an administrator.',
+      title: 'Codes from your app do not work',
+    },
     failed: {
       description: 'Try again in a moment.',
       title: 'Could not sign in',
@@ -57,6 +64,12 @@ const TEXT = {
     },
     back: '로그인으로 돌아가기',
     confirm: '확인',
+    disconnected: {
+      description:
+        '서버의 비밀 키가 바뀌어 앱과의 연결이 끊겼습니다. 복구 코드로 로그인한 뒤 앱을 다시 연결하세요.',
+      lost: '복구 코드도 없으면 다른 관리자에게 2단계 인증 초기화를 요청하세요. 아무도 로그인할 수 없으면 서버를 관리하는 사람에게 관리자 복구를 요청하세요.',
+      title: 'OTP 앱의 번호를 쓸 수 없습니다',
+    },
     failed: {
       description: '잠시 뒤 다시 시도하세요.',
       title: '로그인하지 못했습니다',
@@ -79,27 +92,37 @@ const TEXT = {
   },
 }
 
-/** Second step of signing in. Figma: CM-02 (10:20960). */
+/** Second step of signing in. Figma: CM-02 (10:20960), and 340:198545 without the app. */
 export function TwoStepForm({
   credentials,
+  disconnected: disconnectedBefore = false,
   locale,
   lock: lockBefore,
   onBack,
   onRefused,
+  onSetup,
   onSignedIn,
 }: {
   /** Sent again with the code, so the server keeps no half-finished sign-in. */
   credentials: Credentials
+  /** The app no longer works, so only a recovery code helps. */
+  disconnected?: boolean
   locale: Locale
   /** Earlier attempts already used up the limit. */
   lock?: Lock
   onBack: () => void
   /** The password or the address stopped working in the meantime. */
   onRefused: (answer: SignInResult) => void
-  onSignedIn: () => void
+  /** The recovery code is right, but nobody gets in here without an app. */
+  onSetup: (enrollment: Enrollment, recoveryCode: string) => void
+  /** Whether an app should be connected next. */
+  onSignedIn: (disconnected: boolean) => void
 }) {
   const text = TEXT[locale]
-  const [method, setMethod] = useState<'app' | 'recovery'>('app')
+  const [disconnected, setDisconnected] = useState(disconnectedBefore)
+  const [method, setMethod] = useState<'app' | 'recovery'>(
+    disconnectedBefore ? 'recovery' : 'app',
+  )
   const [code, setCode] = useState('')
   const [error, setError] = useState<string>()
   const [failed, setFailed] = useState(false)
@@ -135,13 +158,20 @@ export function TwoStepForm({
       credentials,
       method === 'app' ? { otpCode: code } : { recoveryCode: code },
     )
-    if (result.status === 'signedIn') return onSignedIn()
+    if (result.status === 'signedIn') return onSignedIn(disconnected)
+    if (result.status === 'setupRequired')
+      return onSetup(result.enrollment, code)
     setPending(false)
     if (result.status === 'codeInvalid') refuse(step.invalid(result.remaining))
     else if (result.status === 'codeLocked') {
       setCode('')
       setError(undefined)
       setLock(result.lock)
+    } else if (result.status === 'codeDisconnected') {
+      // The server has got another key since this page was opened.
+      change('')
+      setDisconnected(true)
+      setMethod('recovery')
     } else if (result.status === 'failed') setFailed(true)
     else onRefused(result)
   }
@@ -152,6 +182,13 @@ export function TwoStepForm({
         {step.title}
       </Text>
       <VStack as="form" gap="24px" noValidate onSubmit={submit}>
+        {disconnected && (
+          <Alert
+            description={text.disconnected.description}
+            title={text.disconnected.title}
+            tone="warning"
+          />
+        )}
         <Text
           color="$text"
           id="two-step-description"
@@ -194,7 +231,7 @@ export function TwoStepForm({
         >
           {text.confirm}
         </Button>
-        {!locked && (
+        {!locked && !disconnected && (
           <Button
             fullWidth
             onClick={() => {
@@ -219,7 +256,7 @@ export function TwoStepForm({
         {failed && <Alert {...text.failed} tone="error" />}
         {method === 'recovery' && !locked && (
           <Text color="$caption" typography="caption" wordBreak="keep-all">
-            {text.recovery.lost}
+            {disconnected ? text.disconnected.lost : text.recovery.lost}
           </Text>
         )}
       </VStack>

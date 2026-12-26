@@ -24,6 +24,8 @@ export interface CurrentUser {
   otpEnabledAt?: string | null
   /** Everyone needs two-step verification, so it cannot be turned off. */
   otpRequired?: boolean
+  /** If the app no longer works, as the server has another signing key. */
+  recoveryCodesLeft?: null | number
   role: string
   username: string
 }
@@ -122,7 +124,8 @@ export interface Credentials {
 }
 
 export type SecondStep =
-  | { enrollment: string; otpCode: string }
+  /** Connects an app. With a recovery code if it takes the place of another one. */
+  | { enrollment: string; otpCode: string; recoveryCode?: string }
   | { otpCode: string }
   | { recoveryCode: string }
 
@@ -133,6 +136,8 @@ export type SignInResult =
   | { enrollment: Enrollment; status: 'setupRequired' }
   /** With recovery codes if this also connected an app. */
   | { recoveryCodes?: string[]; status: 'signedIn' }
+  /** The app shows codes that the server cannot check, so it takes a recovery code. */
+  | { status: 'codeDisconnected' }
   | { status: 'codeRequired' | 'passwordRequired' }
   | { status: 'failed' | 'invalid' | 'restoring' | 'temporaryExpired' }
 
@@ -181,6 +186,8 @@ export async function signIn(
         : { status: 'failed' }
     }
     if (answer.code === 'OTP_REQUIRED') return { status: 'codeRequired' }
+    if (answer.code === 'OTP_DISCONNECTED')
+      return { status: 'codeDisconnected' }
     if (answer.code === 'OTP_SETUP_REQUIRED') {
       keepSetup(credentials.username, answer.enrollment)
       return { enrollment: answer, status: 'setupRequired' }

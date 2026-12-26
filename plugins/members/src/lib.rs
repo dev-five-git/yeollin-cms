@@ -87,6 +87,10 @@ yeollin_plugin::yeollin_plugin! {
         "Ask for consent again before you send advertising.",
         "광고를 보내기 전에 동의를 다시 받으세요.",
     )
+    .unless_checked(
+        "If you have not checked who withdrew consent, ask for consent again before you send advertising.",
+        "거둔 동의를 확인하지 않았으면 광고를 보내기 전에 동의를 다시 받으세요.",
+    )
     .of_another(
         "If not, members who withdrew consent may be back to having given it, so ask for consent again before you send advertising.",
         "그럴 수 없으면 회원이 거둔 동의도 '동의'로 돌아갈 수 있으니, 광고를 보내기 전에 동의를 다시 받으세요.",
