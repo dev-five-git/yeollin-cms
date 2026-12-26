@@ -66,6 +66,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Added
 
+- The rules for screens of plugins in Korean, `docs/ko/ui-patterns.md`, with the shared component for each and lines of the code that uses it.
 - A guide to all plugins in Korean, `docs/ko/plugins.md`, with their screens, what to set, and what sites get from them. `yeollin plugin catalog` also tells that the pages of the site, security, and system sections are only for the role `admin`.
 - **`yeollin plugin catalog` lists the plugins of an application**: what each does, which others it needs, its pages, its public API, and what to do before it works. It prints Markdown in English or Korean (`--lang ko`), or JSON with both and the schema of the settings (`--json`). Plugins of your own say what to do first with `set_up`, and keep paths that are open but not for the site out of the public API with `open_routes`, as `auth` does with `/setup` and `members` with `/oauth/…`.
 - **A server does not start with a database that a newer version has changed**, and says what to do: put the newer version back, or let the data go back as well. `backup list` and `backup restore` still work then, and no version restores a backup of a newer one anymore, whatever its database says. Plugins of your own are part of this if they have a `vespertide.json`. While you develop, this also stops a branch with fewer migrations than your local database has.
