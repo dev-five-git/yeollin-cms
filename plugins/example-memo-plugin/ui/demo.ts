@@ -7,18 +7,17 @@ export const demo: PluginDemo = (server) => {
   let memos: Array<Record<string, unknown>> = [
     {
       content:
-        'The GitHub Pages demo runs entirely in the browser. Try creating, editing, and deleting this memo.',
+        '이 데모는 브라우저 안에서만 돕니다. 메모를 추가하고, 고치고, 지워 보세요.',
       createdAt: '2026-09-01T02:10:00.000Z',
       id: 1,
-      title: 'Welcome to the interactive demo',
+      title: '데모에 오신 것을 환영합니다',
       updatedAt: '2026-09-01T02:10:00.000Z',
     },
     {
-      content:
-        'Plugins package Axum routes and vinext UI together in one Rust crate.',
+      content: '플러그인 하나에 API(Rust)와 화면(React)이 함께 들어 있습니다.',
       createdAt: '2026-08-31T09:20:00.000Z',
       id: 2,
-      title: 'Plugin architecture',
+      title: '플러그인의 구조',
       updatedAt: '2026-08-31T09:20:00.000Z',
     },
   ]
