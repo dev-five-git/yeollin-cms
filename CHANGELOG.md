@@ -39,6 +39,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Security
 
+- **A password never ends up in the address of the page.** On a slow connection, whoever signed in before the scripts of the page were there sent the username and the password as part of the address, which stays in the history of the browser and in the logs of a proxy. The same went for the setup key and for changing a password. Such a press does nothing now, and what people typed stays. If you keep access logs, look for `/signin?`, delete these lines, and have the people change their passwords.
 - **A changed `JWT_SECRET` no longer locks administrators out.** The sign-in page asks for a recovery code at once if the app was connected with another secret, says why, and leads to where the app is connected again. Before, every code of the app was wrong, and five of them locked the recovery codes as well. `POST /api/auth/login` answers `OTP_DISCONNECTED` for these accounts, and `GET /api/auth/me` has `recoveryCodesLeft`.
 - **Secrets in the database are encrypted.** The password of the server for mails and the signing secrets of webhooks are stored with AES-256-GCM, with a key derived from `JWT_SECRET`. A leaked database or backup is not enough to read them anymore.
 - A failed delivery of a webhook no longer writes its address into the server log, the history, and the outbox. With the address of a messenger, anyone can post to the channel behind it.

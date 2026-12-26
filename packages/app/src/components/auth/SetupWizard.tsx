@@ -14,6 +14,7 @@ import { SelectField } from '@/components/common/SelectField'
 import { TextField } from '@/components/common/TextField'
 import { isEmail } from '@/lib/email'
 import { LOCALES, useLocale } from '@/lib/locale'
+import { secretForm } from '@/lib/secret-form'
 import { storeTokens } from '@/lib/session'
 import {
   checkSetupKey,
@@ -173,7 +174,13 @@ export function SetupWizard() {
           username={values.username}
         />
       ) : (
-        <VStack as="form" gap="24px" noValidate onSubmit={submit}>
+        <VStack
+          {...secretForm}
+          as="form"
+          gap="24px"
+          noValidate
+          onSubmit={submit}
+        >
           <Heading
             key={`title-${step}`}
             announce={step > 0}

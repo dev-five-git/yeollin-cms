@@ -10,6 +10,7 @@ import { CodeInput } from '@/components/common/CodeInput'
 import { TextField } from '@/components/common/TextField'
 import type { Locale } from '@/lib/locale'
 import { duration, type Lock } from '@/lib/lock'
+import { secretForm } from '@/lib/secret-form'
 import { type Credentials, signIn, type SignInResult } from '@/lib/session'
 import type { Enrollment } from '@/lib/two-step'
 
@@ -181,7 +182,7 @@ export function TwoStepForm({
       <Text as="h1" color="$title" m="0" typography="h1" wordBreak="keep-all">
         {step.title}
       </Text>
-      <VStack as="form" gap="24px" noValidate onSubmit={submit}>
+      <VStack {...secretForm} as="form" gap="24px" noValidate onSubmit={submit}>
         {disconnected && (
           <Alert
             description={text.disconnected.description}
