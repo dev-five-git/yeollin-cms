@@ -514,7 +514,7 @@ page does not work there.
 **An executable does not start on a Linux with an older glibc than where it was built.** Compare
 `ldd --version` of both. For an older server, make the frontend with `yeollin build --locked
 --skip-backend`, and run `cargo build --release --locked` in a container with that Linux or an older
-one. The [Korean guide](ko/deployment-and-security.md#오래된-리눅스에-설치할-때) has a Dockerfile for that.
+one. The [Korean guide](ko/deployment-and-security.md#오래된-리눅스에서도-켜지게-만들기) has a Dockerfile for that.
 What it builds on Ubuntu 18.04 starts on AlmaLinux 8.
 
 ## Servers without internet
@@ -537,7 +537,7 @@ Replace the executable. The new version changes the database by itself when it s
 time, and nothing changes it back.
 
 1. Read *Upgrading* in the [changelog](../CHANGELOG.md) for everything after your version.
-2. Make a [backup](backup.md) right before, and write down its ID from `backup list`.
+2. Make a [backup](backup.md), and go on as soon as it is done. Its ID is in `backup list`.
 3. Stop the server, keep the old executable, put the new one in its place, and start the server.
 4. Sign in, and look for `ERROR` in the log.
 
@@ -552,7 +552,9 @@ even without a warning, but it does not know what the new version has written th
 3. Start the server. It goes back to that backup, and everyone signs in again.
 
 What people have written since the upgrade is not on the site anymore. It stays for 30 days in the
-backup from right before the restore. **Take care to choose a backup from before the upgrade**: while
+backup from right before the restore, but the old version cannot restore that one, as the new one
+has made it. Go back only if the site is down or its data is wrong, and download what you need as Excel
+files first. **Take care to choose a backup from before the upgrade**: while
 the database is still the new one, the old version does not notice that a backup is too new for it.
 
 ## Known limitations

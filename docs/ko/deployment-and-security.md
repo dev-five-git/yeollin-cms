@@ -44,22 +44,23 @@
 
 인터넷이 되는 컴퓨터에서 만듭니다. Rust와 Bun이 필요하고, 고객사 서버에는 둘 다 설치하지 않습니다.
 
-```bash
-cd apps/admin
-yeollin build --locked
-```
+### 예제 플러그인을 뺍니다
 
-`target/release/` 아래에 실행 파일이 나옵니다. `--locked`는 `yeollin.lock`에 적힌 버전 그대로 만들기 때문에
-언제 만들어도 같은 화면이 나옵니다. 이 저장소의 예제 앱은 `apps/example-app`에서
-`cargo run -p yeollin-cli -- build`로 만듭니다.
+[service-template](https://github.com/dev-five-git/service-template)의 관리자 앱에는 예제 플러그인 `example`이 들어 있습니다. 그대로
+만들면 고객사의 메뉴에 예제가 나옵니다. 세 곳에서 지웁니다.
 
-### 오래된 리눅스에 설치할 때
+- `apps/admin/src/main.rs`의 `plugins: [...]`에서 `example`
+- `apps/admin/Cargo.toml`의 `example = { ... }` 줄
+- `plugins/example` 폴더
 
-**실행 파일은 만든 곳보다 오래된 리눅스에서 켜지지 않습니다.** 정확히는 glibc의 버전입니다. 만든 곳과 서버에서
-`ldd --version`을 견줘 봅니다. 예를 들어 최신 Debian에서 만든 것은 Ubuntu 22.04나 Rocky Linux 8, 9에서 켜지지 않습니다.
+### 오래된 리눅스에서도 켜지게 만들기
 
-서버가 더 오래됐으면, 서버와 같거나 더 오래된 리눅스에서 마지막 단계만 만듭니다. 아래는 Apple Silicon 맥에서 x86-64 서버용으로
-만드는 예입니다. 이렇게 만든 파일은 AlmaLinux 8과 Ubuntu 22.04, 24.04에서 켜 봤습니다.
+**실행 파일은 만든 곳보다 오래된 리눅스에서 켜지지 않습니다.** 정확히는 glibc의 버전(`ldd --version`)입니다. 예를 들어 최신
+Debian에서 만든 것은 Ubuntu 22.04나 Rocky Linux 8, 9에서 켜지지 않습니다.
+
+**그래서 납품하는 파일은 늘 Ubuntu 18.04 컨테이너에서 만듭니다.** 고객사 서버의 버전을 잘못 알고 있어도 켜집니다. 화면은 이
+컴퓨터에서 만들고, 마지막 단계만 컨테이너에서 합니다. 아래는 Apple Silicon 맥에서 x86-64 서버용으로 만드는 예입니다. 이렇게 만든
+파일은 AlmaLinux 8과 Ubuntu 22.04, 24.04에서 켜 봤습니다.
 
 ```dockerfile
 # build.Dockerfile
@@ -82,7 +83,10 @@ docker run --rm -v "$PWD":/src -v yeollin-target:/t -e CARGO_TARGET_DIR=/t -w /s
   x86_64-linux-gnu-strip -o yeollin /t/x86_64-unknown-linux-gnu/release/admin'
 ```
 
-`admin`은 앱의 패키지 이름입니다. 저장소의 맨 위 폴더에 `yeollin` 파일이 생깁니다.
+`admin`은 앱의 패키지 이름입니다. 저장소의 맨 위 폴더에 `yeollin` 파일이 생깁니다. `--locked`는 `yeollin.lock`과 `Cargo.lock`에
+적힌 버전 그대로 만들기 때문에 언제 만들어도 같은 것이 나옵니다.
+
+이 컴퓨터에서 켜 보기만 할 때는 `apps/admin`에서 `yeollin build --locked`를 씁니다. `target/release/` 아래에 나옵니다.
 
 ### API 문서 화면은 끕니다
 
@@ -270,6 +274,8 @@ server {
 - **백업 폴더를 바꾸면 옛 백업을 새 폴더로 옮기거나 지웁니다.** 옛 폴더에 남은 것은 목록에 나오지 않고 저절로 지워지지도 않습니다.
 - 백업 디스크가 빠져 있으면 빈 폴더에 쓰지 않고 실패로 알립니다.
 - 서버 디스크에는 늘 1GB를 남깁니다. 모자라면 백업과 복원을 시작하지 않습니다.
+- **내려받은 백업은 필요 없어지면 바로 지웁니다.** 모든 회원의 정보가 들어 있고, 서버 밖에서는 30일이 지나도 저절로 지워지지
+  않습니다. 보관하는 동안에는 암호화된 곳에 둡니다.
 - **고객사가 쓰기 전에 한 번 복원해 봅니다.** 되돌려 본 적이 없는 백업은 믿을 수 없습니다.
 
 서버를 옮기거나 서버가 고장 났을 때의 순서는 [Backups](../backup.md#on-the-server)에 있습니다.
@@ -297,6 +303,8 @@ sudo systemd-run --quiet --pipe --wait --uid=yeollin --gid=yeollin \
 실행 파일만 바꾸면 됩니다. DB는 새 버전이 처음 켜질 때 스스로 맞춥니다. **앞의 버전으로는 저절로 돌아가지 않으니, 올리기
 직전에 꼭 백업합니다.**
 
+**사용이 적은 시간에 하고, 관리자에게 미리 알립니다.** 바꾸는 동안 관리자 화면과 공개 API가 멈춥니다.
+
 1. [변경 기록](../../CHANGELOG.md)에서 지금 버전 뒤의 '올릴 때'(Upgrading)를 읽습니다. 환경변수나 앱의 코드를 바꿔야 할 수 있습니다.
 2. 새 실행 파일을 서버로 옮기고 `sha256sum`을 견줍니다.
 
@@ -304,9 +312,8 @@ sudo systemd-run --quiet --pipe --wait --uid=yeollin --gid=yeollin \
    sudo install -m 755 yeollin /opt/yeollin/next
    ```
 
-3. **시스템 > 백업·복원**에서 [지금 백업]을 누릅니다. [되돌릴 때](#앞의-버전으로-되돌리기) 쓸 ID를 적어 둡니다. `backup list`에서
-   맨 위에 나옵니다.
-4. 바꿉니다. 켜질 때까지 관리자 화면과 공개 API가 멈춥니다.
+3. **시스템 > 백업·복원**에서 [지금 백업]을 누릅니다.
+4. **백업이 끝나면 곧바로 멈추고 바꿉니다.** 백업한 뒤 멈출 때까지 들어온 글, 가입, 응답은 되돌리면 사라집니다.
 
    ```bash
    sudo systemctl stop yeollin
@@ -316,7 +323,8 @@ sudo systemd-run --quiet --pipe --wait --uid=yeollin --gid=yeollin \
    for i in $(seq 60); do curl -fsS http://127.0.0.1:3001/health && break; sleep 1; done
    ```
 
-5. 로그인해서 자주 쓰는 화면을 열어 보고, 로그에 `ERROR`가 없는지 봅니다.
+5. [되돌릴 때](#앞의-버전으로-되돌리기) 쓸 백업의 ID를 적어 둡니다. `backup list`에서 방금 만든 `manual`입니다.
+6. 로그인해서 자주 쓰는 화면을 열어 보고, 로그에 `ERROR`가 없는지 봅니다.
 
 `/opt/yeollin/before`는 새 버전으로 며칠 써 본 뒤에 지웁니다.
 
@@ -325,8 +333,12 @@ sudo systemd-run --quiet --pipe --wait --uid=yeollin --gid=yeollin \
 **실행 파일과 데이터를 함께 되돌립니다.** 새 버전이 DB를 이미 바꿨기 때문입니다. 실행 파일만 되돌려도 경고 없이 켜질 수 있지만,
 앞의 버전이 모르는 데이터가 남아 나중에 문제가 생길 수 있습니다.
 
-**업데이트한 뒤에 들어온 것은 사이트에서 사라집니다.** 새로 쓴 글, 가입한 회원, 폼 응답이 모두 해당합니다. 활동 기록과 파기 내역,
-회원이 거둔 동의는 되도록 옮겨 오고, 업데이트한 뒤의 데이터는 '복원 직전' 백업으로 30일 동안 남습니다.
+**업데이트한 뒤에 들어온 것은 사이트에서 사라집니다.** 새로 쓴 글, 가입한 회원, 폼 응답, 1:1 문의가 모두 해당합니다. 활동 기록과
+파기 내역, 회원이 거둔 동의만 되도록 옮겨 옵니다. 그래서 **사이트가 멈추거나 데이터가 잘못될 때만 되돌립니다.** 화면이 조금
+불편한 정도면 고친 버전을 기다립니다.
+
+**새 버전의 화면이 열리면, 되돌리기 전에 회원, 폼 응답, 1:1 문의를 엑셀로 내려받아 둡니다.** 업데이트한 뒤의 데이터는 '복원 직전'
+백업으로 30일 동안 남지만, 새 버전의 것이라 앞의 버전으로는 복원할 수 없습니다. 새 버전으로 다시 올린 뒤에만 쓸 수 있습니다.
 
 ```bash
 sudo systemctl stop yeollin
@@ -359,7 +371,7 @@ sudo journalctl -u yeollin -n 50 --no-pager
 | 이럴 때 | 까닭과 방법 |
 |---|---|
 | 켜지지 않음 | `JWT_SECRET`이 32바이트보다 짧거나, `YEOLLIN_TRUSTED_PROXIES`에 주소가 아닌 것이 있거나, 폴더에 쓸 수 없습니다. |
-| `GLIBC_2.xx not found` | 서버의 리눅스가 만든 곳보다 오래됐습니다. [더 오래된 곳에서 만듭니다](#오래된-리눅스에-설치할-때). |
+| `GLIBC_2.xx not found` | 서버의 리눅스가 만든 곳보다 오래됐습니다. [더 오래된 곳에서 만듭니다](#오래된-리눅스에서도-켜지게-만들기). |
 | 처음 상태로 돌아간 것처럼 보임 | 실행한 폴더가 달라져 빈 DB로 시작했습니다. `WorkingDirectory`를 확인합니다. 원래 DB는 원래 폴더에 그대로 있습니다. |
 | 큰 파일이 올라가지 않음 | 프록시가 막습니다. nginx는 `client_max_body_size`입니다. |
 | 모든 사람의 IP가 같음 | `YEOLLIN_TRUSTED_PROXIES`에 프록시의 주소가 없습니다. |
@@ -385,7 +397,8 @@ sudo journalctl -u yeollin -n 50 --no-pager
 
 ## 점검표
 
-- [ ] 실행 파일의 `sha256sum`이 만든 곳과 같음
+- [ ] 예제 플러그인(`example`)이 빠져 있고 메뉴에 예제가 없음
+- [ ] 실행 파일을 Ubuntu 18.04 컨테이너에서 만들었고, `sha256sum`이 만든 곳과 같음
 - [ ] `JWT_SECRET`을 서버와 백업이 아닌 안전한 곳에도 보관함
 - [ ] `WorkingDirectory`와 `YEOLLIN_STORAGE_DIR`이 절대 경로임
 - [ ] `YEOLLIN_BACKUP_DIR`이 다른 디스크이고, 다른 서버와 함께 쓰지 않음
@@ -397,3 +410,4 @@ sudo journalctl -u yeollin -n 50 --no-pager
 - [ ] 관리자가 두 명 이상이고 2단계 인증을 연결함
 - [ ] 백업을 한 번 만들고, 그 백업으로 되돌려 봄
 - [ ] 서버를 껐다 켜도 저절로 다시 켜짐
+- [ ] PC와 휴대폰으로 화면을 직접 봄
