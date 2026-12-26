@@ -1,0 +1,189 @@
+//! What a backup has, and that nobody goes back to one that is not as it was.
+
+use std::{collections::BTreeMap, fs, path::PathBuf};
+
+use rstest::rstest;
+use sea_orm::{ConnectionTrait, Database, DatabaseConnection, DbBackend, Statement};
+use tempfile::TempDir;
+use yeollin_core::{
+    check_backup, delete_backup, list_backups, make_backup, migrate_core, migration_versions,
+    remove_unfinished_backups, BackupError, BackupKind, RuntimeStorage, Seal,
+};
+
+const KEY: &str = "0123456789abcdef0123456789abcdef";
+const OTHER: &str = "fedcba9876543210fedcba9876543210";
+
+struct Site {
+    db: DatabaseConnection,
+    folder: TempDir,
+    storage: RuntimeStorage,
+}
+
+impl Site {
+    async fn new() -> Self {
+        let folder = tempfile::tempdir().unwrap();
+        let url = format!("sqlite://{}?mode=rwc", folder.path().join("db.sqlite").display());
+        let db = Database::connect(url).await.unwrap();
+        migrate_core(&db).await.unwrap();
+        db.execute_unprepared("CREATE TABLE notes (text TEXT)").await.unwrap();
+        let storage = RuntimeStorage::new(folder.path().join("storage"));
+        storage.initialize().await.unwrap();
+        let site = Self { db, folder, storage };
+        site.write("first").await;
+        site.store("photo1", "a photo").await;
+        site
+    }
+
+    async fn write(&self, text: &str) {
+        let sql = format!("INSERT INTO notes VALUES ('{text}')");
+        self.db.execute_unprepared(&sql).await.unwrap();
+    }
+
+    async fn store(&self, key: &str, text: &str) {
+        let source = self.folder.path().join("source");
+        fs::write(&source, text).unwrap();
+        self.storage.store_file("media", key, source).await.unwrap();
+    }
+
+    fn path(&self, id: &str, file: &str) -> PathBuf {
+        self.storage.root().join("backups").join(id).join(file)
+    }
+}
+
+async fn notes(path: PathBuf) -> Vec<String> {
+    let db = Database::connect(format!("sqlite://{}?mode=ro", path.display())).await.unwrap();
+    let all = Statement::from_string(DbBackend::Sqlite, "SELECT text FROM notes ORDER BY rowid");
+    let rows = db.query_all_raw(all).await.unwrap();
+    rows.iter().map(|row| row.try_get_by_index(0).unwrap()).collect()
+}
+
+const PHOTO: &str = "files/media/objects/ph/photo1";
+
+#[tokio::test]
+async fn a_backup_stays_as_it_was() {
+    let site = Site::new().await;
+    let seal = Seal::new(KEY);
+    let made = make_backup(&site.db, &site.storage, &seal, BackupKind::Manual).await.unwrap();
+    site.write("second").await;
+    site.store("photo2", "another one").await;
+    site.storage.remove_file("media", "photo1").await.unwrap();
+
+    assert_eq!(check_backup(&site.storage, &made.id).await.unwrap(), made);
+    assert_eq!(notes(site.path(&made.id, "db.sqlite")).await, ["first"]);
+    assert_eq!(fs::read_to_string(site.path(&made.id, PHOTO)).unwrap(), "a photo");
+    let files: Vec<_> = made.files.iter().map(|file| (file.path.as_str(), file.size)).collect();
+    assert_eq!(files, [(PHOTO, 7)]);
+    assert_eq!(made.size(), made.database.size + 7);
+    assert!(made.has_key_of(&seal) && !made.has_key_of(&Seal::new(OTHER)));
+    let manifest = fs::read_to_string(site.path(&made.id, "backup.json")).unwrap();
+    assert!(!manifest.contains(KEY));
+}
+
+#[tokio::test]
+async fn the_latest_backup_comes_first_and_none_is_part_of_another() {
+    let site = Site::new().await;
+    // Nobody can tell later whether its secrets can be read without a key.
+    let without = Seal::default();
+    let made = make_backup(&site.db, &site.storage, &without, BackupKind::Manual).await;
+    assert!(matches!(made, Err(BackupError::Seal(_))));
+    assert!(list_backups(&site.storage).await.unwrap().is_empty());
+    assert!(!site.storage.root().join("backups").exists());
+
+    let seal = Seal::new(KEY);
+    let first = make_backup(&site.db, &site.storage, &seal, BackupKind::Automatic).await.unwrap();
+    let second = make_backup(&site.db, &site.storage, &seal, BackupKind::Manual).await.unwrap();
+    assert_eq!(second.files, first.files);
+    assert_eq!(list_backups(&site.storage).await.unwrap(), [second.clone(), first.clone()]);
+
+    delete_backup(&site.storage, &first.id).await.unwrap();
+    assert!(matches!(delete_backup(&site.storage, &first.id).await, Err(BackupError::Unknown)));
+    assert_eq!(check_backup(&site.storage, &second.id).await.unwrap(), second);
+    assert!(site.storage.open_file("media", "photo1").await.is_ok(), "the site still has it");
+}
+
+#[tokio::test]
+async fn nothing_is_left_of_a_backup_that_fails() {
+    let site = Site::new().await;
+    let seal = Seal::new(KEY);
+    let made = make_backup(&site.db, &site.storage, &seal, BackupKind::Manual).await.unwrap();
+    site.db.close_by_ref().await.unwrap();
+    let failed = make_backup(&site.db, &site.storage, &seal, BackupKind::Automatic).await;
+    assert!(matches!(failed, Err(BackupError::Database(_))), "{failed:?}");
+    assert_eq!(fs::read_dir(site.storage.root().join("backups")).unwrap().count(), 1);
+    assert_eq!(list_backups(&site.storage).await.unwrap(), [made]);
+}
+
+#[rstest]
+#[case::changed_file(PHOTO, Some("a phota"))]
+#[case::missing_file(PHOTO, None)]
+#[case::changed_database("db.sqlite", Some("not a database"))]
+#[tokio::test]
+async fn a_damaged_backup_is_found_out(#[case] file: &str, #[case] text: Option<&str>) {
+    let site = Site::new().await;
+    let seal = Seal::new(KEY);
+    let made = make_backup(&site.db, &site.storage, &seal, BackupKind::Manual).await.unwrap();
+    let path = site.path(&made.id, file);
+    fs::remove_file(&path).unwrap();
+    if let Some(text) = text {
+        fs::write(path, text).unwrap();
+    }
+    let checked = check_backup(&site.storage, &made.id).await;
+    assert!(matches!(checked, Err(BackupError::Damaged(_))), "{checked:?}");
+}
+
+#[rstest]
+#[case::up("../storage")]
+#[case::nothing("")]
+#[case::unknown("abc")]
+#[case::unfinished("unfinished-abc")]
+#[tokio::test]
+async fn an_id_leads_nowhere_else(#[case] id: &str) {
+    let site = Site::new().await;
+    fs::create_dir_all(site.storage.root().join("backups/unfinished-abc")).unwrap();
+    assert!(matches!(check_backup(&site.storage, id).await, Err(BackupError::Unknown)));
+    assert!(matches!(delete_backup(&site.storage, id).await, Err(BackupError::Unknown)));
+    assert!(site.storage.open_file("media", "photo1").await.is_ok());
+}
+
+#[tokio::test]
+async fn a_path_leads_nowhere_else() {
+    let site = Site::new().await;
+    let made = make_backup(&site.db, &site.storage, &Seal::new(KEY), BackupKind::Manual).await;
+    let made = made.unwrap();
+    let manifest = site.path(&made.id, "backup.json");
+    let text = fs::read_to_string(&manifest).unwrap();
+    fs::write(&manifest, text.replace(PHOTO, "../../../db.sqlite")).unwrap();
+    let checked = check_backup(&site.storage, &made.id).await;
+    assert!(matches!(checked, Err(BackupError::Damaged(why)) if why.contains("leads out")));
+}
+
+#[tokio::test]
+async fn what_the_server_has_not_finished_goes() {
+    let site = Site::new().await;
+    remove_unfinished_backups(&site.storage).await.unwrap();
+    let made = make_backup(&site.db, &site.storage, &Seal::new(KEY), BackupKind::Automatic).await;
+    let left = site.storage.root().join("backups/unfinished-abc/files");
+    fs::create_dir_all(&left).unwrap();
+    assert_eq!(list_backups(&site.storage).await.unwrap().len(), 1);
+    remove_unfinished_backups(&site.storage).await.unwrap();
+    assert!(!left.exists());
+    assert_eq!(list_backups(&site.storage).await.unwrap(), [made.unwrap()]);
+}
+
+#[rstest]
+#[case::same(0, &[])]
+#[case::older(-1, &[])]
+#[case::newer(1, &["vespertide_version"])]
+#[tokio::test]
+async fn a_backup_of_a_newer_version_is_told_apart(#[case] by: i64, #[case] expected: &[&str]) {
+    let site = Site::new().await;
+    let seal = Seal::new(KEY);
+    let mut made = make_backup(&site.db, &site.storage, &seal, BackupKind::Manual).await.unwrap();
+    let known = migration_versions(&site.db).await.unwrap();
+    assert_eq!(made.versions, known);
+    *made.versions.get_mut("vespertide_version").unwrap() += by;
+    // A plugin that this application does not have is another matter.
+    made.versions.insert("shop_vespertide_version".to_string(), 9);
+    assert_eq!(made.newer_than(&known), expected);
+    assert!(made.newer_than(&BTreeMap::new()).is_empty());
+}
