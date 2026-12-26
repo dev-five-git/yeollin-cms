@@ -38,7 +38,7 @@ inferred from directory names**. A `route.meta.json` sidecar next to `page.tsx`
 declares them:
 
 ```json
-{ "label": "Items", "icon": "box", "order": 10, "access": "public", "menu": false }
+{ "label": "Items", "icon": "Cube", "order": 10, "access": "public", "menu": false }
 ```
 
 - `access` is one of `authenticated` (default), `public`, `guest`.

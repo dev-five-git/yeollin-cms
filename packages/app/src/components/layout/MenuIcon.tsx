@@ -1,3 +1,4 @@
+import type { Icon } from '@phosphor-icons/react'
 import { ChatCircleTextIcon } from '@phosphor-icons/react/dist/ssr/ChatCircleText'
 import { FileTextIcon } from '@phosphor-icons/react/dist/ssr/FileText'
 import { GearSixIcon } from '@phosphor-icons/react/dist/ssr/GearSix'
@@ -10,9 +11,10 @@ import { SquaresFourIcon } from '@phosphor-icons/react/dist/ssr/SquaresFour'
 import { StorefrontIcon } from '@phosphor-icons/react/dist/ssr/Storefront'
 import { UsersIcon } from '@phosphor-icons/react/dist/ssr/Users'
 
-import type { MenuIconName } from '@/lib/menu'
+import type { MenuIconName, MenuSection } from '@/lib/menu'
+import { icons } from '@/plugin-parts/icons'
 
-const ICONS = {
+const ICONS: Record<MenuIconName, Icon> = {
   boards: NewspaperIcon,
   commerce: StorefrontIcon,
   content: FileTextIcon,
@@ -26,7 +28,8 @@ const ICONS = {
   system: GearSixIcon,
 }
 
-export function MenuIcon({ name }: { name: MenuIconName }) {
-  const Icon = ICONS[name]
+export function MenuIcon({ name }: { name: MenuSection['icon'] }) {
+  const known: Record<string, Icon | undefined> = { ...icons, ...ICONS }
+  const Icon = known[name] ?? ICONS.other
   return <Icon aria-hidden="true" size={20} />
 }

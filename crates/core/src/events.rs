@@ -538,6 +538,19 @@ impl EventBus {
         Ok((events, total))
     }
 
+    /// The names of all events in the audit history, each of them once.
+    pub async fn audited_names(&self) -> Result<Vec<String>, EventError> {
+        Ok(events::Entity::find()
+            .select_only()
+            .column(events::Column::Name)
+            .distinct()
+            .filter(events::Column::Audit.eq(true))
+            .order_by_asc(events::Column::Name)
+            .into_tuple()
+            .all(&self.inner.db)
+            .await?)
+    }
+
     /// How many records match.
     pub async fn count_audited(&self, filter: &AuditFilter) -> Result<u64, EventError> {
         Ok(events::Entity::find()
@@ -807,6 +820,8 @@ mod tests {
         let (audited, total) = bus.audited_events(0, 20, &everything).await.unwrap();
         assert_eq!(total, 2);
         assert_eq!(audited[0].name, AuditedTestEvent::NAME);
+        let names = bus.audited_names().await.unwrap();
+        assert_eq!(names, [AuditedTestEvent::NAME, PersonalTestEvent::NAME]);
 
         let cutoff = (chrono::Utc::now() + chrono::Duration::minutes(1)).into();
         let purge = |kind| bus.purge_audited_before(kind, cutoff);
