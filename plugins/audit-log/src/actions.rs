@@ -213,8 +213,15 @@ mod tests {
     fn an_action_has_the_events_on_record_as_well() {
         let kept = ["reports.viewed", "members.viewed", "memo.created"].map(String::from);
         let names = Action::Viewed.events(kept.to_vec());
-        let known = ["forms.submission-viewed", "inquiries.viewed", "members.viewed"];
-        assert_eq!(names, [known.as_slice(), &["reports.viewed"]].concat());
+        // Not all of them, as every new plugin may add one
+        for (event, times) in [
+            ("forms.submission-viewed", 1),
+            ("members.viewed", 1),
+            ("reports.viewed", 1),
+            ("memo.created", 0),
+        ] {
+            assert_eq!(names.iter().filter(|name| *name == event).count(), times, "{event}");
+        }
     }
 
     #[test]

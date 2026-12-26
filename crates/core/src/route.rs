@@ -28,6 +28,28 @@ pub const ROUTE_MANIFEST_SCHEMA_VERSION: u32 = 1;
 
 const DEFAULT_ORDER: i32 = 50;
 
+/// Pages that every application gets from the frontend template.
+pub const TEMPLATE_PAGES: [&str; 6] = [
+    "/",
+    "/account",
+    "/account/two-step",
+    "/settings/plugins",
+    "/setup",
+    "/signin",
+];
+
+/// Who has an address already, so that no page can be there.
+///
+/// The server answers some before it looks for a page, and lets everyone in there.
+pub fn address_taken_by(path: &str) -> Option<&'static str> {
+    let first = path.trim_start_matches('/').split('/').next();
+    if path == "/health" || matches!(first, Some("api" | "static")) {
+        return Some("the server itself");
+    }
+    // The first page is one that a plugin may bring.
+    (path != "/" && TEMPLATE_PAGES.contains(&path)).then_some("a page of the admin")
+}
+
 /// Who may reach a page route.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Schema)]
 #[serde(rename_all = "camelCase")]
@@ -358,6 +380,14 @@ fn emit_route(
         diagnostics.push(RouteDiagnostic {
             source: dir.to_path_buf(),
             message: format!("route path `{path}` contains a `..` segment"),
+        });
+        return;
+    }
+
+    if let Some(owner) = address_taken_by(&path).filter(|_| source.plugin.is_some()) {
+        diagnostics.push(RouteDiagnostic {
+            source: dir.to_path_buf(),
+            message: format!("route `{path}` is already used by {owner}; choose another name"),
         });
         return;
     }

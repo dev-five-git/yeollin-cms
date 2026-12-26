@@ -7,6 +7,7 @@ use clap::Args;
 use std::path::{Path, PathBuf};
 use tokio::fs;
 use tracing::info;
+use yeollin_core::address_taken_by;
 
 use crate::template::AppTemplate;
 
@@ -34,6 +35,11 @@ pub async fn run(args: InitArgs) -> Result<()> {
         .unwrap_or_else(|| std::env::current_dir().expect("Failed to get current directory"));
 
     let plugin_name = sanitize_name(&args.name);
+    if let Some(owner) = address_taken_by(&format!("/{plugin_name}")) {
+        anyhow::bail!(
+            "`/{plugin_name}`, where the plugin would have its page, is already used by {owner}; choose another name"
+        );
+    }
     let app_name = args
         .app_name
         .map(|n| sanitize_name(&n))
@@ -350,6 +356,20 @@ mod tests {
         };
         run(args).await.unwrap();
         root
+    }
+
+    #[tokio::test]
+    async fn nothing_is_created_where_the_page_would_not_open() {
+        let root = tempfile::tempdir().unwrap();
+        let args = InitArgs {
+            name: "Health".to_string(),
+            project_dir: Some(root.path().to_path_buf()),
+            description: "Files".to_string(),
+            app_name: None,
+        };
+        let refused = run(args).await.unwrap_err().to_string();
+        assert!(refused.contains("`/health`") && refused.contains("choose another name"), "{refused}");
+        assert!(!root.path().join("plugins").exists());
     }
 
     #[rstest::rstest]

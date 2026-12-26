@@ -1581,6 +1581,11 @@ Rules worth internalising:
   silently leaving the route on its default.
 - Duplicate route paths fail the build, and the diagnostic names the plugin that
   claimed the path first.
+- So does a page at an address that is taken: `/health` and everything below `/api`
+  and `/static` belong to the server, and `/account`, `/account/two-step`,
+  `/settings/plugins`, `/setup`, and `/signin` are pages of the admin. A plugin has its
+  pages below its name, so `health`, `api`, `static`, `account`, `setup`, and
+  `signin` are no names for one with a page at its root.
 - `menu: true` on a route with a dynamic segment fails the build.
 - Every diagnostic is reported in one pass, sorted deterministically, so a build
   surfaces all broken sidecars at once.
