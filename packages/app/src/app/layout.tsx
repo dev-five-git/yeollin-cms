@@ -10,6 +10,7 @@ import { FontPreload } from '@/components/layout/FontPreload'
 import { KeepScale } from '@/components/layout/KeepScale'
 import { TabIcons } from '@/components/layout/TabIcons'
 import { Providers } from '@/components/providers'
+import { holdEarlyForms } from '@/lib/early-form'
 import { defineFallbackFonts } from '@/lib/fallback-fonts'
 import { keepOneBuild } from '@/lib/one-build'
 
@@ -23,6 +24,8 @@ const oneBuild =
   process.env.NODE_ENV === 'production' &&
   build &&
   escapeScriptClosingTag(`(${keepOneBuild})(${JSON.stringify(build)})`)
+
+const earlyForms = escapeScriptClosingTag(`(${holdEarlyForms})()`)
 
 export const metadata: Metadata = {
   title: 'Yeollin CMS',
@@ -61,6 +64,7 @@ export default function RootLayout({
     <html lang="en" suppressHydrationWarning>
       <head>
         {oneBuild && <script data-one-build="">{oneBuild}</script>}
+        <script data-early-forms="">{earlyForms}</script>
         <ThemeScript />
         <FontPreload />
       </head>

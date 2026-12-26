@@ -15,6 +15,7 @@ import { Alert, type AlertProps } from '@/components/common/Alert'
 import { Button } from '@/components/common/Button'
 import { PasswordField } from '@/components/common/PasswordField'
 import { TextField } from '@/components/common/TextField'
+import { useEarlyForm } from '@/lib/early-form'
 import { type Locale, useLocale } from '@/lib/locale'
 import { duration, type Lock } from '@/lib/lock'
 import { returnPath } from '@/lib/return-path'
@@ -208,6 +209,7 @@ export function SignInForm() {
   /** What is still missing after the password was right. */
   const [step, setStep] = useState<Step | null>(null)
   const unlockTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const early = useEarlyForm()
 
   useEffect(() => () => clearTimeout(unlockTimer.current), [])
   useEffect(() => {
@@ -373,6 +375,7 @@ export function SignInForm() {
       </Text>
       <VStack
         {...secretForm}
+        ref={early}
         as="form"
         gap={['28px', '24px']}
         onSubmit={submit}

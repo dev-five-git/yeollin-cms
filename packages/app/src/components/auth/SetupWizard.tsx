@@ -12,6 +12,7 @@ import { Button } from '@/components/common/Button'
 import { PasswordField } from '@/components/common/PasswordField'
 import { SelectField } from '@/components/common/SelectField'
 import { TextField } from '@/components/common/TextField'
+import { useEarlyForm } from '@/lib/early-form'
 import { isEmail } from '@/lib/email'
 import { LOCALES, useLocale } from '@/lib/locale'
 import { secretForm } from '@/lib/secret-form'
@@ -74,6 +75,9 @@ export function SetupWizard() {
     setValues((current) => ({ ...current, [name]: value }))
     setErrors((current) => ({ ...current, [name]: undefined }))
   }
+  const form = useEarlyForm((name, value) => {
+    if (name in EMPTY) change(name as keyof typeof EMPTY, value)
+  })
   const refuse = (found: Errors) => {
     setErrors(found)
     const first = Object.keys(found)[0]
@@ -176,6 +180,7 @@ export function SetupWizard() {
       ) : (
         <VStack
           {...secretForm}
+          ref={form}
           as="form"
           gap="24px"
           noValidate

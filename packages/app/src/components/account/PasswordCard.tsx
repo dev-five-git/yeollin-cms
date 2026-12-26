@@ -8,6 +8,7 @@ import { Button } from '@/components/common/Button'
 import { Card } from '@/components/common/Card'
 import { InfoRow, InfoTable } from '@/components/common/InfoTable'
 import { PasswordField } from '@/components/common/PasswordField'
+import { useEarlyForm } from '@/lib/early-form'
 import { secretForm } from '@/lib/secret-form'
 import { changePassword } from '@/lib/session'
 import { showToast } from '@/lib/toast'
@@ -29,6 +30,10 @@ export function PasswordCard({
   const [errors, setErrors] = useState<Partial<Record<FieldName, string>>>({})
   const [notice, setNotice] = useState('')
   const [pending, setPending] = useState(false)
+
+  const form = useEarlyForm((name, value) => {
+    if (name in EMPTY) setValues((current) => ({ ...current, [name]: value }))
+  })
 
   const refuse = (found: Partial<Record<FieldName, string>>) => {
     setErrors(found)
@@ -83,7 +88,14 @@ export function PasswordCard({
 
   return (
     <Card title={text.title}>
-      <VStack {...secretForm} as="form" gap="16px" noValidate onSubmit={submit}>
+      <VStack
+        {...secretForm}
+        ref={form}
+        as="form"
+        gap="16px"
+        noValidate
+        onSubmit={submit}
+      >
         {/* Lets password managers know which account this belongs to. */}
         <input
           autoComplete="username"
