@@ -2,9 +2,11 @@
 
 use std::{path::Path, process::Command};
 
+use serde_json::Value;
 use yeollin::{ExportEnvelope, MenuItem, PluginInfo, EXPORT_ENV_VAR};
 
 const GUIDE: &str = "../../docs/ko/plugins.md";
+const API: &str = "../../docs/ko/api.md";
 
 fn exported() -> ExportEnvelope {
     let output = Command::new(env!("CARGO_BIN_EXE_example-app"))
@@ -62,4 +64,101 @@ fn every_screen_in_the_guide_is_there() {
     for name in names {
         assert!(folder.join("images").join(name).is_file(), "{name}");
     }
+}
+
+/// The type behind a schema of the document, without `null`.
+fn resolved<'a>(spec: &'a Value, schema: &'a Value) -> &'a Value {
+    if let Some(name) = schema["$ref"].as_str() {
+        let name = name.rsplit('/').next().unwrap_or(name);
+        return resolved(spec, &spec["components"]["schemas"][name]);
+    }
+    let one_of = ["oneOf", "anyOf", "allOf"].iter().find_map(|key| schema[key].as_array());
+    match one_of.and_then(|all| all.iter().find(|own| own["type"] != "null")) {
+        Some(own) => resolved(spec, own),
+        None => schema,
+    }
+}
+
+/// Where an example differs from what the application says of itself. `is_whole` if nothing may
+/// be left out, as in an answer.
+fn differences(spec: &Value, schema: &Value, example: &Value, is_whole: bool, at: &str) -> Vec<String> {
+    let schema = resolved(spec, schema);
+    if let Some(items) = example.as_array() {
+        let each = items.iter();
+        return each.flat_map(|own| differences(spec, &schema["items"], own, is_whole, at)).collect();
+    }
+    let (Some(fields), Some(known)) = (example.as_object(), schema["properties"].as_object()) else {
+        return vec![];
+    };
+    let unknown = fields.keys().filter(|name| !known.contains_key(*name));
+    let mut found: Vec<_> = unknown.map(|name| format!("{at}.{name} does not exist")).collect();
+    let required = schema["required"].as_array().into_iter().flatten().filter_map(Value::as_str);
+    let needed: Vec<_> =
+        if is_whole { known.keys().map(String::as_str).collect() } else { required.collect() };
+    let lacking = needed.into_iter().filter(|name| !fields.contains_key(*name));
+    found.extend(lacking.map(|name| format!("{at}.{name} is missing")));
+    for (name, own) in fields {
+        if let Some(schema) = known.get(name) {
+            found.extend(differences(spec, schema, own, is_whole, &format!("{at}.{name}")));
+        }
+    }
+    found
+}
+
+/// Blocks of code with their language, in order.
+fn blocks(guide: &str) -> Vec<(&str, &str)> {
+    let parts = guide.split("\n```").skip(1).step_by(2);
+    parts.filter_map(|part| part.split_once('\n')).collect()
+}
+
+/// Sites are built from this guide, so what it shows has to be what they get.
+#[test]
+fn the_guide_to_the_api_shows_what_it_answers() {
+    let guide = std::fs::read_to_string(API).expect("the guide is there");
+    let envelope = exported();
+    let own = envelope.plugins.iter().filter(|plugin| !plugin.name.starts_with("example-"));
+    let mut wrong: Vec<_> = own
+        .flat_map(|plugin| &plugin.public_api_routes)
+        .filter(|route| !guide.contains(&format!(" {route}`")))
+        .map(|route| format!("{route} is not in the list"))
+        .collect();
+
+    let spec = std::fs::read_to_string("openapi.json").expect("the build has written it");
+    let spec: Value = serde_json::from_str(&spec).expect("it is valid");
+    let mut operation = &Value::Null;
+    let mut name = "";
+    let mut checked = 0;
+    for (language, text) in blocks(&guide) {
+        if language == "http" {
+            let (head, body) = text.split_once("\n\n").unwrap_or((text, ""));
+            name = head.lines().next().unwrap_or(head);
+            let (method, address) = name.split_once(' ').expect("a method and an address");
+            let path = address.split('?').next().unwrap_or(address);
+            operation = &spec["paths"][path][method.to_lowercase()];
+            // Collections of content answer without a handler of their own, so nobody describes them.
+            if operation.is_null() && path != "/api/content/pages/published" {
+                wrong.push(format!("{name} does not exist"));
+            }
+            for asked in address.split('?').nth(1).into_iter().flat_map(|query| query.split('&')) {
+                let asked = asked.split('=').next().unwrap_or(asked);
+                let known = operation["parameters"].as_array().into_iter().flatten();
+                if !operation.is_null() && !known.into_iter().any(|own| own["name"] == asked) {
+                    wrong.push(format!("{name}: {asked} is not a parameter"));
+                }
+            }
+            if !body.is_empty() {
+                let sent = serde_json::from_str(body).unwrap_or_else(|error| panic!("{name}: {error}"));
+                let schema = &operation["requestBody"]["content"]["application/json"]["schema"];
+                wrong.extend(differences(&spec, schema, &sent, false, name));
+                checked += 1;
+            }
+        } else if language == "json" {
+            let shown: Value = serde_json::from_str(text).unwrap_or_else(|error| panic!("{name}: {error}"));
+            let schema = &operation["responses"]["200"]["content"]["application/json"]["schema"];
+            wrong.extend(differences(&spec, schema, &shown, true, name));
+            checked += 1;
+        }
+    }
+    assert!(checked > 30, "only {checked} examples");
+    assert!(wrong.is_empty(), "{API}:\n{}", wrong.join("\n"));
 }

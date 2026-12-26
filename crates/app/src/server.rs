@@ -18,7 +18,7 @@ use axum::{
     response::{IntoResponse, Response},
     Router,
 };
-use tower_http::cors::{Any, CorsLayer};
+use tower_http::cors::{AllowHeaders, Any, CorsLayer};
 use tower_http::trace::TraceLayer;
 use yeollin_plugin::{
     yeollin_core::{requested_as, requested_from},
@@ -60,12 +60,9 @@ impl Server {
     pub async fn run(self, restart: Restart) -> anyhow::Result<Stopped> {
         // Add middleware
         let router = self.router.layer(middleware::from_fn(number_request));
-        let router = router.layer(TraceLayer::new_for_http().make_span_with(request_span)).layer(
-            CorsLayer::new()
-                .allow_origin(Any)
-                .allow_methods(Any)
-                .allow_headers(Any),
-        );
+        let router = router
+            .layer(TraceLayer::new_for_http().make_span_with(request_span))
+            .layer(for_other_sites());
         let router = router.layer(middleware::from_fn_with_state(
             Arc::new(self.proxies),
             find_client,
@@ -94,6 +91,16 @@ impl Server {
         }
         Ok(if asked.load(Ordering::SeqCst) { Stopped::ToRestart } else { Stopped::Ended })
     }
+}
+
+/// Sites read the public API from the browsers of their visitors, too. There are no cookies, so
+/// this lets nobody act for someone else. Browsers do not take `*` for `Authorization`, which
+/// members send, so the answer names the headers that they ask for.
+fn for_other_sites() -> CorsLayer {
+    CorsLayer::new()
+        .allow_origin(Any)
+        .allow_methods(Any)
+        .allow_headers(AllowHeaders::mirror_request())
 }
 
 /// What the log says about a request. Not what comes after the `?`: it can have a name that
@@ -151,6 +158,24 @@ mod tests {
     use tower::ServiceExt;
 
     use super::*;
+
+    #[tokio::test]
+    async fn other_sites_may_send_the_token_of_a_member() {
+        let router = Router::new().route("/", post(|| async {})).layer(for_other_sites());
+        let asked = Request::builder()
+            .method("OPTIONS")
+            .uri("/")
+            .header("origin", "https://www.example.com")
+            .header("access-control-request-method", "POST")
+            .header("access-control-request-headers", "authorization,idempotency-key")
+            .body(Body::empty())
+            .unwrap();
+        let answer = router.oneshot(asked).await.unwrap();
+        let header = |name: &str| answer.headers()[name].to_str().unwrap().to_string();
+        assert_eq!(header("access-control-allow-origin"), "*");
+        assert_eq!(header("access-control-allow-headers"), "authorization,idempotency-key");
+        assert!(!answer.headers().contains_key("access-control-allow-credentials"));
+    }
 
     #[test]
     fn the_log_has_no_address_with_what_someone_typed() {
