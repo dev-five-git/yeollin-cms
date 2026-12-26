@@ -144,6 +144,7 @@ export function InfoCard({
                 overflowWrap="anywhere"
                 typography="body"
                 whiteSpace="pre-line"
+                wordBreak="keep-all"
               >
                 <WholeDays>{value}</WholeDays>
               </Text>
