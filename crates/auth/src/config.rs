@@ -51,6 +51,7 @@ impl Default for AuthConfig {
                 // stay reachable once the access token has expired.
                 "/api/auth/logout".to_string(),
                 "/health".to_string(),
+                "/api/restore".to_string(),
             ],
             guest_routes: vec!["/signin".to_string(), "/setup".to_string()],
             signin_redirect: "/signin".to_string(),

@@ -9,7 +9,7 @@ use site::SiteSettings;
 use vespera::Schema;
 use yeollin_plugin::{
     days::{days_until, today, zone_named},
-    yeollin_core::Trash,
+    yeollin_core::{SiteBackups, Trash},
     Authorize, ChartData, CurrentUser, DatabaseConnection, InstalledWidget, NumberData,
     PluginError, SettingsStore, ShortcutRegistry, WidgetContext, WidgetPart, WidgetRegistry,
     WidgetSource, WidgetText,
@@ -284,6 +284,7 @@ pub async fn get_widget_data(
     Extension(db): Extension<DatabaseConnection>,
     Extension(registry): Extension<WidgetRegistry>,
     Extension(trash): Extension<Trash>,
+    site_backups: Option<Extension<SiteBackups>>,
     Extension(current): Extension<CurrentUser>,
     Path(id): Path<String>,
     Query(query): Query<WidgetDataQuery>,
@@ -304,7 +305,8 @@ pub async fn get_widget_data(
     let today = today(chrono::Utc::now(), zone);
     let title = installed.widget.title().clone();
 
-    let context = |days| WidgetContext { db: db.clone(), days, trash };
+    let backups = site_backups.map(|Extension(own)| own);
+    let context = |days| WidgetContext { db: db.clone(), days, trash, backups: backups.clone() };
 
     Ok(Json(match installed.widget.source() {
         WidgetSource::Number(load) => WidgetDataResponse {

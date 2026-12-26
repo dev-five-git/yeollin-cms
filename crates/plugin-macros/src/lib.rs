@@ -705,6 +705,13 @@ struct PluginDef {
     mails: Vec<Expr>,
     /// Function of the plugin that sends the mails of all plugins.
     takes_mail: Option<Expr>,
+    /// Function that puts its data right after a restore.
+    after_restore: Option<Expr>,
+    /// What stays erased then, as part of a sentence.
+    stays_erased: Option<Expr>,
+    goes_back: Option<Expr>,
+    /// What stops working on a server with another signing key.
+    needs_key: Option<Expr>,
     knows_visitors: Option<Expr>,
     restores_trash: bool,
     chooses_periods: bool,
@@ -749,6 +756,10 @@ impl Parse for PluginDef {
         let mut accounts = vec![];
         let mut mails = vec![];
         let mut takes_mail = None;
+        let mut after_restore = None;
+        let mut stays_erased = None;
+        let mut goes_back = None;
+        let mut needs_key = None;
         let mut knows_visitors = None;
         let mut restores_trash = false;
         let mut chooses_periods = false;
@@ -911,6 +922,18 @@ impl Parse for PluginDef {
                         .into_iter()
                         .collect();
                 }
+                "after_restore" => {
+                    after_restore = Some(input.parse()?);
+                }
+                "stays_erased" => {
+                    stays_erased = Some(input.parse()?);
+                }
+                "goes_back" => {
+                    goes_back = Some(input.parse()?);
+                }
+                "needs_key" => {
+                    needs_key = Some(input.parse()?);
+                }
                 "takes_mail" => {
                     takes_mail = Some(input.parse()?);
                 }
@@ -1008,6 +1031,10 @@ impl Parse for PluginDef {
             accounts,
             mails,
             takes_mail,
+            after_restore,
+            stays_erased,
+            goes_back,
+            needs_key,
             knows_visitors,
             restores_trash,
             chooses_periods,
@@ -1444,6 +1471,18 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
     let mail_setters = def.mails.iter().map(|template| {
         quote! { .mail_template(#template) }
     });
+    let after_restore_setter = def.after_restore.as_ref().map(|run| {
+        quote! { .after_restore(yeollin_plugin::AfterRestore::new(#run)) }
+    });
+    let stays_erased_setter = def.stays_erased.as_ref().map(|what| {
+        quote! { .stays_erased(#what) }
+    });
+    let goes_back_setter = def.goes_back.as_ref().map(|note| {
+        quote! { .goes_back(#note) }
+    });
+    let needs_key_setter = def.needs_key.as_ref().map(|note| {
+        quote! { .needs_key(#note) }
+    });
     let takes_mail_setter = def.takes_mail.as_ref().map(|take| {
         quote! { .takes_mail(#take) }
     });
@@ -1516,6 +1555,10 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
                 #(#account_setters)*
                 #(#mail_setters)*
                 #takes_mail_setter
+                #after_restore_setter
+                #stays_erased_setter
+                #goes_back_setter
+                #needs_key_setter
                 #knows_visitors_setter
                 #restores_trash_setter
                 #chooses_periods_setter

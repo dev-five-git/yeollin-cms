@@ -1,0 +1,39 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/model.schema.json",
+  "name": "restores",
+  "description": "Backups that the site went back to, and what is still to do because of them",
+  "columns": [
+    {
+      "name": "id",
+      "type": "big_int",
+      "nullable": false,
+      "primary_key": {
+        "auto_increment": true
+      }
+    },
+    {
+      "name": "since",
+      "type": "timestamptz",
+      "nullable": false,
+      "comment": "When the backup was made. Whatever was erased after that has to go again"
+    },
+    {
+      "name": "asked_by",
+      "type": "text",
+      "nullable": true,
+      "comment": "Username of the administrator. Null for a command on the server"
+    },
+    {
+      "name": "restored_at",
+      "type": "timestamptz",
+      "nullable": false,
+      "default": "NOW()"
+    },
+    {
+      "name": "done",
+      "type": "json",
+      "nullable": false,
+      "comment": "Names of the plugins that have done their part. One that is not installed does it once it is"
+    }
+  ]
+}

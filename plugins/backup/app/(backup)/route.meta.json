@@ -1,0 +1,7 @@
+{
+  "label": "Backup & restore",
+  "labelKo": "백업·복원",
+  "group": "system",
+  "adminOnly": true,
+  "order": 20
+}

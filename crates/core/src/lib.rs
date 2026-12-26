@@ -3,6 +3,7 @@
 //! Shared types and structures used across the CMS.
 
 mod account_places;
+mod backups;
 mod contact;
 mod content;
 mod content_collections;
@@ -22,6 +23,7 @@ mod media_uses;
 mod menu;
 mod migrations;
 mod models;
+mod restores;
 mod retention;
 mod rich_text;
 mod route;
@@ -32,6 +34,7 @@ mod storage;
 mod trash;
 
 pub use account_places::*;
+pub use backups::*;
 pub use contact::*;
 pub use content::*;
 pub use content_collections::*;
@@ -49,6 +52,7 @@ pub use made_records::*;
 pub use media_uses::*;
 pub use menu::*;
 pub use migrations::*;
+pub use restores::*;
 pub use retention::*;
 pub use rich_text::*;
 pub use route::*;

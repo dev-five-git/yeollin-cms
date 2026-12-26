@@ -10,7 +10,7 @@ mod widgets;
 
 pub(crate) const PLUGIN_NAME: &str = "forms";
 
-use yeollin_plugin::{uploads, AccountPlace, PluginJob};
+use yeollin_plugin::{uploads, AccountPlace, PluginJob, RestoreNote};
 
 yeollin_plugin::yeollin_plugin! {
     name: "forms",
@@ -27,6 +27,8 @@ yeollin_plugin::yeollin_plugin! {
     mails: [mails::received()],
     disposals: [keeping::kind()],
     jobs: [PluginJob::new("erase-responses", keeping::PAUSE, keeping::run)],
+    after_restore: keeping::erase_again,
+    stays_erased: RestoreNote::new(20, "deleted form responses", "지운 폼 응답"),
     accounts: [
         AccountPlace::column(definition::Column::CreatedBy),
         AccountPlace::json(definition::Column::Edits, &["editedBy"]),

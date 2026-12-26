@@ -390,12 +390,15 @@ pin its absolute path. The process user needs read/write access. Do not point it
 at `.yeollin/`, which prebuild regenerates, or at the embedded frontend output.
 Back up the storage root together with SQLite: the database is the index and the
 directory holds the bytes, so restoring only one produces missing metadata or
-orphaned objects.
+orphaned objects. The [`backup` plugin](backup.md) does both every night.
 
-`erasures.jsonl` in the storage root is the exception. It lists what must stay gone, such as
-members who have left, by random IDs and without personal data. A backup still has those
-records, so **keep the current file when you restore an older backup** instead of the one
-from the backup.
+These files in the storage root are about the server and not about the site. The plugin leaves
+them alone. **If you restore a copy that you have made by other means, keep the current ones:**
+
+- `erasures.jsonl` lists what must stay gone, such as members who have left, by random IDs and
+  without personal data. A backup still has those records.
+- `server.json` tells this server apart from others that may use the same folder for backups.
+- `backup-record.json` has what the server knows of its backups.
 
 ## Run behind TLS
 
@@ -456,10 +459,14 @@ That file holds your users, your Argon2 password hashes, your active sessions,
 typed plugin settings, the transactional event outbox, and plugin metadata.
 Treat it and any configured runtime storage root as the application state:
 
-- Back it up on a schedule, and test a restore.
-- Copy it with a SQLite-aware method rather than a naive file copy of a live
-  database, so you do not capture a torn write.
-- Store backups encrypted. They contain password hashes and refresh-token
+- Back it up on a schedule, and test a restore. The [`backup` plugin](backup.md) makes a
+  backup of the database and all files every night, and puts the site back to one.
+  **Set `YEOLLIN_BACKUP_DIR` to a folder on another disk**, or the backups are lost together
+  with the site.
+- If you copy it by other means, use a SQLite-aware method rather than a naive file copy of
+  a live database, so you do not capture a torn write. Going back to such a copy brings back
+  what was erased since, and sends what waited at that time once more.
+- Store what leaves the server encrypted. They contain password hashes and refresh-token
   hashes. Do not keep `JWT_SECRET` beside them, as it opens the
   [secrets in the database](#secrets-in-the-database).
 - Pin the working directory in your service definition. A relative path means a
@@ -487,6 +494,12 @@ keeps trying is recorded once in five minutes: for each account and address whil
 locked out, and for each address that is not allowed or tries usernames that do
 not exist. Set `YEOLLIN_TRUSTED_PROXIES` behind a reverse proxy,
 or every record shows the address of the proxy.
+
+## Where it runs
+
+Yeollin CMS is made for and tested on **Linux**, directly or in a container. macOS works for
+development. Windows is not supported: nobody tests it, and [restoring a backup](backup.md) on the
+page does not work there.
 
 ## Known limitations
 
@@ -533,6 +546,8 @@ in this document.
    `YEOLLIN_TRUSTED_PROXIES`. Add rate limiting on
    `/api/auth/login` there too if you run more than one instance, since the
    built-in throttle is per-process.
-9. Schedule and verify coordinated backups of SQLite and runtime storage.
+9. Set `YEOLLIN_BACKUP_DIR` to a folder on another disk that no other server uses, make a
+   [backup](backup.md), and go back to it once before people work with the site. Without the
+   `backup` plugin, schedule and verify coordinated backups of SQLite and runtime storage.
 10. Review every `route.meta.json` with `"access": "public"` or `"guest"` and
    confirm each one is deliberate.

@@ -18,7 +18,8 @@ use serde_json::Value;
 
 use crate::{
     models::{
-        content_deletions, content_entries, content_translations, disposals, events, trash,
+        content_deletions, content_entries, content_translations, disposals, events, restores,
+        trash,
     },
     Event,
 };
@@ -81,6 +82,7 @@ impl AccountPlaces {
             AccountPlace::column(content_deletions::Column::DeletedBy),
             AccountPlace::column(disposals::Column::Actor),
             AccountPlace::column(events::Column::Actor),
+            AccountPlace::column(restores::Column::AskedBy),
             AccountPlace::column(trash::Column::DeletedBy),
         ];
         Self(Arc::new(own.into_iter().chain(plugins).collect()))

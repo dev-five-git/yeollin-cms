@@ -1,7 +1,7 @@
 //! Plugin metadata definitions
 
 use crate::{
-    ClientIp, FrontendAssets, MailTemplate, NameTable, PluginJob, ShortcutSource, MailCarrier, TrashKind, DisposalKind, VisitorBook,
+    AfterRestore, ClientIp, FrontendAssets, RestoreNote, MailTemplate, NameTable, PluginJob, ShortcutSource, MailCarrier, TrashKind, DisposalKind, VisitorBook,
     Widget,
 };
 use axum::Router;
@@ -10,8 +10,8 @@ use std::future::Future;
 use std::pin::Pin;
 use yeollin_auth::{CurrentUser, SessionState};
 use yeollin_core::{
-    AccountPlace, ContentCollectionRegistration, EventBus, OwnContent, SettingsRegistration,
-    SubscriberRegistration,
+    AccountPlace, ContentCollectionRegistration, EventBus, OwnContent, Seal,
+    SettingsRegistration, SiteBackups, SubscriberRegistration,
 };
 
 /// A typed content registration paired with the concrete generated handlers.
@@ -65,11 +65,23 @@ pub struct CommandContext {
     pub args: Vec<String>,
 }
 
-type CommandFn = Box<
-    dyn Fn(CommandContext) -> Pin<Box<dyn Future<Output = anyhow::Result<()>> + Send>>
-        + Send
-        + Sync,
+/// What a command works with that is about the backups of the site.
+pub struct BackupsContext {
+    pub site: SiteBackups,
+    /// Nothing if the command runs without the signing key.
+    pub seal: Option<Seal>,
+    /// Arguments after the command name.
+    pub args: Vec<String>,
+}
+
+type CommandFn<Context> = Box<
+    dyn Fn(Context) -> Pin<Box<dyn Future<Output = anyhow::Result<()>> + Send>> + Send + Sync,
 >;
+
+enum CommandRun {
+    OnDatabase(CommandFn<CommandContext>),
+    OnBackups(CommandFn<BackupsContext>),
+}
 
 /// A task an operator runs on the server with `<app> <plugin> <command>`.
 ///
@@ -78,7 +90,7 @@ type CommandFn = Box<
 pub struct PluginCommand {
     name: &'static str,
     help: &'static str,
-    run: CommandFn,
+    run: CommandRun,
 }
 
 impl PluginCommand {
@@ -90,8 +102,26 @@ impl PluginCommand {
         Self {
             name,
             help,
-            run: Box::new(move |context| Box::pin(run(context))),
+            run: CommandRun::OnDatabase(Box::new(move |context| Box::pin(run(context)))),
         }
+    }
+
+    /// A task that is about the backups. It also runs if the database is damaged, which is
+    /// when someone needs them.
+    pub fn on_backups<F, Fut>(name: &'static str, help: &'static str, run: F) -> Self
+    where
+        F: Fn(BackupsContext) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = anyhow::Result<()>> + Send + 'static,
+    {
+        Self {
+            name,
+            help,
+            run: CommandRun::OnBackups(Box::new(move |context| Box::pin(run(context)))),
+        }
+    }
+
+    pub fn is_on_backups(&self) -> bool {
+        matches!(self.run, CommandRun::OnBackups(_))
     }
 
     pub fn name(&self) -> &'static str {
@@ -104,7 +134,17 @@ impl PluginCommand {
     }
 
     pub async fn run(&self, context: CommandContext) -> anyhow::Result<()> {
-        (self.run)(context).await
+        match &self.run {
+            CommandRun::OnDatabase(run) => run(context).await,
+            CommandRun::OnBackups(_) => anyhow::bail!("`{}` is about the backups", self.name),
+        }
+    }
+
+    pub async fn run_on_backups(&self, context: BackupsContext) -> anyhow::Result<()> {
+        match &self.run {
+            CommandRun::OnBackups(run) => run(context).await,
+            CommandRun::OnDatabase(_) => anyhow::bail!("`{}` needs the database", self.name),
+        }
     }
 }
 
@@ -207,6 +247,14 @@ pub struct PluginMetadata {
     pub mail_templates: Vec<MailTemplate>,
     /// Of the plugin that sends the mails of all plugins.
     pub takes_mail: Option<MailCarrier>,
+    /// What it does after someone went back to a backup.
+    pub after_restore: Option<AfterRestore>,
+    /// What stays erased then, such as "deleted form responses".
+    pub stays_erased: Option<RestoreNote>,
+    /// What is as it was at the time of the backup, and what to do about it.
+    pub goes_back: Option<RestoreNote>,
+    /// What stops working if someone brings a backup to a server with another signing key.
+    pub needs_key: Option<RestoreNote>,
     /// Of the plugin that knows who has signed in on the site.
     pub knows_visitors: Option<VisitorBook>,
     /// Whether people can bring deleted things back with this plugin.
@@ -263,6 +311,10 @@ impl PluginMetadata {
             accounts: vec![],
             mail_templates: vec![],
             takes_mail: None,
+            after_restore: None,
+            stays_erased: None,
+            goes_back: None,
+            needs_key: None,
             knows_visitors: None,
             restores_trash: false,
             chooses_periods: false,
@@ -310,6 +362,10 @@ pub struct PluginMetadataBuilder {
     accounts: Vec<AccountPlace>,
     mail_templates: Vec<MailTemplate>,
     takes_mail: Option<MailCarrier>,
+    after_restore: Option<AfterRestore>,
+    stays_erased: Option<RestoreNote>,
+    goes_back: Option<RestoreNote>,
+    needs_key: Option<RestoreNote>,
     knows_visitors: Option<VisitorBook>,
     restores_trash: bool,
     chooses_periods: bool,
@@ -535,6 +591,30 @@ impl PluginMetadataBuilder {
         self
     }
 
+    /// Put the data of the plugin right after someone went back to a backup.
+    pub fn after_restore(mut self, run: AfterRestore) -> Self {
+        self.after_restore = Some(run);
+        self
+    }
+
+    /// What stays erased then, as part of a sentence
+    pub fn stays_erased(mut self, what: RestoreNote) -> Self {
+        self.stays_erased = Some(what);
+        self
+    }
+
+    /// What is as it was then, and what to do about it
+    pub fn goes_back(mut self, note: RestoreNote) -> Self {
+        self.goes_back = Some(note);
+        self
+    }
+
+    /// What stops working on a server with another signing key
+    pub fn needs_key(mut self, note: RestoreNote) -> Self {
+        self.needs_key = Some(note);
+        self
+    }
+
     /// Tell other plugins who has signed in on the site. An application has one plugin for
     /// that.
     pub fn knows_visitors(mut self, book: VisitorBook) -> Self {
@@ -626,6 +706,10 @@ impl PluginMetadataBuilder {
             accounts: self.accounts,
             mail_templates: self.mail_templates,
             takes_mail: self.takes_mail,
+            after_restore: self.after_restore,
+            stays_erased: self.stays_erased,
+            goes_back: self.goes_back,
+            needs_key: self.needs_key,
             knows_visitors: self.knows_visitors,
             restores_trash: self.restores_trash,
             chooses_periods: self.chooses_periods,

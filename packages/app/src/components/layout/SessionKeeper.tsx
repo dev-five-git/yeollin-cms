@@ -13,9 +13,11 @@ import {
   markUsed,
 } from '@/lib/activity'
 import { type Locale, useLocale } from '@/lib/locale'
+import { watchesRestore } from '@/lib/restore'
 import {
   goToSignIn,
   leaveExpiredSession,
+  leaveForRestore,
   leaveRefusedAddress,
   renewSession,
   signOut,
@@ -89,7 +91,7 @@ export function SessionKeeper({ idleSeconds }: { idleSeconds: number }) {
         return goToSignIn(ending)
       }
 
-      if (isUploading()) markUsed()
+      if (isUploading() || watchesRestore()) markUsed()
       const rest = limit - idle()
       if (rest <= 0) return leave()
       if (rest <= WARNING_MS) return setLeft(Math.ceil(rest / 1000))
@@ -117,11 +119,23 @@ export function SessionKeeper({ idleSeconds }: { idleSeconds: number }) {
     window.addEventListener('storage', check)
     window.addEventListener('pageshow', check)
 
-    // The server says so when a session has ended, whoever ended it, or when
-    // the admin may not be used from here anymore.
+    // The server says so when a session has ended, whoever ended it, when the admin may
+    // not be used from here anymore, or when it goes back to a backup.
     const request = window.fetch
     window.fetch = async (...args) => {
       const response = await request(...args)
+      // That page knows what to do.
+      if (watchesRestore()) return response
+      if (response.status === 503 && !leaving) {
+        const answer = await response
+          .clone()
+          .json()
+          .catch(() => null)
+        if (answer?.code === 'RESTORING') {
+          leaving = true
+          void leaveForRestore('restoring')
+        }
+      }
       if (response.status === 401 && response.headers.has('WWW-Authenticate'))
         leave()
       if (response.status === 403 && !leaving) {

@@ -1,0 +1,48 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/migration.schema.json",
+  "actions": [
+    {
+      "columns": [
+        {
+          "name": "id",
+          "nullable": false,
+          "primary_key": {
+            "auto_increment": true
+          },
+          "type": "big_int"
+        },
+        {
+          "comment": "When the backup was made. Whatever was erased after that has to go again",
+          "name": "since",
+          "nullable": false,
+          "type": "timestamptz"
+        },
+        {
+          "comment": "Username of the administrator. Null for a command on the server",
+          "name": "asked_by",
+          "nullable": true,
+          "type": "text"
+        },
+        {
+          "default": "NOW()",
+          "name": "restored_at",
+          "nullable": false,
+          "type": "timestamptz"
+        },
+        {
+          "comment": "Names of the plugins that have done their part. One that is not installed does it once it is",
+          "name": "done",
+          "nullable": false,
+          "type": "json"
+        }
+      ],
+      "constraints": [],
+      "table": "restores",
+      "type": "create_table"
+    }
+  ],
+  "comment": "remember restores",
+  "created_at": "2026-12-26T10:14:18Z",
+  "id": "73ecc0ff-a166-4ebd-96e1-6824d84a93d6",
+  "version": 17
+}

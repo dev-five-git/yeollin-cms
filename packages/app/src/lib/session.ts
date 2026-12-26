@@ -134,7 +134,7 @@ export type SignInResult =
   /** With recovery codes if this also connected an app. */
   | { recoveryCodes?: string[]; status: 'signedIn' }
   | { status: 'codeRequired' | 'passwordRequired' }
-  | { status: 'failed' | 'invalid' | 'temporaryExpired' }
+  | { status: 'failed' | 'invalid' | 'restoring' | 'temporaryExpired' }
 
 export async function signIn(
   credentials: Credentials,
@@ -156,6 +156,10 @@ export async function signIn(
       markUsed()
       forgetSetup()
       return { recoveryCodes: tokens.recovery_codes, status: 'signedIn' }
+    }
+    if (response.status === 503) {
+      const { code } = (await response.json()) as { code?: string }
+      return { status: code === 'RESTORING' ? 'restoring' : 'failed' }
     }
     if (![401, 403, 429].includes(response.status)) return { status: 'failed' }
 
@@ -254,6 +258,16 @@ export async function leaveExpiredSession() {
   goToSignIn('expired')
 }
 
+/** Leave because the server goes back to a backup, which ends every session. */
+export async function leaveForRestore(ending: 'restored' | 'restoring') {
+  if (DEMO_MODE) {
+    window.location.reload()
+    return
+  }
+  await dropSession(ending)
+  goToSignIn(ending)
+}
+
 /** Leave because this address may not use the admin anymore. */
 export const leaveRefusedAddress = (address: string) =>
   openSignIn(new URLSearchParams({ address, reason: 'address' }))
@@ -262,15 +276,15 @@ export const leaveRefusedAddress = (address: string) =>
 export const SIGNING_OUT = 'yeollin:signing-out'
 
 /**
- * Show the sign-in page. After an expired session it explains itself and leads
- * back to this page.
+ * Show the sign-in page. It explains itself, and after an expired session it leads back to
+ * this page.
  */
 export function goToSignIn(ending: Ending) {
   const { pathname, search } = window.location
   const query = new URLSearchParams()
-  if (ending === 'expired') {
-    query.set('reason', 'expired')
-    if (pathname !== '/') query.set('next', pathname + search)
+  if (ending !== 'signedOut') query.set('reason', ending)
+  if (ending === 'expired' && pathname !== '/') {
+    query.set('next', pathname + search)
   }
   openSignIn(query)
 }

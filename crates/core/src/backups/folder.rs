@@ -1,0 +1,232 @@
+//! Whose folder it is that the backups are in.
+//!
+//! It can be on another disk, which may not be there one day, and two servers may name the
+//! same one by mistake. So the folder says which server it belongs to, and the server
+//! remembers which folder it has used.
+
+use std::{
+    fs, io,
+    path::{Path, PathBuf},
+};
+
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
+
+use super::{in_background, BackupError, Backups};
+use crate::random_id;
+
+/// In the runtime storage. No backup has it, so another server never becomes this one.
+const SERVER: &str = "server.json";
+/// In the folder with the backups.
+const MARK: &str = "yeollin-backups.json";
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Server {
+    id: String,
+    /// The folder of its latest backup, if someone has chosen one.
+    backups: Option<PathBuf>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Mark {
+    server: String,
+}
+
+impl Backups {
+    /// Make sure that the folder is there and belongs to this server.
+    pub async fn claim(&self) -> Result<(), BackupError> {
+        let own = self.clone();
+        in_background(move || own.claim_now(false)).await
+    }
+
+    /// Whether this server has had a backup, or has looked for one. An application may do
+    /// without them, and then nobody needs the folder.
+    pub(super) fn is_in_use(&self) -> bool {
+        self.storage.root().join(SERVER).exists()
+    }
+
+    /// Nothing until it has a folder for backups.
+    pub(super) fn server_id(&self) -> Result<Option<String>, BackupError> {
+        let known: Option<Server> = read(&self.storage.root().join(SERVER))?;
+        Ok(known.map(|own| own.id))
+    }
+
+    /// Take the folder over, whatever it was before. Only someone who works on the server can
+    /// tell that no other one uses it, such as after this one had to be set up again.
+    pub async fn take_over(&self) -> Result<(), BackupError> {
+        let own = self.clone();
+        in_background(move || own.claim_now(true)).await
+    }
+
+    fn claim_now(&self, whatever: bool) -> Result<(), BackupError> {
+        let root = self.storage.root();
+        let known: Option<Server> = read(&root.join(SERVER))?;
+        let mut server = known.unwrap_or_else(|| Server {
+            id: random_id(),
+            backups: None,
+        });
+        let mark: Option<Mark> = read(&self.folder.join(MARK))?;
+        match mark {
+            Some(mark) if mark.server == server.id => {}
+            // Neither the folder nor what this server knows of its own may change.
+            Some(_) if self.reads_any => return Ok(()),
+            Some(_) if !whatever => return Err(BackupError::FolderOfAnother),
+            // Beside the files there is no other disk that could be missing.
+            None if !whatever
+                && self.is_chosen
+                && server.backups.as_ref() == Some(&self.folder) =>
+            {
+                return Err(BackupError::FolderMissing);
+            }
+            _ => {
+                make_private(&self.folder)?;
+                // First, as nobody could tell otherwise whose mark it is.
+                write(&root.join(SERVER), &server)?;
+                write(
+                    &self.folder.join(MARK),
+                    &Mark {
+                        server: server.id.clone(),
+                    },
+                )?;
+            }
+        }
+        let folder = self.is_chosen.then(|| self.folder.clone());
+        if server.backups != folder {
+            server.backups = folder;
+            write(&root.join(SERVER), &server)?;
+        }
+        Ok(())
+    }
+
+    /// Whether a disk that breaks takes the site and its backups along.
+    pub fn is_on_the_same_disk(&self) -> bool {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            let disk = |path: &Path| fs::metadata(path).ok().map(|own| own.dev());
+            disk(&self.folder).is_none_or(|own| Some(own) == disk(self.storage.root()))
+        }
+        #[cfg(not(unix))]
+        true
+    }
+}
+
+/// A folder that only the account of the server can look into, as a backup has everyone's
+/// data. One that is there already stays as the operator has made it.
+pub(super) fn make_private(folder: &Path) -> io::Result<()> {
+    let mut builder = fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder.create(folder)
+}
+
+pub(super) fn read<Own: DeserializeOwned>(path: &Path) -> Result<Option<Own>, BackupError> {
+    match fs::read(path) {
+        Ok(text) => Ok(Some(serde_json::from_slice(&text)?)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// Never leaves half a file.
+pub(super) fn write(path: &Path, own: &impl Serialize) -> Result<(), BackupError> {
+    let unfinished = path.with_extension("unfinished");
+    let file = fs::File::create(&unfinished)?;
+    serde_json::to_writer(&file, own)?;
+    file.sync_all()?;
+    fs::rename(unfinished, path)?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use rstest::rstest;
+    use tempfile::TempDir;
+
+    use super::*;
+    use crate::RuntimeStorage;
+
+    struct Servers {
+        folder: TempDir,
+    }
+
+    impl Servers {
+        fn one(&self, name: &str, backups: Option<&str>) -> Backups {
+            let root = self.folder.path().join(name);
+            fs::create_dir_all(&root).unwrap();
+            let backups = backups.map(|own| self.folder.path().join(own));
+            Backups::new(RuntimeStorage::new(root), backups)
+        }
+    }
+
+    fn servers() -> Servers {
+        Servers {
+            folder: tempfile::tempdir().unwrap(),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_folder_belongs_to_one_server() {
+        let servers = servers();
+        let (first, second) = (
+            servers.one("a", Some("disk")),
+            servers.one("b", Some("disk")),
+        );
+        first.claim().await.unwrap();
+        first.claim().await.unwrap();
+        let refused = second.claim().await;
+        assert!(matches!(refused, Err(BackupError::FolderOfAnother)), "{refused:?}");
+        // It has never had any, so there is nothing to remove.
+        second.remove_unfinished().await.unwrap();
+        assert!(matches!(
+            second.list().await,
+            Err(BackupError::FolderOfAnother)
+        ));
+        assert!(matches!(
+            second.delete("abc").await,
+            Err(BackupError::FolderOfAnother)
+        ));
+
+        // Looking changes nothing.
+        let looking = second.clone().of_any_server();
+        assert_eq!(looking.list().await.unwrap(), []);
+        first.claim().await.unwrap();
+        assert!(matches!(second.claim().await, Err(BackupError::FolderOfAnother)));
+
+        // The first one broke, and the second one is there instead of it.
+        second.take_over().await.unwrap();
+        second.claim().await.unwrap();
+        assert!(matches!(
+            first.claim().await,
+            Err(BackupError::FolderOfAnother)
+        ));
+    }
+
+    #[rstest]
+    #[case::another_disk(Some("disk"), false)]
+    #[case::beside_the_files(None, true)]
+    #[tokio::test]
+    async fn an_empty_folder_may_be_a_missing_disk(
+        #[case] chosen: Option<&str>,
+        #[case] expected: bool,
+    ) {
+        let servers = servers();
+        let own = servers.one("a", chosen);
+        own.claim().await.unwrap();
+        // What is left where a disk was.
+        fs::remove_dir_all(own.folder()).unwrap();
+        fs::create_dir(own.folder()).unwrap();
+        let claimed = own.claim().await;
+        assert_eq!(claimed.is_ok(), expected, "{claimed:?}");
+        assert_eq!(
+            fs::read_dir(own.folder()).unwrap().count(),
+            usize::from(expected)
+        );
+
+        // Another folder is a new beginning, and so is this one if someone says so.
+        servers.one("a", Some("elsewhere")).claim().await.unwrap();
+        own.take_over().await.unwrap();
+        own.claim().await.unwrap();
+    }
+}

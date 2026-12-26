@@ -11,7 +11,7 @@ use std::sync::Arc;
 use sea_orm::DatabaseConnection;
 use serde::{Deserialize, Serialize};
 use vespera::Schema;
-use yeollin_core::Trash;
+use yeollin_core::{SiteBackups, Trash};
 
 /// The same text in every language of the admin.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize, Schema)]
@@ -124,6 +124,8 @@ pub struct WidgetContext {
     pub days: DayRange,
     /// Whether what people delete can come back, so whether to speak of the trash.
     pub trash: Trash,
+    /// Of a site whose database is a file.
+    pub backups: Option<SiteBackups>,
 }
 
 /// A function of a plugin that looks something up.

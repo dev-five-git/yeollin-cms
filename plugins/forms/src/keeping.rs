@@ -241,6 +241,48 @@ pub(crate) async fn remember(db: &impl ConnectionTrait, what: Gone, id: &str) ->
     Ok(Erasure::new(PLUGIN_NAME, id, note).remember(db).await?)
 }
 
+/// A backup brings back forms and responses that have been deleted since it was made.
+pub(crate) async fn erase_again(
+    context: JobContext,
+    erased: Vec<Erasure>,
+) -> anyhow::Result<()> {
+    let Some(storage) = context.storage else { return Ok(()) };
+    let of = |what: &str| {
+        let own = erased.iter().filter(|erasure| erasure.note["what"] == what);
+        own.map(|erasure| erasure.record_id.clone()).collect::<Vec<_>>()
+    };
+    let (forms, responses) = (of("form"), of("response"));
+    for some in forms.chunks(BATCH as usize) {
+        let whose = submission::Column::FormId.is_in(some);
+        erase_all(&context.events, &storage, whose.into()).await?;
+        definition::Entity::delete_many()
+            .filter(definition::Column::Id.is_in(some))
+            .exec(&context.db)
+            .await?;
+    }
+    for some in responses.chunks(BATCH as usize) {
+        erase_all(&context.events, &storage, submission::Column::Id.is_in(some).into()).await?;
+    }
+    Ok(())
+}
+
+async fn erase_all(
+    events: &EventBus,
+    storage: &RuntimeStorage,
+    which: Condition,
+) -> anyhow::Result<()> {
+    loop {
+        let transaction = events.begin().await?;
+        let gone = erase(transaction.connection(), storage, which.clone())
+            .await
+            .map_err(|error| anyhow::anyhow!("{error:?}"))?;
+        transaction.commit().await?;
+        if gone == 0 {
+            return Ok(());
+        }
+    }
+}
+
 pub(crate) async fn run(context: JobContext) -> anyhow::Result<()> {
     // Nobody can send files to an application without it.
     let Some(storage) = context.storage else {
