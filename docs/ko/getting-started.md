@@ -155,7 +155,8 @@ bun run build
 
 버전은 업데이트할 때만 올라갑니다. 지금 쓰는 버전은 `Cargo.lock`에 적혀 있습니다.
 
-1. [변경 기록](../../CHANGELOG.md)의 '올릴 때'(Upgrading)를 읽습니다. 앱의 코드를 바꿔야 할 수 있습니다.
+1. [변경 기록](changelog.md)의 '올릴 때 할 일'을 읽습니다. 앱의 코드를 바꿔야 하면 자세한 것은 영어
+   [Changelog](../../CHANGELOG.md)의 *Upgrading*에 있습니다.
 2. 올리고, 화면의 라이브러리도 다시 적습니다.
 
    ```bash
