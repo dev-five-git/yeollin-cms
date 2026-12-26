@@ -10,7 +10,7 @@ mod widgets;
 
 pub(crate) const PLUGIN_NAME: &str = "forms";
 
-use yeollin_plugin::{uploads, PluginJob};
+use yeollin_plugin::{uploads, AccountPlace, PluginJob};
 
 yeollin_plugin::yeollin_plugin! {
     name: "forms",
@@ -27,6 +27,11 @@ yeollin_plugin::yeollin_plugin! {
     mails: [mails::received()],
     disposals: [keeping::kind()],
     jobs: [PluginJob::new("erase-responses", keeping::PAUSE, keeping::run)],
+    accounts: [
+        AccountPlace::column(definition::Column::CreatedBy),
+        AccountPlace::json(definition::Column::Edits, &["editedBy"]),
+        AccountPlace::column(models::deletion::Column::DeletedBy),
+    ],
 }
 
 pub use models::{definition, submission};

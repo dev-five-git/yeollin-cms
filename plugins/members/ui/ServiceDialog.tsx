@@ -19,7 +19,9 @@ import {
 import { TextField, TextInput } from '@/components/common/TextField'
 import { copyText } from '@/lib/clipboard'
 import { ContentRequestError } from '@/lib/content'
+import { goneAccount } from '@/lib/content-edit'
 import { timeAt } from '@/lib/days'
+import { useLocale } from '@/lib/locale'
 import { siteQuery } from '@/lib/site'
 import { showToast } from '@/lib/toast'
 
@@ -69,6 +71,7 @@ function Form({
   own,
   text,
 }: Parameters<typeof ServiceDialog>[0]) {
+  const locale = useLocale()
   const words = text.services
   const { apple } = text
   const service = text.service[own.service]
@@ -200,7 +203,9 @@ function Form({
       <Text color="$text" overflowWrap="anywhere" typography="body">
         {words.savedBy(
           timeAt(own.savedAt, timeZone).slice(0, 10),
-          people[own.savedBy ?? ''] ?? own.savedBy ?? '',
+          own.savedBy
+            ? (people[own.savedBy] ?? own.savedBy)
+            : goneAccount(locale),
         )}
       </Text>
     </Flex>

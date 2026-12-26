@@ -1,6 +1,6 @@
 import { queryOptions } from '@tanstack/react-query'
 
-import type { Locale } from './locale'
+import { type Locale, readLocale } from './locale'
 
 /** Last edit of one part of an entry, as the content API answers it. */
 export interface ContentEdit {
@@ -45,8 +45,14 @@ export function languageName(code: string, locale: Locale) {
   return new Intl.DisplayNames(locale, { type: 'language' }).of(code) ?? code
 }
 
+const GONE_ACCOUNT = { en: 'Deleted account', ko: '지운 계정' }
+
+/** Stands for an account whose username the server has forgotten, which is empty then. */
+export const goneAccount = (locale: Locale) => GONE_ACCOUNT[locale]
+
 /** What people call an account: its name, or the username without one. */
 export async function accountName(username: string) {
+  if (!username) return goneAccount(readLocale())
   try {
     const response = await fetch(
       `/api/auth/names/${encodeURIComponent(username)}`,
@@ -66,7 +72,8 @@ export const withNames = <Part extends string>(
     conflicts.map(async ({ edit, part }) => ({
       edit: {
         ...edit,
-        editedBy: edit.editedBy && (await accountName(edit.editedBy)),
+        editedBy:
+          edit.editedBy === null ? null : await accountName(edit.editedBy),
       },
       part,
     })),
@@ -75,6 +82,6 @@ export const withNames = <Part extends string>(
 export const accountNameQuery = (username: string) =>
   queryOptions({
     queryFn: () => accountName(username),
-    queryKey: ['account-name', username],
+    queryKey: ['account-name', username, username ? null : readLocale()],
     staleTime: 60_000,
   })

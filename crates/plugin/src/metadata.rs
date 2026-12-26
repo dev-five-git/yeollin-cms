@@ -10,7 +10,7 @@ use std::future::Future;
 use std::pin::Pin;
 use yeollin_auth::{CurrentUser, SessionState};
 use yeollin_core::{
-    ContentCollectionRegistration, EventBus, OwnContent, SettingsRegistration,
+    AccountPlace, ContentCollectionRegistration, EventBus, OwnContent, SettingsRegistration,
     SubscriberRegistration,
 };
 
@@ -201,6 +201,8 @@ pub struct PluginMetadata {
     pub disposal_kinds: Vec<DisposalKind>,
     /// Tables whose names follow the default language of the site.
     pub name_tables: Vec<NameTable>,
+    /// Where its tables and events have usernames of administrators.
+    pub accounts: Vec<AccountPlace>,
     /// Kinds of mail that the plugin sends.
     pub mail_templates: Vec<MailTemplate>,
     /// Of the plugin that sends the mails of all plugins.
@@ -258,6 +260,7 @@ impl PluginMetadata {
             trash_kinds: vec![],
             disposal_kinds: vec![],
             name_tables: vec![],
+            accounts: vec![],
             mail_templates: vec![],
             takes_mail: None,
             knows_visitors: None,
@@ -304,6 +307,7 @@ pub struct PluginMetadataBuilder {
     trash_kinds: Vec<TrashKind>,
     disposal_kinds: Vec<DisposalKind>,
     name_tables: Vec<NameTable>,
+    accounts: Vec<AccountPlace>,
     mail_templates: Vec<MailTemplate>,
     takes_mail: Option<MailCarrier>,
     knows_visitors: Option<VisitorBook>,
@@ -513,6 +517,12 @@ impl PluginMetadataBuilder {
         self
     }
 
+    /// Forget the username there once nobody may know anymore whose it was.
+    pub fn account(mut self, place: AccountPlace) -> Self {
+        self.accounts.push(place);
+        self
+    }
+
     /// Send a kind of mail. Administrators can change what it says.
     pub fn mail_template(mut self, template: MailTemplate) -> Self {
         self.mail_templates.push(template);
@@ -613,6 +623,7 @@ impl PluginMetadataBuilder {
             trash_kinds: self.trash_kinds,
             disposal_kinds: self.disposal_kinds,
             name_tables: self.name_tables,
+            accounts: self.accounts,
             mail_templates: self.mail_templates,
             takes_mail: self.takes_mail,
             knows_visitors: self.knows_visitors,

@@ -2187,18 +2187,135 @@ async fn assembled_system_manages_accounts() {
     let (status, retired) = create("editor", "박서준", "user").await;
     assert_eq!((status, &retired["code"]), (409, &"USERNAME_RETIRED".into()));
 
-    // Once every record of the person is gone, the username is free again.
-    let database = Database::connect(server.writable_database_url()).await.unwrap();
+}
+
+/// Years go by for the accounts that were deleted, until their usernames are free.
+async fn forget_deleted_accounts(server: Server) -> Server {
     let long_ago = "UPDATE auth_retired_usernames SET retired_at = '2020-01-01 00:00:00 +00:00'";
-    database.execute_unprepared(long_ago).await.unwrap();
-    assert_eq!(create("someone", "박서준", "user").await.0, 200, "any event will do");
+    let server = restart_after(server, &[long_ago]).await;
+    let database = Database::connect(server.database_url()).await.unwrap();
     for attempt in 0.. {
-        if create("editor", "박서준", "user").await.0 == 200 {
+        let sql = "SELECT COUNT(*) FROM auth_retired_usernames";
+        let left = database.query_one_raw(Statement::from_string(DbBackend::Sqlite, sql)).await;
+        if left.unwrap().unwrap().try_get_by_index::<i64>(0).unwrap() == 0 {
             break;
         }
-        assert!(attempt < 100, "the username is still kept");
-        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        assert!(attempt < 100, "the usernames are still kept");
+        tokio::time::sleep(Duration::from_millis(100)).await;
     }
+    database.close().await.unwrap();
+    server
+}
+
+#[tokio::test]
+async fn assembled_system_takes_nobody_for_someone_long_gone() {
+    use reqwest::Method;
+    use serde_json::json;
+
+    async fn done(server: &Server, token: &str, method: Method, path: &str, body: Value) -> Value {
+        let request = reqwest::Client::new().request(method, server.url(path)).bearer_auth(token);
+        let response = request.json(&body).send().await.unwrap();
+        let status = response.status();
+        let answer = response.json().await.unwrap_or_default();
+        assert_eq!(status, 200, "{path}: {answer}");
+        answer
+    }
+
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let admin = admin_token(&client, &server).await;
+    let id = add_user(&client, &server, &admin, "haneul").await;
+    let (haneul, _) = sign_in(&client, &server, "haneul").await;
+    let mut pages = vec![];
+    for slug in ["stays", "comes-back", "gone"] {
+        let fields = json!({ "excerpt": "haneul", "body": "본문", "heroImage": null });
+        let page = json!({ "title": "haneul", "slug": slug, "fields": fields });
+        let page = done(&server, &haneul, Method::POST, "/api/content/pages", page).await;
+        pages.push(format!("/api/content/pages/{}", page["id"].as_str().unwrap()));
+    }
+    done(&server, &admin, Method::DELETE, &pages[1], Value::Null).await;
+    done(&server, &haneul, Method::DELETE, &pages[2], Value::Null).await;
+    let field = |label: &str| {
+        let field = json!({ "id": "email", "label": label, "kind": "email", "required": true });
+        json!({ "name": "문의", "fields": [field] })
+    };
+    let form = done(&server, &haneul, Method::POST, "/api/forms", field("이메일")).await;
+    let form = format!("/api/forms/{}", form["id"].as_str().unwrap());
+    let edited = done(&server, &haneul, Method::PUT, &form, field("메일")).await;
+    assert!(edited["edits"].to_string().contains("haneul"), "{edited}");
+    let account = format!("/api/auth/users/{id}");
+    done(&server, &admin, Method::DELETE, &account, Value::Null).await;
+    // The activity log keeps it for as long as the site wants.
+    let title = json!({ "title": "하늘", "slug": "stays" });
+    done(&server, &admin, Method::PUT, &pages[0], title).await;
+
+    let server = forget_deleted_accounts(server).await;
+    let admin = admin_token(&client, &server).await;
+    let again = json!({ "username": "haneul", "name": "박새봄", "role": "user" });
+    done(&server, &admin, Method::POST, "/api/auth/users", again).await;
+    let trash = done(&server, &admin, Method::GET, "/api/trash", Value::Null).await;
+    let mut who: Vec<_> =
+        trash["items"].as_array().unwrap().iter().map(|item| &item["deletedBy"]).collect();
+    who.sort_by_key(|who| who.to_string());
+    assert_eq!(who, ["", ADMIN]);
+    let ids = json!({ "ids": [pages[1].rsplit('/').next().unwrap()] });
+    done(&server, &admin, Method::POST, "/api/trash/restore", ids).await;
+    for page in &pages[..2] {
+        let page = done(&server, &admin, Method::GET, page, Value::Null).await;
+        assert_eq!(page["author"], "");
+        assert_eq!(page["fields"]["excerpt"], "haneul", "that is what someone wrote");
+    }
+
+    let form = done(&server, &admin, Method::GET, &form, Value::Null).await;
+    assert_eq!(form["createdBy"], "");
+    assert!(!form["edits"].to_string().contains("haneul"), "{form}");
+
+    // Only the new account has it.
+    let database = Database::connect(server.database_url()).await.unwrap();
+    let sql = "SELECT COUNT(*) FROM events, json_tree(payload) AS part
+        WHERE part.atom = 'haneul' AND part.key NOT IN ('title', 'excerpt')
+        AND events.name != 'auth.user.created'
+        AND events.created_at > (SELECT MAX(created_at) FROM events WHERE name = 'auth.user.deleted')";
+    let left = database.query_one_raw(Statement::from_string(DbBackend::Sqlite, sql)).await;
+    assert_eq!(left.unwrap().unwrap().try_get_by_index::<i64>(0).unwrap(), 0);
+}
+
+/// Whoever adds a column with a username has to list it in `accounts` of the plugin.
+#[tokio::test]
+async fn every_username_in_the_database_can_be_forgotten() {
+    let plugins = [
+        dashboard::metadata(), content::metadata(), faq::metadata(), boards::metadata(),
+        banners::metadata(), popups::metadata(), media::metadata(), search::metadata(),
+        forms::metadata(), inquiries::metadata(), mail::metadata(), site::metadata(),
+        policies::metadata(), members::metadata(), audit_log::metadata(), redirects::metadata(),
+        auth::metadata(), webhooks::metadata(), example_memo_plugin::metadata(),
+        example_plugin::metadata(), trash::metadata(), disposal::metadata(),
+    ];
+    let places = plugins.into_iter().flat_map(|plugin| plugin.accounts).collect();
+    let places = yeollin::AccountPlaces::new(places);
+    // Requests are only remembered for days.
+    let short_lived = [("made_records", "actor")];
+
+    let server = start().await;
+    let database = Database::connect(server.database_url()).await.unwrap();
+    let sql = "SELECT tables.name, columns.name
+        FROM sqlite_master AS tables, pragma_table_info(tables.name) AS columns
+        WHERE tables.type = 'table' AND (columns.name IN ('actor', 'assignee', 'author')
+            OR columns.name LIKE '%by')";
+    let found = database.query_all_raw(Statement::from_string(DbBackend::Sqlite, sql)).await;
+    let found: Vec<(String, String)> = found
+        .unwrap()
+        .iter()
+        .map(|row| (row.try_get_by_index(0).unwrap(), row.try_get_by_index(1).unwrap()))
+        .collect();
+    assert!(found.len() > 30, "{found:?}");
+    let unknown: Vec<_> = found
+        .iter()
+        .map(|(table, column)| (table.as_str(), column.as_str()))
+        .filter(|(table, column)| !places.has(table, column))
+        .filter(|place| !short_lived.contains(place))
+        .collect();
+    assert!(unknown.is_empty(), "nobody forgets the usernames in {unknown:?}");
 }
 
 #[tokio::test]

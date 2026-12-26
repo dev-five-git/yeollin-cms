@@ -4,7 +4,7 @@ use std::{future::Future, pin::Pin, time::Duration};
 
 use sea_orm::DatabaseConnection;
 use tokio::{task::JoinHandle, time::MissedTickBehavior};
-use yeollin_core::{EventBus, Images, RuntimeStorage, Seal};
+use yeollin_core::{AccountPlaces, EventBus, Images, RuntimeStorage, Seal};
 
 use crate::{MailTemplates, Mailer};
 
@@ -22,6 +22,8 @@ pub struct JobContext {
     pub mailer: Mailer,
     /// For secrets in the database.
     pub seal: Seal,
+    /// Of every plugin.
+    pub accounts: AccountPlaces,
 }
 
 type JobFn = Box<

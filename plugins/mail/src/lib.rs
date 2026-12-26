@@ -15,7 +15,7 @@ mod widgets;
 mod words;
 
 use sea_orm::DatabaseConnection;
-use yeollin_plugin::{MailCarrier, PluginJob};
+use yeollin_plugin::{AccountPlace, MailCarrier, PluginJob};
 
 pub(crate) const PLUGIN_NAME: &str = "mail";
 
@@ -36,6 +36,7 @@ yeollin_plugin::yeollin_plugin! {
     },
     jobs: [PluginJob::new("waiting mails", deliver::PAUSE, deliver::run)],
     widgets: [widgets::failed_mails()],
+    accounts: [AccountPlace::column(models::servers::Column::UpdatedBy)],
 }
 
 async fn initialize(db: DatabaseConnection) -> anyhow::Result<()> {

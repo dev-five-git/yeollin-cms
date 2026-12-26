@@ -9,6 +9,8 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Upgrading
 
+- **Do not give a new account the username of an administrator whose account was deleted with a version from before 23 December 2026.** Nothing remembers those accounts, so the server lets you, and shows what they have written under the name of the new person.
+- **Plugins of your own that store usernames of administrators should list the columns** as `accounts`, such as `AccountPlace::column(notes::Column::Author)`. Usernames inside a JSON column need `AccountPlace::json`. Plugins that do not keep the username of someone long gone, which another person can have by then. A `JobContext` has `accounts` now, and `auth::forget_deleted_accounts` takes the event bus and those. See *Usernames of administrators* in [Plugin authoring](docs/plugin-authoring.md).
 - **The `icon` in the `route.meta.json` of your own plugins is drawn now**, for entries without a `group`. It takes a name from [Phosphor](https://phosphoricons.com), written like `Flag` or `FileText`. Any other had no effect until now and fails the build: correct it, or leave `icon` out.
 - **Take vespera 0.11 in your application too**: `vespera = "0.11"` in its `Cargo.toml`, then `cargo update`. With 0.10 beside it Cargo builds two versions and the types do not match. `VESPERA_TARGET_DIR` in `.cargo/config.toml` is no longer needed.
 - **Plugins of your own that use vespertide should take 0.5**: a migration that adds a constraint with 0.3 can delete valid rows, and leaves the checks of a model out of new tables. Tables that exist do not get those checks by themselves.
@@ -208,6 +210,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Fixed
 
+- Nobody is taken for someone else whose username they got. Years after an account is deleted its username is free again, but content, the trash, files, notes about members, and more still had it, and showed the name of the new person. They say "Deleted account" from then on.
 - **A plugin whose page would never open fails the build**, and the message says why. One with the name `health` built and started, but its page answered with the state of the server. The same goes for `api`, `static`, whose pages were served without asking for a sign-in, and the pages that every admin has, such as `/setup`. `yeollin init` refuses these names.
 - The activity log tells what plugins from elsewhere did. It called each of their events "Other", and left out who had read personal data when people filtered by "viewed". It now goes by the last word of the name of an event, such as `reports.viewed`, also for records that exist. See *Typed events and subscribers* in [Plugin authoring](docs/plugin-authoring.md).
 - An application that only lists plugins no longer needs an empty `app/` directory. Without one, `yeollin build` left out every screen and said that it went well.

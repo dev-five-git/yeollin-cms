@@ -3,11 +3,13 @@
 mod actions;
 mod routes;
 
+use std::time::Duration;
+
 use serde::{de, Deserialize, Deserializer, Serialize};
 use vespera::Schema;
 use yeollin_plugin::{
     yeollin_core::purge_audited_events_before, AuditKind, DatabaseConnection, EventEnvelope,
-    SettingsStore, SubscriberRegistration,
+    JobContext, PluginJob, SettingsStore, SubscriberRegistration,
 };
 
 const PLUGIN_NAME: &str = "audit-log";
@@ -120,11 +122,23 @@ async fn initialize(db: DatabaseConnection) -> anyhow::Result<()> {
 
 async fn enforce_after_event(_event: EventEnvelope, db: DatabaseConnection) -> anyhow::Result<()> {
     let settings = SettingsStore::read_persisted::<AuditLogSettings>(&db, PLUGIN_NAME).await?;
+    enforce_retention(&db, &settings).await
+}
+
+/// Nobody waits for a username that has been taken for years.
+const AN_HOUR: Duration = Duration::from_secs(60 * 60);
+
+async fn forget_accounts(context: JobContext) -> anyhow::Result<()> {
+    let JobContext { db, events, accounts, .. } = context;
+    let settings = SettingsStore::read_persisted::<AuditLogSettings>(&db, PLUGIN_NAME).await?;
     enforce_retention(&db, &settings).await?;
     // As long as any kind of record may still mention them.
     let cutoffs = settings.cutoffs().map(|(_, cutoff)| cutoff);
     if let Some(earliest) = cutoffs.into_iter().min() {
-        auth::forget_deleted_accounts(&db, earliest).await?;
+        let forgotten = auth::forget_deleted_accounts(&events, &accounts, earliest).await?;
+        if forgotten > 0 {
+            tracing::info!(forgotten, "Forgot accounts that were deleted long ago");
+        }
     }
     Ok(())
 }
@@ -140,6 +154,7 @@ yeollin_plugin::yeollin_plugin! {
     shows_activity: true,
     on_init: initialize,
     settings: AuditLogSettings,
+    jobs: [PluginJob::new("forget accounts", AN_HOUR, forget_accounts)],
     subscribers: [SubscriberRegistration::deferred(
         "retention",
         [],

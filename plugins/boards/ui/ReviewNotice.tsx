@@ -30,7 +30,10 @@ export function ReviewNotice({
   const who =
     review?.state === 'rejected' ? review.decidedBy : changed?.editedBy
   const person =
-    useQuery({ ...accountNameQuery(who ?? ''), enabled: Boolean(who) }).data ??
+    useQuery({
+      ...accountNameQuery(who ?? ''),
+      enabled: typeof who === 'string',
+    }).data ??
     who ??
     ''
   const words = reviewText(locale).notices
@@ -73,7 +76,9 @@ export function ReviewNotice({
     }
     if (changed && !board.approvalEnabled) {
       return {
-        description: words.applyingNote(person, time(changed.editedAt)),
+        description: changed.editedBy
+          ? words.applyingNote(person, time(changed.editedAt))
+          : words.applyingNoteGone(time(changed.editedAt)),
         title: planned ? words.applyingPlanned : words.applying,
         tone: 'warning',
       }

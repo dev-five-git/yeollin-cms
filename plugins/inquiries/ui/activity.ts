@@ -54,6 +54,9 @@ export const activity: PluginActivity = {
   describe: ({ name, payload }, { configured, file, locale, on, person }) => {
     const text = TEXT[locale]
     const number = `#${Number(payload.number ?? 0)}`
+    /** An empty username is of an account that is long gone. */
+    const who = (value: unknown) =>
+      typeof value === 'string' ? person(value) : null
     const open = {
       href: inquiryAddress(String(payload.number)),
       label: text.open,
@@ -71,8 +74,8 @@ export const activity: PluginActivity = {
         return {
           ...configured(text.inquiry, number, [
             {
-              after: payload.to && person(payload.to),
-              before: payload.from && person(payload.from),
+              after: who(payload.to),
+              before: who(payload.from),
               key: 'assignee',
             },
           ]),
@@ -86,7 +89,7 @@ export const activity: PluginActivity = {
         return file(on('', text.inquiry), {
           conditions: [
             text.states[string(payload.state)] ?? '',
-            payload.assignee ? person(payload.assignee) : '',
+            who(payload.assignee) ?? '',
             payload.unassigned ? text.unassigned : '',
             payload.memberId ? text.oneMember : '',
           ].filter(Boolean),

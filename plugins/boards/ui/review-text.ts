@@ -94,6 +94,8 @@ const TEXT = {
       applyingPlanned: 'Saving puts all of the changes into the scheduled post',
       applyingNote: (person: string, time: string) =>
         `${person} made the last change at ${time}. If you do not want them, press [Discard changes].`,
+      applyingNoteGone: (time: string) =>
+        `A deleted account made the last change at ${time}. If you do not want them, press [Discard changes].`,
       edited: 'The site still shows what was there before',
       editedHidden: 'Nobody has approved the changes yet',
       editedNote:
@@ -224,6 +226,8 @@ const TEXT = {
       applyingPlanned: '저장하면 고치던 내용이 모두 예약된 글에 반영됩니다',
       applyingNote: (person: string, time: string) =>
         `${person} 관리자가 ${time}에 마지막으로 고쳤습니다. 원하지 않으면 [고친 내용 버리기]를 누르세요.`,
+      applyingNoteGone: (time: string) =>
+        `지운 관리자 계정이 ${time}에 마지막으로 고쳤습니다. 원하지 않으면 [고친 내용 버리기]를 누르세요.`,
       edited: '사이트에는 아직 예전 내용이 보입니다',
       editedHidden: '고친 내용을 아직 승인받지 않았습니다',
       editedNote: '고친 내용은 [검토 요청]을 보내고 승인된 뒤에 바뀝니다.',

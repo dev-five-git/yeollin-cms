@@ -8,7 +8,9 @@ import { Button } from '@/components/common/Button'
 import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
 import { ListPages } from '@/components/list/ListPages'
 import { cell, head } from '@/components/list/table'
+import { goneAccount } from '@/lib/content-edit'
 import { useVisit } from '@/lib/leave'
+import { useLocale } from '@/lib/locale'
 
 import { versionAddress, versionsQuery } from './api'
 import { Period } from './Period'
@@ -64,6 +66,7 @@ function Versions({
   text: PoliciesText
 }) {
   const close = useCloseModal()
+  const locale = useLocale()
   const [page, setPage] = useState(1)
   const { data } = useQuery({
     ...versionsQuery(kind, before, page, PAGE_SIZE),
@@ -116,7 +119,7 @@ function Versions({
               </Text>
               <Text color="$caption" typography="caption">
                 <Period text={text} version={version} />
-                {` · ${columns.author} ${version.author}`}
+                {` · ${columns.author} ${version.author || goneAccount(locale)}`}
               </Text>
               <Flex pt="4px">{see(version.id)}</Flex>
             </VStack>
@@ -179,7 +182,7 @@ function Versions({
                     overflowWrap="anywhere"
                     typography="body"
                   >
-                    {version.author}
+                    {version.author || goneAccount(locale)}
                   </Box>
                   <Box {...cell} as="td">
                     <Flex>{see(version.id)}</Flex>

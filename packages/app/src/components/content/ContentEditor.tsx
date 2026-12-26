@@ -310,7 +310,7 @@ export function ContentEditor({
   }).data
   const publisherName = useQuery({
     ...accountNameQuery(entry?.firstPublishedBy ?? ''),
-    enabled: Boolean(entry?.firstPublishedBy),
+    enabled: typeof entry?.firstPublishedBy === 'string',
   }).data
 
   const sharedImage = roles.image ? String(draft.fields[roles.image] ?? '') : ''

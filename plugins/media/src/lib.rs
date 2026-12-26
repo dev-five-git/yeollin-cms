@@ -8,7 +8,7 @@ mod widgets;
 use serde::{de, Deserialize, Deserializer, Serialize};
 use vespera::Schema;
 
-use yeollin_plugin::format::MediaKind;
+use yeollin_plugin::{format::MediaKind, AccountPlace};
 
 pub(crate) const PLUGIN_NAME: &str = "media";
 const DEFAULT_IMAGE_MEGABYTES: u32 = 5;
@@ -119,6 +119,7 @@ yeollin_plugin::yeollin_plugin! {
     request_body_limit: REQUEST_BODY_BYTES,
     widgets: [widgets::usage()],
     trash: [trash::kind()],
+    accounts: [AccountPlace::column(models::asset::Column::UploadedBy)],
 }
 
 #[cfg(test)]

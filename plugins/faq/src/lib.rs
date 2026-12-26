@@ -10,7 +10,7 @@ pub mod routes;
 mod trash;
 
 use sea_orm::DatabaseConnection;
-use yeollin_plugin::NameTable;
+use yeollin_plugin::{AccountPlace, NameTable};
 
 pub(crate) const PLUGIN_NAME: &str = "faq";
 
@@ -26,6 +26,7 @@ yeollin_plugin::yeollin_plugin! {
     on_init: initialize,
     trash: [trash::questions()],
     names: [NameTable::of::<question_categories::Entity>()],
+    accounts: [AccountPlace::column(questions::Column::OptionsEditedBy)],
 }
 
 async fn initialize(db: DatabaseConnection) -> anyhow::Result<()> {

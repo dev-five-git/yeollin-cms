@@ -11,7 +11,7 @@ mod trash;
 mod visibility;
 
 use sea_orm::DatabaseConnection;
-use yeollin_plugin::PluginJob;
+use yeollin_plugin::{AccountPlace, PluginJob};
 
 pub(crate) const PLUGIN_NAME: &str = "popups";
 
@@ -28,6 +28,10 @@ yeollin_plugin::yeollin_plugin! {
     on_init: initialize,
     trash: [trash::popups()],
     jobs: [PluginJob::new("visibility", visibility::PAUSE, visibility::watch)],
+    accounts: [
+        AccountPlace::column(popups::Column::StoppedBy),
+        AccountPlace::column(popups::Column::OptionsEditedBy),
+    ],
 }
 
 async fn initialize(db: DatabaseConnection) -> anyhow::Result<()> {
