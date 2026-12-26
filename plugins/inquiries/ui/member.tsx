@@ -1,12 +1,16 @@
 'use client'
 
 import { Box, Flex } from '@devup-ui/react'
+import { ArrowCounterClockwiseIcon } from '@phosphor-icons/react/dist/ssr/ArrowCounterClockwise'
+import { WifiSlashIcon } from '@phosphor-icons/react/dist/ssr/WifiSlash'
 import { useQuery } from '@tanstack/react-query'
 
 import { Badge } from '@/components/common/Badge'
 import { Button } from '@/components/common/Button'
 import { Card } from '@/components/common/Card'
 import { HistoryTable } from '@/components/common/HistoryTable'
+import { listText } from '@/components/list/list-text'
+import { ListMessage } from '@/components/list/ListMessage'
 import { timeAt } from '@/lib/days'
 import { useVisit } from '@/lib/leave'
 import { useLocale } from '@/lib/locale'
@@ -26,13 +30,34 @@ const SHOWN = 3
 
 /** What a member has asked lately. Figma: 292:170798 and 292:170896. */
 const MemberCard: PluginMember['Card'] = ({ memberId }) => {
-  const text = inquiriesText(useLocale())
+  const locale = useLocale()
+  const text = inquiriesText(locale)
   const visit = useVisit()
   const timeZone = useQuery(siteQuery).data?.timeZone ?? 'Asia/Seoul'
-  const { data } = useQuery({
+  const { data, error, refetch } = useQuery({
     ...inquiriesQuery({ ...NO_CONDITIONS, memberId }, 1, SHOWN),
     placeholderData: undefined,
   })
+  // Without the card it would look as if this member has never asked.
+  if (error && !data) {
+    return (
+      <Card title={text.title}>
+        <ListMessage
+          failed
+          icon={<WifiSlashIcon size={24} />}
+          title={text.failed}
+        >
+          <Button
+            icon={<ArrowCounterClockwiseIcon aria-hidden="true" size={20} />}
+            onClick={() => void refetch()}
+            variant="secondary"
+          >
+            {listText(locale).retry}
+          </Button>
+        </ListMessage>
+      </Card>
+    )
+  }
   if (!data?.total) return null
   const { columns } = text
   return (

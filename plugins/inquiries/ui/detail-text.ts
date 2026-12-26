@@ -116,7 +116,7 @@ const TEXT = {
     },
     member: {
       label: 'Member',
-      nameless: 'No name',
+      nameless: 'Member without a name',
       none: 'No member',
       open: 'Open member',
     },
@@ -245,7 +245,7 @@ const TEXT = {
     },
     member: {
       label: '회원',
-      nameless: '이름 없음',
+      nameless: '이름 없는 회원',
       none: '회원 아님',
       open: '회원 보기',
     },

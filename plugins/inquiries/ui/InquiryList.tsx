@@ -193,25 +193,13 @@ export function InquiryList({
               ],
               value: assignee,
             },
-            // From the page about a member, and only to look at everyone again.
-            ...(member
-              ? [
-                  {
-                    id: 'member',
-                    label: text.member,
-                    options: [
-                      { label: text.everyMember, value: '' },
-                      {
-                        label: text.ofMember(data?.member?.name),
-                        value: member,
-                      },
-                    ],
-                    value: member,
-                  },
-                ]
-              : []),
           ]}
           onChange={filter}
+          only={
+            member
+              ? { id: 'member', label: text.ofMember(data?.member?.name) }
+              : undefined
+          }
           onSearch={look}
           placeholder={text.search}
           search={search}
