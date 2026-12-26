@@ -14,8 +14,8 @@ export interface RadioGroupProps<T extends string> {
   onChange: (value: T) => void
   options: { label: string; value: T }[]
   value: T
-  /** One below the other. */
-  vertical?: boolean
+  /** One below the other, or only on phones. */
+  vertical?: 'phone' | boolean
 }
 
 /** Native radios in the design's shape. Figma: Radio (10:4033). */
@@ -34,12 +34,15 @@ export function RadioGroup<T extends string>({
     <Flex
       aria-describedby={describedBy}
       aria-label={label}
-      flexDirection={vertical ? 'column' : 'row'}
+      flexDirection={[
+        vertical ? 'column' : 'row',
+        vertical === true ? 'column' : 'row',
+      ]}
       flexWrap="wrap"
       gap={[
         // Fingers need 44px for each, one below the other.
         vertical ? '20px' : (gap ?? '24px'),
-        gap ?? (vertical ? '12px' : '24px'),
+        gap ?? (vertical === true ? '12px' : '24px'),
       ]}
       role="radiogroup"
     >

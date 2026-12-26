@@ -367,7 +367,7 @@ async fn a_server_leaves_the_database_of_a_newer_version_alone() {
     site.run("INSERT INTO auth_vespertide_version (version) VALUES (99)").await;
     let after = site.back_up().await;
     let refused = site.command(&[]).await.unwrap_err();
-    for told in ["is at 99 instead of", "Put the newer one back", "backup restore <ID> --yes"] {
+    for told in ["is at 99 instead of", "Put the newer one back", "`backup restore <ID>`"] {
         assert!(refused.contains(told), "{told}: {refused}");
     }
     let listed = site.command(&["backup", "list"]).await.unwrap();

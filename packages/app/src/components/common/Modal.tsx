@@ -340,11 +340,13 @@ export function ModalForm({
 export function ModalActions({ children }: { children: ReactNode }) {
   return (
     <Flex
+      flexWrap="wrap"
       gap="12px"
       justifyContent="flex-end"
       pos="relative"
       selectors={{
-        '& > button': { flex: ['1', '0 0 auto'] },
+        // Below each other where they do not fit side by side.
+        '& > button': { flex: ['1 1 48px', '0 0 auto'] },
         // Not every device shows a scroll bar.
         [`[${BODY}=more] ~ &::before`]: {
           bg: '$borderLight',
