@@ -43,7 +43,20 @@ export function DayField({
     >
       <DatePicker
         aria-label={label}
-        classNames={{ field: css({ h: ['48px', '40px'] }) }}
+        classNames={{
+          field: css({
+            h: ['48px', '40px'],
+            selectors: {
+              '& > button': { pos: 'relative' },
+              // Fingers need more room than the 16px that show.
+              '& > button::before': {
+                content: '""',
+                inset: '-14px',
+                pos: 'absolute',
+              },
+            },
+          }),
+        }}
         colors={{
           icon: 'var(--caption)',
           inputBackground: 'var(--innerBg)',

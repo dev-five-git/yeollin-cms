@@ -3,7 +3,7 @@
 import { Toggle } from '@devup-ui/components'
 import { css, Flex, Text } from '@devup-ui/react'
 
-/** Turns something on or off. Figma: Toggle (10:4060), disabled 260:68872. */
+/** Turns something on or off. Figma: Toggle (10:4069), disabled 260:68872. */
 export function Switch({
   checked,
   children,

@@ -109,7 +109,7 @@ const TEXT = {
         'To go back to a downloaded backup, use the command on the server.',
       size: 'Size (database + files)',
       title: 'Backups',
-      total: (count: number) => `${count} total`,
+      total: (count: number) => `${count.toLocaleString()} total`,
     },
     make: {
       done: 'The backup has been made.',
@@ -380,7 +380,7 @@ const TEXT = {
       restored: '내려받은 백업은 서버에서 명령으로 복원합니다.',
       size: '크기 (DB + 올린 파일)',
       title: '백업 목록',
-      total: (count: number) => `총 ${count}개`,
+      total: (count: number) => `총 ${count.toLocaleString()}개`,
     },
     make: {
       done: '백업했습니다.',

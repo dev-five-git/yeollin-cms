@@ -24,6 +24,7 @@ import { listText } from '@/components/list/list-text'
 import { ListMessage } from '@/components/list/ListMessage'
 import { ListTools } from '@/components/list/ListTools'
 import { useLocale } from '@/lib/locale'
+import { pressTitle } from '@/lib/press-title'
 import { showToast } from '@/lib/toast'
 
 import {
@@ -413,7 +414,9 @@ export function FormList({
                   bg="$containerBackground"
                   border="solid 1px $borderLight"
                   borderRadius="12px"
+                  cursor="pointer"
                   gap="12px"
+                  onClick={pressTitle}
                   p="16px"
                 >
                   <VStack flex="1" gap="6px" minW="0">

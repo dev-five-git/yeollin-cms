@@ -63,7 +63,7 @@ const TEXT = {
     size: 'Size',
     title: 'Media',
     total: (count: number, size: string) =>
-      `${count} ${count === 1 ? 'file' : 'files'}${size && ` · ${size}`}`,
+      `${count.toLocaleString()} ${count === 1 ? 'file' : 'files'}${size && ` · ${size}`}`,
     untitled: '(No title)',
     upload: 'Upload files',
     uploaded: (count: number) =>
@@ -141,7 +141,7 @@ const TEXT = {
     size: '크기',
     title: '미디어',
     total: (count: number, size: string) =>
-      `총 ${count}개${size && ` · ${size}`}`,
+      `총 ${count.toLocaleString()}개${size && ` · ${size}`}`,
     untitled: '(제목 없음)',
     upload: '파일 올리기',
     uploaded: (count: number) => `파일 ${count}개를 올렸습니다.`,

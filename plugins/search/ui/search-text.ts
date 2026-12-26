@@ -8,7 +8,7 @@ const TEXT = {
     checkWordsAndFilters: (languages: boolean) =>
       `Check the spacing and the spelling, or set the ${languages ? 'status and language filters' : 'status filter'} to all.`,
     found: (q: string, count: number) =>
-      `${count} ${count === 1 ? 'result' : 'results'} for ‘${q}’`,
+      `${count.toLocaleString()} ${count === 1 ? 'result' : 'results'} for ‘${q}’`,
     language: 'Language',
     moreLetters: 'Enter at least two letters',
     noContent: 'There is no content to search',
@@ -26,7 +26,8 @@ const TEXT = {
     checkWords: '띄어쓰기와 철자를 확인해 보세요.',
     checkWordsAndFilters: (languages: boolean) =>
       `띄어쓰기와 철자를 확인하거나, ${languages ? '상태·언어' : '상태'} 필터를 '전체'로 바꿔 보세요.`,
-    found: (q: string, count: number) => `‘${q}’ 검색 결과 ${count}건`,
+    found: (q: string, count: number) =>
+      `‘${q}’ 검색 결과 ${count.toLocaleString()}건`,
     language: '언어',
     moreLetters: '두 글자 이상 입력하세요',
     noContent: '찾을 콘텐츠가 없습니다',

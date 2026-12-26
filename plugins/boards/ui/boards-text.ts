@@ -39,7 +39,7 @@ const en = {
     countOf: (count: number) =>
       `${count} ${count === 1 ? 'category' : 'categories'}`,
     deleteText: (count: number) =>
-      `${count} ${count === 1 ? 'post' : 'posts'} with this category will stay and have no category. It takes effect once you save.`,
+      `${count.toLocaleString()} ${count === 1 ? 'post' : 'posts'} with this category will stay and have no category. It takes effect once you save.`,
     deleteTitle: 'Delete this category?',
     down: 'Move down',
     fallback: (language: string) =>
@@ -53,7 +53,8 @@ const en = {
     placeholder: 'Such as Recruitment',
     postCount: (count: number) => `${count}`,
     posts: 'Posts',
-    postsIn: (count: number) => `${count} ${count === 1 ? 'post' : 'posts'}`,
+    postsIn: (count: number) =>
+      `${count.toLocaleString()} ${count === 1 ? 'post' : 'posts'}`,
     taken: 'There is a category with this name.',
     title: 'Category',
     up: 'Move up',
@@ -96,7 +97,7 @@ const en = {
   menuOf: (name: string) => `${name}: actions`,
   postList: 'Posts',
   postsOf: (name: string, count: number) =>
-    `${name}: ${count} ${count === 1 ? 'post' : 'posts'}`,
+    `${name}: ${count.toLocaleString()} ${count === 1 ? 'post' : 'posts'}`,
   moveFailed: 'Could not save. Try again.',
   name: {
     label: 'Name of the board',
@@ -136,7 +137,7 @@ const en = {
   },
   states: { complete: 'Complete', missing: 'Missing' },
   title: 'Board settings',
-  total: (count: number) => `${count} in total`,
+  total: (count: number) => `${count.toLocaleString()} in total`,
   visibility: { all: 'All', label: 'Visibility' },
   writing: {
     approval: 'Approval',
@@ -203,7 +204,7 @@ const ko: BoardsText = {
     count: (count) => `${count}개`,
     countOf: (count) => `분류 ${count}개`,
     deleteText: (count) =>
-      `이 분류를 쓰는 글 ${count}건은 지워지지 않고 '분류 없음'이 됩니다. [저장]을 눌러야 반영됩니다.`,
+      `이 분류를 쓰는 글 ${count.toLocaleString()}건은 지워지지 않고 '분류 없음'이 됩니다. [저장]을 눌러야 반영됩니다.`,
     deleteTitle: '분류를 삭제할까요?',
     down: '아래로',
     fallback: (language) => `비우면 ${language} 이름을 보냅니다.`,
@@ -216,7 +217,7 @@ const ko: BoardsText = {
     placeholder: '예: Recruitment',
     postCount: (count) => `${count}건`,
     posts: '글 수',
-    postsIn: (count) => `글 ${count}건`,
+    postsIn: (count) => `글 ${count.toLocaleString()}건`,
     taken: '이미 있는 분류입니다.',
     title: '분류',
     up: '위로',
@@ -258,7 +259,7 @@ const ko: BoardsText = {
   },
   menuOf: (name) => `${name} 작업`,
   postList: '글 목록',
-  postsOf: (name, count) => `${name} 글 ${count}건`,
+  postsOf: (name, count) => `${name} 글 ${count.toLocaleString()}건`,
   moveFailed: '저장하지 못했습니다. 다시 시도해 주세요.',
   name: {
     label: '게시판 이름',
@@ -298,7 +299,7 @@ const ko: BoardsText = {
   },
   states: { complete: '완료', missing: '미작성' },
   title: '게시판 설정',
-  total: (count) => `총 ${count}개`,
+  total: (count) => `총 ${count.toLocaleString()}개`,
   visibility: { all: '공개 전체', label: '공개' },
   writing: {
     approval: '승인 절차',

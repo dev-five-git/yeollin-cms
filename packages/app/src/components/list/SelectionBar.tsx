@@ -9,7 +9,7 @@ import { useLocale } from '@/lib/locale'
 
 import { listText } from './list-text'
 
-/** What to do with the selected rows, at the bottom of the screen. */
+/** What to do with the selected rows, at the bottom of the screen. Figma: 10:9131. */
 export function SelectionBar({
   children,
   count,

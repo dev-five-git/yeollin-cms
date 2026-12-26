@@ -28,7 +28,7 @@ const koOf = (noun: string) => ({
   sourceNote: (time: string) =>
     `${time}에 바뀐 내용에 맞춰 고치고 저장하세요. 고칠 것이 없으면 그대로 저장하면 됩니다.`,
   title: noun,
-  total: (count: number) => `총 ${count}개`,
+  total: (count: number) => `총 ${count.toLocaleString()}개`,
   translation: {
     complete: '번역 완료',
     help: '체크한 번역만 사이트에 나갑니다. 저장하면 적용됩니다.',
@@ -64,7 +64,7 @@ const enOf = (noun: string): ReturnType<typeof koOf> => ({
   sourceNote: (time) =>
     `Match it to the change made at ${time} and save. If there is nothing to change, just save.`,
   title: `${noun[0].toUpperCase()}${noun.slice(1)}s`,
-  total: (count) => `${count} in all`,
+  total: (count) => `${count.toLocaleString()} in all`,
   translation: {
     complete: 'Translation complete',
     help: 'Only checked translations are on the site. It applies once you save.',

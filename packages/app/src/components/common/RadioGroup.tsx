@@ -41,11 +41,22 @@ export function RadioGroup<T extends string>({
       {options.map((option) => (
         <Flex
           key={option.value}
+          // Fingers need more room than the 24px that show.
+          _before={{
+            content: '""',
+            display: ['block', 'none'],
+            inset: '-10px -4px',
+            pos: 'absolute',
+            // Behind the radio, which takes its own presses.
+            zIndex: '-1',
+          }}
           alignItems="center"
           as="label"
           cursor={disabled ? 'not-allowed' : 'pointer'}
           gap="8px"
+          isolation="isolate"
           minH="24px"
+          pos="relative"
         >
           <RadioButton
             checked={option.value === value}

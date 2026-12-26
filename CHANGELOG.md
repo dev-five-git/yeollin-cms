@@ -221,6 +221,8 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Fixed
 
+- On phones a press anywhere on a card of a list opens it, not only one on its title. Checkboxes, switches, and buttons on the card do what they did. Radio buttons, *Select all*, and the buttons that show a password, open a calendar, or close a message have more room for fingers.
+- Totals have separators, such as 12,840, in every list. Only members and inquiries had them.
 - The two buttons for two-step verification fill the card on phones, below each other where they do not fit side by side. In English they went off the edge of narrow phones.
 - Nobody is taken for someone else whose username they got. Years after an account is deleted its username is free again, but content, the trash, files, notes about members, and more still had it, and showed the name of the new person. They say "Deleted account" from then on.
 - **A plugin whose page would never open fails the build**, and the message says why. One with the name `health` built and started, but its page answered with the state of the server. The same goes for `api`, `static`, whose pages were served without asking for a sign-in, and the pages that every admin has, such as `/setup`. `yeollin init` refuses these names.

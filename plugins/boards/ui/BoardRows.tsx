@@ -17,6 +17,7 @@ import { Skeleton } from '@/components/common/Skeleton'
 import { Switch } from '@/components/common/Switch'
 import { OrderButtons } from '@/components/list/OrderButtons'
 import { cell, head, oneLine } from '@/components/list/table'
+import { pressTitle } from '@/lib/press-title'
 
 import type { Board } from './api'
 import type { BoardsText } from './boards-text'
@@ -134,6 +135,14 @@ export function BoardRows({
         _hover: { textDecoration: 'underline' },
         borderRadius: '4px',
         color: 'inherit',
+        // Fingers need more room than one line of text.
+        _before: {
+          content: '""',
+          display: ['block', 'none'],
+          inset: '-15px -8px',
+          pos: 'absolute',
+        },
+        pos: 'relative',
         textDecoration: 'none',
       })}
       href={postsAddress(board.slug)}
@@ -301,7 +310,9 @@ export function BoardRows({
             bg="$containerBackground"
             border="solid 1px $borderLight"
             borderRadius="12px"
+            cursor="pointer"
             gap="12px"
+            onClick={pressTitle}
             p="16px"
           >
             <VStack flex="1" gap="6px" minW="0">

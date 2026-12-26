@@ -103,7 +103,7 @@ const TEXT = {
       },
     },
     title: 'Administrators',
-    total: (count: number) => `${count} total`,
+    total: (count: number) => `${count.toLocaleString()} total`,
     twoStep: {
       off: 'Off',
       on: 'On',
@@ -210,7 +210,7 @@ const TEXT = {
       },
     },
     title: '관리자 계정',
-    total: (count: number) => `총 ${count}개`,
+    total: (count: number) => `총 ${count.toLocaleString()}개`,
     twoStep: {
       off: '사용 안 함',
       on: '사용',

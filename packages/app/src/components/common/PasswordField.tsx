@@ -29,6 +29,8 @@ export function PasswordField({
       disabled={disabled}
       trailing={
         <Button
+          // Fingers need more room than the 24px that show.
+          _before={{ content: '""', inset: '-10px', pos: 'absolute' }}
           _disabled={{ cursor: 'not-allowed' }}
           _focusVisible={{
             boxShadow: '0 0 0 2px $primary',
@@ -50,6 +52,7 @@ export function PasswordField({
           mr="-2px"
           onClick={() => setVisible((current) => !current)}
           p="0"
+          pos="relative"
           type="button"
         >
           <Icon aria-hidden="true" size={20} />

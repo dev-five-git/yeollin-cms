@@ -21,7 +21,7 @@ const TEXT = {
     select: (title: string) => `Select ${title}`,
     selectAll: 'Select all',
     selected: (count: number) => `${count} selected`,
-    total: (count: number) => `${count} total`,
+    total: (count: number) => `${count.toLocaleString()} total`,
   },
   ko: {
     apply: '적용',
@@ -42,7 +42,7 @@ const TEXT = {
     select: (title: string) => `${title} 선택`,
     selectAll: '전체 선택',
     selected: (count: number) => `${count}건 선택`,
-    total: (count: number) => `총 ${count}건`,
+    total: (count: number) => `총 ${count.toLocaleString()}건`,
   },
 }
 

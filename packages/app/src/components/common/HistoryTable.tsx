@@ -1,8 +1,9 @@
 import { Box, css, Text, VStack } from '@devup-ui/react'
 import Link from 'next/link'
-import type { MouseEvent, ReactNode } from 'react'
+import type { ReactNode } from 'react'
 
 import { WholeDays } from '@/components/common/WholeDays'
+import { pressTitle } from '@/lib/press-title'
 
 export interface HistoryRow {
   badge: ReactNode
@@ -13,12 +14,6 @@ export interface HistoryRow {
   /** In the order of the columns, with the badge in its place. */
   cells: ReactNode[]
   title: string
-}
-
-/** A press beside the link counts as well, and asks first if there are edits. */
-const follow = (event: MouseEvent<HTMLElement>) => {
-  if ((event.target as Element).closest('a,button')) return
-  event.currentTarget.querySelector('a')?.click()
 }
 
 const linked = (href: string | undefined, children: ReactNode) =>
@@ -103,7 +98,7 @@ export function HistoryTable({
                 as="tr"
                 cursor={href ? 'pointer' : 'auto'}
                 h="48px"
-                onClick={href ? follow : undefined}
+                onClick={href ? pressTitle : undefined}
               >
                 {cells.map((cell, index) => (
                   <Box
@@ -143,7 +138,7 @@ export function HistoryTable({
             borderRadius="12px"
             cursor={href ? 'pointer' : 'auto'}
             gap="6px"
-            onClick={href ? follow : undefined}
+            onClick={href ? pressTitle : undefined}
             p="16px"
           >
             <Text

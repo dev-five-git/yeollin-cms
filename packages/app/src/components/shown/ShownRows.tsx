@@ -20,6 +20,7 @@ import { contentText } from '@/components/content/list-words'
 import { OrderButtons } from '@/components/list/OrderButtons'
 import { cell, head, oneLine } from '@/components/list/table'
 import { useLocale } from '@/lib/locale'
+import { pressTitle } from '@/lib/press-title'
 
 import { canShowAgain, SHOWING_TONES, type ShownItem } from './shown'
 import type { ShownText } from './shown-text'
@@ -291,7 +292,9 @@ export function ShownRows<Item extends ShownItem>({
             bg="$containerBackground"
             border="solid 1px $borderLight"
             borderRadius="12px"
+            cursor="pointer"
             gap="12px"
+            onClick={pressTitle}
             p="16px"
           >
             <VStack flex="1" gap="6px" minW="0">
