@@ -328,6 +328,12 @@ pub async fn read_backup_room(
     Ok(Json(BackupRoomResponse { frees }))
 }
 
+/// The backup that something was done to
+#[derive(Debug, Serialize, Schema)]
+pub struct BackupChosen {
+    pub id: String,
+}
+
 /// Delete a backup. Nobody can go back to it anymore.
 #[vespera::route(delete, path = "/{id}", tags = ["backup"])]
 pub async fn delete_backup(
@@ -335,12 +341,13 @@ pub async fn delete_backup(
     Extension(site): Extension<SiteBackups>,
     Extension(current): Extension<CurrentUser>,
     Path(id): Path<String>,
-) -> Result<(), PluginError> {
+) -> Result<Json<BackupChosen>, PluginError> {
     current.require_role("admin")?;
     let own = &site.backups;
     let _working = own.begin(BackupWork::Deleting).ok_or_else(busy)?;
     let backup = own.find(&id).await.map_err(refuse)?;
     own.delete(&id).await.map_err(refuse)?;
     let made_at = backup.made_at.to_rfc3339();
-    note(&events, &BackupDeleted { actor: current.sub, made_at }).await
+    note(&events, &BackupDeleted { actor: current.sub, made_at }).await?;
+    Ok(Json(BackupChosen { id }))
 }

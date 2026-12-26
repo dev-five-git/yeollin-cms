@@ -1,8 +1,8 @@
 //! Plugin metadata definitions
 
 use crate::{
-    AfterRestore, ClientIp, FrontendAssets, KeyNote, MailTemplate, NameTable, PluginJob, ShortcutSource, MailCarrier, TrashKind, DisposalKind, VisitorBook,
-    Widget, WidgetText,
+    AfterRestore, ClientIp, FrontendAssets, RestoreNote, MailTemplate, NameTable, PluginJob, ShortcutSource, MailCarrier, TrashKind, DisposalKind, VisitorBook,
+    Widget,
 };
 use axum::Router;
 use sea_orm::DatabaseConnection;
@@ -250,9 +250,9 @@ pub struct PluginMetadata {
     /// What it does after someone went back to a backup.
     pub after_restore: Option<AfterRestore>,
     /// What stays erased then, such as "deleted form responses".
-    pub stays_erased: Option<WidgetText>,
+    pub stays_erased: Option<RestoreNote>,
     /// What stops working if someone brings a backup to a server with another signing key.
-    pub needs_key: Option<KeyNote>,
+    pub needs_key: Option<RestoreNote>,
     /// Of the plugin that knows who has signed in on the site.
     pub knows_visitors: Option<VisitorBook>,
     /// Whether people can bring deleted things back with this plugin.
@@ -360,8 +360,8 @@ pub struct PluginMetadataBuilder {
     mail_templates: Vec<MailTemplate>,
     takes_mail: Option<MailCarrier>,
     after_restore: Option<AfterRestore>,
-    stays_erased: Option<WidgetText>,
-    needs_key: Option<KeyNote>,
+    stays_erased: Option<RestoreNote>,
+    needs_key: Option<RestoreNote>,
     knows_visitors: Option<VisitorBook>,
     restores_trash: bool,
     chooses_periods: bool,
@@ -594,13 +594,13 @@ impl PluginMetadataBuilder {
     }
 
     /// What stays erased then, as part of a sentence
-    pub fn stays_erased(mut self, what: WidgetText) -> Self {
+    pub fn stays_erased(mut self, what: RestoreNote) -> Self {
         self.stays_erased = Some(what);
         self
     }
 
     /// What stops working on a server with another signing key
-    pub fn needs_key(mut self, note: KeyNote) -> Self {
+    pub fn needs_key(mut self, note: RestoreNote) -> Self {
         self.needs_key = Some(note);
         self
     }

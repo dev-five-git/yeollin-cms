@@ -27,6 +27,10 @@ import { NewPasswordForm } from './NewPasswordForm'
 import { RequiredTwoStep } from './RequiredTwoStep'
 import { TwoStepForm } from './TwoStepForm'
 
+/** Why someone has to sign in again. */
+const REASONS = ['expired', 'restored', 'restoring'] as const
+type Reason = (typeof REASONS)[number]
+
 const TEXT = {
   en: {
     addressRefused: {
@@ -49,6 +53,17 @@ const TEXT = {
         tone: 'error',
       },
       invalid: { title: 'Incorrect username or password', tone: 'error' },
+      restored: {
+        description: 'Sign in with the username and password of that time.',
+        title: 'The site has gone back to the backup',
+        tone: 'success',
+      },
+      restoring: {
+        description:
+          'The site is going back to a backup. Sign in again once that is done.',
+        title: 'The admin is under maintenance',
+        tone: 'warning',
+      },
       temporaryExpired: {
         description: 'Ask another administrator for a new one.',
         title: 'The temporary password has expired',
@@ -80,6 +95,16 @@ const TEXT = {
         tone: 'error',
       },
       invalid: { title: '아이디 또는 비밀번호가 맞지 않습니다', tone: 'error' },
+      restored: {
+        description: '백업할 때의 아이디와 비밀번호로 로그인하세요.',
+        title: '백업으로 복원했습니다',
+        tone: 'success',
+      },
+      restoring: {
+        description: '백업을 복원하고 있습니다. 끝나면 다시 로그인하세요.',
+        title: 'Admin은 점검 상태입니다',
+        tone: 'warning',
+      },
       temporaryExpired: {
         description: '다른 관리자에게 새로 받으세요.',
         title: '임시 비밀번호의 기한이 지났습니다',
@@ -96,7 +121,7 @@ const TEXT = {
     addressRefused: { description: string; title: string }
     locked: (lock: Lock) => { description: string; title: string }
     notices: Record<
-      'expired' | 'failed' | 'invalid' | 'temporaryExpired',
+      Reason | 'failed' | 'invalid' | 'temporaryExpired',
       AlertProps
     >
     password: string
@@ -108,7 +133,7 @@ const TEXT = {
 type Outcome =
   | Extract<SignInResult, { status: 'addressRefused' }>
   | { lock: Lock; status: 'locked' }
-  | { status: 'failed' | 'invalid' | 'temporaryExpired' }
+  | { status: 'failed' | 'invalid' | 'restoring' | 'temporaryExpired' }
 
 type Step = { credentials: Credentials } & (
   | { enrollment: Enrollment; name: 'setup' }
@@ -119,12 +144,12 @@ type Step = { credentials: Credentials } & (
 
 /** Why this page opened, if it was not to sign in for the first time. */
 interface Arrival {
-  expired: boolean
+  reason?: Reason
   /** Address that may not use the admin. Empty if it is not known. */
   refusedAddress?: string
 }
 
-const FIRST_TIME: Arrival = { expired: false }
+const FIRST_TIME: Arrival = {}
 let arrival: Arrival | undefined
 
 /** Read once, because the address bar forgets a refused address. */
@@ -134,7 +159,7 @@ function readArrival(): Arrival {
     const reason = query.get('reason')
     const address = query.get('address') ?? ''
     arrival = {
-      expired: reason === 'expired',
+      reason: REASONS.find((known) => known === reason),
       refusedAddress:
         reason === 'address'
           ? // Anyone can write a link, so show nothing but an address.
@@ -170,7 +195,7 @@ export function SignInForm() {
   const router = useRouter()
   // A fresh install has nobody to sign in as.
   const setupRequired = useQuery(setupQuery).data
-  const { expired, refusedAddress } = useSyncExternalStore(
+  const { reason, refusedAddress } = useSyncExternalStore(
     subscribe,
     readArrival,
     readArrivalOnServer,
@@ -206,8 +231,8 @@ export function SignInForm() {
     outcome?.status === 'locked' || outcome?.status === 'addressRefused'
   const notice = outcome
     ? noticeOf(outcome, locale)
-    : expired && !pending
-      ? text.notices.expired
+    : reason && !pending
+      ? text.notices[reason]
       : null
 
   const enter = () => {
@@ -261,6 +286,7 @@ export function SignInForm() {
     } else if (
       answer.status === 'addressRefused' ||
       answer.status === 'invalid' ||
+      answer.status === 'restoring' ||
       answer.status === 'temporaryExpired'
     ) {
       setResult(answer)

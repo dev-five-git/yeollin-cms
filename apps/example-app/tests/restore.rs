@@ -335,7 +335,7 @@ async fn an_administrator_goes_back_to_a_backup() {
     assert_eq!(outlook["missingPlugins"], json!([]));
     let erased: Vec<_> =
         outlook["staysErased"].as_array().unwrap().iter().map(|own| &own["ko"]).collect();
-    assert_eq!(erased, ["지운 폼 응답", "지운 1:1 문의", "탈퇴하거나 파기한 회원"]);
+    assert_eq!(erased, ["탈퇴하거나 파기한 회원", "지운 폼 응답", "지운 1:1 문의"]);
 
     let process = site.server.as_ref().unwrap().0.id();
     site.done("POST", &format!("/api/backup/restores/{id}"), &token, Value::Null).await;

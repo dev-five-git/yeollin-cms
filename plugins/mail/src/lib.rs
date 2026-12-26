@@ -15,7 +15,7 @@ mod widgets;
 mod words;
 
 use sea_orm::DatabaseConnection;
-use yeollin_plugin::{AccountPlace, KeyNote, MailCarrier, PluginJob};
+use yeollin_plugin::{AccountPlace, MailCarrier, PluginJob, RestoreNote};
 
 pub(crate) const PLUGIN_NAME: &str = "mail";
 
@@ -36,7 +36,7 @@ yeollin_plugin::yeollin_plugin! {
     },
     jobs: [PluginJob::new("waiting mails", deliver::PAUSE, deliver::run)],
     after_restore: message::after_restore,
-    needs_key: KeyNote::new(
+    needs_key: RestoreNote::new(
         20,
         "Mails stop. Enter the password of the mail server again.",
         "메일이 멈춥니다. 메일 비밀번호를 다시 넣으면 됩니다.",

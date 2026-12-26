@@ -1,0 +1,111 @@
+import { queryOptions } from '@tanstack/react-query'
+
+import { requestTo } from '@/components/entry/request'
+import type { Locale } from '@/lib/locale'
+
+type Words = Record<Locale, string>
+
+export interface BackupSettings {
+  /** Every night at four. */
+  automatic: boolean
+  /** How many automatic ones stay. */
+  keep: number
+}
+
+/** Without a larger choice, as nothing stays for more than 30 days. */
+export const COUNTS = [7, 14, 30]
+
+/** A disk that is too small. In bytes. */
+export interface RoomNeeded {
+  /** Another one that only has the backups, or the one that the site works on. */
+  disk: 'backups' | 'site'
+  free: number
+  /** By deleting all but the latest. Nothing if there is only one, or if that is no use. */
+  frees: number | null
+  needed: number
+}
+
+export interface Backup {
+  /** Nothing if it waits for a newer one that works. */
+  goesOn: string | null
+  id: string
+  isDamaged: boolean
+  kind: 'automatic' | 'beforeRestore' | 'manual'
+  madeAt: string
+  size: number
+}
+
+export interface BackupState {
+  backups: Backup[]
+  /** Whether the server can start again by itself. */
+  canRestore: boolean
+  /** Automatic ones since the last that worked. */
+  failed: {
+    count: number
+    reason: 'folderMissing' | 'folderOfAnother' | 'noRoom' | 'other'
+    /** Nothing if there is enough by now. */
+    room: null | RoomNeeded
+  } | null
+  /** Why the site still has what it had. */
+  failedRestore: 'reading' | 'starting' | null
+  folder: {
+    /** Whether it is on another disk than the site. */
+    isApart: boolean
+    path: string
+    state: 'missing' | 'ofAnother' | 'ready'
+  }
+  lastSuccessAt: null | string
+  settings: BackupSettings
+  work: 'making' | 'restoring' | null
+}
+
+/** What going back to a backup means. */
+export interface RestoreOutlook {
+  missingPlugins: { personalData: boolean; title: Words }[]
+  /** The secrets in it cannot be read here. */
+  otherKey: boolean
+  room: null | RoomNeeded
+  state: 'checking' | 'damaged' | 'newer' | 'noRoom' | 'ready'
+  /** What does not come back. */
+  staysErased: Words[]
+  /** What stops working with another key. */
+  withoutKey: Words[]
+}
+
+/** Why everyone's data leaves the server. The server knows the same ones. */
+export type DownloadReason = 'keep' | 'move' | 'other'
+
+export const request = requestTo('/api/backup')
+
+const WHILE_WORKING = 2000
+
+export const backupsQuery = queryOptions({
+  queryFn: () => request<BackupState>('/'),
+  queryKey: ['backup'],
+  // The server goes on with it by itself.
+  refetchInterval: ({ state }) => (state.data?.work ? WHILE_WORKING : false),
+  staleTime: 0,
+})
+
+/** What becomes free without it. */
+export const roomQuery = (id: string) =>
+  queryOptions({
+    queryFn: () => request<{ frees: number }>(`/${id}/room`),
+    queryKey: ['backup', 'room', id],
+    staleTime: 0,
+  })
+
+/** The server reads everything, and answers now and then that it is not done. */
+export async function check(
+  id: string,
+  signal: AbortSignal,
+): Promise<RestoreOutlook> {
+  for (;;) {
+    const outlook = await request<RestoreOutlook>(
+      `/restores/${id}/check`,
+      'POST',
+    )
+    signal.throwIfAborted()
+    if (outlook.state !== 'checking') return outlook
+  }
+}

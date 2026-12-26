@@ -33,29 +33,31 @@ impl AfterRestore {
     }
 }
 
-/// What stops working if a backup comes to a server with another signing key, as nobody can
-/// read the secrets in it, and what to do about that.
+/// Something that people should know before they go back to a backup.
 #[derive(Clone, Debug)]
-pub struct KeyNote {
+pub struct RestoreNote {
     order: i32,
     text: WidgetText,
 }
 
-impl KeyNote {
-    /// What visitors notice comes first, with a small `order`.
+impl RestoreNote {
+    /// What is about visitors comes first, with a small `order`.
     pub fn new(order: i32, en: &str, ko: &str) -> Self {
         Self { order, text: WidgetText::new(en, ko) }
     }
 }
 
-/// What people should know before they go back to a backup. Of every plugin.
+/// What every plugin has to say about it.
 #[derive(Clone, Debug, Default)]
 pub struct RestoreNotes(Arc<(Vec<WidgetText>, Vec<WidgetText>)>);
 
 impl RestoreNotes {
-    pub fn new(stays_erased: Vec<WidgetText>, mut keys: Vec<KeyNote>) -> Self {
-        keys.sort_by_key(|note| note.order);
-        Self(Arc::new((stays_erased, keys.into_iter().map(|note| note.text).collect())))
+    pub fn new(stays_erased: Vec<RestoreNote>, without_key: Vec<RestoreNote>) -> Self {
+        let in_order = |mut notes: Vec<RestoreNote>| {
+            notes.sort_by_key(|note| note.order);
+            notes.into_iter().map(|note| note.text).collect()
+        };
+        Self(Arc::new((in_order(stays_erased), in_order(without_key))))
     }
 
     /// What does not come back, such as "deleted form responses".
@@ -74,8 +76,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn what_visitors_notice_comes_first() {
-        let keys = vec![KeyNote::new(20, "Administrators", ""), KeyNote::new(10, "Members", "")];
+    fn what_is_about_visitors_comes_first() {
+        let note = |order, text| RestoreNote::new(order, text, "");
+        let keys = vec![note(20, "Administrators"), note(10, "Members")];
         let notes = RestoreNotes::new(vec![], keys);
         let words: Vec<_> = notes.without_key().iter().map(|text| text.en.as_str()).collect();
         assert_eq!(words, ["Members", "Administrators"]);

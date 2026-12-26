@@ -10,7 +10,7 @@ import { Button } from '@/components/common/Button'
 import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
 import { SelectField } from '@/components/common/SelectField'
 import { TextArea } from '@/components/common/TextArea'
-import { EXPORT_REASONS, type ExportReason } from '@/lib/export-reason'
+import type { ExportReason } from '@/lib/export-reason'
 import { useLocale } from '@/lib/locale'
 
 import { exportText } from './export-text'
@@ -19,7 +19,7 @@ const spin = keyframes({ to: { transform: 'rotate(360deg)' } })
 
 const MAX_DETAIL = 200
 
-interface ExportDialogProps {
+interface ExportDialogProps<Reason extends string> {
   /** How much the list has, such as "문의 1,204건". Nothing until it is known. */
   amount?: string
   /** Why a reason is asked for, if it is not about what someone sent. */
@@ -27,14 +27,18 @@ interface ExportDialogProps {
   onClose: () => void
   /** Makes the file. Refuses if it could not, or if the dialog was closed. */
   onExport: (
-    reason: ExportReason,
+    reason: Reason,
     detail: string,
     signal: AbortSignal,
   ) => Promise<void>
+  /** What people can choose, if it is not why they need what someone sent. */
+  reasons?: Record<Reason, string>
 }
 
 /** Asks why personal data leaves the CMS. Figma: MD-03 (237:58939). */
-export function ExportDialog(props: ExportDialogProps) {
+export function ExportDialog<Reason extends string = ExportReason>(
+  props: ExportDialogProps<Reason>,
+) {
   const { title } = exportText(useLocale())
   return (
     <Modal describedBy="export-note" onClose={props.onClose} title={title}>
@@ -43,8 +47,14 @@ export function ExportDialog(props: ExportDialogProps) {
   )
 }
 
-function ExportForm({ amount, note, onExport }: ExportDialogProps) {
+function ExportForm<Reason extends string>({
+  amount,
+  note,
+  onExport,
+  reasons,
+}: ExportDialogProps<Reason>) {
   const words = exportText(useLocale())
+  const choices: Record<string, string> = reasons ?? words.reasons
   const closeModal = useCloseModal()
   const running = useRef<AbortController>(null)
   // Whoever closes the dialog does not want the file any more.
@@ -53,7 +63,7 @@ function ExportForm({ amount, note, onExport }: ExportDialogProps) {
     running.current?.abort()
     closeModal()
   }
-  const [reason, setReason] = useState<'' | ExportReason>('')
+  const [reason, setReason] = useState<'' | Reason>('')
   const [detail, setDetail] = useState('')
   const [checked, setChecked] = useState(false)
   const [state, setState] = useState<'busy' | 'failed' | 'ready'>('ready')
@@ -102,11 +112,11 @@ function ExportForm({ amount, note, onExport }: ExportDialogProps) {
           error={checked && !reason ? words.reasonMissing : undefined}
           id="export-reason"
           label={words.reason}
-          onChange={(value) => setReason(value as '' | ExportReason)}
+          onChange={(value) => setReason(value as '' | Reason)}
           options={[
             { label: words.unchosen, value: '' },
-            ...EXPORT_REASONS.map((value) => ({
-              label: words.reasons[value],
+            ...Object.entries(choices).map(([value, label]) => ({
+              label,
               value,
             })),
           ]}

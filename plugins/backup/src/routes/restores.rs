@@ -16,7 +16,7 @@ use yeollin_plugin::{
     Authorize, CurrentUser, PluginError, PluginResult, Restart, RestoreNotes, Seal, WidgetText,
 };
 
-use super::{busy, needed, refuse, RoomNeeded};
+use super::{busy, needed, refuse, BackupChosen, RoomNeeded};
 
 /// Proxies give up after a minute, or earlier.
 const ANSWERS_WITHIN: Duration = Duration::from_secs(20);
@@ -157,7 +157,7 @@ pub async fn restore_backup(
     Extension(restart): Extension<Restart>,
     Extension(current): Extension<CurrentUser>,
     Path(id): Path<String>,
-) -> Result<(), PluginError> {
+) -> Result<Json<BackupChosen>, PluginError> {
     current.require_role("admin")?;
     if !Restart::IS_POSSIBLE {
         return Err(PluginError::conflict("This server cannot start again by itself")
@@ -167,6 +167,7 @@ pub async fn restore_backup(
     let step = BackupWork::Restoring(RestoreStep::Checking);
     let working = site.backups.begin(step).ok_or_else(busy)?;
     note_failure(&site, None).await?;
+    let chosen = BackupChosen { id: id.clone() };
     tokio::spawn(async move {
         match site.plan(&id, Some(current.sub)).await {
             Ok(_) => {
@@ -186,7 +187,7 @@ pub async fn restore_backup(
             }
         }
     });
-    Ok(())
+    Ok(Json(chosen))
 }
 
 async fn note_failure(site: &SiteBackups, failure: Option<RestoreFailure>) -> PluginResult<()> {

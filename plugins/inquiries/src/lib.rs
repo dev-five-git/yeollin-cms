@@ -12,7 +12,7 @@ mod state;
 mod submit;
 mod widgets;
 
-use yeollin_plugin::{uploads, AccountPlace, PluginJob, SubscriberRegistration, WidgetText};
+use yeollin_plugin::{uploads, AccountPlace, PluginJob, RestoreNote, SubscriberRegistration};
 
 use settings::InquirySettings;
 
@@ -37,7 +37,7 @@ yeollin_plugin::yeollin_plugin! {
     disposals: [keeping::kind()],
     jobs: [PluginJob::new("erase inquiries", keeping::PAUSE, keeping::run)],
     after_restore: erasing::erase_again,
-    stays_erased: WidgetText::new("deleted inquiries", "지운 1:1 문의"),
+    stays_erased: RestoreNote::new(30, "deleted inquiries", "지운 1:1 문의"),
     subscribers: [
         SubscriberRegistration::inline("forget members", ["members.erased"], |event, db| {
             Box::pin(state::forget_member(event, db))

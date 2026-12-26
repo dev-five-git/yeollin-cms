@@ -11,8 +11,11 @@ const KEYS = {
   used: 'yeollin-last-used',
 } as const
 
-/** Why a session ended: the person left, or it ran out or was revoked. */
-export type Ending = 'expired' | 'signedOut'
+/**
+ * Why a session ended: the person left, it ran out or was revoked, or the server goes back
+ * to a backup, or has done so.
+ */
+export type Ending = 'expired' | 'restored' | 'restoring' | 'signedOut'
 
 const memory = new Map<string, string>()
 
