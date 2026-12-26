@@ -1,6 +1,7 @@
 //! What administrators do with inquiries.
 
 pub mod answers;
+pub mod consents;
 pub mod export;
 pub mod files;
 pub mod notes;

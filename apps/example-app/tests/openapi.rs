@@ -199,6 +199,7 @@ fn every_plugin_route_lives_under_its_declared_namespace() {
             "/api/inquiries/answers/draft",
             "/api/inquiries/answers/{id}",
             "/api/inquiries/answers/{id}/send",
+            "/api/inquiries/consents",
             "/api/inquiries/export",
             "/api/inquiries/files/{id}",
             "/api/inquiries/notes",
