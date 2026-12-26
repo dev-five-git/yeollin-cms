@@ -209,6 +209,8 @@ pub struct PluginMetadata {
     pub frontend_path: Option<&'static str>,
     /// Optional initialization callback (called with database connection)
     pub on_init: Option<PluginInitFn>,
+    /// The table that lists the plugin's migrations, and the latest of them.
+    pub migrations: Option<(&'static str, i64)>,
     /// Optional typed settings contract.
     pub settings: Option<SettingsRegistration>,
     /// Compile-time typed content collections owned by this plugin.
@@ -294,6 +296,7 @@ impl PluginMetadata {
             frontend: FrontendAssets::empty(),
             frontend_path: None,
             on_init: None,
+            migrations: None,
             settings: None,
             content_collections: vec![],
             own_content: vec![],
@@ -346,6 +349,7 @@ pub struct PluginMetadataBuilder {
     frontend: FrontendAssets,
     frontend_path: Option<&'static str>,
     on_init: Option<PluginInitFn>,
+    migrations: Option<(&'static str, i64)>,
     settings: Option<SettingsRegistration>,
     content_collections: Vec<ContentCollectionRegistration>,
     own_content: Vec<OwnContent>,
@@ -458,6 +462,13 @@ impl PluginMetadataBuilder {
         Fut: Future<Output = anyhow::Result<()>> + Send + 'static,
     {
         self.on_init = Some(Box::new(move |db| Box::pin(f(db))));
+        self
+    }
+
+    /// Tell the table that lists the plugin's migrations, and the latest of them. The server
+    /// does not start with a database that has later ones.
+    pub fn migrations(mut self, table: &'static str, latest: i64) -> Self {
+        self.migrations = Some((table, latest));
         self
     }
 
@@ -697,6 +708,7 @@ impl PluginMetadataBuilder {
             frontend: self.frontend,
             frontend_path: self.frontend_path,
             on_init: self.on_init,
+            migrations: self.migrations,
             settings: self.settings,
             content_collections: self.content_collections,
             own_content: self.own_content,

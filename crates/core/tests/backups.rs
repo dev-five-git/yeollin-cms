@@ -6,7 +6,7 @@ use rstest::rstest;
 use sea_orm::{ConnectionTrait, Database, DatabaseConnection, DbBackend, Statement};
 use tempfile::TempDir;
 use yeollin_core::{
-    migrate_core, migration_versions, Backup, BackupError, BackupKind, BackupPlugin, Backups,
+    migrate_core, newer_migrations, Backup, BackupError, BackupKind, BackupPlugin, Backups, CORE_MIGRATIONS,
     RuntimeStorage, Seal,
 };
 
@@ -302,14 +302,17 @@ async fn a_backup_of_a_newer_version_is_told_apart(#[case] by: i64, #[case] expe
         .make(&site.db, &seal, BackupKind::Manual)
         .await
         .unwrap();
-    let known = migration_versions(&site.db).await.unwrap();
-    assert_eq!(made.versions, known);
-    *made.versions.get_mut("vespertide_version").unwrap() += by;
+    let (table, latest) = CORE_MIGRATIONS;
+    let known = BTreeMap::from([(table.to_string(), latest)]);
+    assert_eq!(made.versions, known, "the constant is the latest migration");
+    *made.versions.get_mut(table).unwrap() += by;
     // A plugin that this application does not have is another matter.
     made.versions
         .insert("shop_vespertide_version".to_string(), 9);
-    assert_eq!(made.newer_than(&known), expected);
-    assert!(made.newer_than(&BTreeMap::new()).is_empty());
+    assert_eq!(newer_migrations(&made.versions, &known), expected);
+    let backups = site.backups.clone();
+    assert!(!backups.is_newer(&made));
+    assert_eq!(backups.with_migrations(known).is_newer(&made), !expected.is_empty());
 }
 
 /// A file that all backups share is damaged in all of them.

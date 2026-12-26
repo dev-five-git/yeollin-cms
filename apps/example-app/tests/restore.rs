@@ -335,6 +335,53 @@ async fn a_site_that_does_not_work_with_the_backup_keeps_what_it_has() {
     site.restoring().backups.check(&backup.id).await.unwrap();
 }
 
+/// As after an upgrade that someone wants to undo. Only the way back is open.
+#[tokio::test]
+async fn a_server_leaves_the_database_of_a_newer_version_alone() {
+    let mut site = Site::new().await;
+    let token = site.sign_in().await;
+    let about = site.done("POST", PAGE, &token, page("소개")).await;
+    let about = format!("{PAGE}/{}", about["id"].as_str().unwrap());
+    let before = site.back_up().await;
+    site.done("PUT", &about, &token, page("새 소개")).await;
+    // A plugin that this application does not have is another matter.
+    site.run("CREATE TABLE shop_vespertide_version (version INTEGER PRIMARY KEY);
+        INSERT INTO shop_vespertide_version VALUES (9);").await;
+    site.stop().await;
+    site.start().await;
+    site.stop().await;
+
+    let tables = "(SELECT json_group_array(name) FROM sqlite_master
+        WHERE name LIKE '%vespertide_version' AND name NOT LIKE 'shop%')";
+    let tables = site.ask(tables).await;
+    let tables: Vec<_> = tables.as_array().unwrap().iter().map(|own| own.as_str().unwrap()).collect();
+    assert!(tables.len() > 10, "{tables:?}");
+    for table in &tables {
+        site.run(&format!("INSERT INTO {table} (version) SELECT MAX(version) + 1 FROM {table}")).await;
+        let refused = site.command(&["auth", "allow-every-address"]).await.unwrap_err();
+        assert!(refused.contains(&format!("({table} is at ")), "{table}: {refused}");
+        site.run(&format!("DELETE FROM {table} WHERE version = (SELECT MAX(version) FROM {table})")).await;
+    }
+    site.command(&["auth", "allow-every-address"]).await.unwrap();
+
+    site.run("INSERT INTO auth_vespertide_version (version) VALUES (99)").await;
+    let after = site.back_up().await;
+    let refused = site.command(&[]).await.unwrap_err();
+    for told in ["is at 99 instead of", "Put the newer one back", "backup restore <ID> --yes"] {
+        assert!(refused.contains(told), "{told}: {refused}");
+    }
+    let listed = site.command(&["backup", "list"]).await.unwrap();
+    assert!(listed.contains(&before.id) && listed.contains(&after.id), "{listed}");
+    let refused = site.command(&["backup", "restore", &after.id, "--yes"]).await.unwrap_err();
+    assert!(refused.contains("a newer version of the application has made it"), "{refused}");
+
+    let ready = site.command(&["backup", "restore", &before.id, "--yes"]).await.unwrap();
+    assert!(ready.contains("Everything is ready"), "{ready}");
+    site.start().await;
+    let token = site.sign_in().await;
+    assert_eq!(site.done("GET", &about, &token, Value::Null).await["title"], "소개");
+}
+
 /// All of it as on the screen: the same process goes on with the backup.
 #[tokio::test]
 async fn an_administrator_goes_back_to_a_backup() {

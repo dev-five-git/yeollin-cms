@@ -17,15 +17,15 @@ use axum::{
 };
 use chrono::Utc;
 use include_dir::Dir;
-use sea_orm::DatabaseConnection;
+use sea_orm::{DatabaseConnection, DbBackend};
 use serde::Serialize;
-use std::{path::PathBuf, sync::Arc};
+use std::{collections::BTreeMap, path::PathBuf, sync::Arc};
 use vespera::Schema;
 use yeollin_auth::{auth_middleware, AuthConfig, AuthState, SessionUnavailable};
 use yeollin_core::{
-    address_taken_by, erasures_since, finish_restore, left_to_restore, migration_versions, note_restore, read_erasures, write_down_erasures, AccountPlaces, Previous, BackupPlugin, BackupWork, Backups, Begun, Restore, RestoreFailure, SiteBackups, build_menu, compile_route_manifest, start_erasure_list, start_request_expiry, start_trash_expiry, ContentCollections, EventBus, ExportEnvelope, Images, MenuConfig, PluginInfo,
+    address_taken_by, erasures_since, finish_restore, left_to_restore, migration_versions, newer_migrations, note_restore, read_erasures, write_down_erasures, AccountPlaces, Previous, BackupPlugin, BackupWork, Backups, Begun, Restore, RestoreFailure, SiteBackups, build_menu, compile_route_manifest, start_erasure_list, start_request_expiry, start_trash_expiry, ContentCollections, EventBus, ExportEnvelope, Images, MenuConfig, PluginInfo,
     MenuGroup, RouteAccess, RouteEntry, RouteSource, RuntimeStorage, Seal, SettingsRegistration, SettingsStore,
-    SubscriberRegistration, EXPORT_ENV_VAR, EXPORT_SCHEMA_VERSION, TEMPLATE_PAGES,
+    SubscriberRegistration, CORE_MIGRATIONS, EXPORT_ENV_VAR, EXPORT_SCHEMA_VERSION, TEMPLATE_PAGES,
 };
 use yeollin_plugin::{
     AdminPages, AfterRestore, BackupsContext, CarryOver, ClientIp, CommandContext, DisposalKinds, JobContext, MailTemplates, Mailer, NameTables, PluginCommand, PluginJob, PluginMetadata, RedirectResolver, Restart, RestoreNotes, ShortcutRegistry, Trash, TrashKind,
@@ -71,6 +71,8 @@ pub struct YeollinApp {
     database: Option<DatabaseConnection>,
     /// Plugin initialization callbacks
     init_callbacks: Vec<PluginInitCallback>,
+    /// The latest migration of the framework and of each plugin, by the name of their table.
+    known_migrations: BTreeMap<String, i64>,
     /// Retained so `run` can reject an unsigned-capable config before serving
     auth_config: Option<AuthConfig>,
     /// Compiled page routes, exported for prebuild
@@ -241,7 +243,8 @@ impl YeollinApp {
             }
         });
         let backups = Backups::new(storage, folder.map(PathBuf::from));
-        Some(SiteBackups { database, backups: backups.with_plugins(plugins.collect()) })
+        let backups = backups.with_plugins(plugins.collect()).with_migrations(self.known_migrations.clone());
+        Some(SiteBackups { database, backups })
     }
 
     /// Get everything ready that needs the database, and nothing that others notice yet.
@@ -260,6 +263,7 @@ impl YeollinApp {
         }
 
         let event_bus = if let Some(db) = self.database.clone() {
+            refuse_newer(&db, &self.known_migrations, &self.commands).await?;
             yeollin_core::migrate_core(&db).await?;
 
             if !self.settings_registrations.is_empty() {
@@ -348,10 +352,6 @@ impl YeollinApp {
             own.settle(restore.clone()).await?;
         } else {
             self.finish_restores(&context).await?;
-        }
-        if let Some(own) = restoring {
-            let versions = migration_versions(&context.db).await?;
-            own.backups.note(|record| record.versions = versions).await?;
         }
         Ok(Some(context))
     }
@@ -466,6 +466,7 @@ impl YeollinApp {
             }
             (None, None) => anyhow::bail!("no database is configured"),
         };
+        refuse_newer(&db, &self.known_migrations, &self.commands).await?;
         yeollin_core::migrate_core(&db).await?;
         let events = EventBus::new(db.clone(), self.subscriber_registrations)?;
         if let Some(init) = self.init_callbacks.iter().find(|init| init.name == *owner) {
@@ -710,6 +711,8 @@ impl YeollinAppBuilder {
         let mut menus = vec![];
         let mut plugins = vec![];
         let mut init_callbacks = vec![];
+        let (table, latest) = CORE_MIGRATIONS;
+        let mut known_migrations = BTreeMap::from([(table.to_string(), latest)]);
         let mut settings_registrations = vec![];
         let mut subscriber_registrations = vec![];
         let mut page_routes: Vec<RouteEntry> = vec![];
@@ -937,6 +940,8 @@ impl YeollinAppBuilder {
                     .into_iter()
                     .map(|command| (plugin.name, command)),
             );
+
+            known_migrations.extend(plugin.migrations.map(|(table, latest)| (table.to_string(), latest)));
 
             // Collect on_init callback if present
             if let Some(callback) = plugin.on_init {
@@ -1189,6 +1194,7 @@ impl YeollinAppBuilder {
             state,
             database: self.database,
             init_callbacks,
+            known_migrations,
             auth_config: self.auth_config,
             routes: page_routes,
             database_url: self.database_url,
@@ -1242,6 +1248,32 @@ async fn tidy_backups(own: SiteBackups, has_previous: bool, seal: Seal) {
         // The plugin for backups tries again.
         Err(error) => tracing::error!(%error, "Could not keep what was there before the restore"),
     }
+}
+
+/// Stop before anything is written to a database that a newer version of the application has
+/// changed. It could go wrong much later, when nobody thinks of the version anymore.
+async fn refuse_newer(
+    db: &DatabaseConnection,
+    known: &BTreeMap<String, i64>,
+    commands: &[(&'static str, PluginCommand)],
+) -> anyhow::Result<()> {
+    if db.get_database_backend() != DbBackend::Sqlite {
+        return Ok(());
+    }
+    let found = migration_versions(db).await?;
+    let newer = newer_migrations(&found, known);
+    if newer.is_empty() {
+        return Ok(());
+    }
+    let versions = newer.iter().map(|table| format!("{table} is at {} instead of {}", found[*table], known[*table]));
+    let versions = versions.collect::<Vec<_>>().join(", ");
+    let has_backups = commands.iter().any(|(_, command)| command.is_on_backups());
+    let back = if has_backups {
+        "run `backup restore <ID> --yes` with the backup from right before the upgrade"
+    } else {
+        "put back the copy of the database and the files from right before the upgrade"
+    };
+    anyhow::bail!("a newer version of the application has changed the database ({versions}). This version has changed nothing now. Put the newer one back and start it, and nothing is lost. To stay with this version, the data has to go back as well: {back}, and start the server again")
 }
 
 /// Put a new process in the place of this one, with the same ID, arguments, and environment.
