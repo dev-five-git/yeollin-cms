@@ -4,7 +4,12 @@ import { Box, VStack } from '@devup-ui/react'
 import { useState } from 'react'
 
 import { Button } from '@/components/common/Button'
-import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import {
+  Modal,
+  ModalActions,
+  ModalBody,
+  useCloseModal,
+} from '@/components/common/Modal'
 import { TextField } from '@/components/common/TextField'
 import { nativeName } from '@/lib/content-edit'
 import type { Names } from '@/lib/names'
@@ -77,37 +82,39 @@ export function NamesDialog({
 
   return (
     <Modal onClose={onClose} title={text.title}>
-      <Box
-        as="form"
-        id="category-form"
-        noValidate
-        onSubmit={(event) => {
-          event.preventDefault()
-          void save()
-        }}
-      >
-        <VStack gap="20px">
-          {languages.map((code) => (
-            <TextField
-              key={code}
-              autoComplete="off"
-              error={(code === owner && error) || undefined}
-              help={
-                code === owner ? undefined : text.fallback(nativeName(owner))
-              }
-              id={`category-${code}`}
-              label={others.length > 0 ? nativeName(code) : text.name}
-              maxLength={MOST_LETTERS}
-              onChange={(event) => {
-                if (code === owner) setError('')
-                setDraft({ ...draft, [code]: event.target.value })
-              }}
-              placeholder={text.placeholders[code.split('-')[0]]}
-              value={draft[code] ?? ''}
-            />
-          ))}
-        </VStack>
-      </Box>
+      <ModalBody>
+        <Box
+          as="form"
+          id="category-form"
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault()
+            void save()
+          }}
+        >
+          <VStack gap="20px">
+            {languages.map((code) => (
+              <TextField
+                key={code}
+                autoComplete="off"
+                error={(code === owner && error) || undefined}
+                help={
+                  code === owner ? undefined : text.fallback(nativeName(owner))
+                }
+                id={`category-${code}`}
+                label={others.length > 0 ? nativeName(code) : text.name}
+                maxLength={MOST_LETTERS}
+                onChange={(event) => {
+                  if (code === owner) setError('')
+                  setDraft({ ...draft, [code]: event.target.value })
+                }}
+                placeholder={text.placeholders[code.split('-')[0]]}
+                value={draft[code] ?? ''}
+              />
+            ))}
+          </VStack>
+        </Box>
+      </ModalBody>
       <ModalActions>
         <Cancel>{text.cancel}</Cancel>
         <Button

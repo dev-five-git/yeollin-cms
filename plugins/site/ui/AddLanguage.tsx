@@ -6,7 +6,12 @@ import { type KeyboardEvent, useRef, useState } from 'react'
 
 import { Button } from '@/components/common/Button'
 import { ControlBox, describedBy, Field } from '@/components/common/Field'
-import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import {
+  Modal,
+  ModalActions,
+  ModalBody,
+  useCloseModal,
+} from '@/components/common/Modal'
 import { nativeName } from '@/lib/content-edit'
 import { useLocale } from '@/lib/locale'
 
@@ -103,7 +108,7 @@ function LanguageForm({ onAdd, taken, text }: AddLanguageProps) {
 
   return (
     <>
-      <VStack gap="16px">
+      <ModalBody>
         <VStack
           gap="4px"
           onBlur={({ currentTarget, relatedTarget }: React.FocusEvent) => {
@@ -228,7 +233,7 @@ function LanguageForm({ onAdd, taken, text }: AddLanguageProps) {
         <Text color="$caption" typography="caption" wordBreak="keep-all">
           {text.adding.note}
         </Text>
-      </VStack>
+      </ModalBody>
       <ModalActions>
         <Button onClick={close} variant="secondary">
           {text.cancel}

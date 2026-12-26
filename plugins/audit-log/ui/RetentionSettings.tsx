@@ -12,7 +12,12 @@ import { Card } from '@/components/common/Card'
 import { FormRow } from '@/components/common/FormRow'
 import { InfoTable } from '@/components/common/InfoTable'
 import { LeaveGuard } from '@/components/common/LeaveGuard'
-import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import {
+  Modal,
+  ModalActions,
+  ModalBody,
+  useCloseModal,
+} from '@/components/common/Modal'
 import { SelectField } from '@/components/common/SelectField'
 import { Skeleton } from '@/components/common/Skeleton'
 import { PageBody } from '@/components/layout/PageBody'
@@ -165,7 +170,7 @@ export function RetentionSettings() {
           role="alertdialog"
           title={text.confirmTitle}
         >
-          <VStack gap="16px" id="shorten">
+          <ModalBody id="shorten">
             <VStack
               bg="$gray100"
               borderRadius="8px"
@@ -194,7 +199,7 @@ export function RetentionSettings() {
             <Text color="$caption" typography="caption" wordBreak="keep-all">
               {text.undone}
             </Text>
-          </VStack>
+          </ModalBody>
           <ShortenActions onConfirm={() => void store()} text={text} />
         </Modal>
       )}

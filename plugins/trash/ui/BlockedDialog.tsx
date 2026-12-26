@@ -3,7 +3,12 @@
 import { Text } from '@devup-ui/react'
 
 import { Button } from '@/components/common/Button'
-import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import {
+  Modal,
+  ModalActions,
+  ModalBody,
+  useCloseModal,
+} from '@/components/common/Modal'
 import { useVisit } from '@/lib/leave'
 import type { Locale } from '@/lib/locale'
 
@@ -41,15 +46,17 @@ export function BlockedDialog({
       role="alertdialog"
       title={title[locale]}
     >
-      <Text
-        color="$text"
-        id="blocked-note"
-        overflowWrap="anywhere"
-        typography="body"
-        wordBreak="keep-all"
-      >
-        {note[locale]}
-      </Text>
+      <ModalBody>
+        <Text
+          color="$text"
+          id="blocked-note"
+          overflowWrap="anywhere"
+          typography="body"
+          wordBreak="keep-all"
+        >
+          {note[locale]}
+        </Text>
+      </ModalBody>
       <ModalActions>
         <Close>{text.close}</Close>
         {first && <Button onClick={onRestore}>{first.label[locale]}</Button>}

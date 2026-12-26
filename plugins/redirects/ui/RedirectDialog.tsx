@@ -1,11 +1,17 @@
 'use client'
 
-import { Flex, Text, VStack } from '@devup-ui/react'
+import { Flex, Text } from '@devup-ui/react'
 import { type FormEvent, useState } from 'react'
 
 import { Button } from '@/components/common/Button'
 import { LabeledCheckbox } from '@/components/common/LabeledCheckbox'
-import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import {
+  Modal,
+  ModalActions,
+  ModalBody,
+  ModalForm,
+  useCloseModal,
+} from '@/components/common/Modal'
 import { TextField } from '@/components/common/TextField'
 import { changedFields, useMakeOnce } from '@/lib/make-once'
 import { showToast } from '@/lib/toast'
@@ -101,8 +107,8 @@ function RedirectForm({ onGone, onSaved, redirect, text }: Props) {
   }
 
   return (
-    <VStack as="form" gap="24px" noValidate onSubmit={submit}>
-      <VStack gap="16px">
+    <ModalForm onSubmit={submit}>
+      <ModalBody>
         <Text color="$text" typography="body" wordBreak="keep-all">
           {text.note}
         </Text>
@@ -141,7 +147,7 @@ function RedirectForm({ onGone, onSaved, redirect, text }: Props) {
             {words.use}
           </LabeledCheckbox>
         </Flex>
-      </VStack>
+      </ModalBody>
       <ModalActions>
         <Button onClick={close} variant="secondary">
           {text.cancel}
@@ -150,7 +156,7 @@ function RedirectForm({ onGone, onSaved, redirect, text }: Props) {
           {redirect ? words.save : words.add}
         </Button>
       </ModalActions>
-    </VStack>
+    </ModalForm>
   )
 }
 

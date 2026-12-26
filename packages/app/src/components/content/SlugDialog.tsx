@@ -5,7 +5,12 @@ import { useState } from 'react'
 
 import { Button } from '@/components/common/Button'
 import { LabeledCheckbox } from '@/components/common/LabeledCheckbox'
-import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import {
+  Modal,
+  ModalActions,
+  ModalBody,
+  useCloseModal,
+} from '@/components/common/Modal'
 
 import type { EditorWords } from './editor-words'
 
@@ -48,7 +53,7 @@ export function SlugDialog({
       role="alertdialog"
       title={words.slugChanged}
     >
-      <VStack gap="16px" id="slug-description">
+      <ModalBody id="slug-description">
         <Text color="$text" typography="body" wordBreak="keep-all">
           {words.slugChangedNote}
         </Text>
@@ -82,7 +87,7 @@ export function SlugDialog({
             {words.slugRememberHelp}
           </Text>
         </VStack>
-      </VStack>
+      </ModalBody>
       <Actions onSave={() => onSave(remember)} words={words} />
     </Modal>
   )

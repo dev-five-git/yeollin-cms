@@ -1,9 +1,14 @@
 'use client'
 
-import { Text, VStack } from '@devup-ui/react'
+import { Text } from '@devup-ui/react'
 
 import { Button } from '@/components/common/Button'
-import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import {
+  Modal,
+  ModalActions,
+  ModalBody,
+  useCloseModal,
+} from '@/components/common/Modal'
 import { NameList } from '@/components/common/NameList'
 
 import type { TrashText } from './trash-text'
@@ -49,7 +54,7 @@ export function PurgeDialog({
       role="alertdialog"
       title={text.purgeTitle(names.length)}
     >
-      <VStack gap="16px" id="purge">
+      <ModalBody id="purge">
         <NameList more={text.more} names={names} spaced />
         <Text color="$text" typography="body" wordBreak="keep-all">
           {losses.length > 0 && (
@@ -60,7 +65,7 @@ export function PurgeDialog({
           )}
           {text.purgeNote}
         </Text>
-      </VStack>
+      </ModalBody>
       <Actions onConfirm={onConfirm} text={text} />
     </Modal>
   )

@@ -5,7 +5,13 @@ import { useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useState } from 'react'
 
 import { Button } from '@/components/common/Button'
-import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import {
+  Modal,
+  ModalActions,
+  ModalBody,
+  ModalForm,
+  useCloseModal,
+} from '@/components/common/Modal'
 import { RadioGroup } from '@/components/common/RadioGroup'
 import { TextField } from '@/components/common/TextField'
 import { useRequestNumber } from '@/lib/make-once'
@@ -102,8 +108,8 @@ function AccountForm({ onCreated, text }: Props) {
   }
 
   return (
-    <VStack as="form" gap="24px" noValidate onSubmit={submit}>
-      <VStack gap="16px">
+    <ModalForm onSubmit={submit}>
+      <ModalBody>
         <TextField
           autoCapitalize="none"
           autoComplete="off"
@@ -149,7 +155,7 @@ function AccountForm({ onCreated, text }: Props) {
         <Text color="$caption" typography="caption" wordBreak="keep-all">
           {words.note}
         </Text>
-      </VStack>
+      </ModalBody>
       <ModalActions>
         <Button onClick={close} variant="secondary">
           {text.cancel}
@@ -158,6 +164,6 @@ function AccountForm({ onCreated, text }: Props) {
           {words.submit}
         </Button>
       </ModalActions>
-    </VStack>
+    </ModalForm>
   )
 }

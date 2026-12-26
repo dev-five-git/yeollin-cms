@@ -1,10 +1,10 @@
 'use client'
 
-import { Box, Text, VStack } from '@devup-ui/react'
+import { Box, Text } from '@devup-ui/react'
 import { useEffect, useEffectEvent, useState } from 'react'
 
 import { Alert } from '@/components/common/Alert'
-import { Modal } from '@/components/common/Modal'
+import { Modal, ModalBody } from '@/components/common/Modal'
 import { type RestoreProgress, watchRestore } from '@/lib/restore'
 import { leaveForRestore, renewSession } from '@/lib/session'
 
@@ -81,7 +81,7 @@ export function RestoringDialog({
       role="alertdialog"
       title={words.title}
     >
-      <VStack gap="16px" id="restoring">
+      <ModalBody id="restoring">
         <Text color="$text" typography="body" wordBreak="keep-all">
           {words.note(time)}
         </Text>
@@ -116,7 +116,7 @@ export function RestoringDialog({
           title={words.maintenance.title}
           tone="warning"
         />
-      </VStack>
+      </ModalBody>
     </Modal>
   )
 }

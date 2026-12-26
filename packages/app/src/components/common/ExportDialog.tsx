@@ -7,7 +7,12 @@ import { useEffect, useRef, useState } from 'react'
 
 import { Alert } from '@/components/common/Alert'
 import { Button } from '@/components/common/Button'
-import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import {
+  Modal,
+  ModalActions,
+  ModalBody,
+  useCloseModal,
+} from '@/components/common/Modal'
 import { SelectField } from '@/components/common/SelectField'
 import { TextArea } from '@/components/common/TextArea'
 import type { ExportReason } from '@/lib/export-reason'
@@ -93,7 +98,7 @@ function ExportForm<Reason extends string>({
 
   return (
     <>
-      <VStack gap="16px">
+      <ModalBody>
         <VStack gap="4px" id="export-note">
           <Text
             aria-live="polite"
@@ -133,7 +138,7 @@ function ExportForm<Reason extends string>({
           value={detail}
         />
         {state === 'failed' && <Alert title={words.failed} tone="error" />}
-      </VStack>
+      </ModalBody>
       <ModalActions>
         <Button onClick={close} variant="secondary">
           {words.cancel}

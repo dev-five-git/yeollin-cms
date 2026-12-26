@@ -4,7 +4,12 @@ import { Box, Text, VStack } from '@devup-ui/react'
 import { useRouter } from 'next/navigation'
 
 import { Button } from '@/components/common/Button'
-import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import {
+  Modal,
+  ModalActions,
+  ModalBody,
+  useCloseModal,
+} from '@/components/common/Modal'
 import { usePlugins } from '@/components/layout/build-context'
 import { momentAt } from '@/lib/days'
 import { useLocale } from '@/lib/locale'
@@ -80,29 +85,31 @@ export function ActivityDetail({
 
   return (
     <Modal onClose={onClose} title={text.detail}>
-      <VStack as="dl" m="0">
-        {rows.map(([label, value], index) => (
-          <Row key={label} first={index === 0} label={label}>
-            {[value].flat()}
-          </Row>
-        ))}
-        {numbers && (
-          <Row label={text.numbers(numbers.count)} long>
-            {[numbers.list]}
-          </Row>
-        )}
-        {note && (
-          <Text
-            as="dd"
-            color="$caption"
-            m="0"
-            typography="caption600"
-            wordBreak="keep-all"
-          >
-            {note}
-          </Text>
-        )}
-      </VStack>
+      <ModalBody>
+        <VStack as="dl" m="0">
+          {rows.map(([label, value], index) => (
+            <Row key={label} first={index === 0} label={label}>
+              {[value].flat()}
+            </Row>
+          ))}
+          {numbers && (
+            <Row label={text.numbers(numbers.count)} long>
+              {[numbers.list]}
+            </Row>
+          )}
+          {note && (
+            <Text
+              as="dd"
+              color="$caption"
+              m="0"
+              typography="caption600"
+              wordBreak="keep-all"
+            >
+              {note}
+            </Text>
+          )}
+        </VStack>
+      </ModalBody>
       <Buttons close={text.close} open={open} />
     </Modal>
   )

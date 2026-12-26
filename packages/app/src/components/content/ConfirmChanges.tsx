@@ -1,9 +1,14 @@
 'use client'
 
-import { Text, VStack } from '@devup-ui/react'
+import { Text } from '@devup-ui/react'
 
 import { Button } from '@/components/common/Button'
-import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import {
+  Modal,
+  ModalActions,
+  ModalBody,
+  useCloseModal,
+} from '@/components/common/Modal'
 import { NameList } from '@/components/common/NameList'
 
 import type { ChangesQuestion } from './own-editor'
@@ -46,12 +51,12 @@ export function ConfirmChanges({
       role="alertdialog"
       title={title}
     >
-      <VStack gap="16px" id="confirm-changes">
+      <ModalBody id="confirm-changes">
         <NameList more={String} names={[name]} />
         <Text color="$text" typography="body" wordBreak="keep-all">
           {note}
         </Text>
-      </VStack>
+      </ModalBody>
       <Actions cancel={cancel} confirm={confirm} onConfirm={onConfirm} />
     </Modal>
   )

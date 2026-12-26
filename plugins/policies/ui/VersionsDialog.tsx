@@ -5,7 +5,12 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 
 import { Button } from '@/components/common/Button'
-import { Modal, ModalActions, useCloseModal } from '@/components/common/Modal'
+import {
+  Modal,
+  ModalActions,
+  ModalBody,
+  useCloseModal,
+} from '@/components/common/Modal'
 import { ListPages } from '@/components/list/ListPages'
 import { cell, head } from '@/components/list/table'
 import { goneAccount } from '@/lib/content-edit'
@@ -87,7 +92,7 @@ function Versions({
   )
   return (
     <>
-      <VStack gap="16px">
+      <ModalBody>
         <Text
           color="$caption"
           display={['block', 'none']}
@@ -199,7 +204,7 @@ function Versions({
           total={data?.total ?? 0}
           totalText={text.total(data?.total ?? 0)}
         />
-      </VStack>
+      </ModalBody>
       <ModalActions>
         <Button onClick={close} variant="secondary">
           {text.close}

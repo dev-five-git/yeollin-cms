@@ -1,7 +1,7 @@
 'use client'
 
 import { Button } from '@/components/common/Button'
-import { Modal, ModalActions } from '@/components/common/Modal'
+import { Modal, ModalActions, ModalBody } from '@/components/common/Modal'
 
 import { type EditWords, type SeenEdit, useEditText } from './edit-text'
 import { EditDescription } from './EditDescription'
@@ -32,14 +32,16 @@ export function ConflictNotice({
       role="alertdialog"
       title={text.title}
     >
-      <EditDescription id="conflict-description">
-        {[
-          ...edits.map(({ at, by, changed }) =>
-            text.changed(by, time(at), changed),
-          ),
-          text.kept(everyone(edits)),
-        ].join(' ')}
-      </EditDescription>
+      <ModalBody>
+        <EditDescription id="conflict-description">
+          {[
+            ...edits.map(({ at, by, changed }) =>
+              text.changed(by, time(at), changed),
+            ),
+            text.kept(everyone(edits)),
+          ].join(' ')}
+        </EditDescription>
+      </ModalBody>
       <ModalActions>
         <Button onClick={onSave} variant="secondary">
           {text.save}
