@@ -24,12 +24,41 @@ import {
   useRefreshCurrentUser,
 } from '@/lib/two-step'
 
-import { accountText } from './account-text'
+import { accountText, type TwoStepText } from './account-text'
 import { ConnectApp } from './ConnectApp'
 import { PasswordPrompt } from './PasswordPrompt'
 import { RecoveryCodes } from './RecoveryCodes'
 
-/** Figma: CM-03 (10:21074). */
+/** Fewer than this stand out. */
+const FEW_CODES = 3
+
+/** Says why the app no longer works, and what each sign-in costs until then. */
+function Disconnected({ left, text }: { left: number; text: TwoStepText }) {
+  const words = text.disconnected
+  if (left === 0) {
+    return (
+      <Alert description={words.noneLeft} title={words.title} tone="warning" />
+    )
+  }
+  const [before, count, after] = words.left(left)
+  return (
+    <Alert
+      description={words.description}
+      more={
+        <>
+          {' '}
+          {before}
+          {left < FEW_CODES ? <strong>{count}</strong> : count}
+          {after}
+        </>
+      }
+      title={words.title}
+      tone="warning"
+    />
+  )
+}
+
+/** Figma: CM-03 (10:21074), and 340:198581 and 354:205723 with an app that no longer works. */
 export function TwoStepSettings() {
   const locale = useLocale()
   const page = accountText(locale)
@@ -45,6 +74,8 @@ export function TwoStepSettings() {
   const [codes, setCodes] = useState<string[] | null>(null)
 
   const enabledAt = user?.otpEnabledAt
+  const codesLeft = user?.recoveryCodesLeft ?? undefined
+  const isCutOff = codesLeft !== undefined
   const first = useQuery({
     ...enrollmentQuery,
     enabled: Boolean(user) && !enabledAt && !codes,
@@ -101,21 +132,28 @@ export function TwoStepSettings() {
       ) : null
     }
     return (
-      <Card aside={<Badge tone="success">{text.on}</Badge>} title={text.title}>
+      <Card
+        aside={
+          <Badge tone={isCutOff ? 'warning' : 'success'}>
+            {isCutOff ? text.disconnected.badge : text.on}
+          </Badge>
+        }
+        title={text.title}
+      >
         <Text color="$text" typography="body">
           {text.connected(isoDate(enabledAt))}
         </Text>
         <Flex gap="12px">
           <Button
             icon={
-              <Flex color="$caption">
+              <Flex color={isCutOff ? 'inherit' : '$caption'}>
                 <ArrowCounterClockwiseIcon aria-hidden="true" size={20} />
               </Flex>
             }
             onClick={() => setPrompt('replace')}
-            variant="secondary"
+            variant={isCutOff ? 'primary' : 'secondary'}
           >
-            {text.replace.open}
+            {isCutOff ? text.disconnected.open : text.replace.open}
           </Button>
           <Button
             aria-describedby={user.otpRequired ? 'otp-required' : undefined}
@@ -146,12 +184,17 @@ export function TwoStepSettings() {
       narrow
       title={text.pageTitle}
     >
+      {isCutOff && !codes && <Disconnected left={codesLeft} text={text} />}
       {body()}
       {prompt && (
         <PasswordPrompt
           confirm={text[prompt].confirm}
           danger={prompt === 'remove'}
-          description={text[prompt].description}
+          description={
+            isCutOff && prompt === 'replace'
+              ? text.disconnected.question
+              : text[prompt].description
+          }
           onClose={() => setPrompt(null)}
           onSubmit={async (password) => {
             if (prompt === 'replace') {
@@ -167,7 +210,11 @@ export function TwoStepSettings() {
             }
           }}
           text={text}
-          title={text[prompt].title}
+          title={
+            isCutOff && prompt === 'replace'
+              ? text.disconnected.titleOfQuestion
+              : text[prompt].title
+          }
         />
       )}
     </PageBody>

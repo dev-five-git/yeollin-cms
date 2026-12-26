@@ -24,6 +24,12 @@ const TEXT = {
       labelOf: (time: string) => `Delete the backup of ${time}`,
       last: 'No backup is left then.',
       note: 'You cannot go back to this backup anymore. This cannot be undone.',
+      onlyHere: {
+        damaged: 'The backup is damaged and cannot be downloaded.',
+        download: 'Download it before you delete it, unless you already have.',
+        title: 'Records that could not be kept are only in this backup',
+        what: (what: string[]) => `${capital(listedInEnglish(what))}.`,
+      },
       room: (bytes: number) =>
         isHardlyAny(bytes)
           ? 'Deleting it frees up almost nothing.'
@@ -121,6 +127,8 @@ const TEXT = {
       title: 'There is no backup to go back to',
     },
     aftermath: {
+      damaged: (what: string[]) =>
+        `${asBefore(what)} at the time of the backup, and the 'pre-restore' backup is damaged.`,
       gone: {
         nothingLost:
           'Nobody can go back to what was there before the restore. All records from after the backup are here.',
@@ -293,6 +301,12 @@ const TEXT = {
       labelOf: (time: string) => `${time} 백업 삭제`,
       last: '남은 백업이 없어집니다.',
       note: '이 백업으로는 더 이상 복원할 수 없습니다. 되돌릴 수 없습니다.',
+      onlyHere: {
+        damaged: '백업이 망가져 내려받을 수 없습니다.',
+        download: '내려받아 두지 않았으면 삭제하기 전에 내려받으세요.',
+        title: '옮기지 못한 기록이 이 백업에만 있습니다',
+        what: (what: string[]) => `${listed(what)}입니다.`,
+      },
       room: (bytes: number) =>
         isHardlyAny(bytes)
           ? '지워도 거의 비워지지 않습니다.'
@@ -384,6 +398,8 @@ const TEXT = {
       title: '복원할 수 있는 백업이 없습니다',
     },
     aftermath: {
+      damaged: (what: string[]) =>
+        `${asSubject(listed(what))} 백업할 때로 돌아갔고, '복원 직전' 백업도 망가졌습니다.`,
       gone: {
         nothingLost:
           '복원하기 전으로는 되돌릴 수 없습니다. 기록은 모두 옮겼습니다.',
@@ -540,11 +556,15 @@ const TEXT = {
 }
 
 export type BackupText = (typeof TEXT)[Locale]
+
+/** A sentence begins with a capital letter, whatever a plugin calls its records. */
+const capital = (words: string) =>
+  words.charAt(0).toUpperCase() + words.slice(1)
+
 /** The activity log is as it was, or The activity log and withdrawn consent are as they were */
 function asBefore(what: string[]) {
-  const words = listedInEnglish(what)
-  const begins = words.charAt(0).toUpperCase() + words.slice(1)
-  return `${begins} ${what.length === 1 ? 'is as it was' : 'are as they were'}`
+  const words = capital(listedInEnglish(what))
+  return `${words} ${what.length === 1 ? 'is as it was' : 'are as they were'}`
 }
 
 export const backupText = (locale: Locale): BackupText => TEXT[locale]

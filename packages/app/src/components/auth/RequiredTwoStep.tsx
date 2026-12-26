@@ -13,8 +13,9 @@ import { type Credentials, signIn, type SignInResult } from '@/lib/session'
 import type { Enrollment } from '@/lib/two-step'
 
 /**
- * Connects an app before the first session starts, because everyone needs one.
- * Figma: CM-03 (238:74875).
+ * Connects an app before the session starts, because everyone needs one: the first, or
+ * another one if the server cannot check its codes anymore.
+ * Figma: CM-03 (238:74875, 340:200065).
  */
 export function RequiredTwoStep({
   credentials,
@@ -23,6 +24,7 @@ export function RequiredTwoStep({
   onLeave,
   onRefused,
   onSignedIn,
+  recoveryCode,
 }: {
   /** Sent again with the code, so there is no session until then. */
   credentials: Credentials
@@ -32,10 +34,12 @@ export function RequiredTwoStep({
   /** The password or the address stopped working in the meantime. */
   onRefused: (answer: SignInResult) => void
   onSignedIn: () => void
+  /** Stands in for the app that no longer works. Used up once another one is connected. */
+  recoveryCode?: string
 }) {
   const text = accountText(locale).twoStep
   const [codes, setCodes] = useState<string[] | null>(null)
-  const { description, leave, title } = text.required
+  const { leave, ...required } = text.required
 
   return (
     <>
@@ -52,10 +56,26 @@ export function RequiredTwoStep({
         />
       ) : (
         <>
-          <Alert description={description} title={title} tone="info" />
+          {recoveryCode ? (
+            <Alert
+              description={text.disconnected.required}
+              title={text.disconnected.title}
+              tone="warning"
+            />
+          ) : (
+            <Alert
+              description={required.description}
+              title={required.title}
+              tone="info"
+            />
+          )}
           <ConnectApp
             onConfirm={async (otpCode) => {
-              const answer = await signIn(credentials, { enrollment, otpCode })
+              const answer = await signIn(credentials, {
+                enrollment,
+                otpCode,
+                recoveryCode,
+              })
               if (answer.status === 'signedIn') {
                 return { data: { recoveryCodes: answer.recoveryCodes ?? [] } }
               }

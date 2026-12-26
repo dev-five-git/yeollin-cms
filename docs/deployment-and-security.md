@@ -127,8 +127,15 @@ From then on `/api/auth/login` answers a correct password with
 | Changes need the password | Replacing or turning off the app asks for the current password again. |
 
 **Changing `JWT_SECRET` disconnects every authenticator app.** Recovery codes keep
-working, so tell people to have one ready, sign in with it, and connect the app
-again. `yeollin dev` makes a new secret on every run unless `JWT_SECRET` is set, so
+working, so tell people to have one ready. Signing in answers `401 OTP_DISCONNECTED`
+for these accounts instead of `OTP_REQUIRED`: the page asks for a recovery code at once,
+and codes of the app do not count as wrong guesses. After that it leads to where people
+connect the app again, as each sign-in takes another code until then. If everyone needs
+two-step verification, the same request has to connect the app, and the recovery code is
+only used up once that is done. The old secret makes the apps work again.
+
+The server can only tell for apps that were connected, or have signed in once, since this
+version. Others get the usual page, and choose the recovery code there. `yeollin dev` makes a new secret on every run unless `JWT_SECRET` is set, so
 set one while you test this.
 
 An administrator can reset the second step of another account from the **Users**

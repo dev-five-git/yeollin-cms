@@ -21,6 +21,7 @@ export function RestoreAlerts({
   return aftermaths.map(({ advice, lost, state, until }, index) => {
     const what = lost.map((own) => own[locale])
     const about = {
+      damaged: () => [words.damaged(what)],
       gone: () => [
         what.length > 0 ? words.gone.text(what) : words.gone.nothingLost,
       ],
@@ -30,10 +31,11 @@ export function RestoreAlerts({
         words.waits.text(isApart, until ?? ''),
       ],
     }[state]()
+    const isGone = state === 'gone' || state === 'damaged'
     const title =
-      state === 'gone' && what.length === 0
+      isGone && what.length === 0
         ? words.gone.titleOfBackup
-        : words[state].title
+        : words[isGone ? 'gone' : state].title
     return (
       <Alert
         // Two restores of one day may leave the same behind.
@@ -42,7 +44,7 @@ export function RestoreAlerts({
           .filter(Boolean)
           .join(' ')}
         title={title}
-        tone={state === 'gone' ? 'error' : 'warning'}
+        tone={isGone ? 'error' : 'warning'}
       />
     )
   })

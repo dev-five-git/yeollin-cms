@@ -24,6 +24,7 @@ export function TwoStepCard({
 }) {
   const visit = useVisit()
   const enabledAt = user?.otpEnabledAt
+  const isCutOff = typeof user?.recoveryCodesLeft === 'number'
   const Icon = enabledAt ? GearSixIcon : ShieldCheckIcon
 
   return (
@@ -31,8 +32,14 @@ export function TwoStepCard({
       <InfoTable>
         <InfoRow label={text.status}>
           {user && (
-            <Badge tone={enabledAt ? 'success' : 'neutral'}>
-              {enabledAt ? text.on : text.off}
+            <Badge
+              tone={isCutOff ? 'warning' : enabledAt ? 'success' : 'neutral'}
+            >
+              {isCutOff
+                ? text.disconnected.badge
+                : enabledAt
+                  ? text.on
+                  : text.off}
             </Badge>
           )}
         </InfoRow>

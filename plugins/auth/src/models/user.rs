@@ -19,6 +19,8 @@ pub struct Model {
     pub password_expires_at: Option<DateTimeWithTimeZone>,
     /// Set while two-step verification is on. See [`crate::otp`].
     pub otp_nonce: Option<String>,
+    /// Tells whether the server still has the signing key of the time when the app was connected.
+    pub otp_key: Option<String>,
     pub otp_enabled_at: Option<DateTimeWithTimeZone>,
     /// Time step of the last accepted code, so no code works twice.
     pub otp_last_step: Option<i64>,

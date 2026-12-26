@@ -60,6 +60,8 @@ pub struct CarryTexts {
     pub until_checked: Option<WidgetText>,
     /// What to do as nobody can look there.
     pub if_gone: Option<WidgetText>,
+    /// What to do if someone deletes that backup without having looked.
+    pub unless_checked: Option<WidgetText>,
     /// What to do if another server has made the backup, as its newer records stay there.
     pub of_another: Option<WidgetText>,
 }
@@ -78,6 +80,7 @@ impl CarryOver {
                 what: WidgetText::new(en, ko),
                 until_checked: None,
                 if_gone: None,
+                unless_checked: None,
                 of_another: None,
             },
             run: Box::new(move |context, previous| Box::pin(run(context, previous))),
@@ -99,6 +102,12 @@ impl CarryOver {
     #[must_use]
     pub fn if_gone(mut self, en: &str, ko: &str) -> Self {
         self.texts.if_gone = Some(WidgetText::new(en, ko));
+        self
+    }
+
+    #[must_use]
+    pub fn unless_checked(mut self, en: &str, ko: &str) -> Self {
+        self.texts.unless_checked = Some(WidgetText::new(en, ko));
         self
     }
 

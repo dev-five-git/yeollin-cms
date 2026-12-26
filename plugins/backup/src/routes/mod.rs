@@ -80,13 +80,18 @@ pub struct BackupItem {
 #[derive(Debug, Serialize, Schema)]
 #[serde(rename_all = "camelCase")]
 pub struct RestoreAftermath {
-    /// `kept` if there is a backup of what was there before, `waits` if the server still tries to
-    /// make it, or `gone` if nobody can read that
+    /// `kept` if there is a backup of what was there before, `damaged` if there is one that nobody
+    /// can download, `waits` if the server still tries to make it, or `gone` if nobody can read
+    /// that
     pub state: String,
+    /// The backup of what was there before, if there is one
+    pub backup: Option<String>,
     /// Records from after the backup that are not in the site, such as "the activity log"
     pub lost: Vec<WidgetText>,
     /// What to do about them
     pub advice: Vec<WidgetText>,
+    /// What to do about them if someone deletes the backup
+    pub advice_on_deleting: Vec<WidgetText>,
     /// The day on which that backup goes, or the last one of what waits or is gone
     pub until: Option<String>,
 }
@@ -185,6 +190,7 @@ fn aftermath(
     clock: &Clock,
 ) -> Option<RestoreAftermath> {
     let lost = notes.carried(&own.lost);
+    let mut kept = None;
     let last_day = Some(schedule::last_day(clock, own.at).to_string());
     let (state, until) = match &own.previous {
         // It only takes a moment, unless something is wrong.
@@ -195,17 +201,28 @@ fn aftermath(
         PreviousState::Unreadable => ("gone", last_day),
         PreviousState::Backup(_) if lost.is_empty() => return None,
         PreviousState::Backup(id) => {
-            let backup = backups.iter().find(|backup| backup.id == *id);
-            ("kept", backup.and_then(|backup| backup.goes_on.clone()))
+            kept = Some(id.clone());
+            match backups.iter().find(|backup| backup.id == *id) {
+                Some(backup) if backup.is_damaged => ("damaged", backup.goes_on.clone()),
+                Some(backup) => ("kept", backup.goes_on.clone()),
+                // Someone has just deleted it.
+                None if folder == "ready" => return None,
+                None => ("kept", None),
+            }
         }
     };
-    let advice = lost.iter().filter_map(|own| match state {
-        "gone" => own.if_gone.clone(),
-        _ => own.until_checked.clone(),
+    let is_lost = matches!(state, "gone" | "damaged");
+    let advice = lost.iter().filter_map(|own| {
+        if is_lost { own.if_gone.clone() } else { own.until_checked.clone() }
+    });
+    let on_deleting = lost.iter().filter_map(|own| {
+        if is_lost { own.if_gone.clone() } else { own.unless_checked.clone() }
     });
     Some(RestoreAftermath {
         state: state.to_string(),
+        backup: kept,
         advice: advice.collect(),
+        advice_on_deleting: on_deleting.collect(),
         lost: lost.iter().map(|own| own.what.clone()).collect(),
         until,
     })

@@ -3,7 +3,8 @@
 //! The database never holds a secret that an app could use. It keeps a random
 //! nonce, and the secret is derived from it with the server's signing key, so a
 //! leaked database or backup gives nobody a second factor. Changing
-//! `JWT_SECRET` therefore disconnects every app; recovery codes keep working.
+//! `JWT_SECRET` therefore disconnects every app; recovery codes keep working. A mark of the
+//! key tells which apps that is about.
 
 use data_encoding::BASE32_NOPAD;
 use hmac::{Hmac, KeyInit, Mac};
@@ -43,6 +44,15 @@ pub fn secret(signing_key: &str, user_id: i32, nonce: &str) -> [u8; SECRET_BYTES
     let mut secret = [0; SECRET_BYTES];
     secret.copy_from_slice(&digest[..SECRET_BYTES]);
     secret
+}
+
+/// Tells signing keys apart, and nothing about the secret. The same key always gives the same
+/// mark for a connection.
+pub fn key_mark(signing_key: &str, user_id: i32, nonce: &str) -> String {
+    let mut mac = Hmac::<Sha256>::new_from_slice(signing_key.as_bytes())
+        .expect("HMAC accepts a key of any length");
+    mac.update(format!("yeollin/otp-key|{user_id}|{nonce}").as_bytes());
+    BASE32_NOPAD.encode(&mac.finalize().into_bytes()[..NONCE_BYTES])
 }
 
 /// Secret in the form authenticator apps accept.
@@ -163,6 +173,14 @@ mod tests {
         assert_ne!(base, secret("other", 1, "nonce"));
         assert_ne!(base, secret("key", 2, "nonce"));
         assert_ne!(base, secret("key", 1, "other"));
+    }
+
+    #[test]
+    fn a_mark_tells_keys_apart_and_not_the_secret() {
+        let mark = key_mark("key", 1, "nonce");
+        assert_eq!(mark, key_mark("key", 1, "nonce"));
+        assert_ne!(mark, key_mark("other", 1, "nonce"));
+        assert!(!encode_secret(&secret("key", 1, "nonce")).starts_with(&mark));
     }
 
     #[test]

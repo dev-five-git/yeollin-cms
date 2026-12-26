@@ -3985,7 +3985,9 @@ async fn assembled_system_retires_accounts_deleted_before_the_upgrade() {
         server,
         &[
             "DROP TABLE auth_retired_usernames",
-            "DELETE FROM auth_vespertide_version WHERE version = 8",
+            // Whatever came later is not there either.
+            "ALTER TABLE auth_users DROP COLUMN otp_key",
+            "DELETE FROM auth_vespertide_version WHERE version >= 8",
         ],
     )
     .await;

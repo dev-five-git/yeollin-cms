@@ -1377,7 +1377,8 @@ carries_over: CarryOver::new(40, "sent letters", "보낸 편지", carry_over)
 - It runs before `after_restore`, or after that of every plugin with `.after_erasing()`.
 - It may run twice, so add nothing that is there already.
 - If it fails, the restore goes on. The page names what is missing, with `until_checked` if there is a
-  backup of it, or `if_gone` if there is not. `of_another` is for the question before a restore, as
+  backup of it, or `if_gone` if there is not or if it is damaged. Whoever deletes that backup sees
+  `unless_checked`. `of_another` is for the question before a restore, as
   records of another server cannot come over.
 - `previous.is_from_here` is `false` if another server has made the backup.
 
