@@ -27,6 +27,7 @@ yeollin_plugin::yeollin_plugin! {
     mails: [mails::received()],
     disposals: [keeping::kind()],
     jobs: [PluginJob::new("erase-responses", keeping::PAUSE, keeping::run)],
+    after_restore: keeping::erase_again,
     accounts: [
         AccountPlace::column(definition::Column::CreatedBy),
         AccountPlace::json(definition::Column::Edits, &["editedBy"]),

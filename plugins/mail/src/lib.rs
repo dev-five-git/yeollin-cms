@@ -35,6 +35,7 @@ yeollin_plugin::yeollin_plugin! {
         state: server::state,
     },
     jobs: [PluginJob::new("waiting mails", deliver::PAUSE, deliver::run)],
+    after_restore: message::after_restore,
     widgets: [widgets::failed_mails()],
     accounts: [AccountPlace::column(models::servers::Column::UpdatedBy)],
 }

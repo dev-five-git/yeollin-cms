@@ -705,6 +705,8 @@ struct PluginDef {
     mails: Vec<Expr>,
     /// Function of the plugin that sends the mails of all plugins.
     takes_mail: Option<Expr>,
+    /// Function that puts its data right after a restore.
+    after_restore: Option<Expr>,
     knows_visitors: Option<Expr>,
     restores_trash: bool,
     chooses_periods: bool,
@@ -749,6 +751,7 @@ impl Parse for PluginDef {
         let mut accounts = vec![];
         let mut mails = vec![];
         let mut takes_mail = None;
+        let mut after_restore = None;
         let mut knows_visitors = None;
         let mut restores_trash = false;
         let mut chooses_periods = false;
@@ -911,6 +914,9 @@ impl Parse for PluginDef {
                         .into_iter()
                         .collect();
                 }
+                "after_restore" => {
+                    after_restore = Some(input.parse()?);
+                }
                 "takes_mail" => {
                     takes_mail = Some(input.parse()?);
                 }
@@ -1008,6 +1014,7 @@ impl Parse for PluginDef {
             accounts,
             mails,
             takes_mail,
+            after_restore,
             knows_visitors,
             restores_trash,
             chooses_periods,
@@ -1444,6 +1451,9 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
     let mail_setters = def.mails.iter().map(|template| {
         quote! { .mail_template(#template) }
     });
+    let after_restore_setter = def.after_restore.as_ref().map(|run| {
+        quote! { .after_restore(yeollin_plugin::AfterRestore::new(#run)) }
+    });
     let takes_mail_setter = def.takes_mail.as_ref().map(|take| {
         quote! { .takes_mail(#take) }
     });
@@ -1516,6 +1526,7 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
                 #(#account_setters)*
                 #(#mail_setters)*
                 #takes_mail_setter
+                #after_restore_setter
                 #knows_visitors_setter
                 #restores_trash_setter
                 #chooses_periods_setter

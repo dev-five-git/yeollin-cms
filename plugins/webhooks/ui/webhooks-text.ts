@@ -93,6 +93,7 @@ const TEXT = {
         long: 'Not sent to a private network',
         short: 'private network',
       },
+      restored: { long: 'Stopped, a backup was restored', short: 'stopped' },
       secret_unreadable: {
         long: 'Stopped, enter the signing secret again',
         short: 'stopped',
@@ -219,6 +220,7 @@ const TEXT = {
         long: '내부망 주소라 보내지 않음',
         short: '내부망 주소',
       },
+      restored: { long: '백업을 복원해서 멈춤', short: '멈춤' },
       secret_unreadable: {
         long: '서명 비밀값을 다시 넣어야 해서 멈춤',
         short: '멈춤',

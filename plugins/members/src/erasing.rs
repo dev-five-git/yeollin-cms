@@ -1,14 +1,18 @@
 //! The day on which the rest of someone who left is erased.
 
-use std::time::Duration;
+use std::{collections::BTreeMap, time::Duration};
 
 use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
 use site::Clock;
-use yeollin_plugin::{yeollin_core::DisposalReason, EventBus, JobContext, Mailer, PluginResult};
+use yeollin_plugin::{
+    yeollin_core::{DisposalReason, Erasure},
+    EventBus, JobContext, Mailer, PluginResult,
+};
 
 use crate::{
+    digest::Digester,
     disposing::erase_one,
-    leaving::disposal,
+    leaving::{disposal, erase, leave, Leaving, Traces},
     models::{accounts, barred, resets},
 };
 
@@ -49,6 +53,56 @@ async fn erase_due(events: &EventBus, mailer: Mailer) -> PluginResult<()> {
         .filter(resets::Column::ExpiresAt.lte(clock.now - chrono::Duration::days(1)))
         .exec(db)
         .await?;
+    Ok(())
+}
+
+/// A backup brings back everyone who has left since it was made, as if they were members.
+pub(crate) async fn end_again(context: JobContext, erased: Vec<Erasure>) -> anyhow::Result<()> {
+    let mut all = BTreeMap::<String, Leaving>::new();
+    for Erasure { record_id, note, .. } in erased {
+        let next: Leaving = serde_json::from_value(note)?;
+        all.entry(record_id)
+            .and_modify(|own| {
+                // The record of the day on which someone was erased no longer says until when
+                // the person cannot join again. The one of leaving does.
+                own.barred_until = own.barred_until.max(next.barred_until);
+                own.erase_at = next.erase_at;
+            })
+            .or_insert(next);
+    }
+    if all.is_empty() {
+        return Ok(());
+    }
+    let events = &context.events;
+    let failed = |error| anyhow::anyhow!("{error:?}");
+    let digester = Digester::of_site(&context.db).await.map_err(failed)?;
+    for (id, leaving) in all {
+        end_one(events, context.mailer, &digester, &id, leaving).await.map_err(failed)?;
+    }
+    Ok(())
+}
+
+async fn end_one(
+    events: &EventBus,
+    mailer: Mailer,
+    digester: &Digester,
+    id: &str,
+    leaving: Leaving,
+) -> PluginResult<()> {
+    let db = events.database();
+    let Some(member) = accounts::Entity::find_by_id(id).one(db).await? else {
+        return Ok(());
+    };
+    let traces = Traces::of(db, digester, &member, &leaving).await?;
+    let mut transaction = events.begin().await?;
+    if member.left_at.is_none() {
+        leave(&mut transaction, mailer, &member, leaving, traces, None).await?;
+    } else if leaving.erase_at.is_none() {
+        erase(&mut transaction, mailer, id, leaving).await?;
+        let expired = disposal(DisposalReason::Expired, None);
+        expired.record(transaction.connection()).await?;
+    }
+    transaction.commit().await?;
     Ok(())
 }
 

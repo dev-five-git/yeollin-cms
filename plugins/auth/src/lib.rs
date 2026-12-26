@@ -20,7 +20,10 @@ use std::time::Duration;
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection, EntityTrait, PaginatorTrait, QueryFilter, Set,
 };
-use yeollin_plugin::{yeollin_auth::hash_password, AccountPlaces, EventBus, EventError};
+use yeollin_plugin::{
+    yeollin_auth::hash_password, yeollin_core::Erasure, AccountPlaces, EventBus, EventError,
+    JobContext,
+};
 
 use crate::models::{retired_username, session, user};
 
@@ -62,6 +65,7 @@ yeollin_plugin::yeollin_plugin! {
     on_init: initialize,
     public_api_routes: ["/setup", "/setup/verify"],
     session_lookup: live::lookup,
+    after_restore: end_every_session,
     commands: [
         yeollin_plugin::PluginCommand::new(
             "recover-admin",
@@ -147,6 +151,12 @@ pub async fn administrators(db: &impl ConnectionTrait) -> Result<Vec<Person>, se
     let accounts = user::Entity::find().all(db).await?;
     let person = |account: user::Model| Person { username: account.username, name: account.name };
     Ok(accounts.into_iter().map(person).collect())
+}
+
+/// Everyone signs in again after a restore. Sessions of the backup may have been ended since.
+async fn end_every_session(context: JobContext, _erased: Vec<Erasure>) -> anyhow::Result<()> {
+    session::Entity::delete_many().exec(&context.db).await?;
+    Ok(())
 }
 
 fn spawn_session_pruner(db: DatabaseConnection) {

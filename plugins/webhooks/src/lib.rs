@@ -33,4 +33,5 @@ yeollin_plugin::yeollin_plugin! {
         ),
     ],
     jobs: [PluginJob::new("seal secrets", A_DAY, delivery::seal_secrets)],
+    after_restore: delivery::after_restore,
 }

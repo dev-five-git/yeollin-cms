@@ -26,7 +26,7 @@ use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, DbErr, Statement};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::{random_id, RuntimeStorage, Seal, SealError, StorageError};
+use crate::{random_id, ErasureError, RuntimeStorage, Seal, SealError, StorageError};
 
 const FOLDER: &str = "backups";
 const MANIFEST: &str = "backup.json";
@@ -56,6 +56,8 @@ pub enum BackupError {
     Format(#[from] serde_json::Error),
     #[error(transparent)]
     Seal(#[from] SealError),
+    #[error(transparent)]
+    Erasure(#[from] ErasureError),
     #[error("the backup is damaged: {0}")]
     Damaged(String),
     #[error("there is no such backup")]

@@ -1,7 +1,7 @@
 //! Inquiries that go, with everything that belongs to them.
 
 use sea_orm::{ColumnTrait, DatabaseTransaction, EntityTrait, QueryFilter};
-use yeollin_plugin::{yeollin_core::Erasure, Mailer, PluginResult, RuntimeStorage};
+use yeollin_plugin::{yeollin_core::Erasure, JobContext, Mailer, PluginResult, RuntimeStorage};
 
 use crate::{
     models::{entries, files, notes, replies},
@@ -28,4 +28,23 @@ pub(crate) async fn erase(
     entries::Entity::delete_by_id(id).exec(db).await?;
     // Again after someone restores a backup.
     Ok(Erasure::new(PLUGIN_NAME, id, serde_json::json!({})).remember(db).await?)
+}
+
+/// A backup brings back inquiries that have gone since it was made.
+pub(crate) async fn erase_again(
+    context: JobContext,
+    erased: Vec<Erasure>,
+) -> anyhow::Result<()> {
+    let Some(storage) = context.storage else { return Ok(()) };
+    for Erasure { record_id: id, .. } in erased {
+        if entries::Entity::find_by_id(&id).one(&context.db).await?.is_none() {
+            continue;
+        }
+        let transaction = context.events.begin().await?;
+        erase(transaction.connection(), context.mailer.clone(), &storage, &id)
+            .await
+            .map_err(|error| anyhow::anyhow!("{error:?}"))?;
+        transaction.commit().await?;
+    }
+    Ok(())
 }

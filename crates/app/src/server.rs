@@ -2,10 +2,16 @@
 
 use std::{
     net::SocketAddr,
-    sync::{Arc, Once},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Once,
+    },
+    time::Duration,
 };
 
 use crate::state::AppState;
+use std::future::IntoFuture;
+
 use axum::{
     extract::{ConnectInfo, Request, State},
     middleware::{self, Next},
@@ -16,7 +22,7 @@ use tower_http::cors::{Any, CorsLayer};
 use tower_http::trace::TraceLayer;
 use yeollin_plugin::{
     yeollin_core::{requested_as, requested_from},
-    PluginError, TrustedProxies,
+    PluginError, Restart, TrustedProxies,
 };
 
 /// Addresses and ranges of the reverse proxies in front of the server.
@@ -25,6 +31,16 @@ pub const TRUSTED_PROXIES_VAR: &str = "YEOLLIN_TRUSTED_PROXIES";
 /// Has the number of a request that makes something. One that comes again has the same.
 const REQUEST_NUMBER: &str = "idempotency-key";
 const NUMBER_LENGTHS: std::ops::RangeInclusive<usize> = 16..=64;
+/// How long requests may take to end once the server is asked to start again. Some never do.
+const LAST_REQUESTS: Duration = Duration::from_secs(3);
+
+/// Why the server has stopped.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stopped {
+    Ended,
+    /// Someone wants it to start again.
+    ToRestart,
+}
 
 pub struct Server {
     router: Router,
@@ -41,7 +57,7 @@ impl Server {
         }
     }
 
-    pub async fn run(self) -> anyhow::Result<()> {
+    pub async fn run(self, restart: Restart) -> anyhow::Result<Stopped> {
         // Add middleware
         let router = self.router.layer(middleware::from_fn(number_request));
         let router = router.layer(TraceLayer::new_for_http()).layer(
@@ -59,13 +75,24 @@ impl Server {
         tracing::info!("Starting Yeollin CMS server on {}", addr);
 
         let listener = tokio::net::TcpListener::bind(&addr).await?;
-        axum::serve(
-            listener,
-            router.into_make_service_with_connect_info::<SocketAddr>(),
-        )
-        .await?;
-
-        Ok(())
+        let asked = Arc::new(AtomicBool::new(false));
+        let service = router.into_make_service_with_connect_info::<SocketAddr>();
+        let own = asked.clone();
+        let served = axum::serve(listener, service).with_graceful_shutdown(async move {
+            restart.asked().await;
+            own.store(true, Ordering::SeqCst);
+        });
+        let too_long = async {
+            while !asked.load(Ordering::SeqCst) {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+            tokio::time::sleep(LAST_REQUESTS).await;
+        };
+        tokio::select! {
+            ended = served.into_future() => ended?,
+            () = too_long => tracing::warn!("Some requests were cut off"),
+        }
+        Ok(if asked.load(Ordering::SeqCst) { Stopped::ToRestart } else { Stopped::Ended })
     }
 }
 

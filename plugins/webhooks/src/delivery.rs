@@ -14,7 +14,9 @@ use sea_orm::{
     DatabaseTransaction, DbErr, EntityTrait, QueryFilter, QueryOrder, Set, UpdateMany,
 };
 use sha2::Sha256;
-use yeollin_plugin::{EventEnvelope, InlineSubscriberFuture, JobContext, Seal};
+use yeollin_plugin::{
+    yeollin_core::Erasure, EventEnvelope, InlineSubscriberFuture, JobContext, Seal,
+};
 
 use crate::{
     models::{deliveries, endpoints},
@@ -51,6 +53,8 @@ pub(crate) enum Reason {
     SecretUnreadable,
     /// Nothing was going to send it any more.
     Interrupted,
+    /// Someone went back to a backup, and it has been sent since that was made.
+    Restored,
     Failed,
 }
 
@@ -67,6 +71,7 @@ impl Reason {
             Self::EventRemoved => "event_removed",
             Self::SecretUnreadable => "secret_unreadable",
             Self::Interrupted => "interrupted",
+            Self::Restored => "restored",
             Self::Failed => "failed",
         }
     }
@@ -244,6 +249,18 @@ pub(crate) async fn seal_secrets(context: JobContext) -> anyhow::Result<()> {
 pub(crate) async fn initialize(db: DatabaseConnection) -> anyhow::Result<()> {
     vespertide::vespertide_migration!(&db).await?;
     end_interrupted(&db).await
+}
+
+/// Receivers have what the backup still wanted to send.
+pub(crate) async fn after_restore(
+    context: JobContext,
+    _erased: Vec<Erasure>,
+) -> anyhow::Result<()> {
+    let ended = end(Reason::Restored).exec(&context.db).await?.rows_affected;
+    if ended > 0 {
+        tracing::warn!(ended, "Ended webhook deliveries that the backup still wanted to send");
+    }
+    Ok(())
 }
 
 /// Earlier versions left deliveries waiting that nothing was going to send, for example

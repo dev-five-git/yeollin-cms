@@ -72,6 +72,7 @@ yeollin_plugin::yeollin_plugin! {
         PluginJob::new("forget files of new members", importing::PAUSE, importing::tidy),
         PluginJob::new("forget people who did not join", importing::PAUSE, visits::tidy),
     ],
+    after_restore: erasing::end_again,
     accounts: [
         AccountPlace::column(models::accounts::Column::RegisteredBy),
         AccountPlace::column(models::accounts::Column::LeftBy),

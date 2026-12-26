@@ -19,7 +19,7 @@ use super::{
     copy_database, entries, in_background, link_or_copy, migration_versions, Backup, BackupError,
     BackupKind, Backups, Unnamed, DATABASE, FILES, OBJECTS, PROBE, PROBE_PLACE,
 };
-use crate::{random_id, Seal};
+use crate::{random_id, write_down_erasures, Seal};
 
 const PLAN: &str = "restore.json";
 const FOLDER: &str = "restore";
@@ -46,6 +46,8 @@ enum Stage {
 #[serde(rename_all = "camelCase")]
 pub struct Restore {
     pub backup: String,
+    /// When the backup was made.
+    pub since: chrono::DateTime<chrono::Utc>,
     /// Username of the administrator, or nobody for a command on the server.
     pub asked_by: Option<String>,
     pub asked_at: chrono::DateTime<chrono::Utc>,
@@ -86,6 +88,7 @@ impl Restoring {
         let backup = self.backups.check(id).await?;
         let restore = Restore {
             backup: backup.id.clone(),
+            since: backup.made_at,
             asked_by,
             asked_at: chrono::Utc::now(),
             stage: Stage::Ready,
@@ -125,6 +128,16 @@ impl Restoring {
             Ok(Begun::Restored(restore))
         })
         .await
+    }
+
+    /// Whatever was erased in the last minute before the server stopped is only in the
+    /// database that was there before. Everyone would be back who is in there.
+    pub async fn write_down_erasures(&self) -> Result<usize, BackupError> {
+        let previous = format!("sqlite://{}?mode=rw", self.beside(PREVIOUS).display());
+        let db = Database::connect(previous).await?;
+        let written = write_down_erasures(&db, &self.backups.storage).await;
+        db.close().await?;
+        Ok(written?)
     }
 
     /// The server works with the backup, so there is no way back from now on.

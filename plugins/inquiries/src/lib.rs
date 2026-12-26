@@ -36,6 +36,7 @@ yeollin_plugin::yeollin_plugin! {
     widgets: [widgets::waiting(), widgets::inquiry_trend()],
     disposals: [keeping::kind()],
     jobs: [PluginJob::new("erase inquiries", keeping::PAUSE, keeping::run)],
+    after_restore: erasing::erase_again,
     subscribers: [
         SubscriberRegistration::inline("forget members", ["members.erased"], |event, db| {
             Box::pin(state::forget_member(event, db))

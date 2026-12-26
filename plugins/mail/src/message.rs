@@ -11,8 +11,9 @@ use sea_orm::{
 use serde::{Deserialize, Serialize};
 use vespera::Schema;
 use yeollin_plugin::{
-    names::unreadable, yeollin_core::random_id, Mail, MailOutcome, MailTemplates, PluginError,
-    PluginResult,
+    names::unreadable,
+    yeollin_core::{random_id, Erasure},
+    JobContext, Mail, MailOutcome, MailTemplates, PluginError, PluginResult,
 };
 
 use crate::{
@@ -241,6 +242,19 @@ pub async fn stop_waiting(db: &DatabaseConnection, templates: &MailTemplates) ->
     }
     transaction.commit().await?;
     Ok(ended)
+}
+
+pub(crate) async fn after_restore(
+    context: JobContext,
+    _erased: Vec<Erasure>,
+) -> anyhow::Result<()> {
+    let ended = stop_waiting(&context.db, &context.mail_templates)
+        .await
+        .map_err(|error| anyhow::anyhow!("{error:?}"))?;
+    if ended > 0 {
+        tracing::warn!(ended, "Ended mails that the backup still wanted to send");
+    }
+    Ok(())
 }
 
 /// Of failed mails.
