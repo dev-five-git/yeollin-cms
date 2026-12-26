@@ -10,7 +10,7 @@ use anyhow::{Context, Result};
 use clap::{Args, ValueEnum};
 use serde::Serialize;
 use tokio::process::Command;
-use yeollin_core::{ExportEnvelope, MenuItem, PluginInfo, SetUpStep};
+use yeollin_core::{ExportEnvelope, MenuGroup, MenuItem, PluginInfo, SetUpStep};
 
 use super::prebuild::{export_metadata, find_binary_path};
 
@@ -231,7 +231,8 @@ impl<'a> Step<'a> {
 /// Whoever may not see a page does not see those below it either.
 fn add_pages<'a>(pages: &mut Vec<Page<'a>>, items: &'a [MenuItem], hidden: bool) {
     for item in items {
-        let admin_only = hidden || item.admin_only;
+        let admin_only =
+            hidden || item.admin_only || item.group.is_some_and(MenuGroup::is_admin_only);
         pages.push(Page { path: &item.path, label: Text::new(&item.label, item.label_ko.as_ref()), admin_only });
         add_pages(pages, &item.children, admin_only);
     }
@@ -262,7 +263,9 @@ mod tests {
                 { "name": "pictures", "version": "0.1.0", "serves_images": true },
                 { "name": "log", "version": "0.1.0", "shows_activity": true }
             ],
-            "menus": [{ "plugin": "members", "items": [{
+            "menus": [{ "plugin": "log", "items": [
+                { "id": "log", "label": "Log", "path": "/log", "group": "security" }
+            ] }, { "plugin": "members", "items": [{
                 "id": "members", "label": "Members", "labelKo": "회원 목록", "path": "/members", "adminOnly": true,
                 "children": [{ "id": "settings", "label": "Settings", "path": "/members/settings" }]
             }] }],
@@ -278,6 +281,7 @@ mod tests {
         "- **Public API:** `/api/members/public`\n",
         "\nBefore it works:\n\n1. **required** Choose how. (`/members/settings`)\n2. **optional** Set a folder.\n",
         "\n## pictures (`pictures`)\n\n\n\n## log (`log`)\n",
+        "- **Pages:** Log (`/log`, only for the role `admin`)\n",
     ])]
     #[case::korean(Language::Ko, &[
         "# 플러그인 목록\n\n## 회원 (`members`)\n\n가입하게 합니다.\n\n- **함께 필요한 플러그인:** `mail`, `pictures`, `log`\n",

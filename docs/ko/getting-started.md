@@ -86,7 +86,7 @@ bun yeollin plugin add boards
 ```
 
 `apps/admin/Cargo.toml`과 `apps/admin/src/main.rs`의 목록에 저절로 들어갑니다. **메뉴는 이 목록의 순서대로 나옵니다.** 붙인 뒤에는
-`bun dev`를 다시 켭니다.
+`bun dev`를 다시 켭니다. 플러그인마다 화면과 정할 것은 [플러그인 목록과 안내](plugins.md)에 있습니다.
 
 | 이름 | 기능 | 함께 필요한 것 |
 |---|---|---|

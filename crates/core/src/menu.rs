@@ -20,6 +20,14 @@ pub enum MenuGroup {
     System,
 }
 
+impl MenuGroup {
+    /// Whether the shell shows the whole section only to the role `admin`. The same as in
+    /// `packages/app/src/lib/menu.ts`.
+    pub fn is_admin_only(self) -> bool {
+        matches!(self, Self::Site | Self::Security | Self::System)
+    }
+}
+
 /// Menu item for CMS navigation
 #[derive(Debug, Clone, Serialize, Deserialize, Schema)]
 #[serde(rename_all = "camelCase")]
