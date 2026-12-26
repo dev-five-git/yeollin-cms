@@ -218,6 +218,36 @@ fn colliding_routes_fail_the_build() {
     );
 }
 
+/// The build went well, and the page never opened.
+#[rstest]
+#[case::the_state_of_the_server("health", "(health)", "/health")]
+#[case::the_apis("api", "reports", "/api/reports")]
+#[case::files_without_a_sign_in("static", "settings", "/static/settings")]
+#[case::a_page_of_the_admin("setup", "(setup)", "/setup")]
+fn plugins_cannot_have_an_address_that_is_taken(
+    #[case] plugin: &str,
+    #[case] dir: &str,
+    #[case] path: &str,
+) {
+    let tmp = TempDir::new().unwrap();
+    page(tmp.path(), dir);
+    let diagnostics =
+        compile_route_manifest(&[RouteSource::plugin(plugin, tmp.path())]).unwrap_err();
+    let said = diagnostics[0].to_string();
+    assert!(said.contains(&format!("`{path}` is already used by")), "{said}");
+}
+
+#[rstest]
+#[case("health", "history", "/health/history")]
+#[case("healthy", "(healthy)", "/healthy")]
+#[case("apis", "(apis)", "/apis")]
+fn addresses_next_to_those_stay_free(#[case] plugin: &str, #[case] dir: &str, #[case] path: &str) {
+    let tmp = TempDir::new().unwrap();
+    page(tmp.path(), dir);
+    let manifest = compile_route_manifest(&[RouteSource::plugin(plugin, tmp.path())]).unwrap();
+    assert_eq!(manifest.routes[0].path, path);
+}
+
 #[test]
 fn dynamic_routes_cannot_be_forced_into_the_menu() {
     let tmp = TempDir::new().unwrap();

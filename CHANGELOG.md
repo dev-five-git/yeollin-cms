@@ -211,6 +211,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 ### Fixed
 
 - Nobody is taken for someone else whose username they got. Years after an account is deleted its username is free again, but content, the trash, files, notes about members, and more still had it, and showed the name of the new person. They say "Deleted account" from then on.
+- **A plugin whose page would never open fails the build**, and the message says why. One with the name `health` built and started, but its page answered with the state of the server. The same goes for `api`, `static`, whose pages were served without asking for a sign-in, and the pages that every admin has, such as `/setup`. `yeollin init` refuses these names.
 - The activity log tells what plugins from elsewhere did. It called each of their events "Other", and left out who had read personal data when people filtered by "viewed". It now goes by the last word of the name of an event, such as `reports.viewed`, also for records that exist. See *Typed events and subscribers* in [Plugin authoring](docs/plugin-authoring.md).
 - An application that only lists plugins no longer needs an empty `app/` directory. Without one, `yeollin build` left out every screen and said that it went well.
 - The routes of a plugin that `yeollin init` creates are at `/api/<name>`. They were at `/api/<name>/api/<name>`. The example route also asks for a role now, and the created files pass the lint rules.
