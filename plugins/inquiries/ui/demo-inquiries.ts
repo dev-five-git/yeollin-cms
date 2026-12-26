@@ -187,6 +187,57 @@ export const demoInquiries = (): DemoInquiry[] => [
   ),
   inquiry(
     807,
+    24 * 5,
+    ['한지민', 'jimin.han@example.com'],
+    '대관 신청 절차 문의',
+    '동호회 사진전을 열고 싶습니다.\n전시실을 빌리려면 언제까지 신청해야 하나요?',
+    {
+      answers: [
+        answer(
+          807,
+          24 * 4.8,
+          '전시실 대관은 석 달 전까지 신청하실 수 있습니다. 신청서는 누리집의 자료실에 있습니다.',
+          { author: EDITOR, failure: 'noAnswer', state: 'failed' },
+        ),
+      ],
+      assignee: EDITOR,
+      // Written while the mail with the answer above was still on its way.
+      draft: {
+        body: '<p>내년 3월 첫 주는 비어 있습니다. 원하시면 전화로 먼저 잡아 두실 수 있습니다.</p>',
+        replyId: null,
+        savedAt: at(24 * 4.7),
+        savedBy: EDITOR,
+      },
+      draftRevision: 1,
+      state: 'working',
+    },
+  ),
+  inquiry(
+    806,
+    24 * 9,
+    ['오세훈', 'sehun.oh@example.com'],
+    '자원봉사 신청',
+    '주말에 안내 봉사를 하고 싶습니다. 어떻게 신청하나요?',
+    {
+      answers: [
+        answer(
+          806,
+          24 * 8.8,
+          '자원봉사는 매달 첫째 주에 모집합니다. 누리집의 소식에서 신청하실 수 있습니다.',
+          { failure: 'mailboxFull', state: 'failed' },
+        ),
+        answer(
+          1806,
+          24 * 6,
+          '다음 달 모집을 시작했습니다. 이달 말까지 신청해 주세요.',
+        ),
+      ],
+      assignee: DEMO_USER,
+      state: 'done',
+    },
+  ),
+  inquiry(
+    805,
     24 * 38,
     ['Emma Wilson', 'emma.wilson@example.com'],
     'English guided tours',
@@ -194,7 +245,7 @@ export const demoInquiries = (): DemoInquiry[] => [
     {
       answers: [
         answer(
-          807,
+          805,
           24 * 37,
           'Yes, every Saturday at 2 p.m. You do not have to book.',
         ),

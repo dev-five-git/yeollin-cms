@@ -5,6 +5,8 @@ import type { MailHistory, MailTemplates, SentMail } from './api'
 
 /** With the whole address, which the server only shows in part. */
 interface Sent extends Omit<SentMail, 'template'> {
+  /** Of the plugin whose mail it is. */
+  again?: () => void
   /** When someone has sent it again. */
   resentAt?: number
   templateId: string
@@ -13,6 +15,8 @@ interface Sent extends Omit<SentMail, 'template'> {
 const MINUTE = 60_000
 /** How long it takes until a mail that someone sends again has arrived. */
 const ON_ITS_WAY = 6_000
+/** For how many days the server keeps the text of a mail that failed. */
+const KEPT = 7
 
 const masked = (address: string) => {
   const [name, domain] = address.split('@')
@@ -79,6 +83,28 @@ function begin(mails: DemoMail[]): Sent[] {
   ]
 }
 
+/** Those that belong to what other plugins have, such as an answer to someone. */
+const ofPlugins = (mails: DemoMail[]): Sent[] =>
+  mails.flatMap(({ againAt, id: templateId, sent }) =>
+    (sent?.() ?? []).map(({ page, reason, ...mail }) => {
+      const age = Date.now() - Date.parse(mail.createdAt)
+      const gone = mail.status === 'failed' && age > KEPT * DAY
+      const text =
+        mail.status === 'replaced'
+          ? againAt?.replaced
+          : gone
+            ? againAt?.possible
+            : undefined
+      return {
+        ...mail,
+        elsewhere: text ? { page, text } : null,
+        notAgain: gone ? 'tooLate' : null,
+        reason: reason as SentMail['reason'],
+        templateId,
+      }
+    }),
+  )
+
 /** Answers for `/api/mail/messages`. */
 export function demoHistory(
   server: DemoServer,
@@ -93,9 +119,16 @@ export function demoHistory(
         delete mail.resentAt
       }
     }
-    return mails
+    return [...mails, ...ofPlugins(server.mails())].sort((a, b) =>
+      b.createdAt.localeCompare(a.createdAt),
+    )
   }
-  const shown = ({ resentAt: _, templateId, ...mail }: Sent): SentMail => ({
+  const shown = ({
+    again: _,
+    resentAt: _resentAt,
+    templateId,
+    ...mail
+  }: Sent): SentMail => ({
     ...mail,
     recipient: masked(mail.recipient),
     template: server.mails().find(({ id }) => id === templateId)?.name ?? null,
@@ -138,6 +171,7 @@ export function demoHistory(
       if (!mail) return null
       if (mail.status !== 'failed') return refuse('NOT_FAILED')
       if (mail.notAgain) return refuse('GONE')
+      mail.again?.()
       Object.assign(mail, {
         attempts: 0,
         reason: null,

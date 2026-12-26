@@ -1,6 +1,6 @@
 import type { Note } from '@/components/notes/NotesCard'
 import { eraseDay, todayAt } from '@/lib/days'
-import { DEMO_USER, json } from '@/lib/demo'
+import { DEMO_USER, json, languagesOf } from '@/lib/demo'
 import type { DemoRequest, PluginDemo } from '@/lib/plugin-parts'
 
 import type {
@@ -13,11 +13,18 @@ import type {
   InquiryRow,
   InquiryState,
 } from './api'
+import { firstConsent } from './demo-consents'
+import { demoDisposal } from './demo-disposal'
 import { demoInquiries, type DemoInquiry } from './demo-inquiries'
+import { demoMails, demoPost } from './demo-mails'
+import { demoRecords } from './demo-records'
+import type { FirstConsents } from './settings-api'
 
 const ZONE = 'Asia/Seoul'
 /** How long a mail is on its way. */
 const MAIL_MS = 4_000
+/** Of the site when the inquiries came in, which they keep. */
+const MONTHS = 36
 
 const refuse = (code: string, status = 400) =>
   json({ code, error: 'The demo refused the request.' }, status)
@@ -49,6 +56,16 @@ interface Conditions {
 
 export const demo: PluginDemo = (server) => {
   let inquiries = demoInquiries()
+  for (const own of inquiries) {
+    const last = own.answers.at(-1)
+    if (own.state === 'done' && last) {
+      own.eraseOn = eraseDay(dayOf(last.createdAt), MONTHS)
+    }
+  }
+  const erase = (id: string) => {
+    inquiries = inquiries.filter((one) => one.id !== id)
+  }
+  const disposal = demoDisposal(() => inquiries, erase, maskedName)
 
   const people = () =>
     Object.fromEntries(
@@ -145,7 +162,7 @@ export const demo: PluginDemo = (server) => {
 
   const move = (own: DemoInquiry, state: InquiryState) => {
     own.state = state
-    own.eraseOn = state === 'done' ? eraseDay(todayAt(ZONE), 36) : null
+    own.eraseOn = state === 'done' ? eraseDay(todayAt(ZONE), MONTHS) : null
   }
   const handling = ({ assignee, eraseOn, state }: DemoInquiry): Handling => ({
     assignee,
@@ -204,7 +221,7 @@ export const demo: PluginDemo = (server) => {
     return json(answer)
   }
   /** Every mail arrives in the demo. */
-  const mail = (own: DemoInquiry, reply: InquiryReply, asItWas = false) => {
+  const deliver = (own: DemoInquiry, reply: InquiryReply, asItWas = false) => {
     own.answers = asItWas
       ? own.answers.map((one) => (one.id === reply.id ? reply : one))
       : [...own.answers.filter(({ id }) => id !== reply.id), reply]
@@ -218,6 +235,23 @@ export const demo: PluginDemo = (server) => {
         one.id === reply.id ? { ...one, state: 'sent' } : one,
       )
     }, MAIL_MS)
+  }
+  const sendingAgain = (reply: InquiryReply): InquiryReply => ({
+    ...reply,
+    failure: null,
+    state: 'sending',
+  })
+  const post = demoPost(
+    () => inquiries,
+    (own, id) => {
+      const reply = own.answers.find((one) => one.id === id)
+      if (reply) deliver(own, sendingAgain(reply), true)
+    },
+  )
+  const mail = (...what: Parameters<typeof deliver>) => {
+    const [own, reply] = what
+    post.add(reply.id)
+    deliver(...what)
     return answered(own)
   }
   const newReply = (body: unknown, id: string): InquiryReply => ({
@@ -240,7 +274,7 @@ export const demo: PluginDemo = (server) => {
       const old = byReply?.answers.find((one) => one.id === id)
       if (!byReply || !old) return refuse('UNKNOWN_ANSWER', 404)
       if (body.body) return mail(byReply, newReply(body.body, id))
-      return mail(byReply, { ...old, failure: null, state: 'sending' }, true)
+      return mail(byReply, sendingAgain(old), true)
     }
     const wanted = method === 'GET' ? id : body.inquiryId
     const own = inquiries.find((one) => one.id === wanted)
@@ -300,7 +334,7 @@ export const demo: PluginDemo = (server) => {
     )
     if (!own) return refuse('UNKNOWN_INQUIRY', 404)
     if (method === 'DELETE') {
-      inquiries = inquiries.filter((one) => one !== own)
+      erase(own.id)
       return json({ deletedId: own.id })
     }
     if (action === 'state') {
@@ -323,6 +357,19 @@ export const demo: PluginDemo = (server) => {
       switch (part) {
         case 'answers':
           return answerAnswers(request, rest)
+        case 'consents': {
+          const { months } = disposal
+          const answer: FirstConsents = {
+            first: Object.fromEntries(
+              languagesOf(server).map((code) => [
+                code,
+                firstConsent(code, months),
+              ]),
+            ),
+            months,
+          }
+          return json(answer)
+        }
         case 'export':
           return exported(request)
         case 'files':
@@ -339,6 +386,9 @@ export const demo: PluginDemo = (server) => {
       }
       return answerInquiry(request, [part, ...rest])
     },
+    disposalKinds: [disposal],
+    mails: demoMails(post.sent),
+    records: demoRecords,
     settings: { consents: {}, notify: ['culture@example.com'] },
   }
 }
