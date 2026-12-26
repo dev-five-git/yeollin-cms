@@ -1176,6 +1176,19 @@ fn has_vespertide_json() -> bool {
         .unwrap_or(false)
 }
 
+/// The table that lists the crate's migrations, and the latest of them. What is wrong with
+/// them is for `vespertide_migration!` to say.
+fn latest_migration() -> Option<(String, i64)> {
+    if !has_vespertide_json() {
+        return None;
+    }
+    let root = std::env::var_os("CARGO_MANIFEST_DIR").map(std::path::PathBuf::from);
+    let config = vespertide_loader::load_config_or_default(root).ok()?;
+    let plans = vespertide_loader::load_migrations_at_compile_time().ok()?;
+    let latest = plans.iter().map(|plan| plan.version).max()?;
+    Some((config.apply_prefix("vespertide_version"), latest.into()))
+}
+
 /// Compile the crate's `app/` routes while the macro expands.
 ///
 /// A deployed binary no longer has the build machine's source tree, so routes —
@@ -1251,6 +1264,9 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
         // No on_init needed
         (quote! {}, quote! {})
     };
+
+    let migrations_setter = latest_migration()
+        .map(|(table, latest)| quote! { .migrations(#table, #latest) });
 
     let frontend_path_const = if has_frontend {
         quote! {
@@ -1544,6 +1560,7 @@ pub fn yeollin_plugin(input: TokenStream) -> TokenStream {
                 .license(env!("CARGO_PKG_LICENSE"))
                 .router(#metadata_router)
                 #on_init_setter
+                #migrations_setter
                 #frontend_setters
                 #settings_setter
                 #(#collection_setters)*

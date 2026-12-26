@@ -184,6 +184,11 @@ async fn initialize(db: DatabaseConnection) -> anyhow::Result<()> {
 An `on_init` callback runs only when the application has a database configured.
 If it returns an error, startup fails with the plugin name attached.
 
+With a `vespertide.json` the build also keeps the number of your latest migration. A server does
+not start if the database already has a later one, because a newer version of the plugin has
+changed it. While you develop, that happens after you switch to a branch without the migration:
+go back, or delete the local `db.sqlite`.
+
 ## Runtime files and multipart uploads
 
 `include_dir!` embeds the static frontend at compile time and cannot hold files

@@ -4,14 +4,14 @@
 //! It is not with the backups either, whose disk may not be there.
 
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::BTreeSet,
     sync::PoisonError,
 };
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
-use super::{folder, in_background, Backup, BackupError, Backups, Room};
+use super::{folder, in_background, BackupError, Backups, Room};
 
 const RECORD: &str = "backup-record.json";
 
@@ -105,8 +105,6 @@ pub struct BackupRecord {
     pub restore: Option<(DateTime<Utc>, RestoreFailure)>,
     /// Of restores, the latest last.
     pub aftermaths: Vec<Aftermath>,
-    /// The migrations that the application has had when it last started.
-    pub versions: BTreeMap<String, i64>,
 }
 
 impl BackupRecord {
@@ -172,11 +170,6 @@ impl Backups {
             self.note(move |record| record.is_apart = is_apart).await?;
         }
         Ok(is_apart)
-    }
-
-    /// Whether a newer version of the application has made a backup.
-    pub async fn is_newer(&self, backup: &Backup) -> Result<bool, BackupError> {
-        Ok(!backup.newer_than(&self.record().await?.versions).is_empty())
     }
 
     /// Change the record, and answer what it is then.

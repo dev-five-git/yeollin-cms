@@ -34,7 +34,9 @@ use sea_orm::{ConnectionTrait, Database, DatabaseConnection, DbBackend, DbErr, S
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::{random_id, ErasureError, RuntimeStorage, Seal, SealError, StorageError};
+use crate::{
+    newer_migrations, random_id, ErasureError, RuntimeStorage, Seal, SealError, StorageError,
+};
 
 const FOLDER: &str = "backups";
 const MANIFEST: &str = "backup.json";
@@ -143,15 +145,6 @@ impl Backup {
             .is_ok_and(|text| text == PROBE)
     }
 
-    /// Tables of those whose migrations this database does not know yet. A newer version of
-    /// the application has made the backup then.
-    pub fn newer_than(&self, versions: &BTreeMap<String, i64>) -> Vec<&str> {
-        let newer = self
-            .versions
-            .iter()
-            .filter(|(table, version)| versions.get(*table).is_some_and(|known| known < *version));
-        newer.map(|(table, _)| table.as_str()).collect()
-    }
 }
 
 /// The latest migration of the framework and of each plugin.
@@ -187,6 +180,7 @@ pub struct Backups {
     /// Whether it only reads, also what another server has made.
     reads_any: bool,
     plugins: Arc<Vec<BackupPlugin>>,
+    known: Arc<BTreeMap<String, i64>>,
     work: Arc<Work>,
 }
 
@@ -201,6 +195,7 @@ impl Backups {
             is_chosen,
             reads_any: false,
             plugins: Arc::default(),
+            known: Arc::default(),
             work: Arc::default(),
         }
     }
@@ -209,6 +204,19 @@ impl Backups {
     #[must_use]
     pub fn with_plugins(self, plugins: Vec<BackupPlugin>) -> Self {
         Self { plugins: Arc::new(plugins), ..self }
+    }
+
+    /// The latest migration of the framework and of each plugin that the application has, by
+    /// the name of their table.
+    #[must_use]
+    pub fn with_migrations(self, known: BTreeMap<String, i64>) -> Self {
+        Self { known: Arc::new(known), ..self }
+    }
+
+    /// Whether a newer version of the application has made a backup. What the database says
+    /// does not matter, as that version may have changed it as well.
+    pub fn is_newer(&self, backup: &Backup) -> bool {
+        !newer_migrations(&backup.versions, &self.known).is_empty()
     }
 
     /// To look at the backups of another server, and to go back to one, without taking over its

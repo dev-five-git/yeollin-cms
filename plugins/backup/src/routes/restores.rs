@@ -116,7 +116,7 @@ pub async fn check_backup(
         Some(Checked::Failed) => return Err(PluginError::internal()),
         Some(Checked::Whole) => {}
     }
-    if own.is_newer(&backup).await.map_err(refuse)? {
+    if own.is_newer(&backup) {
         return Ok(Json(RestoreOutlook::only("newer")));
     }
     let room = own.room_to_restore(&site.database, &backup).await.map_err(refuse)?;

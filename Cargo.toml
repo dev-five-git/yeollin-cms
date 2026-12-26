@@ -28,6 +28,7 @@ sea-orm = { version = "^2.0.4", features = ["sqlx-sqlite", "runtime-tokio-rustls
 # OpenAPI
 vespera = "^0.11.0"
 vespertide = "^0.5"
+vespertide-loader = "^0.5"
 
 # Tracing
 tracing = "0.1"

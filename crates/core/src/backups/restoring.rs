@@ -126,7 +126,7 @@ impl SiteBackups {
         // It reads everything once, and puts everything somewhere else after that.
         self.backups.expect_work(self.backups.find(id).await?.size() * 2);
         let backup = self.backups.check(id).await?;
-        if self.backups.is_newer(&backup).await? {
+        if self.backups.is_newer(&backup) {
             return Err(BackupError::Newer);
         }
         let room = self.backups.room_to_restore(&self.database, &backup).await?;
