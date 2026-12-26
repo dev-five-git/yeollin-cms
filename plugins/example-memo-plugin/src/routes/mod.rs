@@ -131,6 +131,15 @@ where
         .ok_or_else(|| PluginError::not_found("Memo not found"))
 }
 
+/// What someone has written. Nobody finds a memo again that has no title.
+fn written(field: &'static str, text: String) -> PluginResult<String> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Err(PluginError::invalid_fields([(field, "missing")]));
+    }
+    Ok(text.to_string())
+}
+
 /// List all memos
 #[vespera::route(get, tags = ["memo"])]
 pub async fn list_memos(
@@ -164,10 +173,12 @@ pub async fn create_memo(
     Json(req): Json<CreateMemoRequest>,
 ) -> Result<Json<MemoResponse>, PluginError> {
     let mut transaction = events.begin().await?;
+    // Only the answer may have been lost the last time.
+    transaction.expect_new("memo", &current.sub).await?;
     let now = chrono::Utc::now();
     let memo = memo::ActiveModel {
-        title: Set(req.title),
-        content: Set(req.content),
+        title: Set(written("title", req.title)?),
+        content: Set(written("content", req.content)?),
         created_at: Set(now.into()),
         updated_at: Set(now.into()),
         ..Default::default()
@@ -175,6 +186,7 @@ pub async fn create_memo(
     .insert(transaction.connection())
     .await?;
     let response = MemoResponse::from(memo);
+    transaction.made("memo", &current.sub, &response.id.to_string()).await?;
     transaction
         .emit(&MemoCreated {
             actor: current.sub,
@@ -198,10 +210,10 @@ pub async fn update_memo(
     let mut memo: memo::ActiveModel = find_memo(transaction.connection(), id).await?.into();
 
     if let Some(title) = req.title {
-        memo.title = Set(title);
+        memo.title = Set(written("title", title)?);
     }
     if let Some(content) = req.content {
-        memo.content = Set(content);
+        memo.content = Set(written("content", content)?);
     }
     memo.updated_at = Set(chrono::Utc::now().into());
 

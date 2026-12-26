@@ -205,6 +205,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Changed
 
+- The two example plugins use the shared components, in Korean and English, as a plugin of your own should. A memo without a title or a text is refused, and one is made only once if just the answer to the request gets lost.
 - **The admin opens faster.** The server sends its screens compressed, about 0.6 MB instead of 1.4 MB for the first page, and browsers keep the files whose names change with what is in them instead of loading all of them again each time. A proxy does not have to compress anything for that. Answers of the API are as before.
 - **The title and the buttons of every dialog stay in place on a small screen**, on computers as well as phones. Only what is between them scrolls, and a line above the buttons says that there is more below. In plugins of your own, put that part into `ModalBody`, and use `ModalForm` for a form around it and its `ModalActions`. Without them the whole dialog scrolls, as before.
 - The window that asks why someone downloads an Excel file tells how much the file will hold, in the lists of members, form responses, and activity.

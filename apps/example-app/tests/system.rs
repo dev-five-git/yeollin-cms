@@ -533,6 +533,30 @@ async fn assembled_system_commits_memo_events_to_the_outbox() {
     assert_eq!(payload["memo"]["title"], "Transactional event");
 }
 
+/// Only the answer may get lost, and someone presses the button again.
+#[tokio::test]
+async fn assembled_system_makes_a_memo_once() {
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let token = admin_token(&client, &server).await;
+    let send = async |title: &str| {
+        let request = client
+            .post(server.url("/api/example-memo-plugin"))
+            .bearer_auth(&token)
+            .header("Idempotency-Key", "0123456789abcdef")
+            .json(&serde_json::json!({ "title": title, "content": "Bring the notes" }));
+        let response = request.send().await.unwrap();
+        (response.status().as_u16(), response.json::<Value>().await.unwrap())
+    };
+    let (status, blank) = send("  ").await;
+    assert_eq!((status, &blank["problems"]["title"]), (400, &"missing".into()));
+    let (status, memo) = send(" Meeting ").await;
+    assert_eq!((status, &memo["title"]), (200, &"Meeting".into()));
+    let (status, again) = send("Meeting").await;
+    assert_eq!((status, &again["code"]), (409, &"ALREADY_MADE".into()));
+    assert_eq!(again["madeId"], memo["id"].to_string());
+}
+
 #[tokio::test]
 async fn assembled_system_exposes_only_audited_events_to_admins() {
     let server = start().await;

@@ -21,26 +21,30 @@ subdirectory.
 
 ```
 plugins/example-memo-plugin/
-?��??� Cargo.toml                          # crate manifest, at the root
-?��??� package.json                        # devDependencies for TypeScript DX
-?��??� tsconfig.json                       # extends packages/app/tsconfig.json
-?��??� vespertide.json                     # database model + migration config
-?��??� models/
-??  ?��??� memo.json                       # model definition
-?��??� migrations/
-??  ?��??� 0001_initial.vespertide.json    # generated migration
-?��??� src/
-??  ?��??� lib.rs                          # yeollin_plugin! macro
-??  ?��??� models/
-??  ??  ?��??� mod.rs
-??  ??  ?��??� memo.rs                     # generated sea-orm entity
-??  ?��??� routes/
-??      ?��??� mod.rs
-??      ?��??� memo.rs                     # Vespera route handlers
-?��??� app/
-    ?��??� (memo)/
-        ?��??� page.tsx                    # frontend page
-        ?��??� route.meta.json             # label, order, access, menu
+├── Cargo.toml                          # crate manifest, at the root
+├── package.json                        # what the pages import
+├── tsconfig.json                       # extends packages/app/tsconfig.json
+├── vespertide.json                     # database model + migration config
+├── models/
+│   └── memo.json                       # model definition
+├── migrations/
+│   └── 0001_initial.vespertide.json    # generated migration
+├── src/
+│   ├── lib.rs                          # yeollin_plugin! macro
+│   ├── models/
+│   │   ├── mod.rs
+│   │   └── memo.rs                     # generated sea-orm entity
+│   └── routes/
+│       └── mod.rs                      # Vespera route handlers
+├── app/
+│   └── (memo)/
+│       ├── page.tsx                    # frontend page
+│       └── route.meta.json             # label, order, access, menu
+└── ui/
+    ├── Memos.tsx                       # what the page shows, with its dialogs
+    ├── api.ts                          # calls to the API
+    ├── memos-text.ts                   # words, in Korean and English
+    └── demo.ts                         # answers of the API in the demo
 ```
 
 Standalone applications under `apps/` use the same layout, with `src/main.rs`
@@ -1426,7 +1430,7 @@ names may come back, as only that server knows of it.
 
 Every plugin API lives under `/api/<base>`:
 
-1. **`<base>` comes from the plugin declaration** ??the `name`, or `api_base` when
+1. **`<base>` comes from the plugin declaration**: the `name`, or `api_base` when
    you set it. `/api` is always prepended and must not appear in `api_base`.
 2. **The module path under `src/routes/`** is appended to that namespace.
 3. **The macro's `path` argument** is appended last.
@@ -1563,9 +1567,9 @@ conventions. A directory becomes a route when it contains `page.tsx`.
 
 ```
 app/
-?��??� (memo)/
-    ?��??� page.tsx
-    ?��??� route.meta.json
+└── (memo)/
+    ├── page.tsx
+    └── route.meta.json
 ```
 
 A plugin's frontend URL prefix comes from the `name` field in `yeollin_plugin!`,
@@ -1586,22 +1590,22 @@ A page that reads the query string with `useSearchParams` has to sit inside
 `<Suspense>`. vinext cannot render it ahead of time otherwise, and `yeollin build`
 fails with the address of the page.
 
-Pages are plain React. `example-memo-plugin` uses `@devup-ui/react` primitives
-and calls its own API with `fetch`:
+Pages are plain React. Use the components in `@/components` first, then
+`@devup-ui/components`, and `@devup-ui/react` for the rest, so that every plugin looks and
+works the same. `example-memo-plugin` calls its own API with `requestTo`, whose errors have
+the status and the code of the server:
 
-```tsx
-'use client'
+```ts
+// ui/api.ts
+const request = requestTo('/api/example-memo-plugin')
 
-import { Box, Flex, Text, VStack } from '@devup-ui/react'
-
-async function fetchMemoList(): Promise<Memo[]> {
-  const response = await fetch('/api/example-memo-plugin')
-  if (!response.ok) {
-    throw new Error('Failed to fetch memos')
-  }
-  const data = await response.json()
-  return data.memos || []
-}
+export const memosQuery = queryOptions({
+  queryFn: async () => {
+    const { memos } = await request<{ memos: Stored[] }>('')
+    return memos.map(read)
+  },
+  queryKey: ['memos'],
+})
 ```
 
 Typography tokens are `display`, `h1` to `h3`, `bodyLg`, `body`, `bodySm`, and `caption`, with weight suffixes such as `body600`. Page titles use `h1`, card titles `h3`, form labels `body600`, and helper text `caption`.
@@ -1617,10 +1621,14 @@ imports it with the name of the plugin:
 
 ```tsx
 // app/(memo)/page.tsx
-import { MemoList } from '@/plugins/example-memo-plugin/MemoList'
+import { Memos } from '@/plugins/example-memo-plugin/Memos'
 
-export default function MemoPage() {
-  return <MemoList />
+export default function MemosPage() {
+  return (
+    <Suspense>
+      <Memos />
+    </Suspense>
+  )
 }
 ```
 
