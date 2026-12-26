@@ -8,6 +8,7 @@
 //! only links to them, and takes up little more room than the database. On another disk it
 //! needs a copy, but all backups there share it. The last one that goes takes it along.
 
+mod folder;
 mod restoring;
 
 pub use restoring::*;
@@ -57,6 +58,11 @@ pub enum BackupError {
     Damaged(String),
     #[error("there is no such backup")]
     Unknown,
+    /// Such as when its disk is not there. The server must not write to the wrong one then.
+    #[error("the folder for backups is not the one that was there before")]
+    FolderMissing,
+    #[error("the folder has the backups of another server")]
+    FolderOfAnother,
 }
 
 /// What led to a backup.
@@ -143,13 +149,20 @@ pub async fn migration_versions(db: &impl ConnectionTrait) -> Result<BTreeMap<St
 pub struct Backups {
     storage: RuntimeStorage,
     folder: PathBuf,
+    /// Whether someone has chosen the folder.
+    is_chosen: bool,
 }
 
 impl Backups {
     /// Beside the files, unless there is a `folder` for them, such as one on another disk.
     pub fn new(storage: RuntimeStorage, folder: Option<PathBuf>) -> Self {
+        let is_chosen = folder.is_some();
         let folder = folder.unwrap_or_else(|| storage.root().join(FOLDER));
-        Self { storage, folder }
+        Self {
+            storage,
+            folder,
+            is_chosen,
+        }
     }
 
     pub fn folder(&self) -> &Path {
@@ -169,6 +182,7 @@ impl Backups {
             made_at: chrono::Utc::now(),
             probe: seal.seal(PROBE_PLACE, PROBE)?,
         };
+        self.claim().await?;
         let files = self.storage.root().to_path_buf();
         // Once before the database, as someone may delete a file in the meantime, and once
         // after it, as someone may add one. So it has whatever the database speaks of.
@@ -206,8 +220,10 @@ impl Backups {
             .await?
             .first()
             .map(|latest| self.folder.join(&latest.id));
-        let (root, to) = (root.to_path_buf(), self.unfinished(own).join(FILES));
+        let (root, folder) = (root.to_path_buf(), self.unfinished(own));
         in_background(move || {
+            folder::make_private(&folder)?;
+            let to = folder.join(FILES);
             fs::create_dir_all(&to)?;
             for plugin in entries(&root)? {
                 for file in files_below(&plugin.path().join(OBJECTS))? {
@@ -263,6 +279,7 @@ impl Backups {
 
     /// Every whole backup, the latest first. One that cannot be read is left out, and logged.
     pub async fn list(&self) -> Result<Vec<Backup>, BackupError> {
+        self.claim().await?;
         let folder = self.folder.clone();
         in_background(move || {
             let mut backups = vec![];
@@ -303,6 +320,7 @@ impl Backups {
 
     /// Delete a backup. Files that the site or another backup has stay there.
     pub async fn delete(&self, id: &str) -> Result<(), BackupError> {
+        self.claim().await?;
         let last = self.folder_of(id)?;
         // It is not a backup anymore from now on, even if the server stops in the middle.
         let going = self.folder.join(format!("{UNFINISHED}{id}"));
@@ -320,6 +338,7 @@ impl Backups {
     /// Remove what is left of backups that the server has not finished. Call it before it makes
     /// any.
     pub async fn remove_unfinished(&self) -> Result<(), BackupError> {
+        self.claim().await?;
         let folder = self.folder.clone();
         in_background(move || {
             for entry in entries(&folder)? {

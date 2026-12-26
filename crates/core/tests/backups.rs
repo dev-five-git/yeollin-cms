@@ -56,6 +56,15 @@ impl Site {
         self.storage.store_file("media", key, source).await.unwrap();
     }
 
+    /// Of backups, whole or not.
+    fn folders(&self) -> usize {
+        let Ok(all) = fs::read_dir(self.backups.folder()) else {
+            return 0;
+        };
+        all.filter(|own| own.as_ref().unwrap().path().is_dir())
+            .count()
+    }
+
     fn path(&self, id: &str, file: &str) -> PathBuf {
         self.storage.root().join("backups").join(id).join(file)
     }
@@ -116,7 +125,7 @@ async fn the_latest_backup_comes_first_and_none_is_part_of_another() {
         .await;
     assert!(matches!(made, Err(BackupError::Seal(_))));
     assert!(site.backups.list().await.unwrap().is_empty());
-    assert!(!site.storage.root().join("backups").exists());
+    assert_eq!(site.folders(), 0);
 
     let seal = Seal::new(KEY);
     let first = site
@@ -147,6 +156,27 @@ async fn the_latest_backup_comes_first_and_none_is_part_of_another() {
     );
 }
 
+/// It has everyone's data, whatever the rights of the files are.
+#[cfg(unix)]
+#[tokio::test]
+async fn only_the_server_can_look_into_a_backup() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let site = Site::new().await;
+    let made = site
+        .backups
+        .make(&site.db, &Seal::new(KEY), BackupKind::Manual)
+        .await
+        .unwrap();
+    for folder in [
+        site.backups.folder().join(made.id),
+        site.backups.folder().to_path_buf(),
+    ] {
+        let mode = fs::metadata(&folder).unwrap().permissions().mode();
+        assert_eq!(mode & 0o077, 0, "{}: {mode:o}", folder.display());
+    }
+}
+
 #[tokio::test]
 async fn nothing_is_left_of_a_backup_that_fails() {
     let site = Site::new().await;
@@ -165,12 +195,7 @@ async fn nothing_is_left_of_a_backup_that_fails() {
         matches!(failed, Err(BackupError::Database(_))),
         "{failed:?}"
     );
-    assert_eq!(
-        fs::read_dir(site.storage.root().join("backups"))
-            .unwrap()
-            .count(),
-        1
-    );
+    assert_eq!(site.folders(), 1);
     assert_eq!(site.backups.list().await.unwrap(), [made]);
 }
 

@@ -199,6 +199,10 @@ impl Restoring {
         // The server writes into this one, and the backup must stay as it is.
         let database = self.beside(NEXT);
         fs::copy(from.join(&backup.database.path), &database)?;
+        // Nobody else can read it who could not read the one before.
+        if let Ok(live) = fs::metadata(&self.database) {
+            fs::set_permissions(&database, live.permissions())?;
+        }
         fs::File::open(database)?.sync_all()?;
         Ok(())
     }
