@@ -96,6 +96,8 @@ export interface EditorHandle {
   focus: () => void
   /** Puts a text where the cursor is. */
   insert: (text: string) => void
+  /** Puts formatted text before the rest, while people go on where they are. */
+  prepend: (html: string) => void
 }
 
 /**
@@ -194,6 +196,18 @@ export function RichTextEditor({
               .insertContent({ text: words, type: 'text' })
               .run(),
         ),
+      // The keyboard only knows the line that people are in. With the focus gone for a
+      // moment, it would begin another syllable in the middle of one.
+      prepend: (html) =>
+        editor
+          ?.chain()
+          // Nobody wrote it here, so nobody takes it back with an undo.
+          .setMeta('addToHistory', false)
+          .insertContentAt(0, html, {
+            parseOptions: { preserveWhitespace: true },
+            updateSelection: false,
+          })
+          .run(),
     }),
     [editor],
   )

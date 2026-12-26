@@ -725,9 +725,9 @@ impl YeollinAppBuilder {
                 );
             }
 
-            if let Some(find) = plugin.knows_visitors {
+            if let Some(book) = plugin.knows_visitors {
                 assert!(
-                    knows_visitors.replace(find).is_none(),
+                    knows_visitors.replace(book).is_none(),
                     "plugin `{}` would sign visitors in as well; only one plugin may do that",
                     plugin.name
                 );

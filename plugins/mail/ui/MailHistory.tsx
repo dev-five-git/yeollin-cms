@@ -1,11 +1,12 @@
 'use client'
 
-import { Box, Flex, Text, VStack } from '@devup-ui/react'
+import { Box, css, Flex, Text, VStack } from '@devup-ui/react'
 import { ArrowCounterClockwiseIcon } from '@phosphor-icons/react/dist/ssr/ArrowCounterClockwise'
 import { EnvelopeSimpleIcon } from '@phosphor-icons/react/dist/ssr/EnvelopeSimple'
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/ssr/MagnifyingGlass'
 import { WifiSlashIcon } from '@phosphor-icons/react/dist/ssr/WifiSlash'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import Link from 'next/link'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useState } from 'react'
 
@@ -123,6 +124,28 @@ export function MailHistory() {
   }
 
   const againButton = (mail: SentMail) => {
+    // Only what someone can still do leads there.
+    if (mail.elsewhere && mail.status === 'failed') {
+      const { page: href, text: words } = mail.elsewhere
+      return (
+        <Link
+          className={css({
+            _focusVisible: { boxShadow: '0 0 0 2px $primary', outline: 'none' },
+            alignItems: 'center',
+            borderRadius: '4px',
+            color: '$link',
+            display: 'inline-flex',
+            minH: ['44px', '24px'],
+            textDecoration: 'underline',
+            typography: 'caption',
+            wordBreak: 'keep-all',
+          })}
+          href={href}
+        >
+          {words[locale]}
+        </Link>
+      )
+    }
     const why =
       mail.elsewhere?.text[locale] ??
       (mail.notAgain && text.notAgain[mail.notAgain])

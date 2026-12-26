@@ -1,7 +1,7 @@
 //! Plugin metadata definitions
 
 use crate::{
-    ClientIp, FrontendAssets, MailTemplate, NameTable, PluginJob, ShortcutSource, MailCarrier, TrashKind, DisposalKind, FindVisitor,
+    ClientIp, FrontendAssets, MailTemplate, NameTable, PluginJob, ShortcutSource, MailCarrier, TrashKind, DisposalKind, VisitorBook,
     Widget,
 };
 use axum::Router;
@@ -206,7 +206,7 @@ pub struct PluginMetadata {
     /// Of the plugin that sends the mails of all plugins.
     pub takes_mail: Option<MailCarrier>,
     /// Of the plugin that knows who has signed in on the site.
-    pub knows_visitors: Option<FindVisitor>,
+    pub knows_visitors: Option<VisitorBook>,
     /// Whether people can bring deleted things back with this plugin.
     pub restores_trash: bool,
     /// Whether administrators choose with it for how long personal data stays.
@@ -306,7 +306,7 @@ pub struct PluginMetadataBuilder {
     name_tables: Vec<NameTable>,
     mail_templates: Vec<MailTemplate>,
     takes_mail: Option<MailCarrier>,
-    knows_visitors: Option<FindVisitor>,
+    knows_visitors: Option<VisitorBook>,
     restores_trash: bool,
     chooses_periods: bool,
     serves_images: bool,
@@ -527,8 +527,8 @@ impl PluginMetadataBuilder {
 
     /// Tell other plugins who has signed in on the site. An application has one plugin for
     /// that.
-    pub fn knows_visitors(mut self, find: FindVisitor) -> Self {
-        self.knows_visitors = Some(find);
+    pub fn knows_visitors(mut self, book: VisitorBook) -> Self {
+        self.knows_visitors = Some(book);
         self
     }
 

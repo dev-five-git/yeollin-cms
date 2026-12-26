@@ -142,17 +142,18 @@ export const demo: PluginDemo = (server) => {
       }
       if (part === 'erase' && method === 'POST') {
         const { detail = null, id, kind: name, reason, until = null } = body
-        const items = find(name)?.erase(String(id), until as number | null) ?? 0
-        if (items === 0) return refuse('GONE_ALREADY', 404)
+        const kind = find(name)
+        const items = kind?.erase(String(id), until as number | null) ?? 0
+        if (!kind || items === 0) return refuse('GONE_ALREADY', 404)
         server.disposed.unshift({
           actor: DEMO_USER,
           at: new Date().toISOString(),
           byItself: false,
           detail: detail as string | null,
           items,
-          kind: String(name),
+          kind: kind.name,
           reason: String(reason),
-          title: TITLES[String(name)],
+          title: kind.title,
         })
         return json({ items })
       }

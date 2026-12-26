@@ -188,27 +188,35 @@ pub(crate) fn hear<'a>(
                 change_to(db, &reply.entry_id, InquiryState::Working).await
             }
             MailOutcome::Failed(_) => Ok(()),
-            // From the history of mails, which does not know what someone is writing meanwhile.
-            MailOutcome::Again => {
-                let entry = entries::Entity::find_by_id(&reply.entry_id).one(db).await?;
-                match entry.filter(|entry| entry.draft.is_none()) {
-                    Some(entry) => change_to(db, &entry.id, InquiryState::Done).await,
-                    None => Ok(()),
-                }
-            }
+            // From the history of mails, which only knows this one.
+            MailOutcome::Again if has_more(db, &reply.entry_id).await? => Ok(()),
+            MailOutcome::Again => change_to(db, &reply.entry_id, InquiryState::Done).await,
         }
     })
 }
 
-/// Whether nobody has sent another answer since.
-async fn is_last(db: &impl ConnectionTrait, reply: &replies::Model) -> PluginResult<bool> {
-    let last = replies::Entity::find()
-        .filter(replies::Column::EntryId.eq(&reply.entry_id))
+async fn last_of(db: &impl ConnectionTrait, id: &str) -> PluginResult<Option<replies::Model>> {
+    Ok(replies::Entity::find()
+        .filter(replies::Column::EntryId.eq(id))
         .order_by_desc(replies::Column::CreatedAt)
         .order_by_desc(replies::Column::Id)
         .one(db)
-        .await?;
+        .await?)
+}
+
+/// Whether nobody has sent another answer since.
+async fn is_last(db: &impl ConnectionTrait, reply: &replies::Model) -> PluginResult<bool> {
+    let last = last_of(db, &reply.entry_id).await?;
     Ok(last.is_some_and(|last| last.id == reply.id))
+}
+
+/// Whether an answer that goes out again leaves something to do: someone is writing another
+/// one, or nobody got the last one.
+pub(crate) async fn has_more(db: &impl ConnectionTrait, id: &str) -> PluginResult<bool> {
+    let entry = entries::Entity::find_by_id(id).one(db).await?;
+    let last = last_of(db, id).await?;
+    Ok(entry.is_some_and(|entry| entry.draft.is_some())
+        || last.is_some_and(|last| ReplyState::of(&last) == ReplyState::Failed))
 }
 
 /// What someone asked stays for its own period, but nobody can tell anymore which member it

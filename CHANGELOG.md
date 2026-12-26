@@ -60,6 +60,9 @@ The project is pre-1.0, so breaking changes can appear in any release.
 ### Added
 
 - `yeollin.lock` keeps the versions of the packages that the screens are built with, so the same commit gives the same admin again. `yeollin build --locked` installs exactly these, and fails if the file is missing or out of date.
+- **The `inquiries` plugin takes questions of visitors**, who need no account, and administrators answer them by mail. In the admin, all administrators see who asked what, look after inquiries, write notes, and save and send answers. Two people cannot answer the same one without noticing, and an answer whose mail does not arrive can be corrected and sent again. The settings have who hears of a new inquiry and what people agree to, in every language. Inquiries go 3 years after they are done, or after the period of the site. The page about a member shows what that member has asked. It needs the `mail` plugin, and is only there once an application registers it. See [Inquiries](docs/inquiries.md).
+- `ui/member.tsx` of a plugin adds to the page about a member what the plugin has of that person, and `ui/account.tsx` tells what happens to the work of an administrator before the account is deleted.
+- The history of mails leads to where a plugin sends one of its mails again, and says once that has happened. Plugins declare it with `sent_again_at` of a `MailTemplate`.
 - `needs` of a plugin names others that it cannot do without. `yeollin build` refuses an application without them.
 - Mails that are only of use for a while, such as with a link for another password, go out before all others.
 - `Idempotency-Key` with a request that makes something. One that comes again with the same key makes nothing else and gets `409 ALREADY_MADE` with `madeId`. Plugins call `expect_new` and `made` of an `EventTransaction` for that. See [Requests that come again](docs/plugin-authoring.md#requests-that-come-again).
@@ -185,6 +188,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Changed
 
+- The window that asks why someone downloads an Excel file tells how much the file will hold, in the lists of members, form responses, and activity.
 - **The body of a page is formatted text now.** The API, also the public one, answers `fields.body` as `{"html": "<p>…</p>"}` instead of a string. **Breaking** for sites that show the string: put the HTML on the page, and resolve `media:` references in `<img src>` with the media endpoint. The HTML only has the formats of the editor and links to `https`, `http`, `mailto`, `tel`, or a path, so it needs no filter of its own. Bodies from before keep every character and line break, and a plain string is still accepted when saving. A body of empty paragraphs counts as empty and cannot be published. Collections of plugins can use the same type, `RichText`.
 - Drafts of a page may lack a title and a body. Publishing needs both, and an alternative text for the image. **A published page that has an image without one can only be saved after `heroAlt` is filled in.**
 - The first page of the admin belongs to the `dashboard` plugin. Applications get it with `yeollin plugin add dashboard`, and should delete their own `app/(dashboard)/page.tsx`, which would replace it. The example application lost that page and `/api/dashboard/stats`, which always answered zeros.

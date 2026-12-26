@@ -6,6 +6,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Alert } from '@/components/common/Alert'
 import { Badge } from '@/components/common/Badge'
 import { Card } from '@/components/common/Card'
+import { HistoryTable } from '@/components/common/HistoryTable'
 import { timeAt } from '@/lib/days'
 import { useLocale } from '@/lib/locale'
 import { nameOf, type Names } from '@/lib/names'
@@ -13,7 +14,6 @@ import { siteLanguagesQuery } from '@/lib/site'
 
 import type { MemberDetail } from './api'
 import type { DetailText } from './detail-text'
-import { HistoryTable } from './HistoryTable'
 
 /** What someone has agreed to, and refused. Figma: 292:154535 and 292:154949. */
 export function ConsentsCard({
