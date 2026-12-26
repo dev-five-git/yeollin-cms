@@ -60,7 +60,7 @@ impl Server {
     pub async fn run(self, restart: Restart) -> anyhow::Result<Stopped> {
         // Add middleware
         let router = self.router.layer(middleware::from_fn(number_request));
-        let router = router.layer(TraceLayer::new_for_http()).layer(
+        let router = router.layer(TraceLayer::new_for_http().make_span_with(request_span)).layer(
             CorsLayer::new()
                 .allow_origin(Any)
                 .allow_methods(Any)
@@ -94,6 +94,12 @@ impl Server {
         }
         Ok(if asked.load(Ordering::SeqCst) { Stopped::ToRestart } else { Stopped::Ended })
     }
+}
+
+/// What the log says about a request. Not what comes after the `?`: it can have a name that
+/// someone looked for, a key, or a token.
+fn request_span(request: &Request) -> tracing::Span {
+    tracing::debug_span!("request", method = %request.method(), path = request.uri().path())
 }
 
 /// Tells handlers who the request comes from, as an `Extension<ClientIp>`, and the
@@ -138,11 +144,43 @@ async fn number_request(request: Request, next: Next) -> Response {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Mutex;
+
     use axum::{body::Body, http::StatusCode, routing::post};
     use rstest::rstest;
     use tower::ServiceExt;
 
     use super::*;
+
+    #[test]
+    fn the_log_has_no_address_with_what_someone_typed() {
+        #[derive(Clone, Default)]
+        struct Written(Arc<Mutex<Vec<u8>>>);
+        impl std::io::Write for Written {
+            fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+                self.0.lock().unwrap().extend(bytes);
+                Ok(bytes.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+
+        let written = Written::default();
+        let own = written.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::TRACE)
+            .with_writer(move || own.clone())
+            .finish();
+        tracing::subscriber::with_default(subscriber, || {
+            let request = Request::get("/signin?username=kim&password=hidden");
+            request_span(&request.body(Body::empty()).unwrap()).in_scope(|| tracing::info!("asked"));
+        });
+
+        let log = String::from_utf8(written.0.lock().unwrap().clone()).unwrap();
+        assert!(log.contains("/signin") && log.contains("asked"), "{log}");
+        assert!(!log.contains("kim") && !log.contains("hidden"), "{log}");
+    }
 
     #[rstest]
     #[case::none(None, StatusCode::OK)]

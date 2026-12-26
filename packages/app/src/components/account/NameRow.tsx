@@ -8,6 +8,8 @@ import { FieldError } from '@/components/common/Field'
 import { InfoRow } from '@/components/common/InfoTable'
 import { LeaveGuard } from '@/components/common/LeaveGuard'
 import { TextInput } from '@/components/common/TextField'
+import { useEarlyForm } from '@/lib/early-form'
+import { secretForm } from '@/lib/secret-form'
 import { useRename } from '@/lib/session'
 import { showToast } from '@/lib/toast'
 
@@ -28,7 +30,10 @@ export function NameRow({
   const [typed, setTyped] = useState<string>()
   const [refused, setRefused] = useState(false)
   const [saving, setSaving] = useState(false)
+  const form = useEarlyForm((_, before) => setTyped(before))
   const value = typed ?? name
+  // The saved name may only come after someone has pressed the button.
+  const empty = refused && !value.trim()
 
   const save = async (event: FormEvent) => {
     event.preventDefault()
@@ -54,15 +59,24 @@ export function NameRow({
   return (
     <InfoRow control={ID} label={text.name}>
       {value.trim() !== name && <LeaveGuard />}
-      <VStack as="form" gap="8px" noValidate onSubmit={save} w="100%">
+      <VStack
+        {...secretForm}
+        ref={form}
+        as="form"
+        gap="8px"
+        noValidate
+        onSubmit={save}
+        w="100%"
+      >
         <Flex gap={['8px', '12px']}>
           <Box flex="1" maxW="480px" minW="0">
             <TextInput
-              aria-describedby={refused ? `${ID}-error` : undefined}
+              aria-describedby={empty ? `${ID}-error` : undefined}
               autoComplete="name"
               id={ID}
-              invalid={refused}
+              invalid={empty}
               maxLength={50}
+              name="name"
               onChange={({ currentTarget }) => {
                 setTyped(currentTarget.value)
                 setRefused(false)
@@ -80,7 +94,7 @@ export function NameRow({
             {text.save}
           </Button>
         </Flex>
-        {refused && <FieldError id={ID}>{text.nameEmpty}</FieldError>}
+        {empty && <FieldError id={ID}>{text.nameEmpty}</FieldError>}
       </VStack>
     </InfoRow>
   )

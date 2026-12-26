@@ -15,6 +15,7 @@ import { Alert, type AlertProps } from '@/components/common/Alert'
 import { Button } from '@/components/common/Button'
 import { PasswordField } from '@/components/common/PasswordField'
 import { TextField } from '@/components/common/TextField'
+import { useEarlyForm } from '@/lib/early-form'
 import { type Locale, useLocale } from '@/lib/locale'
 import { duration, type Lock } from '@/lib/lock'
 import { returnPath } from '@/lib/return-path'
@@ -208,6 +209,7 @@ export function SignInForm() {
   /** What is still missing after the password was right. */
   const [step, setStep] = useState<Step | null>(null)
   const unlockTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const early = useEarlyForm()
 
   useEffect(() => () => clearTimeout(unlockTimer.current), [])
   useEffect(() => {
@@ -269,12 +271,12 @@ export function SignInForm() {
     }
     setResult(null)
     setPending(true)
-    await proceed(credentials)
-    setPending(false)
+    // Once someone is in, the button stays off until the next page is there.
+    if ((await proceed(credentials)) !== 'signedIn') setPending(false)
   }
 
-  /** Sign in as far as these credentials reach. False when it failed. */
-  const proceed = async (credentials: Credentials): Promise<boolean> => {
+  /** Sign in as far as these credentials reach. */
+  const proceed = async (credentials: Credentials) => {
     const answer = await signIn(credentials)
     if (answer.status === 'signedIn') enter()
     else if (answer.status === 'passwordRequired')
@@ -287,9 +289,9 @@ export function SignInForm() {
       setStep({ credentials, lock: answer.lock, name: 'code' })
     else if (answer.status === 'setupRequired')
       setUp(credentials, answer.enrollment)
-    else if (answer.status === 'failed' && step) return false
-    else refuseStep(answer)
-    return true
+    // The form for a new password says so itself.
+    else if (answer.status !== 'failed' || !step) refuseStep(answer)
+    return answer.status
   }
 
   const refuse = (answer: SignInResult) => {
@@ -338,8 +340,8 @@ export function SignInForm() {
           credentials={step.credentials}
           locale={locale}
           onLeave={() => setStep(null)}
-          onSubmit={(newPassword) =>
-            proceed({ ...step.credentials, newPassword })
+          onSubmit={async (newPassword) =>
+            (await proceed({ ...step.credentials, newPassword })) !== 'failed'
           }
         />
       </AuthCard>
@@ -373,6 +375,7 @@ export function SignInForm() {
       </Text>
       <VStack
         {...secretForm}
+        ref={early}
         as="form"
         gap={['28px', '24px']}
         onSubmit={submit}
