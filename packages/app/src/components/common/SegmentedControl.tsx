@@ -3,12 +3,15 @@ import { css } from '@devup-ui/react'
 
 /** A few choices side by side, one of them picked. Figma: 10:34613. */
 export function SegmentedControl<T extends string>({
+  fit = false,
   label,
   onChange,
   options,
   outlined = false,
   value,
 }: {
+  /** For names of any length: each is as wide as its own. Goes into a `SideScroll`. */
+  fit?: boolean
   label: string
   onChange: (value: T) => void
   options: { label: string; value: T }[]
@@ -22,7 +25,7 @@ export function SegmentedControl<T extends string>({
       className={css({
         border: outlined ? 'solid 1px $border' : 'none',
         borderRadius: '10px',
-        gridAutoColumns: '1fr',
+        gridAutoColumns: fit ? 'max-content' : '1fr',
         // Scrolls where it does not fit, rather than cut its words.
         w: 'max-content',
       })}
@@ -54,6 +57,7 @@ export function SegmentedControl<T extends string>({
         selectedText: 'var(--title)',
         text: 'var(--caption)',
       }}
+      fit={fit}
       onChange={onChange}
       options={options}
       value={value}
