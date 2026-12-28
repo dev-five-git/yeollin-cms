@@ -85,7 +85,7 @@ export function AllowedAddresses({
       aside={
         <Switch
           checked={limited}
-          label={text.limit}
+          label={text.title}
           onChange={onLimit}
           words={text}
         />
