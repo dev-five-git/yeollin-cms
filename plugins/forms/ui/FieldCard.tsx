@@ -292,9 +292,8 @@ function FieldSettings({
           checked={required}
           label={text.requiredSwitch}
           onChange={(next) => change({ required: next })}
-        >
-          {text.requiredSwitch}
-        </Switch>
+          words={text.requiredWords}
+        />
       </Flex>
     </>
   )

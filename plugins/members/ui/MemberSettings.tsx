@@ -351,9 +351,8 @@ export function MemberSettings() {
                       change({ passwordSignUp }, SIGN_UP)
                       if (!passwordSignUp && !draft.resetUrl) forget(RESET_URL)
                     }}
-                  >
-                    {draft.passwordSignUp ? text.on : text.off}
-                  </Switch>
+                    words={text}
+                  />
                 </Box>
               </FormRow>
               <FormRow
@@ -457,9 +456,8 @@ export function MemberSettings() {
                   checked={draft.maskList}
                   label={text.list.mask.label}
                   onChange={(maskList) => change({ maskList })}
-                >
-                  {draft.maskList ? text.on : text.off}
-                </Switch>
+                  words={text}
+                />
               </FormRow>
             </InfoTable>
           </Card>

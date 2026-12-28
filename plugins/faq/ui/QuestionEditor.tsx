@@ -257,9 +257,8 @@ function PublicCard({
               disabled={!onChange}
               label={text.public.label}
               onChange={(shown) => onChange?.({ public: shown })}
-            >
-              {text.public.label}
-            </Switch>
+              words={{ off: text.public.private, on: text.public.label }}
+            />
           </Flex>
         </VStack>
         {/* Always there, so that screen readers tell what comes into it. */}

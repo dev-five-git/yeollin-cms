@@ -15,6 +15,7 @@ import { TextField } from '@/components/common/TextField'
 import { useEarlyForm } from '@/lib/early-form'
 import { isEmail } from '@/lib/email'
 import { LOCALES, useLocale } from '@/lib/locale'
+import { passwordProblem } from '@/lib/password-rule'
 import { secretForm } from '@/lib/secret-form'
 import { storeTokens } from '@/lib/session'
 import {
@@ -105,7 +106,8 @@ export function SetupWizard() {
       found.username = text.errors.username
     if (!values.name.trim()) found.name = text.errors.name
     if (!isEmail(values.email)) found.email = text.errors.email
-    if ([...values.password].length < 12) found.password = text.errors.password
+    const problem = passwordProblem(values.password, values)
+    if (problem) found.password = text.errors.password[problem]
     else if (values.password !== values.confirm)
       found.confirm = text.errors.confirm
     if (Object.keys(found).length) return refuse(found)

@@ -1,5 +1,6 @@
 //! What people can enter when they join.
 
+use auth::{weakness, Weakness};
 use yeollin_plugin::yeollin_core::is_email;
 
 /// Counted in letters. Short enough to remember, and long enough with the lock.
@@ -11,8 +12,6 @@ const MAX_NAME_CHARS: usize = 50;
 const MAX_SLUG_LEN: usize = 50;
 const MAX_EMAIL_LEN: usize = 254;
 const PHONE_DIGITS: std::ops::RangeInclusive<usize> = 8..=15;
-/// Rows of the keyboard that people type from one end to the other.
-const ROWS: [&str; 4] = ["1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm"];
 
 /// Why something cannot be saved. Sites have their own words for each.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -155,35 +154,11 @@ pub(crate) fn password(
         length if length > MAX_PASSWORD_CHARS => return Err(Problem::TooLong),
         _ => {}
     }
-    let plain = password.to_lowercase();
-    let own = [username.map(str::to_lowercase), email.map(email_key)];
-    let local = email.and_then(|email| email.split_once('@')).map(|(local, _)| local.to_lowercase());
-    if own.into_iter().chain([local]).flatten().any(|text| text == plain) {
-        return Err(Problem::SameAsAccount);
+    match weakness(password, username, email) {
+        Some(Weakness::SameAsAccount) => Err(Problem::SameAsAccount),
+        Some(Weakness::Obvious) => Err(Problem::Obvious),
+        None => Ok(()),
     }
-    match is_obvious(&plain) {
-        true => Err(Problem::Obvious),
-        false => Ok(()),
-    }
-}
-
-/// The same few letters again and again, or one after the other.
-fn is_obvious(password: &str) -> bool {
-    let letters: Vec<char> = password.chars().collect();
-    let repeats = (1..=4).any(|length| {
-        letters.iter().zip(letters.iter().skip(length)).all(|(letter, later)| letter == later)
-    });
-    let runs = |step: i64| {
-        letters.windows(2).all(|pair| {
-            let (from, to) = (i64::from(u32::from(pair[0])), i64::from(u32::from(pair[1])));
-            // Zero comes after nine.
-            let around = pair[0].is_ascii_digit() && pair[1].is_ascii_digit() && from - to == 9 * step;
-            to - from == step || around
-        })
-    };
-    let backwards: String = letters.iter().rev().collect();
-    let keys = ROWS.concat();
-    repeats || runs(1) || runs(-1) || [password, &backwards].iter().any(|text| keys.contains(*text))
 }
 
 #[cfg(test)]

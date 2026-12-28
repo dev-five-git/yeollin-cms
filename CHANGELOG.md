@@ -206,6 +206,9 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Changed
 
+- Lists to choose from and choices side by side are the `Dropdown` and the `SegmentedControl` of devup-ui now, with their motion, instead of the select of the browser and one of our own. `SelectField` and `SegmentedControl` take the same props as before.
+- **Every switch says something else when it is off.** `Switch` takes `words` with `off` and `on` instead of children, so plugins of your own have to give both.
+- The list of allowed addresses is folded away while the limit is off. The new `Fold` does the same for other switches. An address that is typed but folded away is not saved.
 - The two example plugins use the shared components, in Korean and English, as a plugin of your own should. A memo without a title or a text is refused, and one is made only once if just the answer to the request gets lost.
 - **The admin opens faster.** The server sends its screens compressed, about 0.6 MB instead of 1.4 MB for the first page, and browsers keep the files whose names change with what is in them instead of loading all of them again each time. A proxy does not have to compress anything for that. Answers of the API are as before.
 - **The title and the buttons of every dialog stay in place on a small screen**, on computers as well as phones. Only what is between them scrolls, and a line above the buttons says that there is more below. In plugins of your own, put that part into `ModalBody`, and use `ModalForm` for a form around it and its `ModalActions`. Without them the whole dialog scrolls, as before.
@@ -222,7 +225,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 - Dependencies moved to their latest releases, including vinext 1.4, devup-ui 1.1, Vespera 0.10, and jsonwebtoken 12. Vespera now writes `openapi.json` next to the crate that declares it (`apps/<app>/openapi.json`) instead of the workspace root.
 - A handler declared with `path = "/"` is served without a trailing slash, so `/api/example-plugin/items/` is now `/api/example-plugin/items`.
 - Deferred outbox failures now retry with exponential backoff capped at five minutes instead of a fixed polling delay.
-- Passwords must be at least 12 **characters** — counted as characters, not bytes, so a short multi-byte password cannot pass. This applies to the bootstrap administrator too, so a deployment whose `YEOLLIN_ADMIN_PASSWORD` is shorter now fails at startup with the reason rather than seeding a weak account.
+- Passwords of administrators must be at least 10 **characters** — counted as characters, not bytes, so a short multi-byte password cannot pass — and cannot be the username, the email, letters that repeat, or a row such as `1234567890`. Members had the same rule already. This applies to the bootstrap administrator too, so a deployment whose `YEOLLIN_ADMIN_PASSWORD` does not fit now fails at startup with the reason rather than seeding a weak account.
 - Changing or resetting a password ends every session for that account. A refresh token minted before the change stops working, which is what makes a password change useful for containing a compromise.
 - Access tokens stop working as soon as their session ends, and role changes apply to open sessions at once. Tokens issued before this release carry no session, so everyone signs in again after the upgrade.
 - `POST /api/auth/password` now answers with a new token pair, so the device that changed the password stays signed in, and refuses with `429` for five minutes after five wrong current passwords.

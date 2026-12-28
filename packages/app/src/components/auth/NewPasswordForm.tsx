@@ -7,8 +7,9 @@ import { Alert } from '@/components/common/Alert'
 import { Button } from '@/components/common/Button'
 import { PasswordField } from '@/components/common/PasswordField'
 import type { Locale } from '@/lib/locale'
+import { passwordProblem } from '@/lib/password-rule'
 import { secretForm } from '@/lib/secret-form'
-import type { Credentials } from '@/lib/session'
+import type { Credentials, SignInResult } from '@/lib/session'
 
 const TEXT = {
   en: {
@@ -16,11 +17,14 @@ const TEXT = {
     confirmPlaceholder: 'Enter it once more',
     errors: {
       confirm: 'This does not match the new password.',
-      next: 'Enter at least 12 characters.',
+      obvious:
+        'This is easy to guess. Avoid repeated letters and rows such as 1234567890.',
+      ofAccount: 'Choose a password that differs from your username and email.',
       same: 'Choose a password that differs from the temporary one.',
+      short: 'Enter at least 10 characters.',
     },
     failed: { description: 'Try again in a moment.', title: 'Could not save' },
-    help: 'At least 12 characters',
+    help: 'At least 10 characters',
     leave: 'Sign out',
     next: 'New password',
     notice: {
@@ -35,14 +39,17 @@ const TEXT = {
     confirmPlaceholder: '한 번 더 입력',
     errors: {
       confirm: '새 비밀번호와 다릅니다.',
-      next: '12자 이상 입력하세요.',
+      obvious:
+        '1234567890이나 같은 글자 반복처럼 쉬운 비밀번호는 쓸 수 없습니다.',
+      ofAccount: '아이디나 이메일과 다른 비밀번호를 입력하세요.',
       same: '임시 비밀번호와 다른 비밀번호를 입력하세요.',
+      short: '10자 이상 입력하세요.',
     },
     failed: {
       description: '잠시 뒤 다시 시도하세요.',
       title: '비밀번호를 바꾸지 못했습니다',
     },
-    help: '12자 이상',
+    help: '10자 이상',
     leave: '로그아웃',
     next: '새 비밀번호',
     notice: {
@@ -64,8 +71,8 @@ export function NewPasswordForm({
   credentials: Credentials
   locale: Locale
   onLeave: () => void
-  /** Resolves to false when the password could not be saved. */
-  onSubmit: (newPassword: string) => Promise<boolean>
+  /** Resolves to what became of it. */
+  onSubmit: (newPassword: string) => Promise<SignInResult['status']>
 }) {
   const text = TEXT[locale]
   const [next, setNext] = useState('')
@@ -83,22 +90,27 @@ export function NewPasswordForm({
     if (pending) return
     setFailed(false)
 
-    const found: typeof errors = {}
-    if ([...next].length < 12) found.next = text.errors.next
-    else if (next === credentials.password) found.next = text.errors.same
-    else if (next !== confirm) found.confirm = text.errors.confirm
-    setErrors(found)
-    if (found.next || found.confirm) {
+    const refuse = (found: typeof errors) => {
+      setErrors(found)
       document
         .getElementById(found.next ? 'new-password' : 'confirm-password')
         ?.focus()
-      return
     }
+    const found: typeof errors = {}
+    const problem = passwordProblem(next, credentials)
+    if (problem) found.next = text.errors[problem]
+    else if (next === credentials.password) found.next = text.errors.same
+    else if (next !== confirm) found.confirm = text.errors.confirm
+    if (found.next || found.confirm) return refuse(found)
 
+    setErrors({})
     setPending(true)
-    if (await onSubmit(next)) return
+    const outcome = await onSubmit(next)
+    if (outcome !== 'failed' && outcome !== 'passwordRefused') return
     setPending(false)
-    setFailed(true)
+    // Only the server knows the email.
+    if (outcome === 'passwordRefused') refuse({ next: text.errors.ofAccount })
+    else setFailed(true)
   }
 
   return (

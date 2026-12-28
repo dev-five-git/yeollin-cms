@@ -99,9 +99,8 @@ export function ExampleSettings() {
               onChange={(maintenanceMode) =>
                 setChanges({ ...changes, maintenanceMode })
               }
-            >
-              {now?.maintenanceMode ? text.on : text.off}
-            </Switch>
+              words={text}
+            />
           </FormRow>
         </InfoTable>
       </Card>

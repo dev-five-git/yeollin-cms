@@ -49,7 +49,8 @@ function Frame({ children, help }: { children: ReactNode; help: string }) {
  * matters for the order of the popups. Figma: 10:31842, 263:95006.
  */
 export function DisplayCard({ saved }: { saved?: Display }) {
-  const { display: text, save: saveWord } = popupsText(useLocale())
+  const locale = useLocale()
+  const { display: text, save: saveWord } = popupsText(locale)
   const user = useCurrentUser()
   const client = useQueryClient()
   const [draft, setDraft] = useState<Partial<Display>>({})
@@ -133,11 +134,10 @@ export function DisplayCard({ saved }: { saved?: Display }) {
               checked={autoAdvance}
               label={text.autoAdvance}
               onChange={(on) => change({ autoAdvance: on })}
-            >
-              {text.autoAdvance}
-            </Switch>
+              words={text.advances}
+            />
             {autoAdvance && (
-              <Box flex={['1', '0 0 100px']}>
+              <Box flex={['1', locale === 'en' ? '0 0 132px' : '0 0 100px']}>
                 <SelectField
                   hideLabel
                   id="popup-seconds"

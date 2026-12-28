@@ -6,18 +6,18 @@ import { css, Flex, Text } from '@devup-ui/react'
 /** Turns something on or off. Figma: Toggle (10:4069), disabled 260:68872. */
 export function Switch({
   checked,
-  children,
   disabled = false,
   label,
   onChange,
+  words,
 }: {
   checked: boolean
-  /** State or name in words next to the switch, unless a heading tells it. */
-  children?: string
   disabled?: boolean
   /** What it turns on or off, for people who do not see the row around it. */
   label: string
   onChange: (checked: boolean) => void
+  /** What it says next to it in either state, unless a column tells it. */
+  words?: { off: string; on: string }
 }) {
   return (
     <Flex alignItems="center" gap="8px">
@@ -45,9 +45,9 @@ export function Switch({
         styles={{ toggle: { height: 20, width: 20 } }}
         value={checked}
       />
-      {children && (
+      {words && (
         <Text aria-hidden="true" color="$text" typography="body">
-          {children}
+          {checked ? words.on : words.off}
         </Text>
       )}
     </Flex>

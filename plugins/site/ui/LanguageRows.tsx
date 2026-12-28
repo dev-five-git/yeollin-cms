@@ -226,9 +226,8 @@ function PublicSwitch({ draft, language, onPublic, text }: OfOne) {
       disabled={isDefault}
       label={text.publicOf(nativeName(language.code))}
       onChange={(next) => onPublic(language, next)}
-    >
-      {shown ? text.public : text.private}
-    </Switch>
+      words={{ off: text.private, on: text.public }}
+    />
   )
 }
 

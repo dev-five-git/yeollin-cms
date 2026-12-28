@@ -47,9 +47,10 @@ const TEXT = {
       title: 'Your IP address is not in the list',
     },
     otp: {
-      everyone: 'Required for everyone',
       label: 'Two-step verification',
       nobodyLeft: 'Everyone has set it up.',
+      off: 'Up to each administrator',
+      on: 'Required for everyone',
       waiting: (people: number) =>
         `If this is on, people who have not set it up yet (${people}) do so the next time they sign in.`,
     },
@@ -101,9 +102,10 @@ const TEXT = {
       title: '지금 접속한 IP가 허용 목록에 없습니다',
     },
     otp: {
-      everyone: '모든 관리자에게 필수',
       label: '2단계 인증 필수',
       nobodyLeft: '모든 관리자가 등록했습니다.',
+      off: '관리자가 각자 선택',
+      on: '모든 관리자에게 필수',
       waiting: (people: number) =>
         `켜면 아직 등록하지 않은 관리자(${people}명)는 다음 로그인 때 등록해야 합니다.`,
     },

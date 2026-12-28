@@ -7,6 +7,7 @@ mod audit;
 pub mod live;
 pub mod models;
 pub mod otp;
+mod password_rule;
 mod recovery;
 pub mod routes;
 pub mod security;
@@ -25,6 +26,7 @@ use yeollin_plugin::{
     JobContext,
 };
 
+pub use crate::password_rule::{weakness, Weakness};
 use crate::models::{retired_username, session, user};
 
 const ADMIN_USERNAME_VAR: &str = "YEOLLIN_ADMIN_USERNAME";
@@ -37,7 +39,7 @@ const ADMIN_PASSWORD_VAR: &str = "YEOLLIN_ADMIN_PASSWORD";
 pub const SESSION_PRUNE_INTERVAL: Duration = Duration::from_secs(60 * 60);
 
 /// Enforced at every entry point, including the bootstrap administrator.
-pub const MIN_PASSWORD_LEN: usize = 12;
+pub const MIN_PASSWORD_LEN: usize = 10;
 
 /// Usernames are stored and compared in this form, so `Admin ` and `admin`
 /// cannot become two accounts that look like one.
@@ -45,13 +47,26 @@ pub fn normalize_username(raw: &str) -> String {
     raw.trim().to_lowercase()
 }
 
-pub fn validate_password(password: &str) -> Result<(), String> {
+/// Whether the administrator with that username and email may have this password.
+pub fn validate_password(
+    password: &str,
+    username: &str,
+    email: Option<&str>,
+) -> Result<(), String> {
     if password.chars().count() < MIN_PASSWORD_LEN {
         return Err(format!(
             "Password must be at least {MIN_PASSWORD_LEN} characters"
         ));
     }
-    Ok(())
+    match weakness(password, Some(username), email) {
+        Some(Weakness::SameAsAccount) => {
+            Err("Password must differ from the username and the email".to_string())
+        }
+        Some(Weakness::Obvious) => {
+            Err("Password must not be letters that repeat or follow each other".to_string())
+        }
+        None => Ok(()),
+    }
 }
 
 yeollin_plugin::yeollin_plugin! {
@@ -213,7 +228,7 @@ async fn seed_first_admin(db: &DatabaseConnection) -> anyhow::Result<()> {
     if username.is_empty() {
         anyhow::bail!("{ADMIN_USERNAME_VAR} must not be empty");
     }
-    validate_password(&password)
+    validate_password(&password, &username, None)
         .map_err(|reason| anyhow::anyhow!("{ADMIN_PASSWORD_VAR} rejected: {reason}"))?;
 
     let password_hash =
@@ -242,6 +257,7 @@ mod tests {
     use yeollin_plugin::yeollin_core::{
         disposals, migrate_core, Disposal, DisposalReason, FORGOTTEN_ACCOUNT,
     };
+    use rstest::rstest;
 
     use super::*;
 
@@ -281,24 +297,20 @@ mod tests {
         assert_eq!(normalize_username("  Admin "), "admin");
     }
 
-    #[test]
-    fn a_short_password_is_refused() {
-        assert!(validate_password(&"a".repeat(MIN_PASSWORD_LEN - 1)).is_err());
-    }
-
-    #[test]
-    fn a_password_of_exactly_the_minimum_is_accepted() {
-        assert!(validate_password(&"a".repeat(MIN_PASSWORD_LEN)).is_ok());
-    }
-
-    #[test]
-    fn length_counts_characters_rather_than_bytes() {
-        // Each Hangul syllable occupies three bytes, so five of them exceed a
-        // twelve-byte threshold while falling short of twelve characters.
-        let five_characters = "\u{ac00}".repeat(5);
-
-        assert_eq!(five_characters.chars().count(), 5);
-        assert!(five_characters.len() > MIN_PASSWORD_LEN);
-        assert!(validate_password(&five_characters).is_err());
+    #[rstest]
+    #[case::nine("bluedoor2", false)]
+    #[case::ten("bluedoor27", true)]
+    // Counted in letters: each of these takes three bytes.
+    #[case::nine_syllables("파란대문을지나왔다", false)]
+    #[case::ten_syllables("파란대문을지나왔습니", true)]
+    #[case::digits_in_order("1234567890", false)]
+    #[case::one_letter("aaaaaaaaaaaa", false)]
+    #[case::a_row_of_keys("qwertyuiop", false)]
+    #[case::the_username("Harin.Moon2", false)]
+    #[case::the_email("blue.sea@example.com", false)]
+    #[case::the_email_before_the_at("blue.sea.sky", true)]
+    fn passwords(#[case] password: &str, #[case] accepted: bool) {
+        let answer = validate_password(password, "harin.moon2", Some("blue.sea@example.com"));
+        assert_eq!(answer.is_ok(), accepted, "{answer:?}");
     }
 }

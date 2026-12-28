@@ -116,7 +116,8 @@ pub async fn complete_setup(
     };
 
     validate_username(&body.username).map_err(PluginError::bad_request)?;
-    validate_password(&body.password).map_err(PluginError::bad_request)?;
+    validate_password(&body.password, &body.username, Some(&body.email))
+        .map_err(PluginError::bad_request)?;
     let name = validate_name(&body.name).map_err(PluginError::bad_request)?;
     let email = validate_email(&body.email).map_err(PluginError::bad_request)?;
 

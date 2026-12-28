@@ -94,7 +94,7 @@ export function AccessSecurity() {
   const draft = saved && { ...saved, ...edit?.changes }
   const changed =
     draft &&
-    (entry.range.trim() !== '' ||
+    ((draft.limitAddresses && entry.range.trim() !== '') ||
       JSON.stringify(draft) !== JSON.stringify(saved))
 
   const change = (next: Partial<Draft>) => {
@@ -171,10 +171,12 @@ export function AccessSecurity() {
 
   const save = () => {
     if (!draft || !opened || saving) return
-    // An address that is typed but not added yet is meant to be saved as well.
+    // An address that is typed but not added yet is meant to be saved as well,
+    // unless it is folded away.
     const maxFailures = draft.maxFailures.trim()
     const empty = draft.limitAddresses && draft.allowedAddresses.length === 0
-    const addresses = entry.range.trim()
+    const typed = draft.limitAddresses && entry.range.trim() !== ''
+    const addresses = typed
       ? withEntry(draft.allowedAddresses)
       : // Someone else may have added to the list, so the server tells if not.
         empty && !fits(maxFailures)
@@ -344,9 +346,8 @@ export function AccessSecurity() {
                   checked={draft.requireOtp}
                   label={text.otp.label}
                   onChange={(requireOtp) => change({ requireOtp })}
-                >
-                  {text.otp.everyone}
-                </Switch>
+                  words={text.otp}
+                />
               </FormRow>
             </InfoTable>
           </Card>

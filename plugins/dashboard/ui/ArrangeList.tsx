@@ -216,9 +216,8 @@ function ArrangeTable({
                   checked={row.shown}
                   label={text.show(row.name)}
                   onChange={(shown) => onShow(index, shown)}
-                >
-                  {row.shown ? text.shown : text.hidden}
-                </Switch>
+                  words={{ off: text.hidden, on: text.shown }}
+                />
               </Box>
               {editable && !row.onEdit && (
                 <Box as="td" {...cell}>
@@ -358,9 +357,8 @@ function ArrangeCards({
                   checked={item.shown}
                   label={text.show(item.name)}
                   onChange={(shown) => onShow(position, shown)}
-                >
-                  {item.shown ? text.shown : text.hidden}
-                </Switch>
+                  words={{ off: text.hidden, on: text.shown }}
+                />
               </Flex>
             </VStack>
             {(rows.length > 1 || item.onEdit) && (

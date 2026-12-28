@@ -736,9 +736,8 @@ function Settings({
             checked={draft.enabled}
             label={text.openSwitch}
             onChange={(enabled) => onChange({ enabled })}
-          >
-            {text.openSwitch}
-          </Switch>
+            words={text.openWords}
+          />
         </Flex>
       </VStack>
     </Card>

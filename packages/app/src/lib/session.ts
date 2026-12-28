@@ -94,7 +94,8 @@ export function useRename() {
   }
 }
 
-export type PasswordChange = 'changed' | 'failed' | 'mismatch' | Lock
+export type PasswordChange =
+  'changed' | 'failed' | 'mismatch' | 'refused' | Lock
 
 export async function changePassword(
   currentPassword: string,
@@ -111,6 +112,7 @@ export async function changePassword(
       return 'changed'
     }
     if (response.status === 429) return (await response.json()) as Lock
+    if (response.status === 400) return 'refused'
     if (response.status !== 401) return 'failed'
 
     const { code } = (await response.json()) as { code?: string }
@@ -142,7 +144,7 @@ export type SignInResult =
   | { recoveryCodes?: string[]; status: 'signedIn' }
   /** The app shows codes that the server cannot check, so it takes a recovery code. */
   | { status: 'codeDisconnected' }
-  | { status: 'codeRequired' | 'passwordRequired' }
+  | { status: 'codeRequired' | 'passwordRefused' | 'passwordRequired' }
   | { status: 'failed' | 'invalid' | 'restoring' | 'temporaryExpired' }
 
 export async function signIn(
@@ -170,6 +172,8 @@ export async function signIn(
       const { code } = (await response.json()) as { code?: string }
       return { status: code === 'RESTORING' ? 'restoring' : 'failed' }
     }
+    if (response.status === 400 && credentials.newPassword !== undefined)
+      return { status: 'passwordRefused' }
     if (![401, 403, 429].includes(response.status)) return { status: 'failed' }
 
     const answer = (await response.json()) as Enrollment &

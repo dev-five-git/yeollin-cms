@@ -9,6 +9,7 @@ import { Card } from '@/components/common/Card'
 import { InfoRow, InfoTable } from '@/components/common/InfoTable'
 import { PasswordField } from '@/components/common/PasswordField'
 import { useEarlyForm } from '@/lib/early-form'
+import { passwordProblem } from '@/lib/password-rule'
 import { secretForm } from '@/lib/secret-form'
 import { changePassword } from '@/lib/session'
 import { showToast } from '@/lib/toast'
@@ -50,7 +51,8 @@ export function PasswordCard({
 
     const found: Partial<Record<FieldName, string>> = {}
     if (!values.current) found.current = text.errors.current
-    if ([...values.next].length < 12) found.next = text.errors.next
+    const problem = passwordProblem(values.next, { username })
+    if (problem) found.next = text.errors[problem]
     else if (values.next === values.current) found.next = text.errors.same
     else if (values.next !== values.confirm) found.confirm = text.errors.confirm
     if (Object.keys(found).length) return refuse(found)
@@ -64,6 +66,9 @@ export function PasswordCard({
       showToast(text.done)
     } else if (outcome === 'mismatch') {
       refuse({ current: text.errors.mismatch })
+    } else if (outcome === 'refused') {
+      // Only the server knows the email.
+      refuse({ next: text.errors.ofAccount })
     } else {
       setNotice(
         outcome === 'failed' ? text.errors.failed : text.errors.locked(outcome),

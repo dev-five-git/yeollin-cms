@@ -30,10 +30,13 @@ const ko = {
       locked: ({ lockMinutes, maxAttempts }: Lock) =>
         `현재 비밀번호를 ${maxAttempts}번 틀렸습니다. ${duration(lockMinutes, 'ko')} 뒤에 다시 시도하세요.`,
       mismatch: '현재 비밀번호가 맞지 않습니다.',
-      next: '12자 이상 입력하세요.',
+      obvious:
+        '1234567890이나 같은 글자 반복처럼 쉬운 비밀번호는 쓸 수 없습니다.',
+      ofAccount: '아이디나 이메일과 다른 비밀번호를 입력하세요.',
+      short: '10자 이상 입력하세요.',
       same: '지금과 다른 비밀번호를 입력하세요.',
     },
-    help: '12자 이상',
+    help: '10자 이상',
     next: '새 비밀번호',
     note: '바꾸면 다른 기기에서는 모두 로그아웃됩니다.',
     submit: '비밀번호 변경',
@@ -154,10 +157,13 @@ const en: typeof ko = {
       locked: ({ lockMinutes, maxAttempts }) =>
         `Wrong current password ${maxAttempts} times. Try again in ${duration(lockMinutes, 'en')}.`,
       mismatch: 'The current password is incorrect.',
-      next: 'Enter at least 12 characters.',
+      obvious:
+        'This is easy to guess. Avoid repeated letters and rows such as 1234567890.',
+      ofAccount: 'Choose a password that differs from your username and email.',
+      short: 'Enter at least 10 characters.',
       same: 'Choose a password that differs from the current one.',
     },
-    help: 'At least 12 characters',
+    help: 'At least 10 characters',
     next: 'New password',
     note: 'Every other device will be signed out.',
     submit: 'Change password',

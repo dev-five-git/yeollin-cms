@@ -197,9 +197,8 @@ export function BoardList({ path }: { path: string }) {
               disabled={!hidden}
               label={text.menu.label}
               onChange={(inMenu) => void showGroup(inMenu)}
-            >
-              {grouped ? text.on : text.off}
-            </Switch>
+              words={text}
+            />
           </FormRow>
         </InfoTable>
       </Card>
