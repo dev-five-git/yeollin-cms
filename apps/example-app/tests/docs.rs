@@ -1,6 +1,6 @@
 //! What the guides tell about the plugins has to be what the application says of itself.
 
-use std::{path::Path, process::Command};
+use std::{collections::BTreeSet, path::Path, process::Command};
 
 use rstest::rstest;
 use serde_json::Value;
@@ -10,6 +10,7 @@ const GUIDE: &str = "../../docs/ko/plugins.md";
 const API: &str = "../../docs/ko/api.md";
 const SCREENS: &str = "../../docs/ko/ui-patterns.md";
 const PLUGINS: &str = "../../docs/ko/plugin-authoring.md";
+const MANUAL: &str = "../../docs/ko/admin-guide.md";
 const MACROS: &str = "../../crates/plugin-macros/src/lib.rs";
 
 fn exported() -> ExportEnvelope {
@@ -109,16 +110,117 @@ fn the_guide_to_plugins_has_every_field() {
     assert!(missing.is_empty(), "{PLUGINS} lacks {missing:?}");
 }
 
-#[test]
-fn every_screen_in_the_guide_is_there() {
-    let guide = std::fs::read_to_string(GUIDE).expect("the guide is there");
-    let folder = Path::new(GUIDE).parent().expect("it is in a folder");
+#[rstest]
+#[case::plugins(GUIDE)]
+#[case::manual(MANUAL)]
+fn every_screen_in_the_guide_is_there(#[case] path: &str) {
+    let guide = std::fs::read_to_string(path).expect("the guide is there");
+    let folder = Path::new(path).parent().expect("it is in a folder");
     let names = guide.split("](images/").skip(1).filter_map(|rest| rest.split(')').next());
     let names: Vec<_> = names.collect();
     assert!(!names.is_empty());
     for name in names {
         assert!(folder.join("images").join(name).is_file(), "{name}");
     }
+}
+
+/// Parts of the manual in order, each with the mark around it, as `plugin: faq`. What everyone
+/// gets has none.
+fn marked_parts(manual: &str) -> Vec<(&str, String)> {
+    let mut parts = vec![];
+    let mut mark = "";
+    let mut text = String::new();
+    for line in manual.lines() {
+        let Some(next) = line.strip_prefix("<!-- ").and_then(|rest| rest.strip_suffix(" -->")) else {
+            text.push_str(line);
+            text.push('\n');
+            continue;
+        };
+        parts.push((mark, std::mem::take(&mut text)));
+        mark = match next.strip_prefix('/') {
+            Some(closed) => {
+                assert_eq!(closed, mark, "this closes what is not open");
+                ""
+            }
+            None => {
+                assert_eq!(mark, "", "{next} begins before this ends");
+                next
+            }
+        };
+    }
+    assert_eq!(mark, "", "this does not end");
+    parts.push((mark, text));
+    parts
+}
+
+/// A site without a plugin gets the manual without its chapters, and customers get it without
+/// the other guides.
+#[test]
+fn the_manual_can_leave_out_every_plugin() {
+    let manual = std::fs::read_to_string(MANUAL).expect("the manual is there");
+    let parts = marked_parts(&manual);
+    let envelope = exported();
+    let plugins = envelope.plugins.iter().filter(|plugin| !plugin.name.starts_with("example-"));
+    let plugins: BTreeSet<_> = plugins.map(|plugin| plugin.name.as_str()).collect();
+    let marked: BTreeSet<_> =
+        parts.iter().filter_map(|(mark, _)| mark.strip_prefix("plugin: ")).collect();
+    assert_eq!(marked, plugins);
+    for (mark, text) in &parts {
+        if mark.starts_with("plugin: ") {
+            assert!(text.starts_with("## "), "{mark} has to hold whole chapters");
+            assert!(!text.contains("\n# "), "{mark} takes a part of the manual with it");
+        }
+        assert!(*mark == "repository" || !text.contains(".md"), "`{mark}` leads to another guide");
+    }
+}
+
+/// The code of the screens in a folder, without that of the demo.
+fn screens(folder: &Path) -> String {
+    let mut code = String::new();
+    for entry in std::fs::read_dir(folder).expect("the folder is there") {
+        let path = entry.expect("it can be read").path();
+        let name = path.file_name().and_then(|name| name.to_str()).unwrap_or_default();
+        if path.is_dir() {
+            code.push_str(&screens(&path));
+        } else if !name.starts_with("demo") && (name.ends_with(".ts") || name.ends_with(".tsx")) {
+            code.push_str(&std::fs::read_to_string(&path).expect("it is text"));
+        }
+    }
+    code
+}
+
+/// Names in square brackets, but neither links nor boxes to tick.
+fn buttons(text: &str) -> BTreeSet<&str> {
+    let names = text.split('[').skip(1).filter_map(|rest| rest.split_once(']'));
+    names.filter(|(name, rest)| *name != " " && !rest.starts_with('(')).map(|(name, _)| name).collect()
+}
+
+/// Someone who reads the manual looks for these words. Change them there too if this fails.
+#[test]
+fn the_buttons_of_the_manual_are_on_the_screens() {
+    let manual = std::fs::read_to_string(MANUAL).expect("the manual is there");
+    let shared = screens(Path::new("../../packages/app/src"));
+    let parts = marked_parts(&manual);
+    let of_plugin = |mark: &str| {
+        let name = mark.strip_prefix("plugin: ")?;
+        Some(screens(&Path::new("../../plugins").join(name).join("ui")))
+    };
+    let of_plugins: String = parts.iter().filter_map(|(mark, _)| of_plugin(mark)).collect();
+    let mut missing = vec![];
+    let mut checked = 0;
+    for (mark, text) in &parts {
+        // Outside of the chapters of a plugin, it can be a button of any of them.
+        let own = of_plugin(mark).unwrap_or_else(|| of_plugins.clone());
+        for name in buttons(text) {
+            let quoted = format!("'{name}'");
+            if !shared.contains(&quoted) && !own.contains(&quoted) {
+                missing.push(format!("{mark}: [{name}]"));
+            }
+            checked += 1;
+        }
+    }
+    assert!(checked > 40, "only {checked} buttons");
+    assert!(missing.is_empty(), "no screen has:\n{}", missing.join("\n"));
 }
 
 /// The type behind a schema of the document, without `null`.

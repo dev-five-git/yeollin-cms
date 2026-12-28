@@ -145,6 +145,7 @@ bun tsc --noEmit                    # TypeScript (in packages/app)
 
 - Guides are in English in `docs/` and in Korean in `docs/ko/`. Change both in the same PR. `apps/example-app/tests/docs.rs` compares the Korean ones with the application.
 - Put every change that someone notices into `CHANGELOG.md` below `[Unreleased]`, and what an existing site has to do below *Upgrading*.
+- `docs/ko/admin-guide.md` is the manual for administrators, in Korean only. The chapters of a plugin stand between `<!-- plugin: name -->` and `<!-- /plugin: name -->`, so that a site without it can leave them out. Buttons are in square brackets with the words of the screen: change both together.
 - `docs/ko/changelog.md` is for administrators and customers. Write it when a version comes out: *올릴 때 할 일* first, with what to do and what happens otherwise, then what is new and what is fixed. Leave out names of APIs and types unless the reader has to do something with them.
 
 ## ENV VARS
