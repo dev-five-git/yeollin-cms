@@ -136,6 +136,12 @@ fn try_serve_file(dir: &'static Dir<'static>, path: &str) -> Option<Response<Bod
         .header(header::CONTENT_TYPE, content_type)
         .header(header::CONTENT_LENGTH, contents.len())
         .header(header::CACHE_CONTROL, keep)
+        // Nobody can put the admin into a page of their own and have people press its buttons.
+        .header(header::CONTENT_SECURITY_POLICY, "frame-ancestors 'none'")
+        .header(header::X_FRAME_OPTIONS, "DENY")
+        .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff")
+        // A link to another site does not tell it the address of a page of the admin.
+        .header(header::REFERRER_POLICY, "same-origin")
         .body(Body::from(contents))
         .ok()
 }
@@ -219,6 +225,8 @@ mod tests {
         assert_eq!(answer.status(), status);
         assert_eq!(answer.headers().contains_key(header::CONTENT_ENCODING), is_small);
         assert_eq!(answer.headers()[header::CACHE_CONTROL], keep);
+        assert_eq!(answer.headers()[header::X_FRAME_OPTIONS], "DENY");
+        assert_eq!(answer.headers()[header::CONTENT_SECURITY_POLICY], "frame-ancestors 'none'");
         let length = axum::body::to_bytes(answer.into_body(), usize::MAX).await.unwrap().len();
         assert!(if is_small { length < 100 } else { length == LONG.len() }, "{length}");
     }

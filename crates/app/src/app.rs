@@ -256,7 +256,7 @@ impl YeollinApp {
         if self.database.is_none() {
             if let Some(url) = self.database_url.clone() {
                 tracing::info!("Connecting to database");
-                let db = sea_orm::Database::connect(url).await?;
+                let db = yeollin_core::open_database(&url).await?;
                 self.router = std::mem::take(&mut self.router).layer(Extension(db.clone()));
                 self.database = Some(db);
             }
@@ -460,7 +460,7 @@ impl YeollinApp {
             // In the wrong directory this must fail, not create an empty database.
             (None, Some(url)) => {
                 let url = url.replace("mode=rwc", "mode=rw");
-                sea_orm::Database::connect(&url)
+                yeollin_core::open_database(&url)
                     .await
                     .with_context(|| format!("could not open the database at {url}"))?
             }

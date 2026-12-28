@@ -7,9 +7,9 @@ use axum::{http::HeaderMap, Extension, Json};
 use sea_orm::{ActiveModelTrait, DatabaseConnection, Set};
 use serde::{Deserialize, Serialize};
 use vespera::Schema;
-use yeollin_plugin::{yeollin_auth::hash_password, AuthConfig, ClientIp, EventBus, PluginError};
+use yeollin_plugin::{yeollin_auth::{cookies, hash_password}, AuthConfig, ClientIp, EventBus, PluginError};
 
-use super::{issue_tokens, TokenResponse};
+use super::{hand_over, issue_tokens, TokenResponse};
 use crate::models::user;
 use crate::{audit, setup, throttle::{self, Limit}, validate_password, visits};
 
@@ -102,7 +102,7 @@ pub async fn complete_setup(
     Extension(ClientIp(source)): Extension<ClientIp>,
     headers: HeaderMap,
     Json(body): Json<CompleteSetupRequest>,
-) -> Result<Json<TokenResponse>, PluginError> {
+) -> Result<(HeaderMap, Json<TokenResponse>), PluginError> {
     if !setup::is_open() {
         return Err(closed());
     }
@@ -150,7 +150,7 @@ pub async fn complete_setup(
         browser: visits::browser(&headers),
     };
     visits::record(&events, &audit::SignedIn(visit)).await;
-    Ok(tokens)
+    Ok(hand_over(&headers, cookies::are_asked_for(&headers), tokens))
 }
 
 pub(super) fn validate_username(username: &str) -> Result<(), String> {

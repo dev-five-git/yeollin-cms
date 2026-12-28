@@ -19,11 +19,8 @@ const RECOVERY_CODES = [
   'H3TP-8LCW',
 ]
 const PASSWORD = 'k7dm-2xqe-9rtb-hw4n'
-const TOKENS = {
-  access_token: 'yeollin-demo-access-token',
-  expires_in: 3600,
-  refresh_token: 'yeollin-demo-refresh-token',
-}
+/** The tokens themselves would be in cookies. */
+const SESSION = { expires_in: 3600, token_type: 'Bearer' }
 
 const inSevenDays = () => new Date(Date.now() + 7 * DAY).toISOString()
 
@@ -141,7 +138,7 @@ export const demo: PluginDemo = (server) => {
         return json({ required: false })
       }
       if (path === '/api/auth/login' || path === '/api/auth/password') {
-        return json(TOKENS)
+        return json(SESSION)
       }
       if (path === '/api/auth/otp/start') {
         return json({ enrollment: 'demo', secret: 'JBSWY3DPEHPK3PXP' })

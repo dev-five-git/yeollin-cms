@@ -257,6 +257,11 @@ Refresh tokens are deliberately not JWTs.
 | Revocable | `/api/auth/logout` sets `revoked_at` on the whole session, including a token that has just replaced the presented one. A self-contained signed token could not express revocation, which is the reason for the design. |
 | Expiring | `sessions.expires_at` is checked on every refresh alongside `revoked_at`. |
 
+The pages of the admin never see a token. They send `Yeollin-Session: cookie` when they start a
+session, and the server puts both into `HttpOnly` cookies, which are `Secure` if the page came over
+HTTPS and end with the browser. `/api/auth/refresh` and `/api/auth/logout` take the token from there if
+the body has none. Scripts of your own leave the header out and get the tokens in the answer.
+
 SHA-256 rather than Argon2 is the right choice here: the input is 256 bits of
 uniform randomness, so there is nothing to brute-force, and lookup needs a
 deterministic digest.
@@ -416,9 +421,13 @@ The binary speaks plain HTTP. Terminate TLS in front of it with a reverse proxy
 such as nginx or Caddy, or with your platform's load balancer, and do not expose
 the application port directly.
 
-This matters more than usual here because tokens travel in cookies. The sign-in
-page sets `access_token` and `refresh_token` as cookies on the browser; without
-TLS they cross the network in the clear.
+This matters more than usual here because tokens travel in cookies. Without TLS
+they cross the network in the clear, and the browser gets them without `Secure`. The server
+tells by the `Origin` that a browser sends with a sign-in, so the proxy has nothing to add.
+
+No other site can show the admin in a frame, so nobody is tricked into pressing its
+buttons. If a proxy sets `X-Frame-Options` or `Content-Security-Policy` as well, it has to
+leave those of the server in place.
 
 Bind the application to an address your proxy can reach and nothing else.
 `apps/example-app` binds `0.0.0.0` and reads its port from `PORT`, defaulting to

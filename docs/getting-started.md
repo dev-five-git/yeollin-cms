@@ -131,8 +131,8 @@ framework and plugin initialisation.
 ## Sign in
 
 Go to http://localhost:3001/signin and enter the administrator credentials. The
-page posts them to `/api/auth/login` and stores the returned `access_token` and
-`refresh_token` in cookies.
+page posts them to `/api/auth/login`, and the server keeps the session in cookies that no
+script can read. They end with the browser.
 
 `/signin` is a guest route: once you hold a valid access token, requesting it
 redirects you to `/`. Every page that does not explicitly say otherwise requires

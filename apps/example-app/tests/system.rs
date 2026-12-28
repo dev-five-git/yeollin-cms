@@ -394,6 +394,57 @@ async fn assembled_system_rotates_and_revokes_refresh_tokens() {
     assert_eq!(after_logout.status(), 401, "logout must revoke the session");
 }
 
+/// What a browser sends back after an answer with a session.
+fn kept_cookies(answer: &reqwest::Response) -> String {
+    let cookies = answer.headers().get_all("set-cookie").iter().map(|own| own.to_str().unwrap());
+    let cookies: Vec<_> = cookies.collect();
+    assert_eq!(cookies.len(), 2, "{cookies:?}");
+    for cookie in &cookies {
+        assert!(cookie.contains("; HttpOnly; SameSite=Lax; Secure"), "{cookie}");
+    }
+    cookies.iter().filter_map(|own| own.split(';').next()).collect::<Vec<_>>().join("; ")
+}
+
+/// A script that gets into a page of the admin finds no token there.
+#[tokio::test]
+async fn assembled_system_keeps_the_tokens_of_browsers_in_cookies() {
+    let server = start().await;
+    let client = reqwest::Client::new();
+    let send = |path: &str, cookies: &str, body: Value| {
+        let request = client.post(server.url(path)).header("origin", "https://admin.example.com");
+        request.header("yeollin-session", "cookie").header("cookie", cookies).json(&body).send()
+    };
+    let me = |cookies: &str| client.get(server.url("/api/auth/me")).header("cookie", cookies).send();
+    let nothing = || serde_json::json!({});
+
+    let credentials = serde_json::json!({ "username": ADMIN, "password": PASSWORD });
+    let accepted = send("/api/auth/login", "", credentials).await.unwrap();
+    assert_eq!(accepted.status(), 200);
+    let first = kept_cookies(&accepted);
+    let told: Value = accepted.json().await.unwrap();
+    assert!(told.get("access_token").is_none() && told.get("refresh_token").is_none(), "{told}");
+    assert_eq!(me(&first).await.unwrap().status(), 200);
+
+    let renewed = send("/api/auth/refresh", &first, nothing()).await.unwrap();
+    assert_eq!(renewed.status(), 200);
+    let second = kept_cookies(&renewed);
+    assert_ne!(first, second);
+    let told: Value = renewed.json().await.unwrap();
+    assert!(told.get("access_token").is_none() && told.get("refresh_token").is_none(), "{told}");
+    assert_eq!(send("/api/auth/refresh", &first, nothing()).await.unwrap().status(), 401);
+
+    let change = serde_json::json!({ "currentPassword": PASSWORD, "newPassword": "another-secret-7" });
+    let changed = send("/api/auth/password", &second, change).await.unwrap();
+    assert_eq!(changed.status(), 200);
+    let third = kept_cookies(&changed);
+
+    let left = send("/api/auth/logout", &third, nothing()).await.unwrap();
+    assert_eq!(left.status(), 200);
+    assert_eq!(kept_cookies(&left), "access_token=; refresh_token=");
+    assert_eq!(me(&third).await.unwrap().status(), 401);
+    assert_eq!(send("/api/auth/refresh", "", nothing()).await.unwrap().status(), 401);
+}
+
 #[tokio::test]
 async fn assembled_system_enforces_role_on_admin_routes() {
     let server = start().await;

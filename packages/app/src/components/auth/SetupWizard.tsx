@@ -17,7 +17,6 @@ import { isEmail } from '@/lib/email'
 import { LOCALES, useLocale } from '@/lib/locale'
 import { passwordProblem } from '@/lib/password-rule'
 import { secretForm } from '@/lib/secret-form'
-import { storeTokens } from '@/lib/session'
 import {
   checkSetupKey,
   createFirstAdmin,
@@ -58,7 +57,7 @@ export function SetupWizard() {
   const [notice, setNotice] = useState('')
   const [pending, setPending] = useState(false)
   // Set once the account exists, so a retry only repeats the site details.
-  const [token, setToken] = useState('')
+  const [isSignedIn, setIsSignedIn] = useState(false)
 
   useEffect(() => {
     if (required === false && step === 0) router.replace('/signin')
@@ -117,8 +116,7 @@ export function SetupWizard() {
   const submitSite = async () => {
     if (!values.site.trim()) return refuse({ site: text.errors.siteName })
 
-    let access = token
-    if (!access) {
+    if (!isSignedIn) {
       const created = await createFirstAdmin(values.key, {
         email: values.email.trim(),
         name: values.name.trim(),
@@ -130,10 +128,8 @@ export function SetupWizard() {
         setNotice(text.errors.keyChanged)
         return
       }
-      if (typeof created === 'string') return setNotice(text.errors[created])
-      storeTokens(created)
-      access = created.access_token
-      setToken(access)
+      if (created !== 'created') return setNotice(text.errors[created])
+      setIsSignedIn(true)
     }
 
     const site = {
@@ -141,7 +137,7 @@ export function SetupWizard() {
       name: values.site.trim(),
       timeZone: values.zone,
     }
-    if (!(await saveSite(site, access))) return setNotice(text.errors.site)
+    if (!(await saveSite(site))) return setNotice(text.errors.site)
     queryClient.setQueryData(siteQuery.queryKey, site)
     move(3)
   }
@@ -274,7 +270,7 @@ export function SetupWizard() {
             )}
           </VStack>
           <Flex gap="12px">
-            {step > 0 && !token && (
+            {step > 0 && !isSignedIn && (
               <Button
                 disabled={pending}
                 fullWidth

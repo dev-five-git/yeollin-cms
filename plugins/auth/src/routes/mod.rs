@@ -15,7 +15,7 @@ use sea_orm::{
 use serde::{Deserialize, Serialize};
 use vespera::Schema;
 use yeollin_plugin::{
-    yeollin_auth::{generate_access_token, hash_password, verify_password},
+    yeollin_auth::{cookies, generate_access_token, hash_password, verify_password},
     yeollin_core::Made,
     Authorize, AuthConfig, ClientIp, CurrentUser, EventBus, EventTransaction, PluginError,
 };
@@ -61,13 +61,25 @@ pub struct LoginRequest {
 // token contract the sign-in page was already written against.
 #[derive(Deserialize, Schema)]
 pub struct RefreshRequest {
-    pub refresh_token: String,
+    /// From the cookie of the browser if this is missing.
+    pub refresh_token: Option<String>,
+}
+
+impl RefreshRequest {
+    /// The token, and whether it is from a cookie.
+    fn presented(self, headers: &HeaderMap) -> Option<(String, bool)> {
+        let kept = || cookies::read(headers, cookies::REFRESH_TOKEN).map(|own| (own.to_string(), true));
+        self.refresh_token.map(|own| (own, false)).or_else(kept)
+    }
 }
 
 #[derive(Serialize, Schema)]
 pub struct TokenResponse {
-    pub access_token: String,
-    pub refresh_token: String,
+    /// Both tokens are left out if they are in cookies, for the pages of the admin.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub access_token: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub refresh_token: Option<String>,
     pub token_type: String,
     pub expires_in: i64,
     /// Shown once, if signing in also connected an authenticator app.
@@ -166,6 +178,17 @@ pub struct DeleteUserResponse {
     pub success: bool,
 }
 
+/// The tokens in cookies, which leaves nothing for the scripts of the page, or in the answer.
+fn hand_over(headers: &HeaderMap, in_cookies: bool, mut tokens: TokenResponse) -> (HeaderMap, Json<TokenResponse>) {
+    let mut own = HeaderMap::new();
+    if in_cookies {
+        if let (Some(access), Some(refresh)) = (tokens.access_token.take(), tokens.refresh_token.take()) {
+            own = cookies::keep(headers, &access, &refresh);
+        }
+    }
+    (own, Json(tokens))
+}
+
 /// Identical for an unknown user and a wrong password, so the endpoint cannot be
 /// used to enumerate valid usernames.
 fn invalid_credentials() -> PluginError {
@@ -182,7 +205,7 @@ async fn issue_tokens(
     config: &AuthConfig,
     account: &user::Model,
     family: Option<String>,
-) -> Result<Json<TokenResponse>, PluginError> {
+) -> Result<TokenResponse, PluginError> {
     let family = family.unwrap_or_else(token::generate_session_family);
     let claims = serde_json::json!({ live::SESSION_CLAIM: &family });
     let access_token =
@@ -211,13 +234,13 @@ async fn issue_tokens(
     .insert(db)
     .await?;
 
-    Ok(Json(TokenResponse {
-        access_token,
-        refresh_token,
+    Ok(TokenResponse {
+        access_token: Some(access_token),
+        refresh_token: Some(refresh_token),
         token_type: "Bearer".to_string(),
         expires_in: config.access_token_expiry.as_secs() as i64,
         recovery_codes: None,
-    }))
+    })
 }
 
 /// Exchange a username and password for a token pair.
@@ -231,6 +254,8 @@ async fn issue_tokens(
 /// If the server has another signing key than when an app was connected, its codes are of no
 /// use. The account answers `OTP_DISCONNECTED` until the request carries a recovery code, which
 /// is only used up once an app is connected if everyone needs one.
+///
+/// With the header `Yeollin-Session: cookie`, the tokens come in cookies that no script can read.
 #[vespera::route(post, path = "/login", tags = ["auth"])]
 pub async fn login(
     Extension(db): Extension<DatabaseConnection>,
@@ -239,7 +264,7 @@ pub async fn login(
     Extension(ClientIp(source)): Extension<ClientIp>,
     headers: HeaderMap,
     Json(body): Json<LoginRequest>,
-) -> Result<Json<TokenResponse>, PluginError> {
+) -> Result<(HeaderMap, Json<TokenResponse>), PluginError> {
     let settings = SecuritySettings::load(&db).await?;
     let outcome = sign_in(&db, &config, &settings, source, &body).await;
 
@@ -252,7 +277,7 @@ pub async fn login(
         browser: visits::browser(&headers),
     };
     visits::record_sign_in(&events, visit, source, &outcome).await;
-    outcome
+    Ok(hand_over(&headers, cookies::are_asked_for(&headers), outcome?))
 }
 
 async fn sign_in(
@@ -261,7 +286,7 @@ async fn sign_in(
     settings: &SecuritySettings,
     source: IpAddr,
     body: &LoginRequest,
-) -> Result<Json<TokenResponse>, PluginError> {
+) -> Result<TokenResponse, PluginError> {
     settings.admit(source)?;
     let limit = settings.attempts();
     let bucket = throttle::key(&body.username, &source.to_string());
@@ -330,11 +355,11 @@ async fn sign_in(
         .filter(user::Column::Id.eq(account.id))
         .exec(db)
         .await?;
-    let Json(tokens) = issue_tokens(db, config, &account, None).await?;
-    Ok(Json(TokenResponse {
+    let tokens = issue_tokens(db, config, &account, None).await?;
+    Ok(TokenResponse {
         recovery_codes,
         ..tokens
-    }))
+    })
 }
 
 fn locked(limit: throttle::Limit) -> PluginError {
@@ -367,17 +392,20 @@ fn replacement_password<'a>(
     Ok(Some(new_password))
 }
 
-/// Exchange a refresh token for a new pair, invalidating the presented one
+/// Exchange a refresh token for a new pair, invalidating the presented one. The new pair comes
+/// the way the old token went: in cookies if it is from a cookie.
 #[vespera::route(post, path = "/refresh", tags = ["auth"])]
 pub async fn refresh(
     Extension(db): Extension<DatabaseConnection>,
     Extension(config): Extension<Arc<AuthConfig>>,
     Extension(ClientIp(source)): Extension<ClientIp>,
+    headers: HeaderMap,
     Json(body): Json<RefreshRequest>,
-) -> Result<Json<TokenResponse>, PluginError> {
+) -> Result<(HeaderMap, Json<TokenResponse>), PluginError> {
     let settings = SecuritySettings::load(&db).await?;
     settings.admit(source)?;
-    let presented = token::hash_refresh_token(&body.refresh_token);
+    let (presented, in_cookies) = body.presented(&headers).ok_or_else(invalid_token)?;
+    let presented = token::hash_refresh_token(&presented);
 
     let stored = session::Entity::find()
         .filter(session::Column::RefreshTokenHash.eq(presented))
@@ -408,18 +436,24 @@ pub async fn refresh(
     }
     let tokens = issue_tokens(&transaction, &config, &account, stored.family).await?;
     transaction.commit().await?;
-    Ok(tokens)
+    Ok(hand_over(&headers, in_cookies, tokens))
 }
 
-/// End the session that the presented refresh token belongs to
+/// End the session that the presented refresh token belongs to, and take it out of the browser if
+/// it is from a cookie
 #[vespera::route(post, path = "/logout", tags = ["auth"])]
 pub async fn logout(
     Extension(db): Extension<DatabaseConnection>,
     Extension(events): Extension<EventBus>,
     headers: HeaderMap,
     Json(body): Json<RefreshRequest>,
-) -> Result<Json<LogoutResponse>, PluginError> {
-    let presented = token::hash_refresh_token(&body.refresh_token);
+) -> Result<(HeaderMap, Json<LogoutResponse>), PluginError> {
+    let left = |answer: HeaderMap| Ok((answer, Json(LogoutResponse { success: true })));
+    // The access token may still be there without it.
+    let Some((presented, in_cookies)) = body.presented(&headers) else {
+        return left(cookies::forget(&headers));
+    };
+    let presented = token::hash_refresh_token(&presented);
 
     if let Some(stored) = session::Entity::find()
         .filter(session::Column::RefreshTokenHash.eq(presented))
@@ -452,7 +486,7 @@ pub async fn logout(
     }
 
     // Always reports success: whether the token existed is not the caller's business.
-    Ok(Json(LogoutResponse { success: true }))
+    left(if in_cookies { cookies::forget(&headers) } else { HeaderMap::new() })
 }
 
 /// Describe the caller identified by the access token
@@ -908,8 +942,9 @@ pub async fn change_password(
     Extension(db): Extension<DatabaseConnection>,
     Extension(config): Extension<Arc<AuthConfig>>,
     Extension(current): Extension<CurrentUser>,
+    headers: HeaderMap,
     Json(body): Json<ChangePasswordRequest>,
-) -> Result<Json<TokenResponse>, PluginError> {
+) -> Result<(HeaderMap, Json<TokenResponse>), PluginError> {
     let account = current_account(&db, &current).await?;
     validate_password(&body.new_password, &account.username, account.email.as_deref())
         .map_err(PluginError::bad_request)?;
@@ -920,7 +955,8 @@ pub async fn change_password(
 
     apply_new_password(&db, account.clone(), &body.new_password).await?;
     // Every session is gone now, so give this device a new one.
-    issue_tokens(&db, &config, &account, None).await
+    let tokens = issue_tokens(&db, &config, &account, None).await?;
+    Ok(hand_over(&headers, cookies::are_asked_for(&headers), tokens))
 }
 
 /// Give someone else a temporary password and end their sessions. Administrators
