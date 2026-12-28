@@ -84,20 +84,81 @@ export async function saveSite(site: Site, token: string): Promise<boolean> {
   }
 }
 
-const ZONES: { id: string; en: string; ko: string }[] = [
-  { en: 'Seoul', id: 'Asia/Seoul', ko: '서울' },
-  { en: 'Tokyo', id: 'Asia/Tokyo', ko: '도쿄' },
-  { en: 'Shanghai', id: 'Asia/Shanghai', ko: '상하이' },
+/** People look for a city by its country too. */
+const ZONES: { country?: string[]; en: string; id: string; ko: string }[] = [
+  {
+    country: ['한국', '대한민국', 'South Korea'],
+    en: 'Seoul',
+    id: 'Asia/Seoul',
+    ko: '서울',
+  },
+  {
+    country: ['일본', 'Japan'],
+    en: 'Tokyo',
+    id: 'Asia/Tokyo',
+    ko: '도쿄',
+  },
+  {
+    country: ['중국', 'China'],
+    en: 'Shanghai',
+    id: 'Asia/Shanghai',
+    ko: '상하이',
+  },
   { en: 'Singapore', id: 'Asia/Singapore', ko: '싱가포르' },
-  { en: 'Hanoi', id: 'Asia/Ho_Chi_Minh', ko: '하노이' },
-  { en: 'Mumbai', id: 'Asia/Kolkata', ko: '뭄바이' },
-  { en: 'Dubai', id: 'Asia/Dubai', ko: '두바이' },
-  { en: 'Paris', id: 'Europe/Paris', ko: '파리' },
-  { en: 'London', id: 'Europe/London', ko: '런던' },
-  { en: 'New York', id: 'America/New_York', ko: '뉴욕' },
-  { en: 'Chicago', id: 'America/Chicago', ko: '시카고' },
-  { en: 'Los Angeles', id: 'America/Los_Angeles', ko: '로스앤젤레스' },
-  { en: 'Sydney', id: 'Australia/Sydney', ko: '시드니' },
+  {
+    country: ['베트남', 'Vietnam'],
+    en: 'Hanoi',
+    id: 'Asia/Ho_Chi_Minh',
+    ko: '하노이',
+  },
+  {
+    country: ['인도', 'India'],
+    en: 'Mumbai',
+    id: 'Asia/Kolkata',
+    ko: '뭄바이',
+  },
+  {
+    country: ['아랍에미리트', 'United Arab Emirates', 'UAE'],
+    en: 'Dubai',
+    id: 'Asia/Dubai',
+    ko: '두바이',
+  },
+  {
+    country: ['프랑스', 'France'],
+    en: 'Paris',
+    id: 'Europe/Paris',
+    ko: '파리',
+  },
+  {
+    country: ['영국', 'United Kingdom', 'UK', 'England'],
+    en: 'London',
+    id: 'Europe/London',
+    ko: '런던',
+  },
+  {
+    country: ['미국', 'United States', 'USA'],
+    en: 'New York',
+    id: 'America/New_York',
+    ko: '뉴욕',
+  },
+  {
+    country: ['미국', 'United States', 'USA'],
+    en: 'Chicago',
+    id: 'America/Chicago',
+    ko: '시카고',
+  },
+  {
+    country: ['미국', 'United States', 'USA'],
+    en: 'Los Angeles',
+    id: 'America/Los_Angeles',
+    ko: '로스앤젤레스',
+  },
+  {
+    country: ['호주', 'Australia'],
+    en: 'Sydney',
+    id: 'Australia/Sydney',
+    ko: '시드니',
+  },
   { en: 'UTC', id: 'UTC', ko: '협정 세계시' },
 ]
 
@@ -114,7 +175,7 @@ function offsetOf(timeZone: string): string {
 /** Choices such as "서울 (UTC+09:00)", with today's offset. */
 export const timeZoneOptions = (locale: 'en' | 'ko') =>
   ZONES.map((zone) => ({
-    keywords: [zone.en, zone.ko, zone.id],
+    keywords: [zone.en, zone.ko, zone.id, ...(zone.country ?? [])],
     label: `${zone[locale]} (${offsetOf(zone.id)})`,
     value: zone.id,
   }))
