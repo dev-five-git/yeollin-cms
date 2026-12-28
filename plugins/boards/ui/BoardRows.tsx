@@ -257,6 +257,7 @@ export function BoardRows({
                 <Box
                   {...cell}
                   as="td"
+                  className={wholeCell}
                   color="$text"
                   textAlign="right"
                   typography="body"
