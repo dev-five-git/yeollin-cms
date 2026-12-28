@@ -114,6 +114,7 @@ function offsetOf(timeZone: string): string {
 /** Choices such as "서울 (UTC+09:00)", with today's offset. */
 export const timeZoneOptions = (locale: 'en' | 'ko') =>
   ZONES.map((zone) => ({
+    keywords: [zone.en, zone.ko, zone.id],
     label: `${zone[locale]} (${offsetOf(zone.id)})`,
     value: zone.id,
   }))

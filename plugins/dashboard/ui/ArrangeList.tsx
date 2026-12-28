@@ -14,6 +14,7 @@ import { Badge } from '@/components/common/Badge'
 import { Button } from '@/components/common/Button'
 import { IconButton } from '@/components/common/IconButton'
 import { Switch } from '@/components/common/Switch'
+import { useLocale } from '@/lib/locale'
 import { wholeCell } from '@/lib/press-row'
 
 import type { DashboardText } from './dashboard-text'
@@ -66,7 +67,8 @@ export function ArrangeList(props: ArrangeListProps) {
   }
 
   return (
-    <>
+    // What is only read out stays here. It would make the page longer elsewhere.
+    <Box pos="relative">
       <Box display={['none', 'block']}>
         <ArrangeTable {...props} move={move} />
       </Box>
@@ -82,7 +84,7 @@ export function ArrangeList(props: ArrangeListProps) {
       >
         {announcement}
       </Box>
-    </>
+    </Box>
   )
 }
 
@@ -96,8 +98,9 @@ const WIDTHS = {
   badged: 230,
   name: 150,
   order: 110,
-  shown: 140,
 }
+/** The English words are shorter, where those of the other columns are longer. */
+const SHOWN = { en: 120, ko: 140 }
 
 function ArrangeTable({
   columns,
@@ -108,12 +111,13 @@ function ArrangeTable({
   text,
   title,
 }: ArrangeListProps & { move: Move }) {
+  const shownWidth = SHOWN[useLocale()]
   const editable = rows.some((row) => row.onEdit || row.kept)
   // Narrower than this, the table scrolls inside its frame.
   const minWidth =
     WIDTHS.order +
     (rows.some((row) => row.badge) ? WIDTHS.badged : WIDTHS.name) +
-    WIDTHS.shown +
+    shownWidth +
     (editable ? WIDTHS.actions : 0) +
     columns.reduce((sum, column) => sum + column.width, 0)
 
@@ -152,7 +156,7 @@ function ArrangeTable({
                 {column.label}
               </HeaderCell>
             ))}
-            <HeaderCell width={WIDTHS.shown}>{text.shownColumn}</HeaderCell>
+            <HeaderCell width={shownWidth}>{text.shownColumn}</HeaderCell>
             {editable && (
               <th
                 aria-label={text.actions}
