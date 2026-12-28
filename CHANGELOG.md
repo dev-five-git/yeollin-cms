@@ -236,6 +236,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Fixed
 
+- **A new server no longer takes its own folder for backups for that of another one.** If two things looked for the folder at the very same moment, such as the nightly job and an open page, there were no backups from then on, until someone ran `backup use-folder`. With a folder of its own the page answered with an error once.
 - **Going back after saving or deleting leads to the list**, not to the editor once more. It was empty after something new, as if nothing had been saved, and said that the page does not exist after something deleted. The same goes for a member who left and a deleted inquiry.
 - The hint of an empty editor no longer lies on top of a text whose only paragraph has a line break in it.
 - **Sites on another address may send the token of a member from a browser** also once browsers follow the standard, which does not let `*` stand for `Authorization`. Chrome and Safari still allow it for now.

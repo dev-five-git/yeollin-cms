@@ -34,6 +34,9 @@ pub(super) struct Work {
     total: AtomicU64,
     /// For whoever changes the record.
     pub(super) record: Mutex<()>,
+    /// For whoever looks whose folder it is. Two that find a new one at once would each give the
+    /// server another ID, and the mark of one of them would be that of a stranger from then on.
+    pub(super) folder: Mutex<()>,
 }
 
 impl Work {
