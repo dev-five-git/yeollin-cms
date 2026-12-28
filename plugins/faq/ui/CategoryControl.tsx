@@ -36,12 +36,21 @@ export function CategoryControl<T extends string>({
           alignItems="center"
           as="label"
           bg={option.value === value ? '$containerBackground' : 'transparent'}
+          border="solid 1px"
+          borderColor={option.value === value ? '$border' : 'transparent'}
           borderRadius="8px"
           boxShadow={option.value === value ? '0 1px 3px $shadow' : 'none'}
+          color="$caption"
           cursor="pointer"
           h={['36px', '32px']}
           pos="relative"
-          px={['12px', '14px']}
+          px={['11px', '13px']}
+          selectors={{
+            '&:hover:not(:has(:checked))': {
+              bg: 'light-dark($gray200, $gray300)',
+              color: '$text',
+            },
+          }}
           transition="background-color 160ms ease-out"
         >
           <Input
@@ -62,7 +71,7 @@ export function CategoryControl<T extends string>({
             w="100%"
           />
           <Text
-            color={option.value === value ? '$title' : '$caption'}
+            color={option.value === value ? '$title' : 'inherit'}
             fontWeight={option.value === value ? 600 : 400}
             typography="body"
             whiteSpace="nowrap"

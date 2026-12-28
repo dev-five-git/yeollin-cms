@@ -34,12 +34,22 @@ export function SegmentedControl<T extends string>({
           h: ['36px', '32px'],
           pos: 'relative',
           px: ['12px', '14px'],
+          selectors: {
+            'input:focus-visible + &': {
+              boxShadow: 'inset 0 0 0 2px $primary',
+            },
+            'input:not(:checked, :disabled) + &:is(:hover, :active)': {
+              color: '$text',
+            },
+          },
           whiteSpace: 'nowrap',
         }),
-        thumb: css({ border: 'none', boxShadow: '0 1px 3px $shadow' }),
+        thumb: css({ boxShadow: '0 1px 3px $shadow' }),
       }}
       colors={{
         background: 'var(--gray100)',
+        hoverBackground: 'light-dark(var(--gray200), var(--gray300))',
+        selectedBorder: 'var(--border)',
         selectedBackground: 'var(--containerBackground)',
         selectedText: 'var(--title)',
         text: 'var(--caption)',
