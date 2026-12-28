@@ -46,6 +46,8 @@ enum Stage {
     Done,
     /// The same, but nobody can read what was there before.
     Lost,
+    /// Not ready yet, or over. Nobody follows it, and what is there for it has to go.
+    Void,
 }
 
 /// What someone has asked for, for as long as it is not over.
@@ -66,6 +68,10 @@ pub struct Restore {
 }
 
 impl Restore {
+    fn is_over(&self) -> bool {
+        self.stage == Stage::Void || self.is_forgotten()
+    }
+
     fn is_forgotten(&self) -> bool {
         self.stage == Stage::Ready && chrono::Utc::now() - self.asked_at > READY_FOR
     }
@@ -142,9 +148,13 @@ impl SiteBackups {
             stage: Stage::Ready,
             tries: 0,
         };
+        let alone = self.lock().await?;
         let (own, planned) = (self.clone(), restore.clone());
         in_background(move || {
+            let _alone = alone;
             own.clear()?;
+            // Whoever finds that knows that something is there, if this stops in the middle.
+            own.write(&Restore { stage: Stage::Void, ..planned.clone() })?;
             if let Err(error) = own.lay_out(&backup) {
                 // It takes up room that the site may need.
                 own.clear()?;
@@ -162,7 +172,7 @@ impl SiteBackups {
         let own = self.clone();
         in_background(move || {
             own.forget_old_plan_now()?;
-            let Some(mut restore) = own.read()? else {
+            let Some(mut restore) = own.read()?.filter(|own| !own.is_over()) else {
                 return Ok(Begun::Nothing);
             };
             if matches!(restore.stage, Stage::Done | Stage::Lost) {
@@ -184,22 +194,38 @@ impl SiteBackups {
         .await
     }
 
-    /// Someone got everything ready, and nobody has started the server again. What is there for
-    /// that has everyone's data, so it does not stay either.
+    /// Someone got everything ready, and nobody has started the server again. Or the server has
+    /// stopped while it got ready, or while it deleted what is left. What is there for that has
+    /// everyone's data, so it does not stay either.
     pub async fn forget_old_plan(&self) -> Result<(), BackupError> {
         let own = self.clone();
         in_background(move || own.forget_old_plan_now()).await
     }
 
     fn forget_old_plan_now(&self) -> Result<(), BackupError> {
-        let Some(restore) = self.read()?.filter(Restore::is_forgotten) else {
+        if !self.read()?.is_some_and(|own| own.is_over()) {
+            return Ok(());
+        }
+        // A command may be getting ready right now.
+        let lock = self.lock_file()?;
+        match lock.try_lock() {
+            Ok(()) => {}
+            Err(fs::TryLockError::WouldBlock) => return Ok(()),
+            Err(fs::TryLockError::Error(error)) => return Err(error.into()),
+        }
+        // It may also be done since.
+        let Some(restore) = self.read()?.filter(Restore::is_over) else {
             return Ok(());
         };
-        tracing::warn!(
-            backup = restore.backup,
-            "Nobody has started the server within a day, so it does not go back to the backup"
-        );
-        self.clear()
+        if restore.stage != Stage::Void {
+            tracing::warn!(
+                backup = restore.backup,
+                "Nobody has started the server within a day, so it does not go back to the backup"
+            );
+        }
+        self.clear()?;
+        tracing::info!(backup = restore.backup, "Deleted what was left of a restore");
+        Ok(())
     }
 
     /// The database that was there before. Close it before anything else happens to it.
@@ -316,13 +342,18 @@ impl SiteBackups {
 
     /// A command may work at the same time as the server.
     async fn lock(&self) -> Result<fs::File, BackupError> {
-        let path = self.backups.storage.root().join(LOCK);
+        let own = self.clone();
         in_background(move || {
-            let file = fs::File::options().create(true).append(true).open(path)?;
+            let file = own.lock_file()?;
             file.lock()?;
             Ok(file)
         })
         .await
+    }
+
+    fn lock_file(&self) -> io::Result<fs::File> {
+        let path = self.backups.storage.root().join(LOCK);
+        fs::File::options().create(true).append(true).open(path)
     }
 
     /// Whether another try can work. A disk that is full or gone says nothing about the data.
@@ -459,9 +490,15 @@ impl SiteBackups {
         Ok(())
     }
 
-    /// Without a plan the rest means nothing, so that goes first.
+    /// Nobody may follow the plan once something is missing. It goes last, as nobody would find
+    /// the rest without it if this stops in the middle.
     fn clear(&self) -> Result<(), BackupError> {
-        remove(&self.plan_file())?;
+        if let Some(restore) = self.read()?.filter(|own| own.stage != Stage::Void) {
+            if self.write(&Restore { stage: Stage::Void, ..restore }).is_err() {
+                // The disk may be full, and this makes room.
+                remove(&self.plan_file())?;
+            }
+        }
         for name in [NEXT, PREVIOUS] {
             let database = self.beside(name);
             remove(&database)?;
@@ -470,9 +507,10 @@ impl SiteBackups {
             }
         }
         match fs::remove_dir_all(self.backups.storage.root().join(FOLDER)) {
-            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error.into()),
-            _ => Ok(()),
+            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error.into()),
+            _ => {}
         }
+        Ok(remove(&self.plan_file())?)
     }
 }
 
@@ -915,6 +953,31 @@ mod tests {
         let record = own.backups.record().await.unwrap();
         assert_eq!(record.aftermaths[0].previous, PreviousState::Backup(kept.id.clone()));
         assert!(!own.has_waiting().await.unwrap(), "or there would be another one every minute");
+
+        // It has everyone's data, also of those who are erased since.
+        assert!(own.beside(PREVIOUS).exists());
+        fs::remove_dir(own.beside(NEXT)).unwrap();
+        assert_eq!(own.begin().await.unwrap(), Begun::Nothing);
+        assert_eq!(site.leftovers(), [""; 0]);
+        assert_eq!(site.has().await, old());
+    }
+
+    #[tokio::test]
+    async fn what_nobody_got_ready_does_not_stay() {
+        let site = Site::new().await;
+        let own = &site.restoring;
+        let mut restore = own.plan(&site.backup, None, None).await.unwrap();
+        restore.stage = Stage::Void;
+        own.write(&restore).unwrap();
+
+        let command = own.lock().await.unwrap();
+        assert_eq!(own.begin().await.unwrap(), Begun::Nothing);
+        own.forget_old_plan().await.unwrap();
+        assert!(own.beside(NEXT).exists(), "a command may still be at it");
+        drop(command);
+        own.forget_old_plan().await.unwrap();
+        assert_eq!(site.leftovers(), [""; 0]);
+        assert_eq!(site.has().await, new());
     }
 
     #[tokio::test]

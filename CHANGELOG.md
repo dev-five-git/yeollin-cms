@@ -7,6 +7,10 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ## [Unreleased]
 
+### Upgrading
+
+- **If the server was ever cut off right after it went back to a backup, look for `db.sqlite.previous` beside the database.** It has everything from before that, also of people who have been erased since, and 0.1.0 never came back to delete it. If there is no `restore.json` in the storage folder, delete `db.sqlite.previous`, `db.sqlite.next`, and the folder `restore` in the storage folder. If there is one, the server is not done yet and takes care of them.
+
 ### Added
 
 - How this CMS meets the Korean rules for personal data, security weaknesses, and accessibility (KWCAG 2.2), one by one and with what is still missing, in Korean: `docs/ko/standards.md`.
@@ -24,6 +28,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 - Screen readers tell why a formatted text was refused.
 - The table of consents of a member fits next to a scroll bar at 1280px.
 - What a site had before a restore counts as a backup as soon as it is one. The backup screen no longer says that it still waits while the server deletes the originals, or for up to 30 days if the server stopped in the middle of that.
+- What a restore leaves behind does not stay if the server or the command is cut off while it gets ready or deletes the originals. The server deletes the rest when it starts, and with the `backup` plugin also within a minute.
 
 ## [0.1.0] - 2026-12-29
 
