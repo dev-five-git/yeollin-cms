@@ -18,8 +18,9 @@ const TEXT = {
     errors: {
       confirm: 'This does not match the new password.',
       obvious:
-        'This is easy to guess. Avoid repeated letters and rows such as 1234567890.',
-      ofAccount: 'Choose a password that differs from your username and email.',
+        'This password is easy to guess. Do not use only repeated characters or characters in a row.',
+      ofAccount:
+        'This is the same as your username or email. Enter another password.',
       same: 'Choose a password that differs from the temporary one.',
       short: 'Enter at least 10 characters.',
     },
@@ -40,8 +41,8 @@ const TEXT = {
     errors: {
       confirm: '새 비밀번호와 다릅니다.',
       obvious:
-        '1234567890이나 같은 글자 반복처럼 쉬운 비밀번호는 쓸 수 없습니다.',
-      ofAccount: '아이디나 이메일과 다른 비밀번호를 입력하세요.',
+        '쉽게 맞힐 수 있는 비밀번호입니다. 같은 글자나 이어지는 글자만 쓰지 마세요.',
+      ofAccount: '아이디나 이메일과 똑같습니다. 다른 비밀번호를 입력하세요.',
       same: '임시 비밀번호와 다른 비밀번호를 입력하세요.',
       short: '10자 이상 입력하세요.',
     },

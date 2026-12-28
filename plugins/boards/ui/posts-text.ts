@@ -115,7 +115,7 @@ const TEXT = {
     saveDraft: 'Save draft',
     search: 'Search by title',
     setEnd: 'Set a last day',
-    setEndWords: { off: 'No last day', on: 'Has a last day' },
+    setEndWords: { off: 'No last day', on: 'Set a last day' },
     settings: 'Board settings',
     stays: 'Stays',
     statuses: {
@@ -248,7 +248,7 @@ const TEXT = {
     saveDraft: '초안 저장',
     search: '제목으로 검색',
     setEnd: '끝나는 날 정하기',
-    setEndWords: { off: '끝나는 날 없음', on: '끝나는 날 있음' },
+    setEndWords: { off: '끝나는 날 없음', on: '끝나는 날 정하기' },
     settings: '게시판 설정',
     stays: '계속 보임',
     statuses: {

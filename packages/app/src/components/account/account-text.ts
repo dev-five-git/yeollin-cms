@@ -31,8 +31,8 @@ const ko = {
         `현재 비밀번호를 ${maxAttempts}번 틀렸습니다. ${duration(lockMinutes, 'ko')} 뒤에 다시 시도하세요.`,
       mismatch: '현재 비밀번호가 맞지 않습니다.',
       obvious:
-        '1234567890이나 같은 글자 반복처럼 쉬운 비밀번호는 쓸 수 없습니다.',
-      ofAccount: '아이디나 이메일과 다른 비밀번호를 입력하세요.',
+        '쉽게 맞힐 수 있는 비밀번호입니다. 같은 글자나 이어지는 글자만 쓰지 마세요.',
+      ofAccount: '아이디나 이메일과 똑같습니다. 다른 비밀번호를 입력하세요.',
       short: '10자 이상 입력하세요.',
       same: '지금과 다른 비밀번호를 입력하세요.',
     },
@@ -158,8 +158,9 @@ const en: typeof ko = {
         `Wrong current password ${maxAttempts} times. Try again in ${duration(lockMinutes, 'en')}.`,
       mismatch: 'The current password is incorrect.',
       obvious:
-        'This is easy to guess. Avoid repeated letters and rows such as 1234567890.',
-      ofAccount: 'Choose a password that differs from your username and email.',
+        'This password is easy to guess. Do not use only repeated characters or characters in a row.',
+      ofAccount:
+        'This is the same as your username or email. Enter another password.',
       short: 'Enter at least 10 characters.',
       same: 'Choose a password that differs from the current one.',
     },

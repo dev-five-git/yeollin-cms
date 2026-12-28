@@ -49,7 +49,7 @@ const TEXT = {
     otp: {
       label: 'Two-step verification',
       nobodyLeft: 'Everyone has set it up.',
-      off: 'Up to each administrator',
+      off: 'Each administrator decides',
       on: 'Required for everyone',
       waiting: (people: number) =>
         `If this is on, people who have not set it up yet (${people}) do so the next time they sign in.`,

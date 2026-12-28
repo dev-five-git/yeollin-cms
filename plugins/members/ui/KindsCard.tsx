@@ -93,14 +93,16 @@ export function KindsCard({
           ? words.keep.left
           : undefined
 
-  const radio = ({ id, isDefault, name }: KindDraft, place: string) => (
+  const radio = ({ id, isDefault, name }: KindDraft, place: 'card' | 'row') => (
     <RadioButton
       aria-label={words.defaultOf(name)}
       checked={isDefault}
       name={`default-kind-${place}`}
       onChange={() => onChange({ ...edits, chosen: id })}
       value={id}
-    />
+    >
+      {place === 'card' ? words.default : undefined}
+    </RadioButton>
   )
 
   const plus = <PlusIcon aria-hidden="true" size={16} />
@@ -262,19 +264,11 @@ export function KindsCard({
                   {words.count(kind.members)}
                 </Text>
                 <Flex
-                  alignItems="center"
                   alignSelf="flex-start"
-                  as="label"
-                  cursor="pointer"
-                  gap="8px"
                   // Fingers need more room than the 24px that show.
-                  my="-10px"
-                  py="10px"
+                  selectors={{ '& > label::before': { inset: '-10px -4px' } }}
                 >
                   {radio(kind, 'card')}
-                  <Text color="$text" typography="body">
-                    {words.default}
-                  </Text>
                 </Flex>
               </VStack>
               <ActionMenu

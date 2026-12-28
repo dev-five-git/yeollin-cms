@@ -14,7 +14,6 @@ import { Suspense, useCallback, useEffect, useState } from 'react'
 
 import { ActionSheet } from '@/components/common/ActionSheet'
 import { Button } from '@/components/common/Button'
-import { SegmentedControl } from '@/components/common/SegmentedControl'
 import { SideScroll } from '@/components/common/SideScroll'
 import { contentText } from '@/components/content/list-words'
 import { DeleteEntry } from '@/components/entry/DeleteEntry'
@@ -42,6 +41,7 @@ import {
   request,
   SETTINGS_PATH,
 } from './api'
+import { CategoryControl } from './CategoryControl'
 import { faqText, QUESTION } from './faq-text'
 import { QuestionEditor } from './QuestionEditor'
 import { QuestionRows } from './QuestionRows'
@@ -275,7 +275,7 @@ function QuestionList({
         before={
           categories.length > 0 && (
             <SideScroll count={categories.length} value={chosen}>
-              <SegmentedControl
+              <CategoryControl
                 label={text.category.label}
                 onChange={(category) => change({ category })}
                 options={[
@@ -288,7 +288,6 @@ function QuestionList({
                     ? [{ label: text.category.none, value: NO_CATEGORY }]
                     : []),
                 ]}
-                outlined
                 value={chosen}
               />
             </SideScroll>

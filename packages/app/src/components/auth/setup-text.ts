@@ -38,8 +38,8 @@ const ko = {
     name: '이름을 넣어 주세요.',
     password: {
       obvious:
-        '1234567890이나 같은 글자 반복처럼 쉬운 비밀번호는 쓸 수 없습니다.',
-      ofAccount: '아이디나 이메일과 다른 비밀번호를 넣어 주세요.',
+        '쉽게 맞힐 수 있는 비밀번호입니다. 같은 글자나 이어지는 글자만 쓰지 마세요.',
+      ofAccount: '아이디나 이메일과 똑같습니다. 다른 비밀번호를 입력하세요.',
       short: '비밀번호를 10자 이상으로 넣어 주세요.',
     },
     site: '계정은 만들었지만 사이트 정보를 저장하지 못했습니다. 다시 시도하세요.',
@@ -111,8 +111,9 @@ const en: typeof ko = {
     name: 'Enter a name.',
     password: {
       obvious:
-        'This is easy to guess. Avoid repeated letters and rows such as 1234567890.',
-      ofAccount: 'Choose a password that differs from the username and email.',
+        'This password is easy to guess. Do not use only repeated characters or characters in a row.',
+      ofAccount:
+        'This is the same as your username or email. Enter another password.',
       short: 'Enter a password of at least 10 characters.',
     },
     site: 'The account was created, but the site details were not saved. Try again.',

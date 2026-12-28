@@ -35,7 +35,7 @@ export function Switch({
         colors={{
           bg: 'var(--gray400)',
           disabledBg: 'var(--border)',
-          hoverBg: 'var(--gray400)',
+          hoverBg: 'var(--caption)',
         }}
         disabled={disabled}
         onChange={onChange}

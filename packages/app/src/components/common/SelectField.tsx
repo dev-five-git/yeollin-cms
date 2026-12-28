@@ -4,8 +4,11 @@ import { css } from '@devup-ui/react'
 import { describedBy, Field, type FieldProps } from './Field'
 
 export interface SelectFieldProps extends FieldProps {
+  /** 32px high, for a control that is not part of a form. */
   compact?: boolean
   disabled?: boolean
+  /** The list is as wide as its longest line, where the field itself is not. */
+  narrow?: boolean
   onChange: (value: string) => void
   options: { label: string; value: string }[]
   value: string
@@ -20,6 +23,7 @@ export function SelectField({
   hideLabel,
   id,
   label,
+  narrow = compact,
   note,
   onChange,
   options,
@@ -58,7 +62,7 @@ export function SelectField({
           primaryBackground: 'var(--primaryBg)',
           primaryText: 'var(--link)',
         }}
-        compact={compact}
+        compact={narrow}
         disabled={disabled}
         error={Boolean(error)}
         id={id}

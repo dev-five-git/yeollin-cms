@@ -106,22 +106,15 @@ function Form({
   }
 
   const choice = (value: boolean, label: string) => (
-    <Flex
-      alignItems="center"
-      as="label"
-      cursor="pointer"
-      gap="8px"
-      minH={['44px', '20px']}
-    >
+    <Flex alignItems="center" minH={['44px', '20px']}>
       <RadioButton
         checked={endless === value}
         name={PERIOD}
         onChange={() => setEndless(value)}
         value={String(value)}
-      />
-      <Text color="$text" typography="body">
+      >
         {label}
-      </Text>
+      </RadioButton>
     </Flex>
   )
 

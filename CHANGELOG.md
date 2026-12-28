@@ -206,7 +206,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Changed
 
-- Lists to choose from and choices side by side are the `Dropdown` and the `SegmentedControl` of devup-ui now, with their motion, instead of the select of the browser and one of our own. `SelectField` and `SegmentedControl` take the same props as before.
+- Lists to choose from and choices side by side are the `Dropdown` and the `SegmentedControl` of devup-ui now, with their motion, instead of the select of the browser and one of our own. Radios are the `Radio` of devup-ui. `SelectField` and `SegmentedControl` take the same props as before.
 - **Every switch says something else when it is off.** `Switch` takes `words` with `off` and `on` instead of children, so plugins of your own have to give both.
 - The list of allowed addresses is folded away while the limit is off. The new `Fold` does the same for other switches. An address that is typed but folded away is not saved.
 - The two example plugins use the shared components, in Korean and English, as a plugin of your own should. A memo without a title or a text is refused, and one is made only once if just the answer to the request gets lost.
