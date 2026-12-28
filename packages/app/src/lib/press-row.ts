@@ -32,25 +32,26 @@ export const pressRowLink = pressRow((row) =>
 )
 
 /**
- * For a cell with one control and nothing else, such as a checkbox, a switch, or the button of
- * a menu: a press anywhere in the cell is one on it. Figma: 383:138848.
+ * For a cell with one control and nothing else, such as a checkbox, a switch, a link of its own, or
+ * the button of a menu: a press anywhere in the cell is one on it. Figma: 383:138848.
  */
 export const wholeCell = css({
   pos: 'relative',
   selectors: {
     // As large as the cell. What it opens is in the cell too, and stays as it is.
-    '& button:not([role=menuitem], dialog *, [role=dialog] *)::before': {
-      content: '""',
-      inset: '0',
-      pos: 'absolute',
-    },
+    '& a::before, & button:not([role=menuitem], dialog *, [role=dialog] *)::before':
+      {
+        content: '""',
+        inset: '0',
+        pos: 'absolute',
+      },
     // These have a place of their own, so they reach far beyond the cell, which cuts them off.
-    // It would do so with an open menu.
+    // It would do so with an open menu. A `clipPath` would leave the table room to scroll there.
     '& [role=switch]::before, & label::after': {
       content: '""',
       inset: '-200px',
       pos: 'absolute',
     },
-    '&:has([role=switch], label)': { clipPath: 'inset(0)' },
+    '&:has([role=switch], label)': { overflow: 'clip' },
   },
 })
