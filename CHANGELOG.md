@@ -13,6 +13,9 @@ The project is pre-1.0, so breaking changes can appear in any release.
   1. Make a backup. It is a clean copy, without what was deleted.
   2. See to it that the disk has twice the size of `db.sqlite` free.
   3. Stop the server, run `sqlite3 db.sqlite 'VACUUM'`, and start it again.
+
+  A server without `sqlite3` goes back to the backup from step 1 right after it was made, under *Backup and restore* or with `backup restore <ID>`. That does the same, but everyone signs in again, and what came in after the backup is lost.
+- **After the update, reload every page of the admin that is still open.** One that stays open goes to the dashboard on its own when another tab has the new version, and what was not saved there is lost.
 - **`refresh_token` and `access_token` in the answers of `/api/auth/login`, `/refresh`, `/password`, and `/setup` are left out for the pages of the admin**, which send `Yeollin-Session: cookie`. Scripts of your own get them as before. A page of your own plugin that reads them from `document.cookie` finds nothing there anymore; requests to the API carry the session by themselves.
 - **Register the new `backup` plugin** in the list of plugins to have a backup of the site every night, from the first night after the upgrade. Set `YEOLLIN_BACKUP_DIR` to a folder on another disk, or the backups are lost together with the site. They take up room: about the size of the database for each, and on another disk once that of all files. If you have copied the database with a job of your own, that can go.
 - **Plugins of your own that erase personal data or send something need `after_restore`**, or what was erased comes back when someone restores a backup, and what has been sent goes out once more. See *After a restore* in [Plugin authoring](docs/plugin-authoring.md). A `JobContext` has `disposals` and `backups` now, and a `WidgetContext` has `backups`.
