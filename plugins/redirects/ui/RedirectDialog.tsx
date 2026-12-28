@@ -53,9 +53,10 @@ export function RedirectDialog({
 function RedirectForm({ onGone, onSaved, redirect, text }: Props) {
   const words = text.dialog
   const close = useCloseModal()
-  const [draft, setDraft] = useState<RedirectDraft>(
+  const [begun] = useState<RedirectDraft>(
     redirect ?? { destinationPath: '', enabled: true, sourcePath: '' },
   )
+  const [draft, setDraft] = useState(begun)
   const [errors, setErrors] = useState<{ from?: string; to?: string }>({})
   const [pending, setPending] = useState(false)
   const once = useMakeOnce<RedirectDraft>(redirectListKey)
@@ -107,7 +108,10 @@ function RedirectForm({ onGone, onSaved, redirect, text }: Props) {
   }
 
   return (
-    <ModalForm onSubmit={submit}>
+    <ModalForm
+      changed={Object.keys(changed(begun, draft)).length > 0}
+      onSubmit={submit}
+    >
       <ModalBody>
         <Text color="$text" typography="body" wordBreak="keep-all">
           {text.note}

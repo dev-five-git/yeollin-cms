@@ -176,6 +176,8 @@ export function SessionKeeper({ idleSeconds }: { idleSeconds: number }) {
       }}
       role="alertdialog"
       small
+      // Closing it means to go on.
+      stays
       title={TEXT[locale].title}
     >
       <Warning left={left} locale={locale} />

@@ -28,14 +28,17 @@ export function Blocks({
         },
         // The class twice, to win over the margins of the blocks below.
         '& .ProseMirror.ProseMirror > * + *': { marginTop: '12px' },
-        '& .ProseMirror:has(> p:only-child > br:only-child)::before': {
-          color: '$caption',
-          content: 'attr(data-placeholder)',
-          float: 'left',
-          height: '0',
-          pointerEvents: 'none',
-          whiteSpace: 'pre-line',
-        },
+        // The break that stands in for a text. One that someone wrote has text around it, which
+        // `only-child` does not count.
+        '& .ProseMirror:has(> p:only-child > .ProseMirror-trailingBreak:only-child)::before':
+          {
+            color: '$caption',
+            content: 'attr(data-placeholder)',
+            float: 'left',
+            height: '0',
+            pointerEvents: 'none',
+            whiteSpace: 'pre-line',
+          },
         '& .ProseMirror a': {
           color: '$link',
           textDecoration: 'underline',

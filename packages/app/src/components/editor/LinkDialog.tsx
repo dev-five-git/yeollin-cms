@@ -78,6 +78,7 @@ export function LinkDialog({
   return (
     <Modal onClose={onClose} title={editing ? text.editLink : text.insertLink}>
       <ModalForm
+        changed={JSON.stringify(value) !== JSON.stringify(initial)}
         onSubmit={(event) => {
           event.preventDefault()
           // The editor may be inside the form of a page.
@@ -85,6 +86,7 @@ export function LinkDialog({
           setTried(true)
           if (!errors.address && !errors.text) onSave({ ...value, address })
         }}
+        pageAsks
       >
         <ModalBody>
           <TextField

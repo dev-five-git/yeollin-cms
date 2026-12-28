@@ -88,7 +88,8 @@ function WebhookForm({
   const [typed, setTyped] = useState<Partial<WebhookDraft>>(
     turningOn ? { enabled: true } : {},
   )
-  const draft: WebhookDraft = {
+  /** What the fields have before someone writes into them. */
+  const begun: WebhookDraft = {
     ...NEW_WEBHOOK,
     ...(webhook && {
       enabled: webhook.enabled,
@@ -96,8 +97,9 @@ function WebhookForm({
       name: webhook.name,
     }),
     ...before,
-    ...typed,
+    ...(turningOn && { enabled: true }),
   }
+  const draft = { ...begun, ...typed }
   const [problems, setProblems] = useState<Problem[]>(
     turningOn ? ['EVENTS_REQUIRED'] : [],
   )
@@ -164,7 +166,10 @@ function WebhookForm({
   const notes = EVENTS.flatMap(({ note }) => (note ? [note[locale]] : []))
 
   return (
-    <ModalForm onSubmit={submit}>
+    <ModalForm
+      changed={Object.keys(changedFields(begun, draft)).length > 0}
+      onSubmit={submit}
+    >
       <ModalBody>
         {webhook?.needsSecret && (
           <Alert

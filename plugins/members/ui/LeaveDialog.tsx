@@ -9,6 +9,7 @@ import {
   Modal,
   ModalActions,
   ModalBody,
+  ModalGuard,
   useCloseModal,
 } from '@/components/common/Modal'
 import { TextArea } from '@/components/common/TextArea'
@@ -135,6 +136,7 @@ export function LeaveDialog({
           {busy ? own.confirming : own.confirm}
         </Button>
       </ModalActions>
+      <ModalGuard changed={reason !== ''} />
     </Modal>
   )
 }

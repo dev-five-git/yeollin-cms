@@ -11,6 +11,7 @@ import {
   Modal,
   ModalActions,
   ModalBody,
+  ModalGuard,
   useCloseModal,
 } from '@/components/common/Modal'
 import { RadioButton } from '@/components/common/RadioButton'
@@ -66,7 +67,8 @@ function Form({
   const today = todayAt(useQuery(siteQuery).data?.timeZone ?? 'Asia/Seoul')
   const [reason, setReason] = useState('')
   const [endless, setEndless] = useState(false)
-  const [until, setUntil] = useState(() => daysBefore(today, -USUAL_DAYS))
+  const [usual] = useState(() => daysBefore(today, -USUAL_DAYS))
+  const [until, setUntil] = useState(usual)
   const [checked, setChecked] = useState(false)
   const [busy, setBusy] = useState(false)
 
@@ -195,6 +197,7 @@ function Form({
           {words.confirm}
         </Button>
       </ModalActions>
+      <ModalGuard changed={reason !== '' || endless || until !== usual} />
     </>
   )
 }

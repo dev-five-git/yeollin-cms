@@ -41,11 +41,13 @@ export function AltDialog({
   return (
     <Modal onClose={onClose} title={text.editAlt}>
       <ModalForm
+        changed={alt !== initial}
         onSubmit={(event) => {
           event.preventDefault()
           event.stopPropagation()
           if (!required || !missing) onSave(alt.trim())
         }}
+        pageAsks
       >
         <ModalBody>
           <TextField

@@ -40,14 +40,23 @@ interface ExportDialogProps<Reason extends string> {
   reasons?: Record<Reason, string>
 }
 
+type ExportState = 'busy' | 'failed' | 'ready'
+
 /** Asks why personal data leaves the CMS. Figma: MD-03 (237:58939). */
 export function ExportDialog<Reason extends string = ExportReason>(
   props: ExportDialogProps<Reason>,
 ) {
   const { title } = exportText(useLocale())
+  const [state, setState] = useState<ExportState>('ready')
   return (
-    <Modal describedBy="export-note" onClose={props.onClose} title={title}>
-      <ExportForm {...props} />
+    <Modal
+      describedBy="export-note"
+      onClose={props.onClose}
+      // The activity log would have a file that nobody got.
+      stays={state === 'busy'}
+      title={title}
+    >
+      <ExportForm {...props} onState={setState} state={state} />
     </Modal>
   )
 }
@@ -56,8 +65,13 @@ function ExportForm<Reason extends string>({
   amount,
   note,
   onExport,
+  onState,
   reasons,
-}: ExportDialogProps<Reason>) {
+  state,
+}: ExportDialogProps<Reason> & {
+  onState: (state: ExportState) => void
+  state: ExportState
+}) {
   const words = exportText(useLocale())
   const choices: Record<string, string> = reasons ?? words.reasons
   const closeModal = useCloseModal()
@@ -71,7 +85,6 @@ function ExportForm<Reason extends string>({
   const [reason, setReason] = useState<'' | Reason>('')
   const [detail, setDetail] = useState('')
   const [checked, setChecked] = useState(false)
-  const [state, setState] = useState<'busy' | 'failed' | 'ready'>('ready')
   const busy = state === 'busy'
   const detailMissing = reason === 'other' && detail.trim() === ''
 
@@ -84,7 +97,7 @@ function ExportForm<Reason extends string>({
         ?.focus()
       return
     }
-    setState('busy')
+    onState('busy')
     const run = new AbortController()
     running.current = run
     try {
@@ -92,7 +105,7 @@ function ExportForm<Reason extends string>({
       closeModal()
     } catch {
       // The page behind the dialog cannot show it.
-      if (!run.signal.aborted) setState('failed')
+      if (!run.signal.aborted) onState('failed')
     }
   }
 

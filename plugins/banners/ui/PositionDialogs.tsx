@@ -1,13 +1,14 @@
 'use client'
 
-import { Text, VStack } from '@devup-ui/react'
-import { type FormEvent, useId, useState } from 'react'
+import { Text } from '@devup-ui/react'
+import { type FormEvent, useState } from 'react'
 
 import { Button } from '@/components/common/Button'
 import {
   Modal,
   ModalActions,
   ModalBody,
+  ModalForm,
   useCloseModal,
 } from '@/components/common/Modal'
 import { TextField } from '@/components/common/TextField'
@@ -42,7 +43,6 @@ export function PositionDialog({
   text: BannersText
 }) {
   const words = text.positions
-  const form = useId()
   const [name, setName] = useState(position?.name ?? '')
   const [slug, setSlug] = useState('')
   const [errors, setErrors] = useState<{ name?: string; slug?: string }>({})
@@ -97,8 +97,11 @@ export function PositionDialog({
 
   return (
     <Modal onClose={onClose} title={position ? words.rename : words.add}>
-      <ModalBody>
-        <VStack as="form" gap="20px" id={form} noValidate onSubmit={save}>
+      <ModalForm
+        changed={name !== (position?.name ?? '') || slug !== ''}
+        onSubmit={(event) => void save(event)}
+      >
+        <ModalBody gap="20px">
           <TextField
             error={errors.name}
             id="position-name"
@@ -129,14 +132,14 @@ export function PositionDialog({
               value={slug}
             />
           )}
-        </VStack>
-      </ModalBody>
-      <ModalActions>
-        <Cancel>{text.cancel}</Cancel>
-        <Button aria-busy={busy} disabled={busy} form={form} type="submit">
-          {position ? text.save : words.confirm}
-        </Button>
-      </ModalActions>
+        </ModalBody>
+        <ModalActions>
+          <Cancel>{text.cancel}</Cancel>
+          <Button aria-busy={busy} disabled={busy} type="submit">
+            {position ? text.save : words.confirm}
+          </Button>
+        </ModalActions>
+      </ModalForm>
     </Modal>
   )
 }

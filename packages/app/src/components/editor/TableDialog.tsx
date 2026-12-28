@@ -55,6 +55,7 @@ export function TableDialog({
   return (
     <Modal onClose={onClose} title={text.insertTable}>
       <ModalForm
+        changed={false}
         onSubmit={(event) => {
           event.preventDefault()
           event.stopPropagation()

@@ -16,11 +16,11 @@ export function Switch({
   /** What it turns on or off, for people who do not see the row around it. */
   label: string
   onChange: (checked: boolean) => void
-  /** What it says next to it in either state, unless a column tells it. */
+  /** What it says next to it in either state, unless a column tells it. Pressing that counts too. */
   words?: { off: string; on: string }
 }) {
   return (
-    <Flex alignItems="center" gap="8px">
+    <Flex alignItems="center">
       <Toggle
         aria-label={label}
         className={css({
@@ -46,7 +46,21 @@ export function Switch({
         value={checked}
       />
       {words && (
-        <Text aria-hidden="true" color="$text" typography="body">
+        <Text
+          // Fingers need more room than the 24px that show.
+          _before={{ content: '""', inset: '-10px 0', pos: 'absolute' }}
+          aria-hidden="true"
+          // Lists that open what is pressed leave a label alone.
+          as="label"
+          color="$text"
+          cursor={disabled ? 'not-allowed' : 'pointer'}
+          onClick={() => !disabled && onChange(!checked)}
+          pl="8px"
+          pos="relative"
+          typography="body"
+          userSelect="none"
+          WebkitUserSelect="none"
+        >
           {checked ? words.on : words.off}
         </Text>
       )}

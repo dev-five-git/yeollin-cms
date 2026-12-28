@@ -1,13 +1,13 @@
 'use client'
 
-import { Box, VStack } from '@devup-ui/react'
-import { useState } from 'react'
+import { type FormEvent, useState } from 'react'
 
 import { Button } from '@/components/common/Button'
 import {
   Modal,
   ModalActions,
   ModalBody,
+  ModalForm,
   useCloseModal,
 } from '@/components/common/Modal'
 import { TextField } from '@/components/common/TextField'
@@ -63,7 +63,12 @@ export function NamesDialog({
   const [busy, setBusy] = useState(false)
   const [owner, ...others] = languages
 
-  const save = async () => {
+  const changed = languages.some(
+    (code) => (draft[code] ?? '') !== (names?.[code] ?? ''),
+  )
+
+  const save = async (event: FormEvent) => {
+    event.preventDefault()
     if (busy) return
     const name = draft[owner]?.trim() ?? ''
     let wrong: string | undefined
@@ -82,50 +87,35 @@ export function NamesDialog({
 
   return (
     <Modal onClose={onClose} title={text.title}>
-      <ModalBody>
-        <Box
-          as="form"
-          id="category-form"
-          noValidate
-          onSubmit={(event) => {
-            event.preventDefault()
-            void save()
-          }}
-        >
-          <VStack gap="20px">
-            {languages.map((code) => (
-              <TextField
-                key={code}
-                autoComplete="off"
-                error={(code === owner && error) || undefined}
-                help={
-                  code === owner ? undefined : text.fallback(nativeName(owner))
-                }
-                id={`category-${code}`}
-                label={others.length > 0 ? nativeName(code) : text.name}
-                maxLength={MOST_LETTERS}
-                onChange={(event) => {
-                  if (code === owner) setError('')
-                  setDraft({ ...draft, [code]: event.target.value })
-                }}
-                placeholder={text.placeholders[code.split('-')[0]]}
-                value={draft[code] ?? ''}
-              />
-            ))}
-          </VStack>
-        </Box>
-      </ModalBody>
-      <ModalActions>
-        <Cancel>{text.cancel}</Cancel>
-        <Button
-          aria-busy={busy}
-          disabled={busy}
-          form="category-form"
-          type="submit"
-        >
-          {text.confirm}
-        </Button>
-      </ModalActions>
+      <ModalForm changed={changed} onSubmit={(event) => void save(event)}>
+        <ModalBody gap="20px">
+          {languages.map((code) => (
+            <TextField
+              key={code}
+              autoComplete="off"
+              error={(code === owner && error) || undefined}
+              help={
+                code === owner ? undefined : text.fallback(nativeName(owner))
+              }
+              id={`category-${code}`}
+              label={others.length > 0 ? nativeName(code) : text.name}
+              maxLength={MOST_LETTERS}
+              onChange={(event) => {
+                if (code === owner) setError('')
+                setDraft({ ...draft, [code]: event.target.value })
+              }}
+              placeholder={text.placeholders[code.split('-')[0]]}
+              value={draft[code] ?? ''}
+            />
+          ))}
+        </ModalBody>
+        <ModalActions>
+          <Cancel>{text.cancel}</Cancel>
+          <Button aria-busy={busy} disabled={busy} type="submit">
+            {text.confirm}
+          </Button>
+        </ModalActions>
+      </ModalForm>
     </Modal>
   )
 }

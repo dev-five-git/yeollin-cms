@@ -5,7 +5,10 @@ import { XIcon } from '@phosphor-icons/react/dist/ssr/X'
 import {
   createContext,
   type FormEvent,
+  type MouseEvent,
+  type PointerEvent,
   type ReactNode,
+  type RefObject,
   useContext,
   useEffect,
   useId,
@@ -18,6 +21,7 @@ import { hovers } from '@/lib/hover'
 import { useLocale } from '@/lib/locale'
 import { dismissError } from '@/lib/toast'
 
+import { LeaveDialog, type LeaveText } from './LeaveDialog'
 import { LeaveGuard } from './LeaveGuard'
 import { ToastArea } from './ToastArea'
 
@@ -27,6 +31,11 @@ const grow = keyframes({ from: { opacity: 0, transform: 'scale(0.96)' } })
 const shrink = keyframes({ to: { opacity: 0, transform: 'scale(0.96)' } })
 
 const CloseContext = createContext(() => {})
+
+/** What to do instead of closing at once if someone presses outside, while something would be lost. */
+const OutsideContext = createContext<RefObject<(() => void) | null>>({
+  current: null,
+})
 
 /** Whether someone has closed the surrounding modal, which is still on its way out. */
 const ClosingContext = createContext(false)
@@ -60,12 +69,27 @@ const MESSAGES = [
   '[id$="-warning"]',
 ].join()
 
+/** Whether a press is on what is behind the dialog, and not on its padding. */
+const isOutside = ({
+  clientX,
+  clientY,
+  currentTarget,
+  target,
+}: MouseEvent<HTMLDialogElement>) => {
+  const { bottom, left, right, top } = currentTarget.getBoundingClientRect()
+  return (
+    target === currentTarget &&
+    (clientX < left || clientX > right || clientY < top || clientY > bottom)
+  )
+}
+
 const reveal = (message?: Element | null) =>
   message?.scrollIntoView({ block: 'nearest' })
 
 /**
- * Dialog that is open while it is mounted. Esc, X, and `useCloseModal` close it;
- * a press outside does not, so nothing typed is lost.
+ * Dialog that is open while it is mounted. Esc, X, and `useCloseModal` close it. So does a
+ * press outside, which is easily one by mistake and asks first if a `ModalGuard` says that
+ * something would be lost.
  * Figma: 10:4444, and MD-01 to MD-03 (10:23344).
  */
 export function Modal({
@@ -78,6 +102,7 @@ export function Modal({
   pairs = false,
   role,
   small = false,
+  stays = false,
   table = false,
   title,
   wide = false,
@@ -98,6 +123,11 @@ export function Modal({
   /** For a dialog that interrupts and needs an answer. */
   role?: 'alertdialog'
   small?: boolean
+  /**
+   * A press outside does not close it: that would be an answer, or stop something that is on
+   * its way.
+   */
+  stays?: boolean
   /** For the columns of a table. */
   table?: boolean
   title: string
@@ -106,6 +136,8 @@ export function Modal({
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const content = useRef<HTMLDivElement>(null)
+  const askRef = useRef<(() => void) | null>(null)
+  const pressedRef = useRef(false)
   const [closing, setClosing] = useState(false)
   const titleId = useId()
   const locale = useLocale()
@@ -121,6 +153,7 @@ export function Modal({
   // Before it leaves the page, close it so focus returns to the button that opened it.
   useLayoutEffect(() => {
     const element = dialog.current
+    const opener = document.activeElement
     element?.showModal()
     const field = element?.querySelector<HTMLElement>(FIELDS)
     // On a touch screen that would bring up the choices or the keyboard. They would cover
@@ -128,7 +161,18 @@ export function Modal({
     const covers =
       field?.tagName === 'SELECT' || element?.matches('[role=alertdialog]')
     if (!covers || hovers()) field?.focus()
-    return () => element?.close()
+    return () => {
+      element?.close()
+      // Of two that go at once, such as with the question before leaving, neither gives it back.
+      requestAnimationFrame(() => {
+        if (
+          document.activeElement === document.body &&
+          opener instanceof HTMLElement &&
+          opener.isConnected
+        )
+          opener.focus()
+      })
+    }
   }, [])
 
   // A new message may be out of sight, behind the buttons. Figma: 124:195685.
@@ -192,11 +236,21 @@ export function Modal({
         event.preventDefault()
         if (!locked) close()
       }}
+      onClick={(event: MouseEvent<HTMLDialogElement>) => {
+        if (!pressedRef.current || !isOutside(event)) return
+        if (!locked && !stays && !closing) (askRef.current ?? close)()
+      }}
       // Browsers close it at once if someone presses Esc again.
       onClose={({ currentTarget }: React.SyntheticEvent<HTMLDialogElement>) => {
         if (!currentTarget.isConnected || currentTarget.open) return
         if (locked) currentTarget.showModal()
         else onClose()
+      }}
+      // Neither a text that is selected up to the outside nor a list that closes is a press.
+      onPointerDown={(event: PointerEvent<HTMLDialogElement>) => {
+        pressedRef.current =
+          isOutside(event) &&
+          !event.currentTarget.querySelector('[aria-expanded=true]')
       }}
       // It has the focus itself if there is nothing to press.
       outline="none"
@@ -257,7 +311,9 @@ export function Modal({
           </Button>
         </Flex>
         <CloseContext value={close}>
-          <ClosingContext value={closing}>{children}</ClosingContext>
+          <OutsideContext value={askRef}>
+            <ClosingContext value={closing}>{children}</ClosingContext>
+          </OutsideContext>
         </CloseContext>
       </VStack>
       <ToastArea inDialog />
@@ -326,20 +382,65 @@ export function ModalBody({
 }
 
 /**
- * A form with a `ModalBody` and `ModalActions` in it. While something in it has `changed`,
- * going back and closing the tab ask first. Esc, X, and the button that cancels do not.
+ * Asks before a press outside, going back, or closing the tab throws away what is in a modal.
+ * Esc, X, and the button that cancels do not ask. `ModalForm` has it already. Figma: 10:13012.
  */
+export function ModalGuard({
+  changed,
+  pageAsks = false,
+  text,
+}: {
+  /** Whether there is something to lose. */
+  changed: boolean
+  /** The page around it asks before going back already. */
+  pageAsks?: boolean
+  /** Where that is something else than edits. */
+  text?: LeaveText
+}) {
+  const close = useCloseModal()
+  const closing = useContext(ClosingContext)
+  const askRef = useContext(OutsideContext)
+  const [asking, setAsking] = useState(false)
+  useEffect(() => {
+    if (!changed) return
+    askRef.current = () => setAsking(true)
+    return () => {
+      askRef.current = null
+    }
+  }, [askRef, changed])
+
+  if (!changed || closing) return null
+  return (
+    <>
+      {!pageAsks && <LeaveGuard text={text} />}
+      {asking && (
+        <LeaveDialog
+          onLeave={close}
+          onStay={() => setAsking(false)}
+          text={text}
+        />
+      )}
+    </>
+  )
+}
+
+/** A form with a `ModalBody` and `ModalActions` in it. */
 export function ModalForm({
-  changed = false,
+  changed,
   children,
   onSubmit,
+  pageAsks,
 }: {
-  /** Whether people have written something that is not saved. */
-  changed?: boolean
+  /**
+   * Whether people have written something that is not saved. Always false where they only look
+   * for something, choose, or confirm.
+   */
+  changed: boolean
   children: ReactNode
   onSubmit: (event: FormEvent) => void
+  /** The page around it asks before going back already. */
+  pageAsks?: boolean
 }) {
-  const closing = useContext(ClosingContext)
   return (
     <VStack
       as="form"
@@ -350,7 +451,7 @@ export function ModalForm({
       onSubmit={onSubmit}
     >
       {children}
-      {changed && !closing && <LeaveGuard />}
+      <ModalGuard changed={changed} pageAsks={pageAsks} />
     </VStack>
   )
 }

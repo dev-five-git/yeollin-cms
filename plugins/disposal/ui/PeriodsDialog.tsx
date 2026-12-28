@@ -10,6 +10,7 @@ import {
   Modal,
   ModalActions,
   ModalBody,
+  ModalGuard,
   useCloseModal,
 } from '@/components/common/Modal'
 import { SelectField } from '@/components/common/SelectField'
@@ -245,6 +246,7 @@ function PeriodsForm({
           {busy ? words[busy] : words.save}
         </Button>
       </ModalActions>
+      <ModalGuard changed={changed.length > 0} />
     </>
   )
 }
