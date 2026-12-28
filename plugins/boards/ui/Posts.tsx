@@ -14,6 +14,7 @@ import { ErrorPage } from '@/components/error/ErrorPage'
 import { PageBody } from '@/components/layout/PageBody'
 import { listText } from '@/components/list/list-text'
 import { ListMessage } from '@/components/list/ListMessage'
+import { useMoveOn } from '@/lib/leave'
 import { useLocale } from '@/lib/locale'
 import { useMenuPlace } from '@/lib/menu-place'
 import { useCurrentUser } from '@/lib/session'
@@ -40,6 +41,7 @@ function Screen() {
   const text = postsText(useLocale())
   const words = listText(useLocale())
   const router = useRouter()
+  const moveOn = useMoveOn()
   const params = useSearchParams()
   const isAdmin = useCurrentUser()?.role !== 'user'
   const { data: boards, error, refetch } = useQuery(boardsQuery)
@@ -89,8 +91,8 @@ function Screen() {
         isAdmin={isAdmin}
         language={params.get('lang')}
         listAddress={list}
-        onClose={() => router.push(list)}
-        onCreated={(id) => router.replace(address({ edit: id }))}
+        onClose={() => moveOn(list)}
+        onCreated={(id) => moveOn(address({ edit: id }))}
       />
     )
   }

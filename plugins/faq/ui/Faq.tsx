@@ -24,7 +24,7 @@ import { ListTools } from '@/components/list/ListTools'
 import { ContentRequestError } from '@/lib/content'
 import { nativeName } from '@/lib/content-edit'
 import { beside, focusFirst } from '@/lib/focus'
-import { useVisit } from '@/lib/leave'
+import { useMoveOn, useVisit } from '@/lib/leave'
 import { useListQuery } from '@/lib/list-query'
 import { useLocale } from '@/lib/locale'
 import { nameOf } from '@/lib/names'
@@ -57,7 +57,7 @@ export function Faq() {
 }
 
 function Screen() {
-  const router = useRouter()
+  const moveOn = useMoveOn()
   const params = useSearchParams()
   const edit = params.get('edit')
   const editing = edit !== null
@@ -80,7 +80,7 @@ function Screen() {
       id={edit === 'new' ? null : edit}
       language={params.get('lang')}
       listAddress={list}
-      onClose={() => router.push(list)}
+      onClose={() => moveOn(list)}
     />
   )
 }

@@ -1,8 +1,9 @@
 'use client'
 
-import { useRouter, useSearchParams } from 'next/navigation'
+import { useSearchParams } from 'next/navigation'
 import { Suspense, useEffect } from 'react'
 
+import { useMoveOn } from '@/lib/leave'
 import { dismissError } from '@/lib/toast'
 
 import { BoardEditor } from './BoardEditor'
@@ -21,7 +22,7 @@ export function Boards() {
 }
 
 function Screen() {
-  const router = useRouter()
+  const moveOn = useMoveOn()
   const edit = useSearchParams().get('edit')
   const editing = edit !== null
   // The list and the editor are two screens at one path.
@@ -33,7 +34,7 @@ function Screen() {
       key={edit}
       id={edit === 'new' ? null : edit}
       listAddress={BOARDS_PATH}
-      onClose={() => router.push(BOARDS_PATH)}
+      onClose={() => moveOn(BOARDS_PATH)}
     />
   )
 }

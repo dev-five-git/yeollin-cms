@@ -8,7 +8,6 @@ import { ProhibitIcon } from '@phosphor-icons/react/dist/ssr/Prohibit'
 import { SignOutIcon } from '@phosphor-icons/react/dist/ssr/SignOut'
 import { WifiSlashIcon } from '@phosphor-icons/react/dist/ssr/WifiSlash'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 
 import { ActionSheet } from '@/components/common/ActionSheet'
@@ -25,6 +24,7 @@ import { ListMessage } from '@/components/list/ListMessage'
 import { NotesCard } from '@/components/notes/NotesCard'
 import { ContentRequestError } from '@/lib/content'
 import { timeAt } from '@/lib/days'
+import { useMoveOn } from '@/lib/leave'
 import { useLocale } from '@/lib/locale'
 import { siteQuery } from '@/lib/site'
 import { showToast } from '@/lib/toast'
@@ -121,7 +121,7 @@ function Screen({
   words: DetailText
 }) {
   const client = useQueryClient()
-  const router = useRouter()
+  const moveOn = useMoveOn()
   const timeZone = useQuery(siteQuery).data?.timeZone ?? 'Asia/Seoul'
   const [asking, setAsking] = useState<'kind' | 'leave' | 'lift' | 'restrict'>()
   const [menuOpen, setMenuOpen] = useState(false)
@@ -171,7 +171,7 @@ function Screen({
     }
     // There is nothing left to show.
     onGone(tell)
-    router.push(listAddress)
+    moveOn(listAddress)
     void client.invalidateQueries({ queryKey: memberListKey })
   }
 

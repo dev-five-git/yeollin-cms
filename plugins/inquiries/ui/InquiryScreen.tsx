@@ -6,7 +6,6 @@ import { DotsThreeVerticalIcon } from '@phosphor-icons/react/dist/ssr/DotsThreeV
 import { TrashIcon } from '@phosphor-icons/react/dist/ssr/Trash'
 import { WifiSlashIcon } from '@phosphor-icons/react/dist/ssr/WifiSlash'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 
 import { ActionSheet } from '@/components/common/ActionSheet'
@@ -27,6 +26,7 @@ import { ListMessage } from '@/components/list/ListMessage'
 import { NotesCard } from '@/components/notes/NotesCard'
 import { ContentRequestError } from '@/lib/content'
 import { timeAt } from '@/lib/days'
+import { useMoveOn } from '@/lib/leave'
 import { useLocale } from '@/lib/locale'
 import { mailStateQuery } from '@/lib/mail-state'
 import { plainText } from '@/lib/rich-text'
@@ -111,7 +111,7 @@ function Screen({
 }: ScreenProps & { detail: InquiryDetail; text: DetailText }) {
   const listText = inquiriesText(useLocale())
   const client = useQueryClient()
-  const router = useRouter()
+  const moveOn = useMoveOn()
   const canSetUp = useCurrentUser()?.role === 'admin'
   const timeZone = useQuery(siteQuery).data?.timeZone ?? 'Asia/Seoul'
   const mail = useQuery(mailStateQuery).data
@@ -143,7 +143,7 @@ function Screen({
       }
     }
     onGone(() => showToast(text.delete.done))
-    router.push(listAddress)
+    moveOn(listAddress)
     void client.invalidateQueries({ queryKey: inquiryListKey })
   }
 
