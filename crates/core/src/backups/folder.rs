@@ -7,6 +7,7 @@
 use std::{
     fs, io,
     path::{Path, PathBuf},
+    sync::PoisonError,
 };
 
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
@@ -89,6 +90,7 @@ impl Backups {
     }
 
     fn claim_now(&self, whatever: bool) -> Result<(), BackupError> {
+        let _alone = self.work.folder.lock().unwrap_or_else(PoisonError::into_inner);
         let root = self.storage.root();
         let known: Option<Server> = read(&root.join(SERVER))?;
         let mut server = known.unwrap_or_else(|| Server {
@@ -245,6 +247,30 @@ mod tests {
             first.claim().await,
             Err(BackupError::FolderOfAnother)
         ));
+    }
+
+    /// A server that starts looks for its folder in a job, and for whoever has the page open.
+    #[rstest]
+    #[case::another_disk(Some("disk"))]
+    #[case::beside_the_files(None)]
+    #[tokio::test]
+    async fn a_new_folder_is_claimed_once(#[case] chosen: Option<&str>) {
+        for _ in 0..50 {
+            let servers = servers();
+            let own = servers.one("a", chosen);
+            let all: Vec<_> = (0..16)
+                .map(|at| {
+                    let own = own.clone();
+                    tokio::spawn(async move {
+                        if at % 2 == 0 { own.claim().await } else { own.claim_to_write().await }
+                    })
+                })
+                .collect();
+            for claimed in all {
+                claimed.await.unwrap().unwrap();
+            }
+            own.claim().await.unwrap();
+        }
     }
 
     /// Someone has made the folder with another account, or has changed its rights since.
