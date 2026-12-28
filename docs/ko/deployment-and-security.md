@@ -178,7 +178,7 @@ curl -fsS http://127.0.0.1:3001/health && echo 켜졌습니다
 | `YEOLLIN_TRUSTED_PROXIES` | 프록시가 있으면 | 앞에 있는 프록시의 주소. 쉼표로 여러 개, `10.0.0.0/8`처럼 범위로도 적습니다. |
 | `PORT` | 아니요 | 여는 포트. 비우면 3001입니다. |
 | `YEOLLIN_SETUP_KEY` | 아니요 | 첫 관리자를 만들 때 넣는 설치 확인 키. 글자와 숫자 12자 이상입니다. 비우면 서버가 만들어 로그에 적습니다. |
-| `YEOLLIN_ADMIN_USERNAME`, `YEOLLIN_ADMIN_PASSWORD` | 아니요 | 첫 관리자를 화면 없이 만듭니다. 비밀번호는 12자 이상입니다. |
+| `YEOLLIN_ADMIN_USERNAME`, `YEOLLIN_ADMIN_PASSWORD` | 아니요 | 첫 관리자를 화면 없이 만듭니다. 비밀번호는 10자 이상이고, 쉬운 것과 아이디와 같은 것은 쓸 수 없습니다. |
 | `DATABASE_URL` | 아니요 | service-template으로 시작한 앱에서 DB 파일의 자리. 비우면 실행한 폴더의 `db.sqlite`입니다. |
 | `RUST_LOG` | 아니요 | 로그를 얼마나 남길지. 비우면 앱에 정한 대로입니다. |
 

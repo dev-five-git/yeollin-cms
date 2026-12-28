@@ -1,4 +1,4 @@
-import { Flex, Text } from '@devup-ui/react'
+import { Flex } from '@devup-ui/react'
 
 import { RadioButton } from './RadioButton'
 
@@ -18,7 +18,7 @@ export interface RadioGroupProps<T extends string> {
   vertical?: 'phone' | boolean
 }
 
-/** Native radios in the design's shape. Figma: Radio (10:4033). */
+/** One of a few choices, all of them in sight. Figma: Radio (10:4033). */
 export function RadioGroup<T extends string>({
   describedBy,
   disabled = false,
@@ -45,38 +45,23 @@ export function RadioGroup<T extends string>({
         gap ?? (vertical === true ? '12px' : '24px'),
       ]}
       role="radiogroup"
+      // Fingers need more room than the 24px that show.
+      selectors={{
+        '& > label': { alignItems: 'center', minH: '24px' },
+        '& > label::before': { inset: ['-10px -4px', '-2px 0'] },
+      }}
     >
       {options.map((option) => (
-        <Flex
+        <RadioButton
           key={option.value}
-          // Fingers need more room than the 24px that show.
-          _before={{
-            content: '""',
-            display: ['block', 'none'],
-            inset: '-10px -4px',
-            pos: 'absolute',
-            // Behind the radio, which takes its own presses.
-            zIndex: '-1',
-          }}
-          alignItems="center"
-          as="label"
-          cursor={disabled ? 'not-allowed' : 'pointer'}
-          gap="8px"
-          isolation="isolate"
-          minH="24px"
-          pos="relative"
+          checked={option.value === value}
+          disabled={disabled}
+          name={name}
+          onChange={() => onChange(option.value)}
+          value={option.value}
         >
-          <RadioButton
-            checked={option.value === value}
-            disabled={disabled}
-            name={name}
-            onChange={() => onChange(option.value)}
-            value={option.value}
-          />
-          <Text color={disabled ? '$gray400' : '$text'} typography="body">
-            {option.label}
-          </Text>
-        </Flex>
+          {option.label}
+        </RadioButton>
       ))}
     </Flex>
   )

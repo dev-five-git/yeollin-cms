@@ -9,6 +9,7 @@ import type { KeyboardEvent, MouseEvent } from 'react'
 import { Button } from '@/components/common/Button'
 import { Card } from '@/components/common/Card'
 import { FieldError } from '@/components/common/Field'
+import { Fold } from '@/components/common/Fold'
 import { IconButton } from '@/components/common/IconButton'
 import { Switch } from '@/components/common/Switch'
 import { TextInput } from '@/components/common/TextField'
@@ -82,198 +83,203 @@ export function AllowedAddresses({
   return (
     <Card
       aside={
-        <Switch checked={limited} label={text.limit} onChange={onLimit}>
-          {limited ? text.on : text.off}
-        </Switch>
+        <Switch
+          checked={limited}
+          label={text.limit}
+          onChange={onLimit}
+          words={text}
+        />
       }
       title={text.title}
     >
       <Text color="$caption" typography="caption" wordBreak="keep-all">
         {text.help}
       </Text>
-      <Flex
-        alignItems="center"
-        bg="$gray100"
-        borderRadius="8px"
-        gap="8px"
-        px="16px"
-        py="10px"
-      >
-        <Flex aria-hidden="true" color="$caption" flexShrink={0}>
-          <DesktopIcon size={20} />
+      <Fold open={limited}>
+        <Flex
+          alignItems="center"
+          bg="$gray100"
+          borderRadius="8px"
+          gap="8px"
+          px="16px"
+          py="10px"
+        >
+          <Flex aria-hidden="true" color="$caption" flexShrink={0}>
+            <DesktopIcon size={20} />
+          </Flex>
+          <Text color="$caption" flexShrink={0} typography="body">
+            {text.yours}
+          </Text>
+          <Text color="$title" overflowWrap="anywhere" typography="body600">
+            {yourAddress}
+          </Text>
         </Flex>
-        <Text color="$caption" flexShrink={0} typography="body">
-          {text.yours}
-        </Text>
-        <Text color="$title" overflowWrap="anywhere" typography="body600">
-          {yourAddress}
-        </Text>
-      </Flex>
 
-      {addresses.length > 0 && (
-        <>
-          <Box
-            border="solid 1px $borderLight"
-            borderRadius="12px"
-            display={['none', 'block']}
-            overflow="hidden"
-          >
+        {addresses.length > 0 && (
+          <>
             <Box
-              aria-label={text.title}
-              as="table"
-              borderCollapse="collapse"
-              selectors={{ '& tbody tr:last-child td': { borderBottom: 0 } }}
-              tableLayout="fixed"
-              w="100%"
+              border="solid 1px $borderLight"
+              borderRadius="12px"
+              display={['none', 'block']}
+              overflow="hidden"
             >
-              <thead>
-                <Box as="tr" bg="$gray100" h="48px">
-                  {[text.range, text.note].map((title) => (
+              <Box
+                aria-label={text.title}
+                as="table"
+                borderCollapse="collapse"
+                selectors={{ '& tbody tr:last-child td': { borderBottom: 0 } }}
+                tableLayout="fixed"
+                w="100%"
+              >
+                <thead>
+                  <Box as="tr" bg="$gray100" h="48px">
+                    {[text.range, text.note].map((title) => (
+                      <Box
+                        key={title}
+                        {...cell}
+                        as="th"
+                        borderColor="$border"
+                        color="$text"
+                        scope="col"
+                        typography="body700"
+                      >
+                        {title}
+                      </Box>
+                    ))}
                     <Box
-                      key={title}
                       {...cell}
+                      aria-label={text.actions}
                       as="th"
                       borderColor="$border"
-                      color="$text"
                       scope="col"
-                      typography="body700"
-                    >
-                      {title}
+                      w="72px"
+                    />
+                  </Box>
+                </thead>
+                <tbody>
+                  {addresses.map((address) => (
+                    <Box key={address.range} as="tr" h="56px">
+                      <Box
+                        {...cell}
+                        as="td"
+                        color="$title"
+                        overflowWrap="anywhere"
+                        typography="body600"
+                      >
+                        {address.range}
+                      </Box>
+                      <Box
+                        {...cell}
+                        as="td"
+                        color="$text"
+                        overflowWrap="anywhere"
+                        typography="body"
+                      >
+                        {address.note}
+                      </Box>
+                      <Box {...cell} as="td">
+                        <Flex>{deleteButton(address)}</Flex>
+                      </Box>
                     </Box>
                   ))}
-                  <Box
-                    {...cell}
-                    aria-label={text.actions}
-                    as="th"
-                    borderColor="$border"
-                    scope="col"
-                    w="72px"
-                  />
-                </Box>
-              </thead>
-              <tbody>
-                {addresses.map((address) => (
-                  <Box key={address.range} as="tr" h="56px">
-                    <Box
-                      {...cell}
-                      as="td"
+                </tbody>
+              </Box>
+            </Box>
+
+            <VStack
+              as="ul"
+              display={['flex', 'none']}
+              gap="8px"
+              listStyle="none"
+              m="0"
+              p="0"
+            >
+              {addresses.map((address) => (
+                <Flex
+                  key={address.range}
+                  as="li"
+                  border="solid 1px $borderLight"
+                  borderRadius="12px"
+                  gap="12px"
+                  p="16px"
+                >
+                  <VStack flex="1" gap="6px" justifyContent="center" minW="0">
+                    <Text
                       color="$title"
                       overflowWrap="anywhere"
                       typography="body600"
                     >
                       {address.range}
-                    </Box>
-                    <Box
-                      {...cell}
-                      as="td"
-                      color="$text"
-                      overflowWrap="anywhere"
-                      typography="body"
-                    >
-                      {address.note}
-                    </Box>
-                    <Box {...cell} as="td">
-                      <Flex>{deleteButton(address)}</Flex>
-                    </Box>
-                  </Box>
-                ))}
-              </tbody>
-            </Box>
-          </Box>
-
-          <VStack
-            as="ul"
-            display={['flex', 'none']}
-            gap="8px"
-            listStyle="none"
-            m="0"
-            p="0"
-          >
-            {addresses.map((address) => (
-              <Flex
-                key={address.range}
-                as="li"
-                border="solid 1px $borderLight"
-                borderRadius="12px"
-                gap="12px"
-                p="16px"
-              >
-                <VStack flex="1" gap="6px" justifyContent="center" minW="0">
-                  <Text
-                    color="$title"
-                    overflowWrap="anywhere"
-                    typography="body600"
-                  >
-                    {address.range}
-                  </Text>
-                  {address.note && (
-                    <Text
-                      color="$caption"
-                      overflowWrap="anywhere"
-                      typography="caption"
-                    >
-                      {`${text.note} ${address.note}`}
                     </Text>
-                  )}
-                </VStack>
-                {deleteButton(address)}
-              </Flex>
-            ))}
-          </VStack>
-        </>
-      )}
+                    {address.note && (
+                      <Text
+                        color="$caption"
+                        overflowWrap="anywhere"
+                        typography="caption"
+                      >
+                        {`${text.note} ${address.note}`}
+                      </Text>
+                    )}
+                  </VStack>
+                  {deleteButton(address)}
+                </Flex>
+              ))}
+            </VStack>
+          </>
+        )}
 
-      <Flex
-        alignItems={['stretch', 'flex-start']}
-        flexDirection={['column', 'row']}
-        gap="8px"
-      >
-        <VStack flex={['none', '1']} gap="8px" minW="0">
-          <TextInput
-            aria-describedby={mistake && `${NEW_ADDRESS}-error`}
-            aria-label={text.range}
-            autoCapitalize="none"
-            autoComplete="off"
-            id={NEW_ADDRESS}
-            invalid={refused}
-            onChange={({ currentTarget }) =>
-              onEntry({ ...entry, range: currentTarget.value })
-            }
-            onKeyDown={addOnEnter}
-            placeholder={text.placeholder}
-            spellCheck={false}
-            value={entry.range}
-          />
-          {refused && error}
-        </VStack>
-        <Box flex={['none', '1']} minW="0">
-          <TextInput
-            aria-label={text.note}
-            autoComplete="off"
-            maxLength={MOST_NOTE_CHARACTERS}
-            onChange={({ currentTarget }) =>
-              onEntry({ ...entry, note: currentTarget.value })
-            }
-            onKeyDown={addOnEnter}
-            placeholder={text.note}
-            value={entry.note}
-          />
-        </Box>
-        <Flex selectors={{ '& > button': { flex: ['1', '0 0 auto'] } }}>
-          <Button
-            icon={
-              <Flex color="$caption">
-                <PlusIcon aria-hidden="true" size={20} />
-              </Flex>
-            }
-            onClick={onAdd}
-            variant="secondary"
-          >
-            {text.add}
-          </Button>
+        <Flex
+          alignItems={['stretch', 'flex-start']}
+          flexDirection={['column', 'row']}
+          gap="8px"
+        >
+          <VStack flex={['none', '1']} gap="8px" minW="0">
+            <TextInput
+              aria-describedby={mistake && `${NEW_ADDRESS}-error`}
+              aria-label={text.range}
+              autoCapitalize="none"
+              autoComplete="off"
+              id={NEW_ADDRESS}
+              invalid={refused}
+              onChange={({ currentTarget }) =>
+                onEntry({ ...entry, range: currentTarget.value })
+              }
+              onKeyDown={addOnEnter}
+              placeholder={text.placeholder}
+              spellCheck={false}
+              value={entry.range}
+            />
+            {refused && error}
+          </VStack>
+          <Box flex={['none', '1']} minW="0">
+            <TextInput
+              aria-label={text.note}
+              autoComplete="off"
+              maxLength={MOST_NOTE_CHARACTERS}
+              onChange={({ currentTarget }) =>
+                onEntry({ ...entry, note: currentTarget.value })
+              }
+              onKeyDown={addOnEnter}
+              placeholder={text.note}
+              value={entry.note}
+            />
+          </Box>
+          <Flex selectors={{ '& > button': { flex: ['1', '0 0 auto'] } }}>
+            <Button
+              icon={
+                <Flex color="$caption">
+                  <PlusIcon aria-hidden="true" size={20} />
+                </Flex>
+              }
+              onClick={onAdd}
+              variant="secondary"
+            >
+              {text.add}
+            </Button>
+          </Flex>
         </Flex>
-      </Flex>
-      {!refused && error}
+        {!refused && error}
+      </Fold>
     </Card>
   )
 }

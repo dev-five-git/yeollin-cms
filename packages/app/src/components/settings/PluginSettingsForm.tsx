@@ -180,9 +180,8 @@ export function PluginSettingsForm({
                       checked={Boolean(value)}
                       label={label}
                       onChange={(checked) => change(name, checked)}
-                    >
-                      {value ? text.on : text.off}
-                    </Switch>
+                      words={text}
+                    />
                   ) : field.enum ? (
                     <Box maxW="280px">
                       <SelectField

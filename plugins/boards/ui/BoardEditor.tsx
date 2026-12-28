@@ -369,9 +369,12 @@ function Editor({
   ) => (
     <FormRow group="switch" help={help} id={id} label={label} tight top={top}>
       <Flex alignItems="center" flexWrap="wrap" gap="12px" minH="24px">
-        <Switch checked={draft[id]} label={label} onChange={onChange}>
-          {draft[id] ? on : off}
-        </Switch>
+        <Switch
+          checked={draft[id]}
+          label={label}
+          onChange={onChange}
+          words={{ off, on }}
+        />
         {id === 'attachmentsEnabled' && children}
       </Flex>
       {id !== 'attachmentsEnabled' && children}

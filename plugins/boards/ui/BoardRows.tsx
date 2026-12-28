@@ -113,14 +113,13 @@ export function BoardRows({
       </ActionMenu>
     )
   }
-  const inMenu = (board: Board, words?: string) => (
+  const inMenu = (board: Board, words?: { off: string; on: string }) => (
     <Switch
       checked={board.inMenu}
       label={text.inMenuOf(called(board))}
       onChange={(shown) => onShow(board, shown)}
-    >
-      {words}
-    </Switch>
+      words={words}
+    />
   )
   const visibility = (board: Board) => (
     <Badge tone={board.public ? 'success' : 'neutral'}>
@@ -328,7 +327,7 @@ export function BoardRows({
                 flexWrap="wrap"
                 rowGap="6px"
               >
-                {inMenu(board, text.inMenu)}
+                {inMenu(board, { off: text.notInMenu, on: text.inMenu })}
                 {board.approvalEnabled && (
                   <Badge tone="primary">{text.writing.approval}</Badge>
                 )}

@@ -32,9 +32,12 @@ export function MenuCard({
           label={text.menuShown}
           tight
         >
-          <Switch checked={shown} label={text.menuShown} onChange={change}>
-            {shown ? text.on : text.off}
-          </Switch>
+          <Switch
+            checked={shown}
+            label={text.menuShown}
+            onChange={change}
+            words={text}
+          />
         </FormRow>
       </InfoTable>
     </Card>

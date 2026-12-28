@@ -283,7 +283,7 @@ closed:
 | Variable | Purpose |
 |----------|---------|
 | `YEOLLIN_ADMIN_USERNAME` | Username. Trimmed and lowercased. |
-| `YEOLLIN_ADMIN_PASSWORD` | Password, at least 12 characters. Hashed with Argon2 on insert. Startup fails with the reason if it is shorter, rather than seeding a weak administrator. |
+| `YEOLLIN_ADMIN_PASSWORD` | Password, at least 10 characters. Hashed with Argon2 on insert. Startup fails with the reason if it is shorter or easy to guess, rather than seeding a weak administrator. |
 
 Behaviour worth knowing:
 

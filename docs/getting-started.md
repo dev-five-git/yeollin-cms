@@ -106,7 +106,7 @@ For unattended installs, seed the account from the environment instead:
 | Variable | Purpose |
 |----------|---------|
 | `YEOLLIN_ADMIN_USERNAME` | Username for the first administrator. Trimmed and lowercased. |
-| `YEOLLIN_ADMIN_PASSWORD` | Its password, at least 12 characters. Hashed with Argon2 on insert; never stored or compared in plaintext. |
+| `YEOLLIN_ADMIN_PASSWORD` | Its password, at least 10 characters and not easy to guess. Hashed with Argon2 on insert; never stored or compared in plaintext. |
 
 Set both and start the dev server:
 

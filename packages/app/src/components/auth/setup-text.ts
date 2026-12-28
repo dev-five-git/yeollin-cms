@@ -10,7 +10,7 @@ const ko = {
     email: '이메일',
     name: '이름',
     password: '비밀번호',
-    passwordHelp: '12자 이상',
+    passwordHelp: '10자 이상',
     title: '최고 관리자 계정 만들기',
     username: '아이디',
     usernameHelp: '영문 소문자·숫자 4~32자',
@@ -36,7 +36,12 @@ const ko = {
     keyRequired: '설치 확인 키를 넣어 주세요.',
     locked: '키를 5번 틀려 잠겼습니다. 5분 뒤에 다시 시도하세요.',
     name: '이름을 넣어 주세요.',
-    password: '비밀번호를 12자 이상으로 넣어 주세요.',
+    password: {
+      obvious:
+        '쉽게 맞힐 수 있는 비밀번호입니다. 같은 글자나 이어지는 글자만 쓰지 마세요.',
+      ofAccount: '아이디나 이메일과 똑같습니다. 다른 비밀번호를 입력하세요.',
+      short: '비밀번호를 10자 이상으로 넣어 주세요.',
+    },
     site: '계정은 만들었지만 사이트 정보를 저장하지 못했습니다. 다시 시도하세요.',
     siteName: '사이트 이름을 넣어 주세요.',
     summary: (count: number) => `입력한 내용을 확인해 주세요 (${count}곳)`,
@@ -78,7 +83,7 @@ const en: typeof ko = {
     email: 'Email',
     name: 'Name',
     password: 'Password',
-    passwordHelp: 'At least 12 characters',
+    passwordHelp: 'At least 10 characters',
     title: 'Create the administrator',
     username: 'Username',
     usernameHelp: '4 to 32 lowercase letters or digits',
@@ -104,7 +109,13 @@ const en: typeof ko = {
     keyRequired: 'Enter the setup key.',
     locked: 'Locked after 5 wrong keys. Try again in 5 minutes.',
     name: 'Enter a name.',
-    password: 'Enter a password of at least 12 characters.',
+    password: {
+      obvious:
+        'This password is easy to guess. Do not use only repeated characters or characters in a row.',
+      ofAccount:
+        'This is the same as your username or email. Enter another password.',
+      short: 'Enter a password of at least 10 characters.',
+    },
     site: 'The account was created, but the site details were not saved. Try again.',
     siteName: 'Enter a site name.',
     summary: (count) => `Check your entries (${count})`,

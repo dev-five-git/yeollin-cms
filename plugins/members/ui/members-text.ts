@@ -44,7 +44,7 @@ const TEXT = {
     empty: 'No members yet',
     eraseOnShort: (day: string) => `deleted on ${day}`,
     everyKind: 'All kinds',
-    everyLogin: 'All sign-in methods',
+    everyLogin: 'All methods',
     everyone: 'All members',
     exportNote:
       'The file holds personal data, so the activity log keeps the reason.',

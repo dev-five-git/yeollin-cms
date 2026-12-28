@@ -357,7 +357,8 @@ fn replacement_password<'a>(
     let new_password = body.new_password.as_deref().ok_or_else(|| {
         PluginError::unauthorized("Choose a new password").with_code("PASSWORD_CHANGE_REQUIRED")
     })?;
-    validate_password(new_password).map_err(PluginError::bad_request)?;
+    validate_password(new_password, &account.username, account.email.as_deref())
+        .map_err(PluginError::bad_request)?;
     if new_password == body.password {
         return Err(PluginError::bad_request(
             "The new password must differ from the temporary one",
@@ -909,9 +910,9 @@ pub async fn change_password(
     Extension(current): Extension<CurrentUser>,
     Json(body): Json<ChangePasswordRequest>,
 ) -> Result<Json<TokenResponse>, PluginError> {
-    validate_password(&body.new_password).map_err(PluginError::bad_request)?;
-
     let account = current_account(&db, &current).await?;
+    validate_password(&body.new_password, &account.username, account.email.as_deref())
+        .map_err(PluginError::bad_request)?;
 
     // Proving the current password is what stops a stolen access token from
     // becoming a permanent takeover.

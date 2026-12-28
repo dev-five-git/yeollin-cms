@@ -86,14 +86,13 @@ export function WebhookRows({
     delivery && (
       <Badge tone={TONES[delivery.status]}>{latestWords(delivery, text)}</Badge>
     )
-  const use = (webhook: Webhook, words?: string) => (
+  const use = (webhook: Webhook, words?: { off: string; on: string }) => (
     <Switch
       checked={webhook.enabled}
       label={text.useOf(webhook.name)}
       onChange={(enabled) => onUse(webhook, enabled)}
-    >
-      {words}
-    </Switch>
+      words={words}
+    />
   )
   const name = (webhook: Webhook) => (
     <Plain
@@ -284,7 +283,7 @@ export function WebhookRows({
                 rowGap="6px"
               >
                 {latest(webhook)}
-                {use(webhook, webhook.enabled ? text.on : text.off)}
+                {use(webhook, text)}
               </Flex>
             </VStack>
             {menu(webhook, 'card')}

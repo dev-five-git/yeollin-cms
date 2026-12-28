@@ -1,38 +1,33 @@
-import { Input } from '@devup-ui/react'
+import { Radio } from '@devup-ui/components'
+import { css } from '@devup-ui/react'
 import type { ComponentProps } from 'react'
 
-/** The round part of a radio. Name it with a label. Figma: Radio (10:4033). */
-export function RadioButton(
-  props: Pick<
-    ComponentProps<'input'>,
-    'aria-label' | 'checked' | 'disabled' | 'name' | 'onChange' | 'value'
-  >,
-) {
+/** A radio, with its name beside it or as a label. Figma: Radio (10:4033). */
+export function RadioButton({
+  children,
+  ...props
+}: Pick<
+  ComponentProps<'input'>,
+  'aria-label' | 'checked' | 'disabled' | 'name' | 'onChange' | 'value'
+> & { children?: string }) {
   return (
-    <Input
+    <Radio
       {...props}
-      _checked={{
-        border: props.disabled ? 'solid 6px $gray300' : 'solid 6px $primary',
+      classNames={{
+        label: children
+          ? css({ fontSize: '15px', lineHeight: '24px' })
+          : css({ display: 'none' }),
       }}
-      _disabled={{
-        bg: '$gray100',
-        borderColor: '$gray300',
-        cursor: 'not-allowed',
+      colors={{
+        bg: 'var(--containerBackground)',
+        border: 'var(--caption)',
+        disabledBg: 'var(--gray100)',
+        disabledColor: 'var(--gray400)',
+        hoverBg: 'var(--containerBackground)',
+        hoverBorder: 'var(--primary)',
       }}
-      _focusVisible={{
-        boxShadow: '0 0 0 2px $containerBackground, 0 0 0 4px $primary',
-        outline: 'none',
-      }}
-      _hover={{ borderColor: '$primary' }}
-      appearance="none"
-      bg="$containerBackground"
-      border="solid 1px $caption"
-      borderRadius="50%"
-      boxSize="20px"
-      cursor="pointer"
-      flexShrink={0}
-      m="0"
-      type="radio"
-    />
+    >
+      {children}
+    </Radio>
   )
 }

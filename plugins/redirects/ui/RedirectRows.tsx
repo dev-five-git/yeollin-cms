@@ -79,14 +79,13 @@ export function RedirectRows({
       </ActionMenu>
     )
   }
-  const use = (redirect: Redirect, words?: string) => (
+  const use = (redirect: Redirect, words?: { off: string; on: string }) => (
     <Switch
       checked={redirect.enabled}
       label={text.useOf(redirect.sourcePath)}
       onChange={(enabled) => onUse(redirect, enabled)}
-    >
-      {words}
-    </Switch>
+      words={words}
+    />
   )
 
   return (
@@ -210,7 +209,7 @@ export function RedirectRows({
               >
                 {redirect.destinationPath}
               </Text>
-              {use(redirect, redirect.enabled ? text.on : text.off)}
+              {use(redirect, text)}
             </VStack>
             {menu(redirect, 'card')}
           </Flex>

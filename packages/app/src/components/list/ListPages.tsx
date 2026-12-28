@@ -109,7 +109,7 @@ export function ListPages({
         {/* Stays once there are more rows than the smallest page holds, so
             there is a way back from a page that shows them all. */}
         {onPageSize && total > PAGE_SIZES[0] && (
-          <Box w="104px">
+          <Box w={locale === 'en' ? '124px' : '104px'}>
             <SelectField
               compact
               hideLabel

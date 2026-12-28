@@ -94,14 +94,13 @@ export function QuestionRows({
       {question.title}
     </Link>
   )
-  const toggle = (question: Question, label?: string) => (
+  const toggle = (question: Question, states?: { off: string; on: string }) => (
     <Switch
       checked={question.public}
       label={text.public.of(question.title)}
       onChange={(shown) => onPublic(question, shown)}
-    >
-      {label}
-    </Switch>
+      words={states}
+    />
   )
   const menu = (question: Question, place: 'card' | 'row') => {
     const label = text.menuOf(question.title)
@@ -315,7 +314,10 @@ export function QuestionRows({
                       text={words}
                     />
                   )}
-                  {toggle(question, text.public.label)}
+                  {toggle(question, {
+                    off: text.public.private,
+                    on: text.public.label,
+                  })}
                 </Flex>
               </VStack>
               {menu(question, 'card')}

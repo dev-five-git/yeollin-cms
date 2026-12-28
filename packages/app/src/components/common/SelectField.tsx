@@ -1,18 +1,20 @@
-import { Box, Flex } from '@devup-ui/react'
-import { CaretDownIcon } from '@phosphor-icons/react/dist/ssr/CaretDown'
-import type { ChangeEvent } from 'react'
+import { Dropdown } from '@devup-ui/components'
+import { css } from '@devup-ui/react'
 
-import { ControlBox, describedBy, Field, type FieldProps } from './Field'
+import { describedBy, Field, type FieldProps } from './Field'
 
 export interface SelectFieldProps extends FieldProps {
+  /** 32px high, for a control that is not part of a form. */
   compact?: boolean
   disabled?: boolean
+  /** The list is as wide as its longest line, where the field itself is not. */
+  narrow?: boolean
   onChange: (value: string) => void
   options: { label: string; value: string }[]
   value: string
 }
 
-/** Native select in the design's box. Figma: Select (10:3928). */
+/** One of a list that unfolds under it. Figma: Select (10:3928). */
 export function SelectField({
   compact = false,
   disabled,
@@ -21,6 +23,7 @@ export function SelectField({
   hideLabel,
   id,
   label,
+  narrow = compact,
   note,
   onChange,
   options,
@@ -30,46 +33,44 @@ export function SelectField({
   const field = { error, help, hideLabel, id, label, note, warning }
   return (
     <Field {...field}>
-      <ControlBox
-        compact={compact}
+      <Dropdown
+        aria-describedby={describedBy(field)}
+        aria-label={hideLabel ? label : undefined}
+        className={css({
+          fontSize: compact ? '14px' : '15px',
+          h: compact ? '32px' : ['48px', '40px'],
+          // The same edge as the other fields have while they are used.
+          selectors: {
+            '&:focus-visible, &[aria-expanded=true]': {
+              borderColor: '$primary',
+              boxShadow: 'inset 0 0 0 1px $primary',
+            },
+            '&[aria-invalid=true]': {
+              borderColor: '$error',
+              boxShadow: 'inset 0 0 0 1px $error',
+            },
+          },
+        })}
+        classNames={{
+          option: css({ fontSize: compact ? '14px' : '15px' }),
+        }}
+        colors={{
+          border: 'var(--border)',
+          inputBackground: 'var(--innerBg)',
+          inputDisabledBackground: 'var(--gray100)',
+          inputDisabledText: 'var(--gray400)',
+          primaryBackground: 'var(--primaryBg)',
+          primaryText: 'var(--link)',
+        }}
+        compact={narrow}
         disabled={disabled}
-        invalid={Boolean(error)}
-      >
-        <Box
-          appearance="none"
-          aria-describedby={describedBy(field)}
-          aria-invalid={error ? true : undefined}
-          aria-label={hideLabel ? label : undefined}
-          as="select"
-          bg="transparent"
-          border="none"
-          color={disabled ? '$gray400' : '$text'}
-          cursor={disabled ? 'not-allowed' : 'pointer'}
-          disabled={disabled}
-          flex="1"
-          h="100%"
-          id={id}
-          minW="0"
-          // Reaches under the arrow, so the whole box opens the list.
-          mr="-28px"
-          onChange={(event: ChangeEvent<HTMLSelectElement>) =>
-            onChange(event.target.value)
-          }
-          outline="none"
-          pr="28px"
-          typography={compact ? 'bodySm' : 'body'}
-          value={value}
-        >
-          {options.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </Box>
-        <Flex color="$caption" flexShrink={0} pointerEvents="none">
-          <CaretDownIcon aria-hidden="true" size={20} />
-        </Flex>
-      </ControlBox>
+        error={Boolean(error)}
+        id={id}
+        onChange={onChange}
+        options={options}
+        value={value}
+        width="100%"
+      />
     </Field>
   )
 }

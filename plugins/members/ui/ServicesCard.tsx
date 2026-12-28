@@ -50,9 +50,8 @@ export function ServicesCard({
         disabled={clientId === null}
         label={names[service]}
         onChange={(next) => onSwitch(service, next)}
-      >
-        {checked ? text.on : text.off}
-      </Switch>
+        words={text}
+      />
     )
   }
   const hint: ReactNode = (

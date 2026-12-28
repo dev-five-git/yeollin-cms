@@ -211,9 +211,8 @@ export function PublicationCard({
             disabled={locked}
             label={text.setEnd}
             onChange={(on) => change({ endsOn: on ? first : '' })}
-          >
-            {text.setEnd}
-          </Switch>
+            words={text.setEndWords}
+          />
           {endsOn && (
             <>
               <Box w={['100%', '138px']}>

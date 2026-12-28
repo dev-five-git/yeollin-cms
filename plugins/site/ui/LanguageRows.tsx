@@ -160,16 +160,11 @@ export function LanguageRows(props: LanguageRowsProps) {
                 rowGap="6px"
               >
                 <Flex
-                  alignItems="center"
-                  as="label"
-                  cursor="pointer"
-                  gap="8px"
                   py="10px"
+                  // Fingers need more room than the 24px that show.
+                  selectors={{ '& > label::before': { inset: '-10px -4px' } }}
                 >
                   <DefaultRadio {...props} language={language} place="card" />
-                  <Text color="$text" typography="body">
-                    {text.default}
-                  </Text>
                 </Flex>
                 <PublicSwitch {...props} language={language} />
               </Flex>
@@ -213,7 +208,9 @@ function DefaultRadio({
       name={`default-language-${place}`}
       onChange={() => onDefault(code)}
       value={code}
-    />
+    >
+      {place === 'card' ? text.default : undefined}
+    </RadioButton>
   )
 }
 
@@ -226,9 +223,8 @@ function PublicSwitch({ draft, language, onPublic, text }: OfOne) {
       disabled={isDefault}
       label={text.publicOf(nativeName(language.code))}
       onChange={(next) => onPublic(language, next)}
-    >
-      {shown ? text.public : text.private}
-    </Switch>
+      words={{ off: text.private, on: text.public }}
+    />
   )
 }
 

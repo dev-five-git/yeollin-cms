@@ -290,7 +290,11 @@ export function SignInForm() {
     else if (answer.status === 'setupRequired')
       setUp(credentials, answer.enrollment)
     // The form for a new password says so itself.
-    else if (answer.status !== 'failed' || !step) refuseStep(answer)
+    else if (
+      answer.status !== 'passwordRefused' &&
+      (answer.status !== 'failed' || !step)
+    )
+      refuseStep(answer)
     return answer.status
   }
 
@@ -340,8 +344,8 @@ export function SignInForm() {
           credentials={step.credentials}
           locale={locale}
           onLeave={() => setStep(null)}
-          onSubmit={async (newPassword) =>
-            (await proceed({ ...step.credentials, newPassword })) !== 'failed'
+          onSubmit={(newPassword) =>
+            proceed({ ...step.credentials, newPassword })
           }
         />
       </AuthCard>

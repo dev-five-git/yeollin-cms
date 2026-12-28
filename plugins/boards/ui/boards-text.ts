@@ -88,6 +88,7 @@ const en = {
   },
   inMenu: 'In the menu',
   inMenuOf: (name: string) => `${name}: show in the menu`,
+  notInMenu: 'Not in the menu',
   list: 'Boards',
   menu: {
     help: "If this is off, the menu does not show the group 'Boards' at all. The list below decides about each board.",
@@ -251,6 +252,7 @@ const ko: BoardsText = {
   },
   inMenu: '메뉴 표시',
   inMenuOf: (name) => `${name} 메뉴 표시`,
+  notInMenu: '메뉴 숨김',
   list: '게시판 목록',
   menu: {
     help: "끄면 왼쪽 메뉴에서 '게시판' 묶음 전체를 숨깁니다. 게시판마다 메뉴에 보일지는 아래 목록에서 정합니다.",

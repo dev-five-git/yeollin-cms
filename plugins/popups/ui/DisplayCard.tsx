@@ -133,15 +133,15 @@ export function DisplayCard({ saved }: { saved?: Display }) {
               checked={autoAdvance}
               label={text.autoAdvance}
               onChange={(on) => change({ autoAdvance: on })}
-            >
-              {text.autoAdvance}
-            </Switch>
+              words={text.advances}
+            />
             {autoAdvance && (
               <Box flex={['1', '0 0 100px']}>
                 <SelectField
                   hideLabel
                   id="popup-seconds"
                   label={text.interval}
+                  narrow
                   onChange={(value) => change({ seconds: Number(value) })}
                   options={[...new Set([...SECONDS, saved.seconds])]
                     .sort((a, b) => a - b)

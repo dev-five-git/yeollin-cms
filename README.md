@@ -48,7 +48,7 @@ routes and proxies everything else to an internal vinext dev server on port
 |----------|---------|
 | `PORT` | API server port. `apps/example-app` defaults to 3001. |
 | `JWT_SECRET` | Signing secret for auth tokens. The server refuses to start unless it is at least 32 bytes. |
-| `YEOLLIN_ADMIN_USERNAME` / `YEOLLIN_ADMIN_PASSWORD` | Read once by the `auth` plugin to create the first administrator while the users table is empty. The password must be at least 12 characters, is stored as an Argon2 hash, and is never compared in plaintext. |
+| `YEOLLIN_ADMIN_USERNAME` / `YEOLLIN_ADMIN_PASSWORD` | Read once by the `auth` plugin to create the first administrator while the users table is empty. The password must be at least 10 characters and not easy to guess, is stored as an Argon2 hash, and is never compared in plaintext. |
 | `YEOLLIN_SETUP_KEY` | Key that `/setup` asks for while no administrator exists. A one-time key is generated and logged when unset. |
 | `YEOLLIN_TRUSTED_PROXIES` | Addresses or ranges of the reverse proxies in front of the server, such as `127.0.0.1` or `10.0.0.0/8`, with commas between them. Needed to tell visitors apart behind a proxy. See [deployment](docs/deployment-and-security.md#run-behind-tls). |
 | `YEOLLIN_DEV_PROXY` | Enables the dev proxy to the vinext port. |

@@ -126,6 +126,7 @@ export function ListTools({
             hideLabel
             id={`filter-${id}`}
             label={label}
+            narrow
             onChange={(next) => onChange({ [id]: next })}
             options={options}
             value={value}
