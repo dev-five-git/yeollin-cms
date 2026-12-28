@@ -5,7 +5,7 @@ import { CheckCircleIcon } from '@phosphor-icons/react/dist/ssr/CheckCircle'
 import { CopyIcon } from '@phosphor-icons/react/dist/ssr/Copy'
 import { FileIcon } from '@phosphor-icons/react/dist/ssr/File'
 import { useQuery } from '@tanstack/react-query'
-import { type ReactNode, useRef, useState } from 'react'
+import { type FormEvent, type ReactNode, useRef, useState } from 'react'
 
 import { Button } from '@/components/common/Button'
 import { FieldError } from '@/components/common/Field'
@@ -14,6 +14,7 @@ import {
   Modal,
   ModalActions,
   ModalBody,
+  ModalForm,
   useCloseModal,
 } from '@/components/common/Modal'
 import { TextField, TextInput } from '@/components/common/TextField'
@@ -22,6 +23,7 @@ import { ContentRequestError } from '@/lib/content'
 import { goneAccount } from '@/lib/content-edit'
 import { timeAt } from '@/lib/days'
 import { useLocale } from '@/lib/locale'
+import { changedFields } from '@/lib/make-once'
 import { siteQuery } from '@/lib/site'
 import { showToast } from '@/lib/toast'
 
@@ -79,11 +81,12 @@ function Form({
   const close = useCloseModal()
   const timeZone = useQuery(siteQuery).data?.timeZone ?? 'Asia/Seoul'
   const file = useRef<HTMLInputElement>(null)
-  const [values, setValues] = useState({
+  const [begun] = useState({
     clientId: own.clientId ?? '',
     keyId: own.keyId ?? '',
     teamId: own.teamId ?? '',
   })
+  const [values, setValues] = useState(begun)
   const [secret, setSecret] = useState('')
   const [fileName, setFileName] = useState('')
   const hasSecret = own.clientId !== null && !own.needsSecret
@@ -105,7 +108,8 @@ function Form({
   const change = (field: Field) => () =>
     setErrors((now) => ({ ...now, [field]: undefined }))
 
-  const save = async () => {
+  const save = async (event: FormEvent) => {
+    event.preventDefault()
     if (busy) return
     const { clientId, keyId, teamId } = values
     const labels = {
@@ -212,189 +216,164 @@ function Form({
   )
 
   return (
-    <>
-      <ModalBody>
-        <Box
-          as="form"
-          id="service-form"
-          noValidate
-          onSubmit={(event) => {
-            event.preventDefault()
-            void save()
-          }}
-        >
-          <VStack gap="20px">
-            {input('clientId', service.clientId)}
-            {isApple && (
-              <Grid
-                gap={['20px', '12px']}
-                gridTemplateColumns={['1fr', '1fr 1fr']}
-              >
-                {input('teamId', apple.teamId)}
-                {input('keyId', apple.keyId)}
-              </Grid>
-            )}
-            {isApple ? (
-              <Named
-                error={errors.secret}
-                help={apple.fileHelp}
-                id={idOf('secret')}
-                label={service.secret.label}
-              >
-                <Input
-                  ref={file}
-                  accept=".p8"
-                  aria-label={service.secret.label}
-                  display="none"
-                  onChange={({ currentTarget }) => {
-                    const [chosen] = currentTarget.files ?? []
-                    currentTarget.value = ''
-                    if (!chosen) return
-                    void chosen.text().then((content) => {
-                      change('secret')()
-                      setFileName(chosen.name)
-                      setSecret(content)
-                      setRenewing(true)
-                    })
-                  }}
-                  type="file"
-                />
-                <Flex alignItems="center" gap="12px">
-                  {fileName ? (
-                    <Flex alignItems="center" flex="1" gap="6px" minW="0">
-                      <Flex color="$caption" flexShrink={0}>
-                        <FileIcon aria-hidden="true" size={16} />
-                      </Flex>
-                      <Text
-                        color="$text"
-                        overflowWrap="anywhere"
-                        typography="body"
-                      >
-                        {fileName}
-                      </Text>
-                    </Flex>
-                  ) : (
-                    (hasSecret && saved) || (
-                      <Text color="$caption" flex="1" typography="body">
-                        {apple.noFile}
-                      </Text>
-                    )
-                  )}
-                  <Button
-                    aria-describedby={
-                      errors.secret && `${idOf('secret')}-error`
-                    }
-                    id={idOf('secret')}
-                    onClick={() => file.current?.click()}
-                    size="sm"
-                    variant="secondary"
-                  >
-                    {hasSecret || fileName ? apple.chooseNew : apple.choose}
-                  </Button>
-                </Flex>
-              </Named>
-            ) : renewing ? (
-              <TextField
-                autoComplete="off"
-                error={errors.secret}
-                help={
-                  own.clientId === null ? words.secretHelp : words.secretKept
-                }
-                id={idOf('secret')}
-                label={service.secret.label}
-                onChange={({ currentTarget }) => {
+    <ModalForm
+      changed={
+        secret !== '' || Object.keys(changedFields(begun, values)).length > 0
+      }
+      onSubmit={(event) => void save(event)}
+    >
+      <ModalBody gap="20px">
+        {input('clientId', service.clientId)}
+        {isApple && (
+          <Grid gap={['20px', '12px']} gridTemplateColumns={['1fr', '1fr 1fr']}>
+            {input('teamId', apple.teamId)}
+            {input('keyId', apple.keyId)}
+          </Grid>
+        )}
+        {isApple ? (
+          <Named
+            error={errors.secret}
+            help={apple.fileHelp}
+            id={idOf('secret')}
+            label={service.secret.label}
+          >
+            <Input
+              ref={file}
+              accept=".p8"
+              aria-label={service.secret.label}
+              display="none"
+              onChange={({ currentTarget }) => {
+                const [chosen] = currentTarget.files ?? []
+                currentTarget.value = ''
+                if (!chosen) return
+                void chosen.text().then((content) => {
                   change('secret')()
-                  setSecret(currentTarget.value)
-                }}
-                placeholder={
-                  own.clientId === null
-                    ? words.secretPlaceholder
-                    : words.secretNew
-                }
-                spellCheck={false}
-                value={secret}
-              />
-            ) : (
-              <Named
-                help={words.secretKept}
-                id={idOf('secret')}
-                label={service.secret.label}
-              >
-                <Flex alignItems="center" gap="12px">
-                  {saved}
-                  <Button
-                    id={idOf('secret')}
-                    onClick={() => {
-                      setRenewing(true)
-                      requestAnimationFrame(() =>
-                        document.getElementById(idOf('secret'))?.focus(),
-                      )
-                    }}
-                    size="sm"
-                    variant="secondary"
-                  >
-                    {words.newSecret}
-                  </Button>
+                  setFileName(chosen.name)
+                  setSecret(content)
+                  setRenewing(true)
+                })
+              }}
+              type="file"
+            />
+            <Flex alignItems="center" gap="12px">
+              {fileName ? (
+                <Flex alignItems="center" flex="1" gap="6px" minW="0">
+                  <Flex color="$caption" flexShrink={0}>
+                    <FileIcon aria-hidden="true" size={16} />
+                  </Flex>
+                  <Text color="$text" overflowWrap="anywhere" typography="body">
+                    {fileName}
+                  </Text>
                 </Flex>
-              </Named>
-            )}
-            <Named
-              error={errors.origin}
-              help={service.callback}
-              id={idOf('origin')}
-              label={words.callback}
-              note={
-                own.callback && own.callback !== callback
-                  ? words.callbackChanges(own.callback)
-                  : undefined
+              ) : (
+                (hasSecret && saved) || (
+                  <Text color="$caption" flex="1" typography="body">
+                    {apple.noFile}
+                  </Text>
+                )
+              )}
+              <Button
+                aria-describedby={errors.secret && `${idOf('secret')}-error`}
+                id={idOf('secret')}
+                onClick={() => file.current?.click()}
+                size="sm"
+                variant="secondary"
+              >
+                {hasSecret || fileName ? apple.chooseNew : apple.choose}
+              </Button>
+            </Flex>
+          </Named>
+        ) : renewing ? (
+          <TextField
+            autoComplete="off"
+            error={errors.secret}
+            help={own.clientId === null ? words.secretHelp : words.secretKept}
+            id={idOf('secret')}
+            label={service.secret.label}
+            onChange={({ currentTarget }) => {
+              change('secret')()
+              setSecret(currentTarget.value)
+            }}
+            placeholder={
+              own.clientId === null ? words.secretPlaceholder : words.secretNew
+            }
+            spellCheck={false}
+            value={secret}
+          />
+        ) : (
+          <Named
+            help={words.secretKept}
+            id={idOf('secret')}
+            label={service.secret.label}
+          >
+            <Flex alignItems="center" gap="12px">
+              {saved}
+              <Button
+                id={idOf('secret')}
+                onClick={() => {
+                  setRenewing(true)
+                  requestAnimationFrame(() =>
+                    document.getElementById(idOf('secret'))?.focus(),
+                  )
+                }}
+                size="sm"
+                variant="secondary"
+              >
+                {words.newSecret}
+              </Button>
+            </Flex>
+          </Named>
+        )}
+        <Named
+          error={errors.origin}
+          help={service.callback}
+          id={idOf('origin')}
+          label={words.callback}
+          note={
+            own.callback && own.callback !== callback
+              ? words.callbackChanges(own.callback)
+              : undefined
+          }
+        >
+          <Flex alignItems="center" gap="12px">
+            <Box flex="1" minW="0">
+              <TextInput
+                aria-label={words.callback}
+                id={idOf('origin')}
+                readOnly
+                value={callback}
+              />
+            </Box>
+            <IconButton
+              aria-label={words.copy}
+              onClick={() =>
+                void copyText(callback, words.copied, words.copyFailed)
               }
+              outlined
             >
-              <Flex alignItems="center" gap="12px">
-                <Box flex="1" minW="0">
-                  <TextInput
-                    aria-label={words.callback}
-                    id={idOf('origin')}
-                    readOnly
-                    value={callback}
-                  />
-                </Box>
-                <IconButton
-                  aria-label={words.copy}
-                  onClick={() =>
-                    void copyText(callback, words.copied, words.copyFailed)
-                  }
-                  outlined
-                >
-                  <CopyIcon aria-hidden="true" size={20} />
-                </IconButton>
-              </Flex>
-            </Named>
-            <Named
-              help={service.received}
-              id="service-received"
-              label={words.received}
-            >
-              <Text color="$text" typography="body">
-                {service.receivedItems}
-              </Text>
-            </Named>
-          </VStack>
-        </Box>
+              <CopyIcon aria-hidden="true" size={20} />
+            </IconButton>
+          </Flex>
+        </Named>
+        <Named
+          help={service.received}
+          id="service-received"
+          label={words.received}
+        >
+          <Text color="$text" typography="body">
+            {service.receivedItems}
+          </Text>
+        </Named>
       </ModalBody>
       <ModalActions>
         <Button onClick={close} variant="secondary">
           {text.cancel}
         </Button>
-        <Button
-          aria-busy={busy}
-          disabled={busy}
-          form="service-form"
-          type="submit"
-        >
+        <Button aria-busy={busy} disabled={busy} type="submit">
           {words.save}
         </Button>
       </ModalActions>
-    </>
+    </ModalForm>
   )
 }
 

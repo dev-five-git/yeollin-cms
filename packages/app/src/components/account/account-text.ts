@@ -103,6 +103,13 @@ const ko = {
       download: '내려받기',
       file: '복구-코드.txt',
       finish: '완료',
+      leaving: {
+        description:
+          '나가면 다시 볼 수 없습니다. 놓치면 OTP 앱을 다시 등록해 새 코드를 받아야 합니다.',
+        leave: '나가기',
+        stay: '계속 보기',
+        title: '복구 코드를 보관했나요?',
+      },
       once: '복구 코드는 지금 한 번만 보여 드립니다',
       title: '복구 코드',
     },
@@ -230,6 +237,13 @@ const en: typeof ko = {
       download: 'Download',
       file: 'recovery-codes.txt',
       finish: 'Done',
+      leaving: {
+        description:
+          'You cannot see them again if you leave. Without them, you have to connect a new app to get new codes.',
+        leave: 'Leave',
+        stay: 'Stay here',
+        title: 'Have you saved the recovery codes?',
+      },
       once: 'These recovery codes are shown only once',
       title: 'Recovery codes',
     },

@@ -9,6 +9,7 @@ import {
   Modal,
   ModalActions,
   ModalBody,
+  ModalGuard,
   useCloseModal,
 } from '@/components/common/Modal'
 import { SelectField } from '@/components/common/SelectField'
@@ -95,16 +96,16 @@ function ScheduleForm({
   const [automatic, setAutomatic] = useState(before.automatic)
   const [keep, setKeep] = useState(before.keep)
 
+  const changes = {
+    automatic: automatic === before.automatic ? undefined : automatic,
+    // Nobody sees it while there are none.
+    keep: !automatic || keep === before.keep ? undefined : keep,
+  }
+  const changed = Object.values(changes).some((change) => change !== undefined)
+
   const save = async () => {
     if (busy) return
-    const changes = {
-      automatic: automatic === before.automatic ? undefined : automatic,
-      // Nobody sees it while there are none.
-      keep: !automatic || keep === before.keep ? undefined : keep,
-    }
-    if (Object.values(changes).every((change) => change === undefined)) {
-      return close()
-    }
+    if (!changed) return close()
     onBusy(true)
     try {
       await request('/settings', 'PATCH', changes)
@@ -175,6 +176,7 @@ function ScheduleForm({
           {words.save}
         </Button>
       </ModalActions>
+      <ModalGuard changed={changed} />
     </>
   )
 }

@@ -10,6 +10,7 @@ import {
   Modal,
   ModalActions,
   ModalBody,
+  ModalGuard,
   useCloseModal,
 } from '@/components/common/Modal'
 import { TextField, TextInput } from '@/components/common/TextField'
@@ -21,7 +22,7 @@ import type { AdministratorsText } from './administrators-text'
 /** These are here to be read, unlike values that only cannot be changed. */
 const READABLE = { color: 'var(--text)' }
 
-/** Shows a temporary password for the only time. Figma: 56:32089. */
+/** Shows a temporary password for the only time. Figma: 56:32089 and 367:137637. */
 export function TemporaryPasswordNote({
   onClose,
   text,
@@ -80,6 +81,7 @@ export function TemporaryPasswordNote({
       <ModalActions>
         <Done>{words.confirm}</Done>
       </ModalActions>
+      <ModalGuard changed text={words.leaving} />
     </Modal>
   )
 }

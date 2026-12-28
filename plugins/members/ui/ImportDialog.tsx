@@ -152,6 +152,8 @@ export function ImportDialog({
         if (step !== 'unsure') work.forget()
         onClose()
       }}
+      // Closing it throws the list and what the check has found away.
+      stays={step !== 'file'}
       table
       title={text.title}
     >

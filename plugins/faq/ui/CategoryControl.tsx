@@ -32,7 +32,6 @@ export function CategoryControl<T extends string>({
       {options.map((option) => (
         <Flex
           key={option.value}
-          _focusWithin={{ boxShadow: '0 0 0 2px $primary' }}
           alignItems="center"
           as="label"
           bg={option.value === value ? '$containerBackground' : 'transparent'}
@@ -46,6 +45,7 @@ export function CategoryControl<T extends string>({
           pos="relative"
           px={['11px', '13px']}
           selectors={{
+            '&:has(:focus-visible)': { boxShadow: '0 0 0 2px $primary' },
             '&:hover:not(:has(:checked))': {
               bg: 'light-dark($gray200, $gray300)',
               color: '$text',

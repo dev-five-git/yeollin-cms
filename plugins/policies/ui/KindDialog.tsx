@@ -1,13 +1,14 @@
 'use client'
 
-import { Box, Text, VStack } from '@devup-ui/react'
-import { useState } from 'react'
+import { Text } from '@devup-ui/react'
+import { type FormEvent, useState } from 'react'
 
 import { Button } from '@/components/common/Button'
 import {
   Modal,
   ModalActions,
   ModalBody,
+  ModalForm,
   useCloseModal,
 } from '@/components/common/Modal'
 import { TextField } from '@/components/common/TextField'
@@ -65,7 +66,14 @@ export function KindDialog({
     setErrors(found)
     document.getElementById(found.name ? nameId(owner) : SLUG)?.focus()
   }
-  const save = async () => {
+  /** Emptying a name that was never there is no change. */
+  const changed =
+    choice !== undefined ||
+    slug !== (kind?.slug ?? '') ||
+    languages.some((code) => (names[code] ?? '') !== (kind?.names[code] ?? ''))
+
+  const save = async (event: FormEvent) => {
+    event.preventDefault()
     if (busy) return
     const wanted = slug.trim()
     const wrong = !wanted
@@ -90,81 +98,66 @@ export function KindDialog({
 
   return (
     <Modal onClose={onClose} title={kind ? words.rename : text.add}>
-      <ModalBody>
-        <Box
-          as="form"
-          id="policy-form"
-          noValidate
-          onSubmit={(event) => {
-            event.preventDefault()
-            void save()
-          }}
-        >
-          <VStack gap="16px">
-            {languages.map((code) => (
-              <TextField
-                key={code}
-                autoComplete="off"
-                error={code === owner ? errors.name : undefined}
-                help={
-                  code === owner ? undefined : words.fallback(nativeName(owner))
-                }
-                id={nameId(code)}
-                label={
-                  languages.length > 1
-                    ? words.nameIn(nativeName(code))
-                    : words.name
-                }
-                maxLength={MOST_LETTERS}
-                onChange={({ currentTarget }) => {
-                  const { value } = currentTarget
-                  if (code === owner) setErrors({ ...errors, name: undefined })
-                  setNames({ ...names, [code]: value })
-                }}
-                placeholder={code.startsWith('en') ? words.example : undefined}
-                value={names[code] ?? ''}
-              />
-            ))}
+      <ModalForm changed={changed} onSubmit={(event) => void save(event)}>
+        <ModalBody>
+          {languages.map((code) => (
             <TextField
+              key={code}
               autoComplete="off"
-              disabled={locked}
-              error={errors.slug}
-              help={locked ? words.slugLocked : words.slugHelp}
-              id={SLUG}
-              label={words.slug}
+              error={code === owner ? errors.name : undefined}
+              help={
+                code === owner ? undefined : words.fallback(nativeName(owner))
+              }
+              id={nameId(code)}
+              label={
+                languages.length > 1
+                  ? words.nameIn(nativeName(code))
+                  : words.name
+              }
               maxLength={MOST_LETTERS}
               onChange={({ currentTarget }) => {
-                setErrors({ ...errors, slug: undefined })
-                setSlug(currentTarget.value)
+                const { value } = currentTarget
+                if (code === owner) setErrors({ ...errors, name: undefined })
+                setNames({ ...names, [code]: value })
               }}
-              value={slug}
+              placeholder={code.startsWith('en') ? words.example : undefined}
+              value={names[code] ?? ''}
             />
-            {consent && (
-              <consent.KindField
-                id={kind?.id}
-                onChange={setChoice}
-                value={choice}
-              />
-            )}
-            <Text color="$caption" typography="caption" wordBreak="keep-all">
-              {kind
-                ? (consent?.renameNote[locale] ?? words.renameNote)
-                : words.firstNote}
-            </Text>
-          </VStack>
-        </Box>
-      </ModalBody>
-      <ModalActions>
-        <Cancel>{text.cancel}</Cancel>
-        <Button
-          aria-busy={busy}
-          disabled={busy}
-          form="policy-form"
-          type="submit"
-        >
-          {kind ? text.save : words.confirm}
-        </Button>
-      </ModalActions>
+          ))}
+          <TextField
+            autoComplete="off"
+            disabled={locked}
+            error={errors.slug}
+            help={locked ? words.slugLocked : words.slugHelp}
+            id={SLUG}
+            label={words.slug}
+            maxLength={MOST_LETTERS}
+            onChange={({ currentTarget }) => {
+              setErrors({ ...errors, slug: undefined })
+              setSlug(currentTarget.value)
+            }}
+            value={slug}
+          />
+          {consent && (
+            <consent.KindField
+              id={kind?.id}
+              onChange={setChoice}
+              value={choice}
+            />
+          )}
+          <Text color="$caption" typography="caption" wordBreak="keep-all">
+            {kind
+              ? (consent?.renameNote[locale] ?? words.renameNote)
+              : words.firstNote}
+          </Text>
+        </ModalBody>
+        <ModalActions>
+          <Cancel>{text.cancel}</Cancel>
+          <Button aria-busy={busy} disabled={busy} type="submit">
+            {kind ? text.save : words.confirm}
+          </Button>
+        </ModalActions>
+      </ModalForm>
     </Modal>
   )
 }

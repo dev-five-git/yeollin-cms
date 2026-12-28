@@ -53,7 +53,7 @@ function Fields({
   }
 
   return (
-    <ModalForm onSubmit={(event) => void submit(event)}>
+    <ModalForm changed={false} onSubmit={(event) => void submit(event)}>
       <ModalBody>
         <Text
           color="$text"

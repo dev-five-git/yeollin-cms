@@ -108,7 +108,10 @@ function AccountForm({ onCreated, text }: Props) {
   }
 
   return (
-    <ModalForm onSubmit={submit}>
+    <ModalForm
+      changed={Boolean(username || name) || role !== 'user'}
+      onSubmit={submit}
+    >
       <ModalBody>
         <TextField
           autoCapitalize="none"

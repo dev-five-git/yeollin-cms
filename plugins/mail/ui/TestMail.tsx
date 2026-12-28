@@ -91,7 +91,7 @@ function TestForm({
   }
 
   return (
-    <ModalForm onSubmit={send}>
+    <ModalForm changed={false} onSubmit={send}>
       <ModalBody>
         {failure && (
           <Alert description={failure} title={text.failed} tone="error" />

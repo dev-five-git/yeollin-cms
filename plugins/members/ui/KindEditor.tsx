@@ -1,13 +1,13 @@
 'use client'
 
-import { Box, VStack } from '@devup-ui/react'
-import { useState } from 'react'
+import { type FormEvent, useState } from 'react'
 
 import { Button } from '@/components/common/Button'
 import {
   Modal,
   ModalActions,
   ModalBody,
+  ModalForm,
   useCloseModal,
 } from '@/components/common/Modal'
 import { TextField } from '@/components/common/TextField'
@@ -49,7 +49,8 @@ export function KindEditor({
   /** Sites know it already. */
   const locked = Boolean(kind && !kind.isNew)
 
-  const save = () => {
+  const save = (event: FormEvent) => {
+    event.preventDefault()
     const [newName, newSlug] = [name.trim().replace(/\s+/g, ' '), slug.trim()]
     const found = {
       name: !newName
@@ -77,56 +78,47 @@ export function KindEditor({
 
   return (
     <Modal onClose={onClose} title={kind ? words.edit : words.title}>
-      <ModalBody>
-        <Box
-          as="form"
-          id="kind-form"
-          noValidate
-          onSubmit={(event) => {
-            event.preventDefault()
-            save()
-          }}
-        >
-          <VStack gap="16px">
-            <TextField
-              autoComplete="off"
-              error={errors.name}
-              help={words.nameHelp}
-              id={NAME_ID}
-              label={words.name}
-              maxLength={MOST_LETTERS}
-              onChange={({ currentTarget }) => {
-                setErrors({ ...errors, name: undefined })
-                setName(currentTarget.value)
-              }}
-              placeholder={words.nameExample}
-              value={name}
-            />
-            <TextField
-              autoCapitalize="none"
-              autoComplete="off"
-              disabled={locked}
-              error={errors.slug}
-              help={locked ? words.slugLocked : words.slugHelp}
-              id={SLUG_ID}
-              label={words.slug}
-              maxLength={MOST_LETTERS}
-              onChange={({ currentTarget }) => {
-                setErrors({ ...errors, slug: undefined })
-                setSlug(currentTarget.value)
-              }}
-              placeholder={words.slugExample}
-              value={slug}
-            />
-          </VStack>
-        </Box>
-      </ModalBody>
-      <ModalActions>
-        <Cancel>{text.cancel}</Cancel>
-        <Button form="kind-form" type="submit">
-          {kind ? words.save : words.confirm}
-        </Button>
-      </ModalActions>
+      <ModalForm
+        changed={name !== (kind?.name ?? '') || slug !== (kind?.slug ?? '')}
+        onSubmit={save}
+      >
+        <ModalBody>
+          <TextField
+            autoComplete="off"
+            error={errors.name}
+            help={words.nameHelp}
+            id={NAME_ID}
+            label={words.name}
+            maxLength={MOST_LETTERS}
+            onChange={({ currentTarget }) => {
+              setErrors({ ...errors, name: undefined })
+              setName(currentTarget.value)
+            }}
+            placeholder={words.nameExample}
+            value={name}
+          />
+          <TextField
+            autoCapitalize="none"
+            autoComplete="off"
+            disabled={locked}
+            error={errors.slug}
+            help={locked ? words.slugLocked : words.slugHelp}
+            id={SLUG_ID}
+            label={words.slug}
+            maxLength={MOST_LETTERS}
+            onChange={({ currentTarget }) => {
+              setErrors({ ...errors, slug: undefined })
+              setSlug(currentTarget.value)
+            }}
+            placeholder={words.slugExample}
+            value={slug}
+          />
+        </ModalBody>
+        <ModalActions>
+          <Cancel>{text.cancel}</Cancel>
+          <Button type="submit">{kind ? words.save : words.confirm}</Button>
+        </ModalActions>
+      </ModalForm>
     </Modal>
   )
 }

@@ -156,7 +156,7 @@ export function RejectDialog({
       onClose={onClose}
       title={text.question.reject(reviews.length)}
     >
-      <ModalForm onSubmit={submit}>
+      <ModalForm changed={reason !== ''} onSubmit={submit}>
         <ModalBody>
           <VStack id="reject-description">
             <Names {...names} />

@@ -11,6 +11,7 @@ import {
   useCloseModal,
 } from '@/components/common/Modal'
 import { TextField } from '@/components/common/TextField'
+import { changedFields } from '@/lib/make-once'
 
 import { isAddress, type Shortcut } from './api'
 import type { DashboardText } from './dashboard-text'
@@ -24,10 +25,11 @@ interface ShortcutFormProps {
 
 function Fields({ initial, onDone, text }: ShortcutFormProps) {
   const close = useCloseModal()
-  const [values, setValues] = useState({
+  const [begun] = useState({
     address: initial?.address ?? '',
     name: initial?.name ?? '',
   })
+  const [values, setValues] = useState(begun)
   const [errors, setErrors] = useState<{ address?: string; name?: string }>({})
 
   const submit = (event: FormEvent) => {
@@ -62,7 +64,10 @@ function Fields({ initial, onDone, text }: ShortcutFormProps) {
   })
 
   return (
-    <ModalForm onSubmit={submit}>
+    <ModalForm
+      changed={Object.keys(changedFields(begun, values)).length > 0}
+      onSubmit={submit}
+    >
       <ModalBody gap="24px">
         <TextField {...field('name')} autoComplete="off" maxLength={50} />
         <TextField

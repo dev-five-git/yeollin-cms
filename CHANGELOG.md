@@ -207,6 +207,8 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Changed
 
+- **Every dialog that people write in asks before going back or closing the tab throws it away**, such as those for redirects, webhooks, kinds of members, and reasons. So do a temporary password and the recovery codes, which are only shown once. Cancel, X, and Esc still close at once. `ModalForm` needs `changed` now: dialogs of your own plugins say whether something in them would be lost, or `false` where people only choose or confirm.
+- **A press outside a dialog closes it**, and asks first if something in it would be lost. It stays open while something is on its way, and where closing is an answer of its own, such as the warning before the sign-out: `stays` of a `Modal`. Pressing the words next to a switch turns it on and off as well.
 - Lists to choose from and choices side by side are the `Dropdown` and the `SegmentedControl` of devup-ui now, with their motion, instead of the select of the browser and one of our own. Radios are the `Radio` of devup-ui. `SelectField` and `SegmentedControl` take the same props as before.
 - **Every switch says something else when it is off.** `Switch` takes `words` with `off` and `on` instead of children, so plugins of your own have to give both.
 - The list of allowed addresses is folded away while the limit is off. The new `Fold` does the same for other switches. An address that is typed but folded away is not saved.
@@ -233,6 +235,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Fixed
 
+- The hint of an empty editor no longer lies on top of a text whose only paragraph has a line break in it.
 - **Sites on another address may send the token of a member from a browser** also once browsers follow the standard, which does not let `*` stand for `Authorization`. Chrome and Safari still allow it for now.
 - **Lists show every column in a window of 1280px.** The last ones of posts, members, banners, popups, and pages were cut off until someone scrolled sideways. Columns with room to spare get narrower below 1440px.
 - **The marks of four or more languages ran over the next column** in lists of banners, popups, and FAQ, and `ZH-HANS` broke in the middle. They take a second line now, also in the cards on phones.

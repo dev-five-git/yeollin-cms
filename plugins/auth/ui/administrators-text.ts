@@ -93,6 +93,13 @@ const TEXT = {
       copy: 'Copy',
       copyFailed: 'Could not copy. Select the text and copy it yourself.',
       expired: 'The temporary password has expired',
+      leaving: {
+        description:
+          'You cannot see it again if you leave. Without it, you have to reset the password to get a new one.',
+        leave: 'Leave',
+        stay: 'Stay here',
+        title: 'Have you copied the temporary password?',
+      },
       password: 'Temporary password',
       title: 'Here is the temporary password',
       until: (date: string) => `Temporary password until ${date}`,
@@ -200,6 +207,13 @@ const TEXT = {
       copy: '복사',
       copyFailed: '복사하지 못했습니다. 직접 선택해 복사하세요.',
       expired: '임시 비밀번호 기한 지남',
+      leaving: {
+        description:
+          '나가면 다시 볼 수 없습니다. 놓치면 비밀번호를 초기화해 새로 만들어야 합니다.',
+        leave: '나가기',
+        stay: '계속 보기',
+        title: '임시 비밀번호를 복사했나요?',
+      },
       password: '임시 비밀번호',
       title: '임시 비밀번호를 만들었습니다',
       until: (date: string) => `임시 비밀번호 ${date}까지`,

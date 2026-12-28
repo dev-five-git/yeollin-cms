@@ -73,7 +73,7 @@ function PasswordForm({
   }
 
   return (
-    <ModalForm onSubmit={submit}>
+    <ModalForm changed={false} onSubmit={submit}>
       <ModalBody>
         <Text color="$text" typography="body" wordBreak="keep-all">
           {description}

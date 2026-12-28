@@ -3,15 +3,20 @@
 import { Flex, Text } from '@devup-ui/react'
 import { CopyIcon } from '@phosphor-icons/react/dist/ssr/Copy'
 import { DownloadSimpleIcon } from '@phosphor-icons/react/dist/ssr/DownloadSimple'
+import { useState } from 'react'
+import { flushSync } from 'react-dom'
 
 import { Alert } from '@/components/common/Alert'
 import { Button } from '@/components/common/Button'
 import { Card } from '@/components/common/Card'
+import { LeaveGuard } from '@/components/common/LeaveGuard'
 import { copyText } from '@/lib/clipboard'
 import { saveFile } from '@/lib/save-file'
 
 import type { TwoStepText } from './account-text'
 
+/** Shows the codes for the only time, and asks before someone leaves without them. Figma:
+ * 367:138023. */
 export function RecoveryCodes({
   codes,
   framed = true,
@@ -25,8 +30,15 @@ export function RecoveryCodes({
   text: TwoStepText
 }) {
   const list = codes.join('\n')
+  const [finished, setFinished] = useState(false)
+  const finish = () => {
+    // What comes next may load another page, and nobody has to be asked anymore.
+    flushSync(() => setFinished(true))
+    onDone()
+  }
   const content = (
     <>
+      {!finished && <LeaveGuard text={text.recovery.leaving} />}
       <Alert
         description={text.recovery.description}
         title={text.recovery.once}
@@ -104,7 +116,7 @@ export function RecoveryCodes({
           selectors={{ '& > button': { flex: '1' } }}
           w={[framed ? '100%' : 'auto', 'auto']}
         >
-          <Button onClick={onDone}>{text.recovery.finish}</Button>
+          <Button onClick={finish}>{text.recovery.finish}</Button>
         </Flex>
       </Flex>
     </>
