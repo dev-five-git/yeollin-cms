@@ -2,8 +2,9 @@
 
 import { queryOptions } from '@tanstack/react-query'
 
+import { markRenewed } from './activity'
 import type { Locale } from './locale'
-import type { Tokens } from './session'
+import { STARTS_SESSION } from './session'
 import type { Site } from './site'
 
 /** Whether this site still waits for its first administrator. */
@@ -27,13 +28,10 @@ export type KeyCheck =
   | { status: 'accepted' | 'closed' | 'failed' | 'locked' }
   | { remaining: number; status: 'refused' }
 
-const send = (path: string, method: string, body: unknown, token?: string) =>
+const send = (path: string, method: string, body: unknown) =>
   fetch(path, {
     body: JSON.stringify(body),
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token && { Authorization: `Bearer ${token}` }),
-    },
+    headers: STARTS_SESSION,
     method,
   })
 
@@ -60,13 +58,16 @@ export async function checkSetupKey(setupKey: string): Promise<KeyCheck> {
 export async function createFirstAdmin(
   setupKey: string,
   admin: FirstAdmin,
-): Promise<Tokens | 'closed' | 'failed' | 'locked' | 'refused'> {
+): Promise<'closed' | 'created' | 'failed' | 'locked' | 'refused'> {
   try {
     const response = await send('/api/auth/setup', 'POST', {
       ...admin,
       setupKey,
     })
-    if (response.ok) return (await response.json()) as Tokens
+    if (response.ok) {
+      markRenewed()
+      return 'created'
+    }
     if (response.status === 401) return 'refused'
     if (response.status === 404) return 'closed'
     if (response.status === 429) return 'locked'
@@ -76,9 +77,9 @@ export async function createFirstAdmin(
   }
 }
 
-export async function saveSite(site: Site, token: string): Promise<boolean> {
+export async function saveSite(site: Site): Promise<boolean> {
   try {
-    return (await send('/api/site/settings', 'PATCH', site, token)).ok
+    return (await send('/api/site/settings', 'PATCH', site)).ok
   } catch {
     return false
   }

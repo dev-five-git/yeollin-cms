@@ -210,7 +210,8 @@ sudo journalctl -u yeollin | grep 'one-time key'
 
 ## HTTPS와 프록시
 
-서버는 HTTP로만 말하고, 로그인 토큰은 쿠키로 오갑니다. **앞에 HTTPS를 맡는 프록시를 꼭 둡니다.** nginx의 예입니다.
+서버는 HTTP로만 말하고, 로그인 토큰은 쿠키로 오갑니다. **앞에 HTTPS를 맡는 프록시를 꼭 둡니다.** HTTPS로 열면 쿠키도 HTTPS로만
+오갑니다. nginx의 예입니다.
 
 ```nginx
 server {

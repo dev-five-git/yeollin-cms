@@ -94,6 +94,12 @@ export function useRename() {
   }
 }
 
+/** The server keeps the session in cookies that no script can read, not even this one. */
+export const STARTS_SESSION = {
+  'Content-Type': 'application/json',
+  'Yeollin-Session': 'cookie',
+}
+
 export type PasswordChange =
   'changed' | 'failed' | 'mismatch' | 'refused' | Lock
 
@@ -104,11 +110,11 @@ export async function changePassword(
   try {
     const response = await fetch('/api/auth/password', {
       body: JSON.stringify({ currentPassword, newPassword }),
-      headers: { 'Content-Type': 'application/json' },
+      headers: STARTS_SESSION,
       method: 'POST',
     })
     if (response.ok) {
-      storeTokens((await response.json()) as Tokens)
+      markRenewed()
       return 'changed'
     }
     if (response.status === 429) return (await response.json()) as Lock
@@ -158,15 +164,15 @@ export async function signIn(
         ...credentials,
         ...secondStep,
       }),
-      headers: { 'Content-Type': 'application/json' },
+      headers: STARTS_SESSION,
       method: 'POST',
     })
     if (response.ok) {
-      const tokens = (await response.json()) as Tokens
-      storeTokens(tokens)
+      const answer = (await response.json()) as { recovery_codes?: string[] }
+      markRenewed()
       markUsed()
       forgetSetup()
-      return { recoveryCodes: tokens.recovery_codes, status: 'signedIn' }
+      return { recoveryCodes: answer.recovery_codes, status: 'signedIn' }
     }
     if (response.status === 503) {
       const { code } = (await response.json()) as { code?: string }
@@ -212,40 +218,19 @@ export async function signIn(
   }
 }
 
-const REFRESH_TOKEN_MAX_AGE = 60 * 60 * 24 * 7
-
-export interface Tokens {
-  access_token: string
-  expires_in: number
-  recovery_codes?: string[]
-  refresh_token: string
-}
-
-export function storeTokens(tokens: Tokens) {
-  markRenewed()
-  document.cookie = `access_token=${tokens.access_token}; path=/; max-age=${tokens.expires_in}; samesite=lax`
-  document.cookie = `refresh_token=${tokens.refresh_token}; path=/; max-age=${REFRESH_TOKEN_MAX_AGE}; samesite=lax`
-}
-
-function readCookie(name: string): string | undefined {
-  return document.cookie
-    .split('; ')
-    .find((pair) => pair.startsWith(`${name}=`))
-    ?.slice(name.length + 1)
-}
-
-/** Extend the session while it is in use. False once it has ended. */
-export async function renewSession(): Promise<boolean> {
-  const refreshToken = readCookie('refresh_token')
-  if (!refreshToken) return false
-
-  const response = await fetch('/api/auth/refresh', {
-    body: JSON.stringify({ refresh_token: refreshToken }),
+/** The browser sends the token along, as it is in a cookie. */
+const sendToken = (path: string) =>
+  fetch(path, {
+    body: '{}',
     headers: { 'Content-Type': 'application/json' },
     method: 'POST',
   })
+
+/** Extend the session while it is in use. False once it has ended. */
+export async function renewSession(): Promise<boolean> {
+  const response = await sendToken('/api/auth/refresh')
   if (response.ok) {
-    storeTokens((await response.json()) as Tokens)
+    markRenewed()
     return true
   }
   if (response.status !== 401) throw new Error(`refresh: ${response.status}`)
@@ -253,7 +238,7 @@ export async function renewSession(): Promise<boolean> {
   // Another tab may have used the same token first. Its new one arrives here
   // with the shared cookie.
   await new Promise((resolve) => setTimeout(resolve, 1000))
-  return readCookie('refresh_token') !== refreshToken
+  return (await fetch('/api/auth/me')).status !== 401
 }
 
 /** End the session on the server as well, so a copied token stops working. */
@@ -311,15 +296,6 @@ function openSignIn(query: URLSearchParams) {
 }
 
 async function dropSession(ending: Ending) {
-  const refreshToken = readCookie('refresh_token')
-  if (refreshToken) {
-    await fetch('/api/auth/logout', {
-      body: JSON.stringify({ refresh_token: refreshToken }),
-      headers: { 'Content-Type': 'application/json' },
-      method: 'POST',
-    }).catch(() => undefined)
-  }
-  document.cookie = 'access_token=; path=/; max-age=0'
-  document.cookie = 'refresh_token=; path=/; max-age=0'
+  await sendToken('/api/auth/logout').catch(() => undefined)
   markEnded(ending)
 }

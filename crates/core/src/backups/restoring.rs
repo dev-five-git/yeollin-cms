@@ -12,7 +12,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use sea_orm::{Database, DatabaseConnection, DbErr};
+use sea_orm::{DatabaseConnection, DbErr};
 use serde::{Deserialize, Serialize};
 
 use super::{
@@ -205,7 +205,7 @@ impl SiteBackups {
     /// The database that was there before. Close it before anything else happens to it.
     pub async fn open_previous(&self) -> Result<DatabaseConnection, DbErr> {
         let previous = format!("sqlite://{}?mode=rw", self.beside(PREVIOUS).display());
-        Database::connect(previous).await
+        crate::open_database(&previous).await
     }
 
     /// The server works with the backup, so there is no way back from now on.
@@ -587,7 +587,7 @@ mod tests {
 
         async fn open(&self) -> sea_orm::DatabaseConnection {
             let url = format!("sqlite://{}?mode=rwc", self.restoring.database.display());
-            Database::connect(url).await.unwrap()
+            sea_orm::Database::connect(url).await.unwrap()
         }
 
         async fn write(&self, text: &str) {

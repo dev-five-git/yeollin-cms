@@ -4,6 +4,7 @@
 
 mod claims;
 mod config;
+pub mod cookies;
 mod error;
 mod jwt;
 mod middleware;

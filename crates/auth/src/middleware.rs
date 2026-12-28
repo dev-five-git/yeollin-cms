@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::claims::Claims;
 use crate::config::AuthConfig;
+use crate::cookies;
 use crate::jwt::verify_token;
 
 /// The session could not be looked up, so nobody can say whether it is live.
@@ -149,7 +150,7 @@ pub async fn auth_middleware(
 
     // Check if path is guest route (only accessible when NOT logged in)
     if state.config.is_guest_route(&path) {
-        if valid_user.is_some() {
+        if valid_user.is_some() && !leaves_for_restore(&request) {
             // User is logged in, redirect to dashboard
             return guest_redirect(&state.config, &path);
         }
@@ -215,18 +216,14 @@ pub fn extract_token(request: &Request) -> Option<String> {
         }
     }
 
-    cookie(request, "access_token").map(str::to_string)
+    cookies::read(request.headers(), cookies::ACCESS_TOKEN).map(str::to_string)
 }
 
-/// Value of a request cookie
-fn cookie<'a>(request: &'a Request, name: &str) -> Option<&'a str> {
-    request
-        .headers()
-        .get(header::COOKIE)?
-        .to_str()
-        .ok()?
-        .split(';')
-        .find_map(|pair| pair.trim().strip_prefix(name)?.strip_prefix('='))
+/// Whether the sign-in page has to say that the site goes back to a backup. Nobody can end
+/// their session until that is over, so the browser still has it.
+fn leaves_for_restore(request: &Request) -> bool {
+    let query = request.uri().query().unwrap_or_default();
+    form_urlencoded::parse(query.as_bytes()).any(|(name, value)| name == "reason" && value == "restoring")
 }
 
 /// Return unauthorized response (redirect for pages, 401 for API)
@@ -290,7 +287,7 @@ fn signin_location(config: &AuthConfig, request: &Request) -> String {
     if is_navigation && target != config.dashboard_redirect {
         query.append_pair("next", target);
     }
-    if extract_token(request).is_some() || cookie(request, "refresh_token").is_some() {
+    if extract_token(request).is_some() || cookies::read(request.headers(), cookies::REFRESH_TOKEN).is_some() {
         query.append_pair("reason", "expired");
     }
 
@@ -321,7 +318,7 @@ fn guest_redirect(config: &AuthConfig, path: &str) -> Response {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_frontend_asset, signin_location};
+    use super::{is_frontend_asset, leaves_for_restore, signin_location};
     use crate::config::AuthConfig;
     use axum::{body::Body, extract::Request};
 
@@ -374,6 +371,14 @@ mod tests {
             location("/", &[NAVIGATION, ("cookie", "refresh_token_old=abc")]),
             "/signin"
         );
+    }
+
+    #[test]
+    fn only_a_restore_keeps_a_session_on_the_sign_in_page() {
+        let leaves = |uri: &str| leaves_for_restore(&Request::builder().uri(uri).body(Body::empty()).unwrap());
+        assert!(leaves("/signin?reason=restoring"));
+        assert!(!leaves("/signin?reason=expired&next=%2Fforms"));
+        assert!(!leaves("/signin"));
     }
 
     #[test]

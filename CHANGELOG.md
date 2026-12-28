@@ -9,6 +9,11 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Upgrading
 
+- **Personal data that was deleted before this version may still be in the database file**, although nothing shows it anymore. To clear it once:
+  1. Make a backup. It is a clean copy, without what was deleted.
+  2. See to it that the disk has twice the size of `db.sqlite` free.
+  3. Stop the server, run `sqlite3 db.sqlite 'VACUUM'`, and start it again.
+- **`refresh_token` and `access_token` in the answers of `/api/auth/login`, `/refresh`, `/password`, and `/setup` are left out for the pages of the admin**, which send `Yeollin-Session: cookie`. Scripts of your own get them as before. A page of your own plugin that reads them from `document.cookie` finds nothing there anymore; requests to the API carry the session by themselves.
 - **Register the new `backup` plugin** in the list of plugins to have a backup of the site every night, from the first night after the upgrade. Set `YEOLLIN_BACKUP_DIR` to a folder on another disk, or the backups are lost together with the site. They take up room: about the size of the database for each, and on another disk once that of all files. If you have copied the database with a job of your own, that can go.
 - **Plugins of your own that erase personal data or send something need `after_restore`**, or what was erased comes back when someone restores a backup, and what has been sent goes out once more. See *After a restore* in [Plugin authoring](docs/plugin-authoring.md). A `JobContext` has `disposals` and `backups` now, and a `WidgetContext` has `backups`.
 - **Do not give a new account the username of an administrator whose account was deleted with a version from before 23 December 2026.** Nothing remembers those accounts, so the server lets you, and shows what they have written under the name of the new person.
@@ -39,6 +44,9 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Security
 
+- **No script can read the session of an administrator.** The server puts the tokens into `HttpOnly` cookies, which are `Secure` over HTTPS and end with the browser, instead of the page writing them for seven days. Whoever closes the browser signs in again. Nobody has to because of the upgrade: sessions from before go on, and get the new cookies the next time they are renewed.
+- **No other site can show the admin in a frame.** Its pages come with `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, and `Referrer-Policy: same-origin`.
+- **What is deleted is overwritten in the database file.** SQLite only marked the place as free before, so personal data stayed in the file until something else took it.
 - **The log of the server no longer has what comes after the `?` of an address**, such as a name that someone looked for, or the one-time code that people come back with from another service. It did with `tower_http=debug`. Lines of the log have `path` instead of `uri`.
 - **A password never ends up in the address of the page.** On a slow connection, whoever signed in before the scripts of the page were there sent the username and the password as part of the address, which stays in the history of the browser and in the logs of a proxy. The same went for the setup key and for changing a password. Now the form waits and goes on by itself once the scripts are there. Look for `/signin?username=` and `/account?username=` in the access logs of your proxy, also in old ones that are compressed, and in the log of the server itself if it has `tower_http=debug`, as `apps/example-app` does unless you set `RUST_LOG`. If there are any, have these people change their passwords first and delete the lines afterwards. Their browsers may have the address in the history too.
 - **A changed `JWT_SECRET` no longer locks administrators out.** The sign-in page asks for a recovery code at once if the app was connected with another secret, says why, and leads to where the app is connected again. Before, every code of the app was wrong, and five of them locked the recovery codes as well. `POST /api/auth/login` answers `OTP_DISCONNECTED` for these accounts, and `GET /api/auth/me` has `recoveryCodesLeft`.
