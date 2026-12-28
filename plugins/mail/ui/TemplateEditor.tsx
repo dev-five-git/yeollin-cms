@@ -498,6 +498,9 @@ export function TemplateEditor({
           <RichTextEditor
             key={`${tab}-${version}`}
             ref={editor}
+            describedBy={errors.body
+              ?.map((_, index) => `${BODY}-${index}-error`)
+              .join(' ')}
             invalid={Boolean(errors.body)}
             labelledBy={BODY}
             low

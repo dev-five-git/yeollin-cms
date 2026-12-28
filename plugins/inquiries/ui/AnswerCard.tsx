@@ -177,6 +177,7 @@ export function AnswerCard({
             <RichTextEditor
               key={writing.version}
               ref={editor}
+              describedBy={`${ERROR}-error`}
               invalid={Boolean(error)}
               labelledBy={TITLE}
               low

@@ -153,6 +153,14 @@ export function TrashList() {
     )
   }
 
+  /** On with what takes the place of this row, as its button is gone with it. */
+  const goOn = (id: string) =>
+    focusAt(
+      '[data-restore]',
+      rows.findIndex((row) => row.id === id),
+      '#trash-empty',
+    )
+
   const restore = async (targets: TrashRow[]) => {
     setBusy(true)
     try {
@@ -179,6 +187,7 @@ export function TrashList() {
       showToast(text.restoreFailed, 'error')
     }
     setBusy(false)
+    goOn(targets[0].id)
   }
 
   /** Brings back what an item belongs to, and then the item. */
@@ -197,6 +206,7 @@ export function TrashList() {
       showToast(text.restoreFailed, 'error')
     }
     setBusy(false)
+    goOn(id)
   }
 
   const restoreAs = async ({ id, name }: TakenSlug, slug: string) => {
@@ -208,6 +218,7 @@ export function TrashList() {
       await reload()
       if (answer.restored.length > 0) showToast(restoredNote(kind, name))
       else showToast(text.gone, 'info')
+      goOn(id)
       return 'done'
     } catch {
       showToast(text.restoreFailed, 'error')

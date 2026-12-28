@@ -213,6 +213,7 @@ export function PopupEditor(props: {
             </Text>
             <RichTextEditor
               key={version}
+              describedBy="popup-body-error"
               invalid={Boolean(errors.body)}
               labelledBy="popup-body-label"
               onChange={(next) =>

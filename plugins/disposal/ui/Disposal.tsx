@@ -143,6 +143,7 @@ export function Disposal() {
           </>
         )
       }
+      tab={text.tabs[part]}
       title={text.title}
     >
       {missing.length > 0 && (

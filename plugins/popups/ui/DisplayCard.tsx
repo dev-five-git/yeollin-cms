@@ -155,7 +155,12 @@ export function DisplayCard({ saved }: { saved?: Display }) {
             )}
           </Flex>
         </Flex>
-        <Button disabled={busy} onClick={() => void save()} variant="secondary">
+        <Button
+          aria-busy={busy}
+          disabled={busy}
+          onClick={() => void save()}
+          variant="secondary"
+        >
           {saveWord}
         </Button>
       </Flex>

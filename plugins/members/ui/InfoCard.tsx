@@ -59,7 +59,7 @@ export function InfoCard({
             action: !left && (
               <Button
                 aria-haspopup="dialog"
-                aria-label={text.changeKind.title}
+                aria-label={words.changeKind}
                 onClick={onChangeKind}
                 size="sm"
                 variant="secondary"

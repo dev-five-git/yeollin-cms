@@ -734,7 +734,7 @@ function Settings({
         <Flex>
           <Switch
             checked={draft.enabled}
-            label={text.openSwitch}
+            label={text.open}
             onChange={(enabled) => onChange({ enabled })}
             words={text.openWords}
           />

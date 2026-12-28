@@ -1324,6 +1324,7 @@ export function ContentEditor({
                 {words.label(field)}
               </Text>
               <RichTextEditor
+                describedBy={`content-${field}-error`}
                 disabled={locked}
                 invalid={Boolean(errors[field])}
                 labelledBy={`content-${field}-label`}

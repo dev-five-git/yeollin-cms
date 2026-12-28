@@ -105,6 +105,7 @@ export interface EditorHandle {
  * Figma: 본문 편집기 (230:54118).
  */
 export function RichTextEditor({
+  describedBy,
   disabled = false,
   invalid = false,
   labelledBy,
@@ -116,6 +117,8 @@ export function RichTextEditor({
   tall = false,
   value,
 }: {
+  /** Id of what says why the text is not right. */
+  describedBy?: string
   disabled?: boolean
   invalid?: boolean
   /** Id of the visible label. */
@@ -148,6 +151,8 @@ export function RichTextEditor({
       attributes: {
         'aria-labelledby': labelledBy,
         'aria-multiline': 'true',
+        ...(invalid && { 'aria-invalid': 'true' }),
+        ...(invalid && describedBy && { 'aria-describedby': describedBy }),
         ...(placeholder && { 'data-placeholder': placeholder }),
         role: 'textbox',
       },

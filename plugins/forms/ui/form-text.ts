@@ -125,7 +125,6 @@ const TEXT = {
     },
     open: 'Accept responses',
     openHelp: 'If it is off, the form takes no new responses.',
-    openSwitch: 'Take responses through the public API',
     openWords: {
       off: 'Not taking responses',
       on: 'Take responses through the public API',
@@ -323,7 +322,6 @@ const TEXT = {
     },
     open: '공개 허용',
     openHelp: '끄면 새 응답을 받지 않습니다.',
-    openSwitch: '공개 API로 제출 받기',
     openWords: { off: '제출 받지 않음', on: '공개 API로 제출 받기' },
     option: '선택지',
     optional: '(선택)',

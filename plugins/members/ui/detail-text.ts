@@ -7,6 +7,7 @@ const TEXT = {
   en: {
     ageChecked: (day: string) => `Confirmed on ${day}`,
     change: 'Change',
+    changeKind: 'Change the kind of member',
     columns: {
       age: '14 or older',
       left: 'Left',
@@ -124,6 +125,7 @@ const TEXT = {
   ko: {
     ageChecked: (day: string) => `${day} 확인`,
     change: '변경',
+    changeKind: '회원 유형 변경',
     columns: {
       age: '만 14세 이상',
       left: '탈퇴',
