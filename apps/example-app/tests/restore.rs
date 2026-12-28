@@ -407,7 +407,7 @@ async fn an_administrator_goes_back_to_a_backup() {
     assert_eq!(outlook["missingPlugins"], json!([]));
     let erased: Vec<_> =
         outlook["staysErased"].as_array().unwrap().iter().map(|own| &own["ko"]).collect();
-    assert_eq!(erased, ["탈퇴하거나 파기한 회원", "지운 폼 응답", "지운 1:1 문의"]);
+    assert_eq!(erased, ["탈퇴하거나 파기한 회원", "지운 폼과 폼 응답", "지운 1:1 문의"]);
     assert_eq!(outlook["comesBack"], json!([]));
     let goes_back = outlook["goesBack"][0]["ko"].as_str().unwrap();
     assert!(goes_back.starts_with("회원도 모두 로그아웃되고"), "{goes_back}");

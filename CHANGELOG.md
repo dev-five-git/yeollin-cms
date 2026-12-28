@@ -238,6 +238,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Fixed
 
+- The question before a restore says that forms which were deleted since the backup stay deleted too, not only their responses.
 - **A new server no longer takes its own folder for backups for that of another one.** If two things looked for the folder at the very same moment, such as the nightly job and an open page, there were no backups from then on, until someone ran `backup use-folder`. With a folder of its own the page answered with an error once.
 - On phones the bar at the bottom of the screen no longer covers the end of an open list. A press on the last options saved the page.
 - The settings of the dashboard no longer end in an empty space, of almost a whole screen on phones, and the shortcuts fit into a window of 1280px in English, also beside the scroll bar of Windows.

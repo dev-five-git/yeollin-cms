@@ -38,7 +38,7 @@ const STAYS_ERASED: Record<string, Record<Locale, string>> = {
     en: 'members who left or were erased',
     ko: '탈퇴하거나 파기한 회원',
   },
-  forms: { en: 'deleted form responses', ko: '지운 폼 응답' },
+  forms: { en: 'deleted forms and their responses', ko: '지운 폼과 폼 응답' },
   inquiries: { en: 'deleted inquiries', ko: '지운 1:1 문의' },
 }
 
