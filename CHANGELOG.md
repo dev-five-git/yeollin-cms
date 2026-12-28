@@ -66,6 +66,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Added
 
+- A manual for administrators in Korean, `docs/ko/admin-guide.md`, from the first login to what to do when something goes wrong. The chapters of a plugin are marked, to leave them out for a site without it. Tests compare its buttons with the screens.
 - The public API in Korean, `docs/ko/api.md`: every address that a site calls, with examples that a test compares with the application.
 - How to write a plugin in Korean, `docs/ko/plugin-authoring.md`: from an empty folder to a table, an API, and a screen, and how to use what is there already, such as the activity log, the trash, and mails. A test compares its code with the files.
 - The rules for screens of plugins in Korean, `docs/ko/ui-patterns.md`, with the shared component for each and lines of the code that uses it.
