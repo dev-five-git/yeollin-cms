@@ -49,7 +49,7 @@ The CLI brings the frontend template with it, so it has to be of the same commit
 framework in `Cargo.lock`:
 
 ```bash
-cargo install --locked --git https://github.com/dev-five-git/yeollin-cms --rev <commit> yeollin-cli
+cargo install --locked --git https://github.com/dev-five-git/yeollin-cms --tag v0.1.0 yeollin-cli
 ```
 
 ## Build the same admin again

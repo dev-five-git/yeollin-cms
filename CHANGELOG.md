@@ -13,6 +13,7 @@ The first version. *Upgrading* is for sites that used `main` before it. A new si
 
 ### Upgrading
 
+- **Change `branch = "main"` to `tag = "v0.1.0"`** in every `Cargo.toml` that names the framework, so that only versions get to your site from now on. See *Upgrade* in [Your own repository](docs/your-own-repository.md#upgrade).
 - **Personal data that was deleted before this version may still be in the database file**, although nothing shows it anymore. To clear it once:
   1. Make a backup. It is a clean copy, without what was deleted.
   2. See to it that the disk has twice the size of `db.sqlite` free.
