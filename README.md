@@ -6,10 +6,10 @@ Try the serverless [interactive demo](https://dev-five-git.github.io/yeollin-cms
 
 ## Status
 
-> **Status: v0.1, pre-release. APIs change without notice. Not production ready.**
+> **Status: v0.1.** Until 1.0.0, any version can change how things work. Read *Upgrading* in the
+> [changelog](CHANGELOG.md) before you update.
 >
-> This project is open source and under active development. Treat every public
-> interface, file layout, and CLI flag as unstable.
+> 1.0.0 전에는 버전마다 쓰는 방법이 바뀔 수 있습니다. 올리기 전에 [변경 기록](docs/ko/changelog.md)의 '올릴 때 할 일'을 읽으세요.
 
 ## Prerequisites
 

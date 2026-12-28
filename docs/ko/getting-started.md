@@ -158,16 +158,22 @@ bun run build
 
 1. [변경 기록](changelog.md)의 '올릴 때 할 일'을 읽습니다. 앱의 코드를 바꿔야 하면 자세한 것은 영어
    [Changelog](../../CHANGELOG.md)의 *Upgrading*에 있습니다.
-2. 열린 CMS의 `tag`를 모두 새 버전으로 바꿉니다. 저장소 맨 위의 `Cargo.toml`과 `apps/admin/Cargo.toml`에 있습니다. **하나라도
-   옛 버전으로 남으면 두 버전이 함께 들어가 빌드되지 않습니다.**
-3. 올리고, 화면의 라이브러리도 다시 적습니다.
+2. 열린 CMS의 `tag`를 모두 새 버전으로 바꿉니다. 저장소 맨 위의 `Cargo.toml`과 `apps/admin/Cargo.toml`에 있습니다.
+3. **두 곳을 모두 바꿨는지 확인합니다.** 하나라도 옛 버전으로 남으면 두 버전이 함께 들어가 빌드되지 않습니다. 이 명령에 나오는
+   줄의 `tag`가 모두 새 버전이면 됩니다.
+
+   ```bash
+   grep -n yeollin-cms Cargo.toml apps/admin/Cargo.toml
+   ```
+
+4. 올리고, 화면의 라이브러리도 다시 적습니다.
 
    ```bash
    cargo update -p yeollin-app
    rm apps/admin/yeollin.lock && bun yeollin build --skip-backend
    ```
 
-4. 켜서 화면을 확인하고 `Cargo.toml`, `Cargo.lock`, `yeollin.lock`을 커밋합니다.
+5. 켜서 화면을 확인하고 `Cargo.toml`, `Cargo.lock`, `yeollin.lock`을 커밋합니다.
 
 새 버전으로 켠 DB는 앞의 버전으로 켜지지 않습니다. 고객사 서버를 올리는 순서는 [업데이트](deployment-and-security.md#업데이트)에
 있습니다.
