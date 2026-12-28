@@ -7,9 +7,17 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-29
+
+Install this one instead of 0.1.0.
+
 ### Upgrading
 
-- **If the server was ever cut off right after it went back to a backup, look for `db.sqlite.previous` beside the database.** It has everything from before that, also of people who have been erased since, and 0.1.0 never came back to delete it. If there is no `restore.json` in the storage folder, delete `db.sqlite.previous`, `db.sqlite.next`, and the folder `restore` in the storage folder. If there is one, the server is not done yet and takes care of them.
+- **If the server was ever cut off right after it went back to a backup, or while it got ready for that, look for what is left after the update.** It has everything from before that, also of people who have been erased since, and 0.1.0 never came back to delete it.
+  1. If there is a `restore.json` in the storage folder, wait. The server is not done yet, and takes care of the rest.
+  2. If there is none, delete the folder `restore` in the storage folder, and these files beside the database, as far as they are there: `db.sqlite.previous` and `db.sqlite.next`, and both names with `-wal`, `-shm`, or `-journal` at the end, such as `db.sqlite.previous-wal`.
+
+  **Leave `db.sqlite-wal`, `db.sqlite-shm`, and `db.sqlite-journal` alone.** They belong to the database that the site uses.
 
 ### Added
 

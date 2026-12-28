@@ -13,7 +13,7 @@
     },
     "apps/example-app": {
       "name": "example-app",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "devDependencies": {
         "@devup-ui/react": "^1.1",
         "@types/react": "^19",
@@ -24,7 +24,7 @@
     },
     "packages/app": {
       "name": "@yeollin/app",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@devup-api/fetch": "^0.1.30",
         "@devup-api/react-query": "^0.1.24",
@@ -61,11 +61,11 @@
     },
     "packages/types": {
       "name": "@yeollin/types",
-      "version": "0.1.0",
+      "version": "0.1.1",
     },
     "plugins/audit-log": {
       "name": "@yeollin-plugin/audit-log",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@devup-ui/components": "^1.2.20",
         "@devup-ui/react": "^1.1.2",
@@ -81,7 +81,7 @@
     },
     "plugins/auth": {
       "name": "@yeollin-plugin/auth",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@devup-ui/components": "^1.2.20",
         "@devup-ui/react": "^1.1.2",
@@ -97,7 +97,7 @@
     },
     "plugins/backup": {
       "name": "@yeollin-plugin/backup",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@devup-ui/components": "^1.2.20",
         "@devup-ui/react": "^1.1.2",
@@ -113,7 +113,7 @@
     },
     "plugins/banners": {
       "name": "@yeollin-plugin/banners",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@devup-ui/components": "^1.2.20",
         "@devup-ui/react": "^1.1.2",
@@ -131,7 +131,7 @@
     },
     "plugins/boards": {
       "name": "@yeollin-plugin/boards",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@devup-ui/components": "^1.2.20",
         "@devup-ui/react": "^1.1.2",
@@ -149,7 +149,7 @@
     },
     "plugins/content": {
       "name": "@yeollin-plugin/content",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "devDependencies": {
         "@types/react": "^19",
         "typescript": "^7.1",
@@ -158,7 +158,7 @@
     },
     "plugins/dashboard": {
       "name": "@yeollin-plugin/dashboard",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@devup-ui/react": "^1.1.2",
         "@phosphor-icons/react": "^2.1.10",
@@ -175,7 +175,7 @@
     },
     "plugins/disposal": {
       "name": "@yeollin-plugin/disposal",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@devup-ui/components": "^1.2.20",
         "@devup-ui/react": "^1.1.2",
@@ -191,7 +191,7 @@
     },
     "plugins/example-memo-plugin": {
       "name": "@yeollin-plugin/example-memo-plugin",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@devup-ui/react": "^1.1.2",
         "@phosphor-icons/react": "^2.1.10",
@@ -206,7 +206,7 @@
     },
     "plugins/example-plugin": {
       "name": "@yeollin-plugin/example-plugin",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@devup-ui/react": "^1.1.2",
         "@phosphor-icons/react": "^2.1.10",
@@ -221,7 +221,7 @@
     },
     "plugins/faq": {
       "name": "@yeollin-plugin/faq",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@devup-ui/components": "^1.2.20",
         "@devup-ui/react": "^1.1.2",
@@ -239,7 +239,7 @@
     },
     "plugins/forms": {
       "name": "@yeollin-plugin/forms",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@devup-ui/react": "^1.1.2",
         "@phosphor-icons/react": "^2.1.10",
@@ -256,7 +256,7 @@
     },
     "plugins/inquiries": {
       "name": "@yeollin-plugin/inquiries",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@devup-ui/react": "^1.1.2",
         "@phosphor-icons/react": "^2.1.10",
@@ -273,7 +273,7 @@
     },
     "plugins/mail": {
       "name": "@yeollin-plugin/mail",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@devup-ui/components": "^1.2.20",
         "@devup-ui/react": "^1.1.2",
@@ -291,7 +291,7 @@
     },
     "plugins/media": {
       "name": "@yeollin-plugin/media",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@devup-ui/components": "^1.2.20",
         "@devup-ui/react": "^1.1.2",
@@ -307,7 +307,7 @@
     },
     "plugins/members": {
       "name": "@yeollin-plugin/members",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@devup-ui/components": "^1.2.20",
         "@devup-ui/react": "^1.1.2",
@@ -325,7 +325,7 @@
     },
     "plugins/policies": {
       "name": "@yeollin-plugin/policies",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@devup-ui/components": "^1.2.20",
         "@devup-ui/react": "^1.1.2",
@@ -343,7 +343,7 @@
     },
     "plugins/popups": {
       "name": "@yeollin-plugin/popups",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@devup-ui/components": "^1.2.20",
         "@devup-ui/react": "^1.1.2",
@@ -361,7 +361,7 @@
     },
     "plugins/redirects": {
       "name": "@yeollin-plugin/redirects",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@devup-ui/components": "^1.2.20",
         "@devup-ui/react": "^1.1.2",
@@ -377,7 +377,7 @@
     },
     "plugins/search": {
       "name": "@yeollin-plugin/search",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@devup-ui/react": "^1.1.2",
         "@phosphor-icons/react": "^2.1.10",
@@ -392,7 +392,7 @@
     },
     "plugins/site": {
       "name": "@yeollin-plugin/site",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@devup-ui/react": "^1.1.2",
         "@phosphor-icons/react": "^2.1.10",
@@ -409,7 +409,7 @@
     },
     "plugins/trash": {
       "name": "@yeollin-plugin/trash",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@devup-ui/components": "^1.2.20",
         "@devup-ui/react": "^1.1.2",
@@ -425,7 +425,7 @@
     },
     "plugins/webhooks": {
       "name": "@yeollin-plugin/webhooks",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@devup-ui/components": "^1.2.20",
         "@devup-ui/react": "^1.1.2",
