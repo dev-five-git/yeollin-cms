@@ -209,7 +209,7 @@ export function PublicationCard({
           <Switch
             checked={Boolean(endsOn)}
             disabled={locked}
-            label={text.setEnd}
+            label={text.period}
             onChange={(on) => change({ endsOn: on ? first : '' })}
             words={text.setEndWords}
           />

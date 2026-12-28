@@ -71,6 +71,7 @@ export function PageBody({
   item,
   narrow = false,
   note,
+  tab,
   title,
 }: {
   /** Button at the end of the title row. */
@@ -86,10 +87,12 @@ export function PageBody({
   narrow?: boolean
   /** What people should know before they use the page. */
   note?: string
+  /** Part of the page that is open, for the title of the browser. */
+  tab?: string
   title: string
 }) {
   const locale = useLocale()
-  usePageTitle(title)
+  usePageTitle(tab ? `${tab} - ${title}` : title)
   return (
     <VStack
       gap={['16px', '24px']}

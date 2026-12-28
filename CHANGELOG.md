@@ -7,6 +7,19 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ## [Unreleased]
 
+### Changed
+
+- **A switch is read by the title that people see beside or above it**, whether it is on or off. In lists, the name of the row comes with it. Two switches have such a title now: whether a field of a form has to be filled in, and whether popups move on by themselves. Give the `Switch` of your own plugins the title as its `label`.
+- `PageBody` takes a `tab` for the title of the browser, for pages with several parts.
+
+### Fixed
+
+- The document has the language of the admin, not always English, so screen readers pronounce the title of the tab right.
+- The title of the tab tells the parts of mails, the activity log, and data disposal apart.
+- The keyboard goes on where it was after saving how popups show or the description of an image, and with the next row after restoring something from the trash.
+- Screen readers tell why a formatted text was refused.
+- The table of consents of a member fits next to a scroll bar at 1280px.
+
 ## [0.1.0] - 2026-12-29
 
 The first version. *Upgrading* is for sites that used `main` before it. A new site has nothing to do.

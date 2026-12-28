@@ -30,7 +30,6 @@ const TEXT = {
     again: {
       help: 'While this is on, members who agreed to an earlier version have to agree again when they sign in for the first time after this one is in force. The page of the member keeps both.',
       label: 'Ask again',
-      name: 'Ask members who agreed to this kind again',
       off: 'Do not ask again',
       on: 'Ask members who agreed to this kind again',
     },
@@ -63,7 +62,6 @@ const TEXT = {
     again: {
       help: '켜 두면 이 버전이 시행된 뒤 이전 버전에 동의한 회원은 첫 로그인 때 다시 동의해야 합니다. 동의하면 회원 상세의 동의 내역에 새 버전으로 남습니다.',
       label: '다시 동의 받기',
-      name: '이 종류에 동의한 회원에게 다시 동의 받기',
       off: '다시 동의 받지 않음',
       on: '이 종류에 동의한 회원에게 다시 동의 받기',
     },
@@ -189,7 +187,7 @@ const VersionField: PluginConsent['VersionField'] = ({
       <Switch
         checked={asksAgain}
         disabled={!onChange}
-        label={text.name}
+        label={text.label}
         onChange={(on) => onChange?.(on)}
         words={text}
       />

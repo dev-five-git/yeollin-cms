@@ -250,6 +250,7 @@ function Records() {
           />
         </>
       }
+      tab={text.kinds[kind]}
       title={text.title}
     >
       {/* Closer to the title than what other pages start with. */}

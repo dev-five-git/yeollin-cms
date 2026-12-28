@@ -76,6 +76,7 @@ export function TrashRows({
     <>
       <Button
         aria-label={text.restoreRow(row.title)}
+        data-restore=""
         disabled={busy}
         fullWidth={fullWidth}
         onClick={() => onRestore(row)}

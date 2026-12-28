@@ -6,6 +6,7 @@ import { globalCss, ThemeScript } from '@devup-ui/react'
 import { resetCss } from '@devup-ui/reset-css'
 import type { Metadata } from 'next'
 
+import { DocumentLanguage } from '@/components/layout/DocumentLanguage'
 import { FontPreload } from '@/components/layout/FontPreload'
 import { KeepScale } from '@/components/layout/KeepScale'
 import { TabIcons } from '@/components/layout/TabIcons'
@@ -64,7 +65,7 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="ko" suppressHydrationWarning>
       <head>
         {oneBuild && <script data-one-build="">{oneBuild}</script>}
         <script data-before-scripts="">{beforeScripts}</script>
@@ -73,6 +74,7 @@ export default function RootLayout({
       </head>
       <body>
         <Providers>
+          <DocumentLanguage />
           <TabIcons />
           <KeepScale />
           {children}

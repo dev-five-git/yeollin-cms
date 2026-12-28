@@ -209,6 +209,7 @@ function Fields({
         </Text>
         <RichTextEditor
           key={version}
+          describedBy="question-answer-error"
           invalid={Boolean(errors.answer)}
           labelledBy="question-answer-label"
           onChange={(answer) => write({ answer })}

@@ -91,6 +91,7 @@ export function MediaDetail({
   }).format(new Date(item.createdAt))
 
   const save = async () => {
+    if (busy) return
     setBusy(true)
     try {
       const saved = await describeMedia(item.id, (alt ?? item.altText).trim())
@@ -216,7 +217,12 @@ export function MediaDetail({
                 value={alt ?? item.altText}
               />
             </Box>
-            <Button disabled={busy} type="submit" variant="secondary">
+            <Button
+              aria-busy={busy}
+              disabled={busy}
+              type="submit"
+              variant="secondary"
+            >
               {text.save}
             </Button>
           </Flex>

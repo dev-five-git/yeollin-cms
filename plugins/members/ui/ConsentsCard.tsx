@@ -56,11 +56,11 @@ export function ConsentsCard({
           columns={[
             { title: columns.document },
             { title: columns.decision, width: '100px' },
-            { title: columns.time, width: '180px' },
-            { title: columns.version, width: '120px' },
+            { title: columns.time, width: '156px' },
+            { title: columns.version, width: '96px' },
           ]}
           label={text.title}
-          minW="520px"
+          minW="460px"
           rows={consents.map(({ decidedAt, decision, names, version }) => {
             const badge = (
               <Badge tone={decision === 'agreed' ? 'success' : 'neutral'}>

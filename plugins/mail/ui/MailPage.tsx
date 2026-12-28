@@ -49,6 +49,7 @@ export function MailPage({
         </Button>
       }
       item={onBack && { onBack }}
+      tab={path === HISTORY_PATH ? text.history : text.templates}
       title={text.title}
     >
       <Tab

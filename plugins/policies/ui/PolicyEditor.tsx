@@ -493,6 +493,7 @@ function Body({
       ) : (
         <RichTextEditor
           key={version}
+          describedBy="policy-body-error"
           invalid={Boolean(errors.body)}
           labelledBy="policy-body-label"
           onChange={(body) => write({ body })}
