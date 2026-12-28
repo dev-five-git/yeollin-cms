@@ -39,7 +39,9 @@ plugin from that same commit. If it is not there, nothing changes, and you upgra
 2. Change `tag` to the new version in every `Cargo.toml` that names the framework: the one of the
    workspace, and that of the application with its plugins. **If one keeps the old version, Cargo builds
    the framework twice and the types do not match.**
-3. Run `cargo update -p yeollin-app`, delete `apps/admin/yeollin.lock`, and build.
+3. Install the command of the new version, as below. `bun yeollin` in service-template does this on its
+   own.
+4. Run `cargo update -p yeollin-app`, delete `apps/admin/yeollin.lock`, and build.
 
 `cargo update` alone does not upgrade the framework. It only takes later versions of other crates.
 
