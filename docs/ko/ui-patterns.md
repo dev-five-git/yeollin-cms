@@ -5,7 +5,7 @@
 - 시안: [열린 CMS Figma](https://www.figma.com/design/xWudKBzW2M667QekN3bSii/?node-id=10-23342)의 `03_Patterns`(공통 규칙)와 `30_Screens`(화면별 시안과 명세)
 - 컴포넌트: `packages/app/src/components`. 플러그인에서는 `@/components/...`로 가져옵니다.
 - `[10:23696]` 같은 번호는 Figma 노드이고, 누르면 그 시안이 열립니다. 번호가 없는 규칙은 시안에 그림이 없는 문구, 접근성, 코드 사용 규칙입니다.
-- 함께 볼 문서: [플러그인 만들기](../plugin-authoring.md)
+- 함께 볼 문서: [플러그인 만들기](plugin-authoring.md)
 - 코드 예는 저장소의 실제 파일에서 옮긴 것이고, 첫 줄이 그 파일입니다. `// …`는 줄인 곳입니다. 처음부터 끝까지 보려면 예제 플러그인
   `plugins/example-memo-plugin`(목록, 등록, 삭제)과 `plugins/example-plugin`(설정)을 여세요.
 

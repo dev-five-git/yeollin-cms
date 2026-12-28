@@ -6,7 +6,7 @@ use sea_orm::{
 };
 use serde::{Deserialize, Serialize};
 use vespera::Schema;
-use yeollin_plugin::{CurrentUser, Event, EventBus, PluginError, PluginResult};
+use yeollin_plugin::{Authorize, CurrentUser, Event, EventBus, PluginError, PluginResult};
 
 use crate::models::memo;
 
@@ -144,7 +144,9 @@ fn written(field: &'static str, text: String) -> PluginResult<String> {
 #[vespera::route(get, tags = ["memo"])]
 pub async fn list_memos(
     Extension(db): Extension<DatabaseConnection>,
+    Extension(current): Extension<CurrentUser>,
 ) -> Result<Json<ListMemosResponse>, PluginError> {
+    current.require_staff()?;
     let memos = memo::Entity::find()
         .order_by(memo::Column::CreatedAt, Order::Desc)
         .all(&db)
@@ -160,8 +162,10 @@ pub async fn list_memos(
 #[vespera::route(get, path = "/{id}", tags = ["memo"])]
 pub async fn get_memo(
     Extension(db): Extension<DatabaseConnection>,
+    Extension(current): Extension<CurrentUser>,
     Path(id): Path<i32>,
 ) -> Result<Json<MemoResponse>, PluginError> {
+    current.require_staff()?;
     Ok(Json(MemoResponse::from(find_memo(&db, id).await?)))
 }
 
@@ -172,6 +176,7 @@ pub async fn create_memo(
     Extension(current): Extension<CurrentUser>,
     Json(req): Json<CreateMemoRequest>,
 ) -> Result<Json<MemoResponse>, PluginError> {
+    current.require_staff()?;
     let mut transaction = events.begin().await?;
     // Only the answer may have been lost the last time.
     transaction.expect_new("memo", &current.sub).await?;
@@ -206,6 +211,7 @@ pub async fn update_memo(
     Path(id): Path<i32>,
     Json(req): Json<UpdateMemoRequest>,
 ) -> Result<Json<MemoResponse>, PluginError> {
+    current.require_staff()?;
     let mut transaction = events.begin().await?;
     let mut memo: memo::ActiveModel = find_memo(transaction.connection(), id).await?.into();
 
@@ -236,6 +242,7 @@ pub async fn delete_memo(
     Extension(current): Extension<CurrentUser>,
     Path(id): Path<i32>,
 ) -> Result<Json<DeleteMemoResponse>, PluginError> {
+    current.require_staff()?;
     let mut transaction = events.begin().await?;
     let outcome = memo::Entity::delete_by_id(id)
         .exec(transaction.connection())
