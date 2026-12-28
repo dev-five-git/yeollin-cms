@@ -17,6 +17,7 @@ import type { EntryText } from '@/components/entry/entry-text'
 import { ListMessage } from '@/components/list/ListMessage'
 import { OrderButtons } from '@/components/list/OrderButtons'
 import { cell, head, oneLine } from '@/components/list/table'
+import { wholeCell } from '@/lib/press-row'
 
 const LOADING_ROWS = [0, 1, 2]
 
@@ -210,7 +211,7 @@ export function ArrangedList<Row extends ArrangedRow>({
                   >
                     {row.count.column}
                   </Box>
-                  <Box {...cell} as="td">
+                  <Box {...cell} as="td" className={wholeCell}>
                     {menu(row, 'row', index)}
                   </Box>
                 </Box>

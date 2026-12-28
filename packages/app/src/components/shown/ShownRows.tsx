@@ -21,6 +21,7 @@ import { OrderButtons } from '@/components/list/OrderButtons'
 import { cell, head, oneLine } from '@/components/list/table'
 import { columnWidth, LIST_WIDTH, marksWidth } from '@/lib/column-width'
 import { useLocale } from '@/lib/locale'
+import { pressRowLink, wholeCell } from '@/lib/press-row'
 import { pressTitle } from '@/lib/press-title'
 
 import { canShowAgain, SHOWING_TONES, type ShownItem } from './shown'
@@ -237,8 +238,19 @@ export function ShownRows<Item extends ShownItem>({
                 </Box>
               ))}
             {rows?.map((item, index) => (
-              <Box key={item.id} as="tr" h={height}>
-                <Box {...cell} as="td">
+              <Box
+                key={item.id}
+                _hover={{ bg: '$rowHover' }}
+                as="tr"
+                cursor="pointer"
+                h={height}
+                onClick={pressRowLink}
+                styleVars={{
+                  iconHover: 'light-dark(var(--gray200), var(--gray300))',
+                }}
+                transition="background-color 160ms"
+              >
+                <Box {...cell} as="td" data-own>
                   <OrderButtons
                     count={total}
                     index={first + index}
@@ -280,7 +292,7 @@ export function ShownRows<Item extends ShownItem>({
                 <Box {...cell} as="td">
                   <Flex>{state(item)}</Flex>
                 </Box>
-                <Box {...cell} as="td">
+                <Box {...cell} as="td" className={wholeCell}>
                   {menu(item, 'row', index)}
                 </Box>
               </Box>

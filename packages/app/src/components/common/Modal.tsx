@@ -428,6 +428,7 @@ export function ModalGuard({
 export function ModalForm({
   changed,
   children,
+  leaveText,
   onSubmit,
   pageAsks,
 }: {
@@ -437,6 +438,8 @@ export function ModalForm({
    */
   changed: boolean
   children: ReactNode
+  /** Where something else than edits of the page would be lost. */
+  leaveText?: LeaveText
   onSubmit: (event: FormEvent) => void
   /** The page around it asks before going back already. */
   pageAsks?: boolean
@@ -451,7 +454,7 @@ export function ModalForm({
       onSubmit={onSubmit}
     >
       {children}
-      <ModalGuard changed={changed} pageAsks={pageAsks} />
+      <ModalGuard changed={changed} pageAsks={pageAsks} text={leaveText} />
     </VStack>
   )
 }

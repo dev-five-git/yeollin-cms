@@ -9,7 +9,7 @@ import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/ssr/MagnifyingGl
 import { WifiSlashIcon } from '@phosphor-icons/react/dist/ssr/WifiSlash'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import type { MouseEvent, ReactNode } from 'react'
+import type { ReactNode } from 'react'
 
 import { TintedGround } from '@/components/common/Badge'
 import { Button } from '@/components/common/Button'
@@ -17,6 +17,7 @@ import { LabeledCheckbox } from '@/components/common/LabeledCheckbox'
 import { Skeleton } from '@/components/common/Skeleton'
 import type { ListQuery } from '@/lib/content'
 import { useLocale } from '@/lib/locale'
+import { pressRow, wholeCell } from '@/lib/press-row'
 import { pressTitle } from '@/lib/press-title'
 
 import { listText } from './list-text'
@@ -418,21 +419,20 @@ export function EntryTable<T extends { id: string }>({
                 {rows.map((entry) => (
                   <Box
                     key={entry.id}
-                    _hover={{ bg: has(entry.id) ? '$primaryBg' : '$gray100' }}
+                    _hover={{ bg: has(entry.id) ? '$primaryBg' : '$rowHover' }}
                     as="tr"
                     bg={has(entry.id) ? '$primaryBg' : 'transparent'}
                     cursor="pointer"
                     h="var(--row)"
-                    onClick={(event: MouseEvent<HTMLElement>) => {
-                      const control = (event.target as Element).closest(
-                        'a,button,label,input',
-                      )
-                      if (!control) router.push(addressOf(entry.id))
+                    onClick={pressRow(() => router.push(addressOf(entry.id)))}
+                    styleVars={{
+                      iconHover: 'light-dark(var(--gray200), var(--gray300))',
+                      row: rowHeight,
                     }}
-                    styleVars={{ row: rowHeight }}
+                    transition="background-color 160ms"
                   >
                     {selection && (
-                      <Box {...cell} as="td" pr="0">
+                      <Box {...cell} as="td" className={wholeCell} pr="0">
                         {select(entry)}
                       </Box>
                     )}
@@ -444,7 +444,7 @@ export function EntryTable<T extends { id: string }>({
                       </Box>
                     ))}
                     {rowAction && (
-                      <Box {...cell} as="td" px="12px">
+                      <Box {...cell} as="td" className={wholeCell} px="12px">
                         {rowAction.of(entry)}
                       </Box>
                     )}

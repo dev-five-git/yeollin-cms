@@ -42,6 +42,7 @@ export function AltDialog({
     <Modal onClose={onClose} title={text.editAlt}>
       <ModalForm
         changed={alt !== initial}
+        leaveText={text.discard}
         onSubmit={(event) => {
           event.preventDefault()
           event.stopPropagation()

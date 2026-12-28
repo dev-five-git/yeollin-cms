@@ -20,6 +20,7 @@ import { nativeName } from '@/lib/content-edit'
 import { useVisit } from '@/lib/leave'
 import { useLocale } from '@/lib/locale'
 import { nameOf } from '@/lib/names'
+import { pressRowLink, wholeCell } from '@/lib/press-row'
 import { pressTitle } from '@/lib/press-title'
 
 import {
@@ -230,7 +231,18 @@ export function PolicyRows({
                   </Box>
                 ))}
               {kinds?.map((kind) => (
-                <Box key={kind.id} as="tr" h="56px">
+                <Box
+                  key={kind.id}
+                  _hover={{ bg: '$rowHover' }}
+                  as="tr"
+                  cursor="pointer"
+                  h="56px"
+                  onClick={pressRowLink}
+                  styleVars={{
+                    iconHover: 'light-dark(var(--gray200), var(--gray300))',
+                  }}
+                  transition="background-color 160ms"
+                >
                   <Box {...ROOMY} as="th" scope="row">
                     {link(kind)}
                   </Box>
@@ -259,7 +271,7 @@ export function PolicyRows({
                       begin(kind)
                     )}
                   </Box>
-                  <Box {...ROOMY} as="td" px="14px">
+                  <Box {...ROOMY} as="td" className={wholeCell} px="14px">
                     {menu(kind, 'row')}
                   </Box>
                 </Box>

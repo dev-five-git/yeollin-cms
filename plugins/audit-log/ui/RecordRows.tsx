@@ -10,6 +10,7 @@ import { usePlugins } from '@/components/layout/build-context'
 import { momentAt } from '@/lib/days'
 import { useLocale } from '@/lib/locale'
 import type { People } from '@/lib/plugin-parts'
+import { marksText } from '@/lib/press-row'
 
 import { activityText } from './activity-text'
 import type { AuditAction, AuditRecord, RecordKind } from './api'
@@ -179,15 +180,17 @@ export function RecordRows({
             {rows?.map(({ badge, cells, name, record, time, who }) => (
               <Box
                 key={record.id}
-                _hover={{ bg: '$gray100' }}
+                _hover={{ bg: '$rowHover' }}
                 as="tr"
                 cursor="pointer"
                 h="58px"
                 onClick={({ currentTarget }: MouseEvent<HTMLElement>) => {
+                  if (marksText(currentTarget)) return
                   // The focus comes back to it when the record closes.
                   currentTarget.querySelector('button')?.focus()
                   onOpen(record)
                 }}
+                transition="background-color 160ms"
               >
                 <Box {...cell} as="td">
                   <Box

@@ -4,13 +4,13 @@ import { Box, Button as Plain, Flex, Text, VStack } from '@devup-ui/react'
 import { DotsThreeVerticalIcon } from '@phosphor-icons/react/dist/ssr/DotsThreeVertical'
 import { PencilSimpleIcon } from '@phosphor-icons/react/dist/ssr/PencilSimple'
 import { TrashIcon } from '@phosphor-icons/react/dist/ssr/Trash'
-import type { MouseEvent } from 'react'
 
 import { ActionMenu } from '@/components/common/ActionMenu'
 import { Badge, TintedGround } from '@/components/common/Badge'
 import { IconButton } from '@/components/common/IconButton'
 import { Skeleton } from '@/components/common/Skeleton'
 import { Switch } from '@/components/common/Switch'
+import { pressRow, wholeCell } from '@/lib/press-row'
 import { pressTitle } from '@/lib/press-title'
 
 import type { Webhook } from './api'
@@ -189,22 +189,17 @@ export function WebhookRows({
               <Box
                 key={webhook.id}
                 _hover={{
-                  bg: webhook.id === selected ? '$primaryBg' : '$gray100',
+                  bg: webhook.id === selected ? '$primaryBg' : '$rowHover',
                 }}
                 as="tr"
                 bg={webhook.id === selected ? '$primaryBg' : 'transparent'}
                 cursor="pointer"
                 h="65px"
-                onClick={(event: MouseEvent<HTMLElement>) => {
-                  const target = event.target as Element
-                  // The menu is not inside the row on the page.
-                  if (
-                    event.currentTarget.contains(target) &&
-                    !target.closest('button,input,label,[role]')
-                  ) {
-                    onSelect(webhook)
-                  }
+                onClick={pressRow(() => onSelect(webhook))}
+                styleVars={{
+                  iconHover: 'light-dark(var(--gray200), var(--gray300))',
                 }}
+                transition="background-color 160ms"
               >
                 <Box {...cell} as="td">
                   <VStack gap="2px">
@@ -228,10 +223,10 @@ export function WebhookRows({
                     <Flex>{latest(webhook)}</Flex>
                   </TintedGround>
                 </Box>
-                <Box {...cell} as="td">
+                <Box {...cell} as="td" className={wholeCell}>
                   {use(webhook)}
                 </Box>
-                <Box {...cell} as="td">
+                <Box {...cell} as="td" className={wholeCell}>
                   {menu(webhook, 'row')}
                 </Box>
               </Box>

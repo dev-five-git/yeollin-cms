@@ -12,7 +12,7 @@ import { WifiSlashIcon } from '@phosphor-icons/react/dist/ssr/WifiSlash'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { type MouseEvent, useState } from 'react'
+import { useState } from 'react'
 
 import { ActionMenu } from '@/components/common/ActionMenu'
 import { Badge } from '@/components/common/Badge'
@@ -24,6 +24,7 @@ import { listText } from '@/components/list/list-text'
 import { ListMessage } from '@/components/list/ListMessage'
 import { ListTools } from '@/components/list/ListTools'
 import { useLocale } from '@/lib/locale'
+import { pressRow } from '@/lib/press-row'
 import { pressTitle } from '@/lib/press-title'
 import { showToast } from '@/lib/toast'
 
@@ -312,20 +313,15 @@ export function FormList({
                   {forms.map((form) => (
                     <Box
                       key={form.id}
-                      _hover={{ bg: '$gray100' }}
+                      _hover={{ bg: '$rowHover' }}
                       as="tr"
                       cursor="pointer"
                       h="64px"
-                      onClick={(event: MouseEvent<HTMLElement>) => {
-                        const target = event.target as Element
-                        // The menu is not inside the row on the page.
-                        if (
-                          event.currentTarget.contains(target) &&
-                          !target.closest('a,button,[role=menu]')
-                        ) {
-                          router.push(addressOf(form.id))
-                        }
+                      onClick={pressRow(() => router.push(addressOf(form.id)))}
+                      styleVars={{
+                        iconHover: 'light-dark(var(--gray200), var(--gray300))',
                       }}
+                      transition="background-color 160ms"
                     >
                       <Box {...cell} as="td">
                         <VStack gap="2px">
@@ -377,7 +373,7 @@ export function FormList({
                           </IconButton>
                         </Flex>
                       </Box>
-                      <Box {...cell} as="td">
+                      <Box {...cell} as="td" data-own>
                         <Flex
                           alignItems="center"
                           gap="4px"

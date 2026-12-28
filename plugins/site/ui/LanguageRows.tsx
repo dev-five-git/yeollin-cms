@@ -9,6 +9,7 @@ import { IconButton } from '@/components/common/IconButton'
 import { RadioButton } from '@/components/common/RadioButton'
 import { Switch } from '@/components/common/Switch'
 import { nativeName } from '@/lib/content-edit'
+import { wholeCell } from '@/lib/press-row'
 
 import type { LanguageDraft, SiteLanguage } from './language-draft'
 import type { LanguagesText } from './languages-text'
@@ -99,12 +100,12 @@ export function LanguageRows(props: LanguageRowsProps) {
                     )}
                   </Flex>
                 </Box>
-                <Box {...cell} as="td">
+                <Box {...cell} as="td" className={wholeCell}>
                   <Flex>
                     <DefaultRadio {...props} language={language} place="row" />
                   </Flex>
                 </Box>
-                <Box {...cell} as="td">
+                <Box {...cell} as="td" className={wholeCell}>
                   <PublicSwitch {...props} language={language} />
                 </Box>
                 <Box {...cell} as="td">
