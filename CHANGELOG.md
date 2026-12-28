@@ -208,7 +208,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Changed
 
-- **Lists with more than ten options have a field to search them**, such as the time zones. It also finds one by its other name, as `Seoul` in Korean, and Korean words by their first letters.
+- **Lists with more than ten options have a field to search them**, such as the time zones. It also finds one by its other name, as `Seoul` in Korean, or its country, and Korean words by their first letters.
 - **A press anywhere on a row of a table opens what the row is about**, and the row lights up under the mouse: now also in the lists of policies, boards, questions, banners, and popups. A cell with a checkbox, a switch, or a menu does what that does, wherever it is pressed. Marking a text to copy it opens nothing. `pressRow`, `pressRowLink`, and `wholeCell` of `@/lib/press-row` do the same in plugins of your own.
 - **Every dialog that people write in asks before going back or closing the tab throws it away**, such as those for redirects, webhooks, kinds of members, and reasons. So do a temporary password and the recovery codes, which are only shown once. Cancel, X, and Esc still close at once. `ModalForm` needs `changed` now: dialogs of your own plugins say whether something in them would be lost, or `false` where people only choose or confirm.
 - **A press outside a dialog closes it**, and asks first if something in it would be lost. It stays open while something is on its way, and where closing is an answer of its own, such as the warning before the sign-out: `stays` of a `Modal`. Pressing the words next to a switch turns it on and off as well.
@@ -238,6 +238,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Fixed
 
+- The question before a restore says that forms which were deleted since the backup stay deleted too, not only their responses.
 - **A new server no longer takes its own folder for backups for that of another one.** If two things looked for the folder at the very same moment, such as the nightly job and an open page, there were no backups from then on, until someone ran `backup use-folder`. With a folder of its own the page answered with an error once.
 - On phones the bar at the bottom of the screen no longer covers the end of an open list. A press on the last options saved the page.
 - The settings of the dashboard no longer end in an empty space, of almost a whole screen on phones, and the shortcuts fit into a window of 1280px in English, also beside the scroll bar of Windows.

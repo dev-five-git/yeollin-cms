@@ -28,7 +28,7 @@ yeollin_plugin::yeollin_plugin! {
     disposals: [keeping::kind()],
     jobs: [PluginJob::new("erase-responses", keeping::PAUSE, keeping::run)],
     after_restore: keeping::erase_again,
-    stays_erased: RestoreNote::new(20, "deleted form responses", "지운 폼 응답"),
+    stays_erased: RestoreNote::new(20, "deleted forms and their responses", "지운 폼과 폼 응답"),
     accounts: [
         AccountPlace::column(definition::Column::CreatedBy),
         AccountPlace::json(definition::Column::Edits, &["editedBy"]),

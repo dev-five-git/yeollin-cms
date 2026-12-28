@@ -759,7 +759,7 @@ pub(crate) async fn erase_again(
 ```rust
 // plugins/forms/src/lib.rs
     after_restore: keeping::erase_again,
-    stays_erased: RestoreNote::new(20, "deleted form responses", "지운 폼 응답"),
+    stays_erased: RestoreNote::new(20, "deleted forms and their responses", "지운 폼과 폼 응답"),
 ```
 
 - 지울 때 `Erasure::remember`로 ID를 남기면, 복원한 뒤 `after_restore`가 그 목록을 받습니다. 두 번 돌 수도 있으니 이미 없는 것은
