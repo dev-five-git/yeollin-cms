@@ -111,6 +111,7 @@ CI additionally builds the release binary with
 - [플러그인 만들기 (Korean)](docs/ko/plugin-authoring.md)
 - [배포와 운영 (Korean)](docs/ko/deployment-and-security.md)
 - [운영자 매뉴얼 (Korean)](docs/ko/admin-guide.md)
+- [보안·개인정보·접근성 기준 대응표 (Korean)](docs/ko/standards.md)
 - [변경 기록 (Korean)](docs/ko/changelog.md)
 - [Architecture overview](docs/architecture.md)
 - [Plugin authoring](docs/plugin-authoring.md)

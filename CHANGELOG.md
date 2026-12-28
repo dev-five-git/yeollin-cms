@@ -7,6 +7,10 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ## [Unreleased]
 
+### Added
+
+- How this CMS meets the Korean rules for personal data, security weaknesses, and accessibility (KWCAG 2.2), one by one and with what is still missing, in Korean: `docs/ko/standards.md`.
+
 ### Changed
 
 - **A switch is read by the title that people see beside or above it**, whether it is on or off. In lists, the name of the row comes with it. Two switches have such a title now: whether a field of a form has to be filled in, and whether popups move on by themselves. Give the `Switch` of your own plugins the title as its `label`.
