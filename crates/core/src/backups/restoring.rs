@@ -243,7 +243,14 @@ impl SiteBackups {
         match self.keep(&restore, seal).await {
             Ok(backup) => {
                 let id = backup.id.clone();
-                self.backups.note(|record| record.previous_is(PreviousState::Backup(id))).await?;
+                // The server may stop while it deletes, and would say that there is no backup yet.
+                let noted = self
+                    .backups
+                    .note(|record| record.previous_is(PreviousState::Backup(id)))
+                    .await;
+                let own = self.clone();
+                in_background(move || own.clear()).await?;
+                noted?;
                 Ok(Some(backup))
             }
             Err(error) if self.can_read_previous().await => Err(error),
@@ -344,10 +351,7 @@ impl SiteBackups {
             probe: seal.seal(PROBE_PLACE, PROBE)?,
         };
         let made = self.bring_previous(&own).await;
-        let backup = self.backups.or_nothing(&own, made).await?;
-        let own = self.clone();
-        in_background(move || own.clear()).await?;
-        Ok(backup)
+        self.backups.or_nothing(&own, made).await
     }
 
     async fn bring_previous(&self, own: &Unnamed) -> Result<Backup, BackupError> {
@@ -892,6 +896,25 @@ mod tests {
         own.plan(&site.backup, None, Some(&seal)).await.unwrap();
         own.begin().await.unwrap();
         assert_eq!(site.has().await, old());
+    }
+
+    /// Deleting takes a while with many files, and the server may stop in the middle.
+    #[tokio::test]
+    async fn what_was_there_before_is_a_backup_before_it_is_deleted() {
+        let site = Site::new().await;
+        let own = &site.restoring;
+        let restore = own.plan(&site.backup, None, None).await.unwrap();
+        own.begin().await.unwrap();
+        own.settle(restore).await.unwrap();
+        own.backups.note(|record| record.has_restored("x", vec![])).await.unwrap();
+        fs::create_dir(own.beside(NEXT)).unwrap();
+
+        own.keep_previous(&Seal::new(KEY)).await.expect_err("a folder is in the way");
+        let all = own.backups.list().await.unwrap();
+        let kept = all.iter().find(|own| own.kind == BackupKind::BeforeRestore).unwrap();
+        let record = own.backups.record().await.unwrap();
+        assert_eq!(record.aftermaths[0].previous, PreviousState::Backup(kept.id.clone()));
+        assert!(!own.has_waiting().await.unwrap(), "or there would be another one every minute");
     }
 
     #[tokio::test]

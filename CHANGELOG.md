@@ -23,6 +23,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 - The keyboard goes on where it was after saving how popups show or the description of an image, and with the next row after restoring something from the trash.
 - Screen readers tell why a formatted text was refused.
 - The table of consents of a member fits next to a scroll bar at 1280px.
+- What a site had before a restore counts as a backup as soon as it is one. The backup screen no longer says that it still waits while the server deletes the originals, or for up to 30 days if the server stopped in the middle of that.
 
 ## [0.1.0] - 2026-12-29
 

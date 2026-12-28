@@ -249,7 +249,7 @@ async fn what_was_erased_since_the_backup_stays_gone() {
     for _ in 0..80 {
         let all = site.restoring().backups.list().await.unwrap();
         kept = all.into_iter().find(|own| own.kind == BackupKind::BeforeRestore);
-        if kept.is_some() {
+        if kept.is_some() && !site.restoring().has_waiting().await.unwrap() {
             break;
         }
         tokio::time::sleep(Duration::from_millis(125)).await;
@@ -663,10 +663,12 @@ async fn a_command_goes_back_even_if_nobody_can_write_to_the_folder() {
     site.stop().await;
     site.disk = Some(disk.path().join("another"));
     site.start().await;
-    let kept = site.until(&token, |own| own["backups"][0].is_object()).await;
+    // The server notes that there is a backup once it is there, a moment later.
+    let is_over = |own: &Value| own["backups"][0].is_object() && own["aftermaths"] == json!([]);
+    let kept = site.until(&token, is_over).await;
     allow(0o700);
     assert_eq!(kept["backups"][0]["kind"], "beforeRestore");
-    assert_eq!((&kept["folder"]["state"], &kept["aftermaths"]), (&json!("ready"), &json!([])));
+    assert_eq!(kept["folder"]["state"], "ready");
 }
 
 /// Someone has lost the old key, and gets the site back all the same.
@@ -847,7 +849,9 @@ async fn records_go_on_after_a_restore() {
     // An administrator did it, but nobody knows who.
     let left = site.done("GET", "/api/members/accounts/b", &token, Value::Null).await;
     assert_eq!((&left["left"]["by"], &left["left"]["byAdmin"]), (&Value::Null, &json!(true)));
-    let all = site.until(&token, |own| own["backups"].as_array().unwrap().len() == 2).await;
+    let is_done =
+        |own: &Value| own["backups"].as_array().unwrap().len() == 2 && own["work"].is_null();
+    let all = site.until(&token, is_done).await;
     assert_eq!(all["aftermaths"], json!([]));
 
     // Someone has chosen the wrong one, and everything is as it was.
@@ -976,7 +980,8 @@ async fn the_server_tries_again_by_itself() {
     let mut told = Value::Null;
     for _ in 0..100 {
         told = site.done("GET", "/api/backup", &token, Value::Null).await;
-        if told["aftermaths"][0]["state"] == "kept" {
+        // The server deletes the originals once it has noted the backup.
+        if told["aftermaths"][0]["state"] == "kept" && !site.has_previous() {
             break;
         }
         tokio::time::sleep(Duration::from_secs(1)).await;
