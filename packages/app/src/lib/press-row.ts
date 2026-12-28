@@ -46,12 +46,12 @@ export const wholeCell = css({
         pos: 'absolute',
       },
     // These have a place of their own, so they reach far beyond the cell, which cuts them off.
-    // It would do so with an open menu.
+    // It would do so with an open menu. A `clipPath` would leave the table room to scroll there.
     '& [role=switch]::before, & label::after': {
       content: '""',
       inset: '-200px',
       pos: 'absolute',
     },
-    '&:has([role=switch], label)': { clipPath: 'inset(0)' },
+    '&:has([role=switch], label)': { overflow: 'clip' },
   },
 })
