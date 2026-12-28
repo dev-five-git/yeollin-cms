@@ -13,7 +13,7 @@ const ko = {
     atOnce: '한 번에',
     /** Where nothing stands next to it. */
     atOnceLabel: '한 번에 보이는 개수',
-    advances: { off: '직접 넘김', on: '자동 넘김' },
+    advances: { off: '사용 안 함', on: '사용' },
     autoAdvance: '자동 넘김',
     count: (count: number) => `${count}개`,
     countUnit: '개',
@@ -77,7 +77,7 @@ const en: typeof ko = {
   display: {
     atOnce: 'At once',
     atOnceLabel: 'Popups at once',
-    advances: { off: 'Manual', on: 'Autoplay' },
+    advances: { off: 'Off', on: 'On' },
     autoAdvance: 'Autoplay',
     count: String,
     countUnit: '',

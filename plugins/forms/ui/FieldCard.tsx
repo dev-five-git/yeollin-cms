@@ -287,14 +287,20 @@ function FieldSettings({
           value={details ?? ''}
         />
       )}
-      <Flex>
-        <Switch
-          checked={required}
-          label={text.requiredSwitch}
-          onChange={(next) => change({ required: next })}
-          words={text.requiredWords}
-        />
-      </Flex>
+      {/* Figma: 10:14834, off 237:56996. */}
+      <VStack gap="8px">
+        <Text color="$title" typography="body600">
+          {text.requiredTitle}
+        </Text>
+        <Flex>
+          <Switch
+            checked={required}
+            label={text.requiredTitle}
+            onChange={(next) => change({ required: next })}
+            words={text.requiredWords}
+          />
+        </Flex>
+      </VStack>
     </>
   )
 }

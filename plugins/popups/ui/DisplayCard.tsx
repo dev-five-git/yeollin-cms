@@ -46,7 +46,7 @@ function Frame({ children, help }: { children: ReactNode; help: string }) {
 
 /**
  * How the site shows all popups. Administrators change it, and the others see it, as it
- * matters for the order of the popups. Figma: 10:31842, 263:95006.
+ * matters for the order of the popups. Figma: 10:31842, 19:51921, 124:178776, 263:95006.
  */
 export function DisplayCard({ saved }: { saved?: Display }) {
   const { display: text, save: saveWord } = popupsText(useLocale())
@@ -129,6 +129,9 @@ export function DisplayCard({ saved }: { saved?: Display }) {
             minH={['48px', '40px']}
             w={['100%', 'auto']}
           >
+            <Text color="$text" typography="body" whiteSpace="nowrap">
+              {text.autoAdvance}
+            </Text>
             <Switch
               checked={autoAdvance}
               label={text.autoAdvance}
