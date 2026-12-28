@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 
 import { LeaveDialog, type LeaveText } from '@/components/common/LeaveDialog'
-import { GUARD, LEAVING } from '@/lib/leave'
+import { GUARD, isMovingOn, LEAVING } from '@/lib/leave'
 import { SIGNING_OUT } from '@/lib/session'
 
 /** Asks before a link, a button, or a closed tab throws edits away. Figma: MD-02. */
@@ -77,7 +77,7 @@ export function LeaveGuard({ text }: { text?: LeaveText }) {
     // going back would arrive at it and not ask.
     if (!window.history.state?.[GUARD]) stay()
     const onBack = (event: PopStateEvent) => {
-      if (window.location.href !== address) return
+      if (isMovingOn() || window.location.href !== address) return
       // Back from something that was opened on this page.
       if (event.state?.[GUARD]) return
       // The router would load the page again and drop what was typed.

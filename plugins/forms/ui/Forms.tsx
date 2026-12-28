@@ -3,6 +3,7 @@
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { Suspense, useEffect } from 'react'
 
+import { useMoveOn } from '@/lib/leave'
 import { dismissError } from '@/lib/toast'
 
 import { FormEditor } from './FormEditor'
@@ -20,6 +21,7 @@ export function Forms() {
 /** The list, or the form named by `edit`. The list keeps its search. */
 function Screen() {
   const router = useRouter()
+  const moveOn = useMoveOn()
   const pathname = usePathname()
   const params = useSearchParams()
   const edit = params.get('edit')
@@ -46,7 +48,7 @@ function Screen() {
       key={edit}
       id={edit === 'new' ? '' : edit}
       listAddress={address('edit', '')}
-      onClose={() => router.push(address('edit', ''))}
+      onClose={() => moveOn(address('edit', ''))}
     />
   )
 }

@@ -1,8 +1,9 @@
 'use client'
 
-import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { usePathname, useSearchParams } from 'next/navigation'
 import { Suspense, useEffect } from 'react'
 
+import { useMoveOn } from '@/lib/leave'
 import { dismissError } from '@/lib/toast'
 
 import { ContentEditor } from './ContentEditor'
@@ -39,7 +40,7 @@ function Collection({
   labelKo,
   schema,
 }: ContentCollectionCrudProps) {
-  const router = useRouter()
+  const moveOn = useMoveOn()
   const pathname = usePathname()
   const params = useSearchParams()
   const edit = params.get('edit')
@@ -76,8 +77,8 @@ function Collection({
       labelKo={labelKo}
       language={params.get('lang')}
       listAddress={address(null)}
-      onClose={() => router.push(address(null))}
-      onCreated={(id) => router.replace(address(id))}
+      onClose={() => moveOn(address(null))}
+      onCreated={(id) => moveOn(address(id))}
       schema={schema}
     />
   )

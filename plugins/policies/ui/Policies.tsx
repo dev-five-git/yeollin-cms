@@ -18,6 +18,7 @@ import { ListMessage } from '@/components/list/ListMessage'
 import { ListPages } from '@/components/list/ListPages'
 import { ContentRequestError, forgetLists } from '@/lib/content'
 import { beside, focusFirst } from '@/lib/focus'
+import { useMoveOn } from '@/lib/leave'
 import { useLocale } from '@/lib/locale'
 import { changedFields, useMakeOnce } from '@/lib/make-once'
 import { changedNames, nameOf, type Names } from '@/lib/names'
@@ -50,7 +51,7 @@ export function Policies() {
 }
 
 function Screen() {
-  const router = useRouter()
+  const moveOn = useMoveOn()
   const params = useSearchParams()
   const edit = params.get('edit')
   // The list and the editor are two screens at one path.
@@ -64,7 +65,7 @@ function Screen() {
       id={edit === 'new' ? null : edit}
       kindId={kind}
       language={params.get('lang')}
-      onClose={() => router.push(POLICIES_PATH)}
+      onClose={() => moveOn(POLICIES_PATH)}
     />
   )
 }

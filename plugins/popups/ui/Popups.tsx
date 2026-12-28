@@ -2,12 +2,13 @@
 
 import { ChatCircleTextIcon } from '@phosphor-icons/react/dist/ssr/ChatCircleText'
 import { useQuery } from '@tanstack/react-query'
-import { useRouter, useSearchParams } from 'next/navigation'
+import { useSearchParams } from 'next/navigation'
 import { Suspense, useEffect } from 'react'
 
 import { SHOWINGS } from '@/components/shown/shown'
 import { ShownList } from '@/components/shown/ShownList'
 import { ImagePicker } from '@/lib/images'
+import { useMoveOn } from '@/lib/leave'
 import { useListQuery } from '@/lib/list-query'
 import { useLocale } from '@/lib/locale'
 import { dismissError } from '@/lib/toast'
@@ -28,7 +29,7 @@ export function Popups() {
 }
 
 function Screen() {
-  const router = useRouter()
+  const moveOn = useMoveOn()
   const params = useSearchParams()
   const edit = params.get('edit')
   const editing = edit !== null
@@ -46,7 +47,7 @@ function Screen() {
       id={edit === 'new' ? null : edit}
       language={params.get('lang')}
       listAddress={list}
-      onClose={() => router.push(list)}
+      onClose={() => moveOn(list)}
     />
   )
 }

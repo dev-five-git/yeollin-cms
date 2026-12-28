@@ -236,6 +236,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Fixed
 
+- **Going back after saving or deleting leads to the list**, not to the editor once more. It was empty after something new, as if nothing had been saved, and said that the page does not exist after something deleted. The same goes for a member who left and a deleted inquiry.
 - The hint of an empty editor no longer lies on top of a text whose only paragraph has a line break in it.
 - **Sites on another address may send the token of a member from a browser** also once browsers follow the standard, which does not let `*` stand for `Authorization`. Chrome and Safari still allow it for now.
 - **Lists show every column in a window of 1280px.** The last ones of posts, members, banners, popups, and pages were cut off until someone scrolled sideways. Columns with room to spare get narrower below 1440px.
