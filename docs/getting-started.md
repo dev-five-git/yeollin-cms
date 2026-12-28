@@ -10,8 +10,8 @@ See also: [Architecture overview](architecture.md),
 [Deployment and security](deployment-and-security.md),
 and the [README](../README.md).
 
-> Yeollin CMS is v0.1 and pre-release. Paths, flags, and public interfaces change
-> without notice.
+> Yeollin CMS is at v0.1. Until 1.0.0, any version can change how things work. Read *Upgrading*
+> in the [changelog](../CHANGELOG.md) before you update.
 
 ## Prerequisites
 

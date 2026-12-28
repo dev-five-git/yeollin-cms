@@ -10,9 +10,8 @@ See also: [Getting started](getting-started.md),
 [Architecture overview](architecture.md),
 and the [README](../README.md).
 
-> Yeollin CMS is v0.1 and pre-release. Read the
-> [Known limitations](#known-limitations) section before deciding where to run
-> it.
+> Yeollin CMS is at v0.1. Until 1.0.0, any version can change how things work. Read the
+> [Known limitations](#known-limitations) before deciding where to run it.
 
 ## What you deploy
 
@@ -568,12 +567,11 @@ files first.
 
 ## Known limitations
 
-Yeollin CMS is v0.1 and pre-release. The following are known gaps, not oversights
-in this document.
+The following are known gaps, not oversights in this document.
 
-- **Pre-release.** Every public interface, file layout, CLI flag, and API field
-  is unstable and changes without notice. There is no upgrade path guarantee
-  between versions.
+- **Before 1.0.0, any version can change** public interfaces, the layout of files, CLI flags,
+  and API fields. *Upgrading* in the [changelog](../CHANGELOG.md) says what to do.
+- **No independent security audit.** Nobody from outside has examined it yet.
 - **Login throttling is per-process and in-memory.** `/api/auth/login` allows 5
   failed attempts per username and source address, then answers
   `429 TOO_MANY_ATTEMPTS` until 5 minutes after the last one. Both numbers can be

@@ -7,12 +7,20 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-29
+
+The first version. *Upgrading* is for sites that used `main` before it. A new site has nothing to do.
+
 ### Upgrading
 
+- **Change `branch = "main"` to `tag = "v0.1.0"`** in every `Cargo.toml` that names the framework, so that only versions get to your site from now on. See *Upgrade* in [Your own repository](docs/your-own-repository.md#upgrade).
 - **Personal data that was deleted before this version may still be in the database file**, although nothing shows it anymore. To clear it once:
   1. Make a backup. It is a clean copy, without what was deleted.
   2. See to it that the disk has twice the size of `db.sqlite` free.
   3. Stop the server, run `sqlite3 db.sqlite 'VACUUM'`, and start it again.
+
+  A server without `sqlite3` goes back to the backup from step 1 right after it was made, under *Backup and restore* or with `backup restore <ID>`. That does the same, but everyone signs in again, and what came in after the backup is lost.
+- **After the update, reload every page of the admin that is still open.** One that stays open goes to the dashboard on its own when another tab has the new version, and what was not saved there is lost.
 - **`refresh_token` and `access_token` in the answers of `/api/auth/login`, `/refresh`, `/password`, and `/setup` are left out for the pages of the admin**, which send `Yeollin-Session: cookie`. Scripts of your own get them as before. A page of your own plugin that reads them from `document.cookie` finds nothing there anymore; requests to the API carry the session by themselves.
 - **Register the new `backup` plugin** in the list of plugins to have a backup of the site every night, from the first night after the upgrade. Set `YEOLLIN_BACKUP_DIR` to a folder on another disk, or the backups are lost together with the site. They take up room: about the size of the database for each, and on another disk once that of all files. If you have copied the database with a job of your own, that can go.
 - **Plugins of your own that erase personal data or send something need `after_restore`**, or what was erased comes back when someone restores a backup, and what has been sent goes out once more. See *After a restore* in [Plugin authoring](docs/plugin-authoring.md). A `JobContext` has `disposals` and `backups` now, and a `WidgetContext` has `backups`.
@@ -245,6 +253,11 @@ The project is pre-1.0, so breaking changes can appear in any release.
 - Changing or resetting a password ends every session for that account. A refresh token minted before the change stops working, which is what makes a password change useful for containing a compromise.
 - Access tokens stop working as soon as their session ends, and role changes apply to open sessions at once. Tokens issued before this release carry no session, so everyone signs in again after the upgrade.
 - `POST /api/auth/password` now answers with a new token pair, so the device that changed the password stays signed in, and refuses with `429` for five minutes after five wrong current passwords.
+- The frontend template migrated from Next.js to vinext.
+- Updated `argon2` to 0.6.
+- `SuperadminConfig` and `AuthConfig::superadmin` were removed. Applications register the `auth` plugin instead.
+- Metadata export replaced `YEOLLIN_EXPORT_MENUS` / `YEOLLIN_EXPORT_PLUGINS` with a single `YEOLLIN_EXPORT` envelope on stdout. Application logs must go to stderr.
+- `YeollinAppBuilder::with_database_url` connects lazily so metadata exports no longer create a database.
 
 ### Fixed
 
@@ -325,11 +338,3 @@ The project is pre-1.0, so breaking changes can appear in any release.
 - Plugin `dependencies` from `package.json` are merged into the generated frontend. Previously only the host application's were, so a plugin's JavaScript dependency was never installed and its pages resolved against whatever the workspace happened to hoist. Conflicting requirements now fail the build instead of resolving silently; `devDependencies` stay local to each crate.
 - `api_base` on `yeollin_plugin!` for plugins whose URL namespace should differ from their name. It must not contain `api`, which is always prepended.
 - `route-manifest.json` generated at prebuild alongside `menus.json` and `plugins.json`.
-
-### Changed
-
-- The frontend template migrated from Next.js to vinext.
-- Updated `argon2` to 0.6.
-- `SuperadminConfig` and `AuthConfig::superadmin` were removed. Applications register the `auth` plugin instead.
-- Metadata export replaced `YEOLLIN_EXPORT_MENUS` / `YEOLLIN_EXPORT_PLUGINS` with a single `YEOLLIN_EXPORT` envelope on stdout. Application logs must go to stderr.
-- `YeollinAppBuilder::with_database_url` connects lazily so metadata exports no longer create a database.

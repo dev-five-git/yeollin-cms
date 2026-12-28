@@ -2,10 +2,9 @@
 
 ## Project status
 
-Yeollin CMS is pre-release software at v0.1. It has not been through a security
-audit, and its interfaces change without notice. **It is not yet suitable for
-handling production data.** Use it for development, evaluation, and
-experimentation only, with data you can afford to lose or disclose.
+Yeollin CMS is at v0.1 and has not been through an independent security audit.
+Before you store personal data, go through the
+[checklist](docs/deployment-and-security.md#deployment-checklist) in the deployment guide.
 
 Credentials live in the `auth` plugin. It creates the first administrator
 from `YEOLLIN_ADMIN_USERNAME` and `YEOLLIN_ADMIN_PASSWORD` only while the users
@@ -16,13 +15,8 @@ variables so no plaintext password remains in the environment.
 
 ## Supported versions
 
-Only the `main` branch is supported. Fixes land on `main`; there are no
-maintained release branches and no backports.
-
-| Branch | Supported |
-|--------|-----------|
-| `main` | Yes |
-| Anything else | No |
+Only the latest release is supported. Fixes come in a new version; there are no
+backports.
 
 ## Reporting a vulnerability
 
@@ -36,8 +30,8 @@ repository, under the Security tab, using "Report a vulnerability".
 Please include:
 
 - What the issue is and which component is affected.
-- The commit or branch you observed it on.
+- The version or commit you observed it on.
 - Steps to reproduce, ideally minimal.
 - What an attacker could achieve with it.
 
-Keep the details in the advisory until a fix is on `main`.
+Keep the details in the advisory until a version with the fix is out.

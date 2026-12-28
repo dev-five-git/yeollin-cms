@@ -6,10 +6,10 @@ Try the serverless [interactive demo](https://dev-five-git.github.io/yeollin-cms
 
 ## Status
 
-> **Status: v0.1, pre-release. APIs change without notice. Not production ready.**
+> **Status: v0.1.** Until 1.0.0, any version can change how things work. Read *Upgrading* in the
+> [changelog](CHANGELOG.md) before you update.
 >
-> This project is open source and under active development. Treat every public
-> interface, file layout, and CLI flag as unstable.
+> 1.0.0 전에는 버전마다 쓰는 방법이 바뀔 수 있습니다. 올리기 전에 [변경 기록](docs/ko/changelog.md)의 '올릴 때 할 일'을 읽으세요.
 
 ## Prerequisites
 
@@ -25,7 +25,7 @@ Try the serverless [interactive demo](https://dev-five-git.github.io/yeollin-cms
 |------|----------|
 | `crates/` | The Rust workspace crates: `core` (shared types), `auth` (JWT, Argon2, middleware), `plugin` (`PluginMetadata`, `FrontendAssets`), `plugin-macros` (`yeollin_plugin!`, `yeollin_app!`), `app` (`YeollinAppBuilder` runtime), `cli` (`init`, `prebuild`, `dev`, `build`). |
 | `packages/` | The Node workspace. `packages/app` is the vinext frontend template that gets extracted into `.yeollin/app/` at prebuild time. It is a template, not the running app. |
-| `plugins/` | Plugin crates. `auth` owns accounts and sessions; `audit-log` reads explicitly marked outbox events; `forms` owns validated public forms and a private submission inbox; `redirects` owns exact permanent legacy URL redirects; `media` owns runtime image uploads; `content` demonstrates compile-time typed draft/publish collections; `search` finds content in every language of the site; `dashboard` arranges the widgets of the other plugins on the first page; `site` owns the site name, content language, and time zone; `trash` shows deleted pages and files and restores them; `disposal` shows when personal data is erased and lets administrators choose for how long it stays; `backup` copies the database and the files every night and goes back to such a copy; `webhooks` delivers signed events with retry and dead-letter history; `example-plugin` is a minimal library plugin; `example-memo-plugin` demonstrates database CRUD, typed settings, and audited events. |
+| `plugins/` | Plugin crates. `auth` owns accounts and sessions; `audit-log` reads explicitly marked outbox events; `forms` owns validated public forms and a private submission inbox; `redirects` owns exact permanent legacy URL redirects; `media` owns runtime image uploads; `content` demonstrates compile-time typed draft/publish collections; `boards` makes boards such as notices, with approval if a board asks for it; `faq` has frequent questions by category; `banners` shows images with links by position and period; `popups` shows notices by period; `policies` keeps every version of the terms and policies; `members` lets people join and sign in to your site; `inquiries` takes questions of visitors and answers them by mail; `mail` connects a mail server and keeps what was sent; `search` finds content in every language of the site; `dashboard` arranges the widgets of the other plugins on the first page; `site` owns the site name, content language, and time zone; `trash` shows deleted pages and files and restores them; `disposal` shows when personal data is erased and lets administrators choose for how long it stays; `backup` copies the database and the files every night and goes back to such a copy; `webhooks` delivers signed events with retry and dead-letter history; `example-plugin` is a minimal library plugin; `example-memo-plugin` demonstrates database CRUD, typed settings, and audited events. |
 | `apps/` | Standalone application crates. `apps/example-app` wires the example plugins together with `yeollin_app!` and is the entry point used for local development. |
 
 `.yeollin/` is generated during prebuild and is gitignored. Never edit it by hand.

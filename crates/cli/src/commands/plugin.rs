@@ -301,7 +301,7 @@ async fn lock(root: &Path, before: Option<&[u8]>) -> Result<()> {
     let said = said.trim();
     match commit {
         Some(commit) if said.contains("no matching package named") => anyhow::bail!(
-            "Yeollin CMS does not have it at {}, which this application uses. Check the name, or upgrade first: read `Upgrading` in its CHANGELOG.md, and run `cargo update`\n{said}",
+            "Yeollin CMS does not have it at {}, which this application uses. Check the name, or upgrade first: read `Upgrading` in its CHANGELOG.md, change its `tag` in every Cargo.toml, and run `cargo update -p yeollin-app`\n{said}",
             &commit[..7]
         ),
         _ => anyhow::bail!("Cargo says:\n{said}"),
@@ -509,7 +509,7 @@ mod tests {
         assert!(refused.unwrap_err().to_string().contains("yeollin init nowhere"));
     }
 
-    /// Only `cargo update` upgrades the framework.
+    /// Adding a plugin does not upgrade the framework.
     #[tokio::test]
     async fn a_plugin_comes_from_the_commit_that_is_there() {
         let root = tempfile::tempdir().unwrap();
@@ -615,6 +615,7 @@ mod tests {
 
     #[rstest]
     #[case::from_git("source = \"git+https://example.com/cms?branch=main#0123456789\"", Some("0123456789"))]
+    #[case::of_a_version("source = \"git+https://example.com/cms?tag=v0.1.0#0123456789\"", Some("0123456789"))]
     #[case::beside_it("dependencies = []", None)]
     #[case::of_the_next("[[package]]\nname = \"z\"\nsource = \"git+https://example.com/z#0123456789\"", None)]
     #[case::cut_off("source = \"git+https://example.com/cms#0123\"", None)]

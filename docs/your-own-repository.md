@@ -23,17 +23,27 @@ plugins/<name>/         # your features
 ```toml
 # Cargo.toml
 [workspace.dependencies]
-yeollin-app = { git = "https://github.com/dev-five-git/yeollin-cms", branch = "main" }
-yeollin-plugin = { git = "https://github.com/dev-five-git/yeollin-cms", branch = "main" }
+yeollin-app = { git = "https://github.com/dev-five-git/yeollin-cms", tag = "v0.1.0" }
+yeollin-plugin = { git = "https://github.com/dev-five-git/yeollin-cms", tag = "v0.1.0" }
 vespera = "0.11"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 ```
 
-Commit `Cargo.lock`. It holds the exact commit of the framework, which only changes when you
-run `cargo update`. `yeollin plugin add` takes a plugin from that same commit. If it is not there,
-nothing changes, and you upgrade first. Every entry has to name the same branch,
-or Cargo builds the framework twice and the types do not match.
+Commit `Cargo.lock`. It holds the exact commit of the framework, and `yeollin plugin add` takes a
+plugin from that same commit. If it is not there, nothing changes, and you upgrade first.
+
+## Upgrade
+
+1. Read *Upgrading* in the [changelog](../CHANGELOG.md) for everything after your version.
+2. Change `tag` to the new version in every `Cargo.toml` that names the framework: the one of the
+   workspace, and that of the application with its plugins. **If one keeps the old version, Cargo builds
+   the framework twice and the types do not match.**
+3. Install the command of the new version, as below. `bun yeollin` in service-template does this on its
+   own.
+4. Run `cargo update -p yeollin-app`, delete `apps/admin/yeollin.lock`, and build.
+
+`cargo update` alone does not upgrade the framework. It only takes later versions of other crates.
 
 ## The command
 
@@ -41,7 +51,7 @@ The CLI brings the frontend template with it, so it has to be of the same commit
 framework in `Cargo.lock`:
 
 ```bash
-cargo install --locked --git https://github.com/dev-five-git/yeollin-cms --rev <commit> yeollin-cli
+cargo install --locked --git https://github.com/dev-five-git/yeollin-cms --tag v0.1.0 yeollin-cli
 ```
 
 ## Build the same admin again
