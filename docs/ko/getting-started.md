@@ -136,7 +136,7 @@ bun yeollin plugin add orders    # 관리자 화면에 붙입니다
 ```
 
 `bun dev`를 다시 켜면 메뉴에 나타납니다. 화면(`ui/`, `app/`)은 저장하면 바로 바뀌고, Rust나 `route.meta.json`을 고쳤을 때는 다시
-켭니다. 자세한 방법은 [Plugin authoring](../plugin-authoring.md)(영어)에 있습니다.
+켭니다. 자세한 방법은 [플러그인 만들기](plugin-authoring.md)에 있습니다.
 
 ## 실행 파일 만들기
 

@@ -3,7 +3,7 @@
 A plugin is one Rust crate. It bundles its Axum/Vespera API routes, its vinext
 frontend pages under `app/`, and optionally sea-orm models with vespertide JSON
 migrations. Registering the crate in an application is all it takes to get both
-halves.
+halves. What a plugin has stored stays in the database when it is taken out again.
 
 This guide walks through `plugins/example-memo-plugin`, the reference full-stack
 plugin, end to end.
@@ -145,6 +145,8 @@ collected automatically.
 | `public_api_routes` | no | string-literal list | Exact, fixed suffixes below this plugin's API namespace that the site calls. They do not require authentication, and are the public API in the catalog and in the list of plugins. |
 | `open_routes` | no | string-literal list | The same for what is not for the site, such as where another service sends people back to. No list of the public API has them. |
 | `runtime_storage` | no | bool literal | Require the host to configure a writable `RuntimeStorage` extension. |
+| `always_in_menu` | no | bool literal | Administrators cannot hide the plugin from the menu. |
+| `redirect_resolver` | no | function | Look up where a retired address leads now. For the `redirects` plugin, or one that takes its place. |
 | `request_body_limit` | no | byte-count expression | Raise Axum's outer body ceiling; the handler must still enforce its tighter semantic limit. |
 
 Anything else is a compile error: the macro rejects unknown fields.
@@ -1069,6 +1071,7 @@ pub async fn answer(Extension(mailer): Extension<Mailer>, /* … */) -> /* … *
         values: vec![("answer", MailText::Formatted(answer))],
         until: None,
         person: Some(ticket.author_id),
+        about: None,
     };
     mailer.send(transaction.connection(), mail).await?;
     transaction.commit().await?;
@@ -1259,6 +1262,7 @@ let item = Discarded {
     storage: None,
     size_bytes: 0,
     data: serde_json::to_value(&order)?,
+    parent: None,
 };
 trash.discard(transaction.connection(), &current.sub, item).await?;
 ```
@@ -1495,12 +1499,13 @@ pub struct MemoResponse {
 #[vespera::route(get, tags = ["memo"])]
 pub async fn list_memos(
     Extension(db): Extension<DatabaseConnection>,
-) -> Result<Json<ListMemosResponse>, (StatusCode, Json<ErrorResponse>)> {
+    Extension(current): Extension<CurrentUser>,
+) -> Result<Json<ListMemosResponse>, PluginError> {
+    current.require_staff()?;
     let memos = memo::Entity::find()
         .order_by(memo::Column::CreatedAt, Order::Desc)
         .all(&db)
-        .await
-        .map_err(/* ... */)?;
+        .await?;
     // ...
 }
 ```
@@ -1830,6 +1835,20 @@ a `comment`, a `created_at`, and a list of `actions`:
   "version": 1
 }
 ```
+
+The command of [vespertide](https://github.com/dev-five-git/vespertide) writes all of it from the
+models, in the directory of the plugin:
+
+```bash
+cargo install vespertide-cli       # once
+vespertide init                    # vespertide.json. Set its prefix, such as "memp_"
+vespertide new memos               # models/memos.vespertide.json, to fill in the columns
+vespertide revision -m "Initial"   # migrations/0001_initial.vespertide.json
+vespertide export                  # src/models/memos.rs
+```
+
+A table also needs a name that no other plugin has, whatever the prefix. Otherwise the application does
+not build: `Duplicate OpenAPI schema name 'NotesSchema'`.
 
 Migrations are committed to the repository. `vespertide_migration!` applies them
 during plugin initialisation, so a fresh SQLite file gets its schema on first

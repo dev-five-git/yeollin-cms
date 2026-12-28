@@ -49,6 +49,7 @@ dashboard = { path = "../../plugins/dashboard" }
 chrono = { workspace = true }
 data-encoding = { workspace = true }
 reqwest = { workspace = true, features = ["json", "multipart"] }
+rstest = { workspace = true }
 tempfile = { workspace = true }
 axum = { workspace = true }
 hmac = { workspace = true }

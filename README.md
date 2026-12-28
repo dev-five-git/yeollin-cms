@@ -108,6 +108,7 @@ CI additionally builds the release binary with
 - [플러그인 목록과 안내 (Korean)](docs/ko/plugins.md)
 - [공개 API (Korean)](docs/ko/api.md)
 - [화면 패턴·컴포넌트 (Korean)](docs/ko/ui-patterns.md)
+- [플러그인 만들기 (Korean)](docs/ko/plugin-authoring.md)
 - [배포와 운영 (Korean)](docs/ko/deployment-and-security.md)
 - [변경 기록 (Korean)](docs/ko/changelog.md)
 - [Architecture overview](docs/architecture.md)

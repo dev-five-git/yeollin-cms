@@ -2,12 +2,15 @@
 
 use std::{path::Path, process::Command};
 
+use rstest::rstest;
 use serde_json::Value;
 use yeollin::{ExportEnvelope, MenuItem, PluginInfo, EXPORT_ENV_VAR};
 
 const GUIDE: &str = "../../docs/ko/plugins.md";
 const API: &str = "../../docs/ko/api.md";
 const SCREENS: &str = "../../docs/ko/ui-patterns.md";
+const PLUGINS: &str = "../../docs/ko/plugin-authoring.md";
+const MACROS: &str = "../../crates/plugin-macros/src/lib.rs";
 
 fn exported() -> ExportEnvelope {
     let output = Command::new(env!("CARGO_BIN_EXE_example-app"))
@@ -60,15 +63,17 @@ fn the_guide_tells_what_the_plugins_do() {
     assert!(missing.is_empty(), "{GUIDE} lacks:\n{}", missing.join("\n"));
 }
 
-/// Every piece of code in the guide to the screens is from a file, which its first line names.
-/// Take over the lines of that file if this fails.
-#[test]
-fn the_guide_to_the_screens_shows_what_the_code_does() {
-    let guide = std::fs::read_to_string(SCREENS).expect("the guide is there");
-    let blocks = guide.split("\n```").skip(1).step_by(2).filter_map(|part| part.split_once('\n'));
+/// Every piece of code in these guides is from a file, which its first line names. Take over the
+/// lines of that file if this fails.
+#[rstest]
+#[case::screens(SCREENS)]
+#[case::plugins(PLUGINS)]
+fn a_guide_shows_what_the_code_does(#[case] path: &str) {
+    let guide = std::fs::read_to_string(path).expect("the guide is there");
     let mut wrong = vec![];
     let mut checked = 0;
-    for (_, code) in blocks.filter(|(language, _)| language.starts_with("ts")) {
+    let is_code = |language: &str| ["ts", "tsx", "rust", "jsonc"].contains(&language);
+    for (_, code) in blocks(&guide).into_iter().filter(|(language, _)| is_code(language)) {
         let (name, code) = code.split_once('\n').expect("the first line names the file");
         let name = name.trim_start_matches("// ");
         let file = std::fs::read_to_string(Path::new("../..").join(name)).unwrap_or_default();
@@ -84,7 +89,24 @@ fn the_guide_to_the_screens_shows_what_the_code_does() {
         checked += 1;
     }
     assert!(checked > 15, "only {checked} pieces");
-    assert!(wrong.is_empty(), "{SCREENS} shows what is not there:\n{}", wrong.join("\n"));
+    assert!(wrong.is_empty(), "{path} shows what is not there:\n{}", wrong.join("\n"));
+}
+
+/// Whoever writes a plugin finds everything that `yeollin_plugin!` takes in the guide.
+#[test]
+fn the_guide_to_plugins_has_every_field() {
+    let guide = std::fs::read_to_string(PLUGINS).expect("the guide is there");
+    let macros = std::fs::read_to_string(MACROS).expect("the macros are there");
+    let (_, input) = macros.split_once("impl Parse for PluginDef").expect("it reads the fields");
+    let (input, _) = input.split_once("unknown field").expect("it refuses others");
+    let fields: Vec<_> = input
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix('"')?.strip_suffix("\" => {"))
+        .collect();
+    assert!(fields.len() > 40, "only {fields:?}");
+    let missing: Vec<_> =
+        fields.into_iter().filter(|field| !guide.contains(&format!("`{field}`"))).collect();
+    assert!(missing.is_empty(), "{PLUGINS} lacks {missing:?}");
 }
 
 #[test]
