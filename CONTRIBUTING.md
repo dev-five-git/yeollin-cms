@@ -92,3 +92,19 @@ build a compatibility shim for them. What you do need to do is record them:
 add an entry to the `## [Unreleased]` section of [CHANGELOG.md](CHANGELOG.md)
 under the appropriate subsection, describing what changed and what a consumer
 has to do differently.
+
+## Release a version
+
+Customers only get versions, never a commit of `main`.
+
+1. Open a PR that
+   - gives `[Unreleased]` in [CHANGELOG.md](CHANGELOG.md) the number and the date, and starts an empty one
+     above it,
+   - tells administrators the same in [docs/ko/changelog.md](docs/ko/changelog.md), with *올릴 때 할 일* first,
+   - has the new number in every `Cargo.toml` and `package.json`, and in the `tag` of
+     [Your own repository](docs/your-own-repository.md).
+2. Once it is merged and CI has passed on `main`, tag that commit as `v0.1.0`, with the number of the
+   version, and make a GitHub release of the tag.
+3. Change the `tag` in [service-template](https://github.com/dev-five-git/service-template) as well.
+
+A tag never moves. What is wrong with a version is fixed in the next one.
