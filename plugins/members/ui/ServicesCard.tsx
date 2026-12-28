@@ -7,6 +7,7 @@ import { Button } from '@/components/common/Button'
 import { Card } from '@/components/common/Card'
 import { Switch } from '@/components/common/Switch'
 import { cell, head, oneLine } from '@/components/list/table'
+import { wholeCell } from '@/lib/press-row'
 
 import type { Service } from './api'
 import type { MembersText } from './members-text'
@@ -132,7 +133,7 @@ export function ServicesCard({
                 >
                   {names[own.service]}
                 </Box>
-                <Box {...cell} as="td">
+                <Box {...cell} as="td" className={wholeCell}>
                   {toggle(own)}
                 </Box>
                 <Box {...cell} as="td">

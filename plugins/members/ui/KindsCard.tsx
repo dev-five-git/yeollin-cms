@@ -18,6 +18,7 @@ import { OffButton } from '@/components/common/OffButton'
 import { RadioButton } from '@/components/common/RadioButton'
 import { OrderButtons } from '@/components/list/OrderButtons'
 import { cell, head, oneLine } from '@/components/list/table'
+import { wholeCell } from '@/lib/press-row'
 
 import { KindEditor } from './KindEditor'
 import { type KindDraft, type KindEdits, kindsAfter } from './kinds-draft'
@@ -190,7 +191,7 @@ export function KindsCard({
                       {kind.name}
                     </Text>
                   </Box>
-                  <Box {...cell} as="td">
+                  <Box {...cell} as="td" className={wholeCell}>
                     <Flex>{radio(kind, 'row')}</Flex>
                   </Box>
                   <Box {...cell} as="td" color="$text" typography="body">

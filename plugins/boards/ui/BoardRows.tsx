@@ -17,6 +17,7 @@ import { Skeleton } from '@/components/common/Skeleton'
 import { Switch } from '@/components/common/Switch'
 import { OrderButtons } from '@/components/list/OrderButtons'
 import { cell, head, oneLine } from '@/components/list/table'
+import { pressRowLink, wholeCell } from '@/lib/press-row'
 import { pressTitle } from '@/lib/press-title'
 
 import type { Board } from './api'
@@ -221,8 +222,19 @@ export function BoardRows({
                 </Box>
               ))}
             {rows?.map((board, index) => (
-              <Box key={board.id} as="tr" h="64px">
-                <Box {...cell} as="td">
+              <Box
+                key={board.id}
+                _hover={{ bg: '$rowHover' }}
+                as="tr"
+                cursor="pointer"
+                h="64px"
+                onClick={pressRowLink}
+                styleVars={{
+                  iconHover: 'light-dark(var(--gray200), var(--gray300))',
+                }}
+                transition="background-color 160ms"
+              >
+                <Box {...cell} as="td" data-own>
                   <OrderButtons
                     count={rows.length}
                     index={index}
@@ -239,7 +251,7 @@ export function BoardRows({
                     </Text>
                   </VStack>
                 </Box>
-                <Box {...cell} as="td">
+                <Box {...cell} as="td" className={wholeCell}>
                   {inMenu(board)}
                 </Box>
                 <Box
@@ -271,7 +283,7 @@ export function BoardRows({
                 <Box {...cell} as="td">
                   <Flex>{visibility(board)}</Flex>
                 </Box>
-                <Box {...cell} as="td">
+                <Box {...cell} as="td" className={wholeCell}>
                   {menu(board, 'row', index)}
                 </Box>
               </Box>

@@ -10,7 +10,7 @@ import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/ssr/MagnifyingGl
 import { WifiSlashIcon } from '@phosphor-icons/react/dist/ssr/WifiSlash'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { Suspense, useEffect, useRef, useState } from 'react'
+import { type MouseEvent, Suspense, useEffect, useRef, useState } from 'react'
 
 import { ActionSheet } from '@/components/common/ActionSheet'
 import { Button } from '@/components/common/Button'
@@ -28,6 +28,7 @@ import type { ExportReason } from '@/lib/export-reason'
 import { PAGE_SIZES } from '@/lib/list-query'
 import { useLocale } from '@/lib/locale'
 import { OVERVIEW_KEY } from '@/lib/overview'
+import { marksText } from '@/lib/press-row'
 import { siteQuery } from '@/lib/site'
 import { showToast } from '@/lib/toast'
 
@@ -474,12 +475,17 @@ function Responses() {
                         return (
                           <Box
                             key={row.id}
-                            _hover={{ bg: open ? '$primaryBg' : '$gray100' }}
+                            _hover={{ bg: open ? '$primaryBg' : '$rowHover' }}
                             as="tr"
                             bg={open ? '$primaryBg' : 'transparent'}
                             cursor="pointer"
                             h="56px"
-                            onClick={() => press(row.id)}
+                            onClick={({
+                              currentTarget,
+                            }: MouseEvent<HTMLElement>) => {
+                              if (!marksText(currentTarget)) press(row.id)
+                            }}
+                            transition="background-color 160ms"
                           >
                             <Box {...cell} as="td">
                               <Box

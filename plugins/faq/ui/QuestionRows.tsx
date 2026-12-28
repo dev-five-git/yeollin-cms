@@ -19,6 +19,7 @@ import { cell, head, oneLine } from '@/components/list/table'
 import { marksWidth } from '@/lib/column-width'
 import { useLocale } from '@/lib/locale'
 import { nameOf } from '@/lib/names'
+import { pressRowLink, wholeCell } from '@/lib/press-row'
 import { pressTitle } from '@/lib/press-title'
 
 import type { Category, Question } from './api'
@@ -218,8 +219,19 @@ export function QuestionRows({
                   </Box>
                 ))}
               {questions?.map((question) => (
-                <Box key={question.id} as="tr" h="56px">
-                  <Box {...cell} as="td">
+                <Box
+                  key={question.id}
+                  _hover={{ bg: '$rowHover' }}
+                  as="tr"
+                  cursor="pointer"
+                  h="56px"
+                  onClick={pressRowLink}
+                  styleVars={{
+                    iconHover: 'light-dark(var(--gray200), var(--gray300))',
+                  }}
+                  transition="background-color 160ms"
+                >
+                  <Box {...cell} as="td" data-own>
                     <OrderButtons
                       count={countOf(question)}
                       index={question.place - 1}
@@ -253,10 +265,10 @@ export function QuestionRows({
                       />
                     </Box>
                   )}
-                  <Box {...cell} as="td">
+                  <Box {...cell} as="td" className={wholeCell}>
                     {toggle(question)}
                   </Box>
-                  <Box {...cell} as="td">
+                  <Box {...cell} as="td" className={wholeCell}>
                     {menu(question, 'row')}
                   </Box>
                 </Box>

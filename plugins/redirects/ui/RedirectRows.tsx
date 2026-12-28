@@ -10,6 +10,7 @@ import { ActionMenu } from '@/components/common/ActionMenu'
 import { IconButton } from '@/components/common/IconButton'
 import { Skeleton } from '@/components/common/Skeleton'
 import { Switch } from '@/components/common/Switch'
+import { wholeCell } from '@/lib/press-row'
 
 import type { Redirect } from './api'
 import type { RedirectsText } from './redirects-text'
@@ -162,10 +163,10 @@ export function RedirectRows({
                 >
                   {redirect.destinationPath}
                 </Box>
-                <Box {...cell} as="td">
+                <Box {...cell} as="td" className={wholeCell}>
                   {use(redirect)}
                 </Box>
-                <Box {...cell} as="td">
+                <Box {...cell} as="td" className={wholeCell}>
                   {menu(redirect, 'row')}
                 </Box>
               </Box>

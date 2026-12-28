@@ -9,6 +9,7 @@ import type { ReactNode } from 'react'
 import { Badge, TintedGround } from '@/components/common/Badge'
 import { Button } from '@/components/common/Button'
 import { Skeleton } from '@/components/common/Skeleton'
+import { wholeCell } from '@/lib/press-row'
 
 import type { TrashItem } from './api'
 import type { TrashText } from './trash-text'
@@ -222,7 +223,7 @@ export function TrashRows({
                 bg={selected.includes(row.id) ? '$primaryBg' : 'transparent'}
                 h="56px"
               >
-                <Box {...cell} as="td" pr="0">
+                <Box {...cell} as="td" className={wholeCell} pr="0">
                   {checkbox(row)}
                 </Box>
                 <Box

@@ -3,6 +3,7 @@ import Link from 'next/link'
 import type { ReactNode } from 'react'
 
 import { WholeDays } from '@/components/common/WholeDays'
+import { pressRowLink } from '@/lib/press-row'
 import { pressTitle } from '@/lib/press-title'
 
 export interface HistoryRow {
@@ -94,11 +95,12 @@ export function HistoryTable({
             {rows.map(({ cells, href }, row) => (
               <Box
                 key={row}
-                _hover={{ bg: href ? '$gray100' : 'transparent' }}
+                _hover={{ bg: href ? '$rowHover' : 'transparent' }}
                 as="tr"
                 cursor={href ? 'pointer' : 'auto'}
                 h="48px"
-                onClick={href ? pressTitle : undefined}
+                onClick={href ? pressRowLink : undefined}
+                transition="background-color 160ms"
               >
                 {cells.map((cell, index) => (
                   <Box

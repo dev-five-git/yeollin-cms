@@ -96,7 +96,13 @@ export function MediaPicker({
   }
 
   return (
-    <Modal medium onClose={onClose} title={text.insertImage}>
+    <Modal
+      medium
+      onClose={onClose}
+      // The image would be in the library, and not in the text.
+      stays={uploading}
+      title={text.insertImage}
+    >
       <ModalBody>
         <Flex
           aria-label={text.source}

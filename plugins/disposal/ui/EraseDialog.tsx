@@ -9,6 +9,7 @@ import {
   Modal,
   ModalActions,
   ModalBody,
+  ModalGuard,
   useCloseModal,
 } from '@/components/common/Modal'
 import { SelectField } from '@/components/common/SelectField'
@@ -160,6 +161,7 @@ function EraseForm({
           {busy ? words.confirming : words.confirm}
         </Button>
       </ModalActions>
+      <ModalGuard changed={reason !== '' || detail !== ''} />
     </>
   )
 }

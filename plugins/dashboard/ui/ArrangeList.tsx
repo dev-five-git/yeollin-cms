@@ -14,6 +14,7 @@ import { Badge } from '@/components/common/Badge'
 import { Button } from '@/components/common/Button'
 import { IconButton } from '@/components/common/IconButton'
 import { Switch } from '@/components/common/Switch'
+import { wholeCell } from '@/lib/press-row'
 
 import type { DashboardText } from './dashboard-text'
 
@@ -211,7 +212,7 @@ function ArrangeTable({
                   {content}
                 </Box>
               ))}
-              <Box as="td" {...cell}>
+              <Box as="td" {...cell} className={wholeCell}>
                 <Switch
                   checked={row.shown}
                   label={text.show(row.name)}
