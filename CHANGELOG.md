@@ -7,6 +7,10 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ## [Unreleased]
 
+### Fixed
+
+- A note that administrators write for each other no longer asks for text right after it was saved, if someone had pressed the button with an empty field before.
+
 ## [0.1.1] - 2026-12-29
 
 Install this one instead of 0.1.0.
