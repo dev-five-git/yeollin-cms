@@ -93,6 +93,8 @@ export function NotesCard({
 
   const add = async () => {
     if (refuse(NEW_NOTE, written)) return
+    // Once it is saved the field is empty again, and that is no mistake.
+    setMissing(undefined)
     const done = await send(async () => {
       const note = await once.make(
         { ...about, text: written },
