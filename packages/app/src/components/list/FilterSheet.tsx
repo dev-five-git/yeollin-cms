@@ -98,7 +98,11 @@ export function FilterSheet({
             />
           ))}
         </VStack>
-        <Flex gap="12px" selectors={{ '& > button': { flex: '1' } }}>
+        <Flex
+          gap="12px"
+          selectors={{ '& > button': { flex: '1' } }}
+          styleVars={{ buttonHeight: '44px' }}
+        >
           <Button
             onClick={() => apply(clearedFilters(filters))}
             variant="secondary"

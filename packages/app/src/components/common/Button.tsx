@@ -15,7 +15,10 @@ export interface ButtonProps extends Omit<ComponentProps<'button'>, 'color'> {
   variant?: 'danger' | 'dangerSecondary' | 'primary' | 'secondary' | 'text'
 }
 
-/** Figma: 02_Components / Button (10:3672). Both sizes grow on mobile. */
+/**
+ * Figma: 02_Components / Button (10:3672). On mobile `md` is as high as the fields next to it, or
+ * as `--buttonHeight` where buttons stand alone: in bars, dialogs, and before signing in.
+ */
 export function Button({
   'aria-busy': busy,
   children,
@@ -67,18 +70,14 @@ export function Button({
           dangerSecondary: '$errorDark',
         }[variant],
       }}
-      // As wide as fingers need, also with two letters. A `minW` would let buttons that share a
-      // row get narrower than their words.
-      _before={
-        size === 'sm'
-          ? {
-              content: '""',
-              display: ['block', 'none'],
-              inset: '-1px -3px',
-              pos: 'absolute',
-            }
-          : undefined
-      }
+      // 44px for fingers, also with two letters. A `minW` would let buttons that share a row get
+      // narrower than their words.
+      _before={{
+        content: '""',
+        display: ['block', 'none'],
+        inset: { md: '-3px', sm: '-5px -3px' }[size],
+        pos: 'absolute',
+      }}
       _focusVisible={{
         boxShadow: '0 0 0 2px $containerBackground, 0 0 0 4px $primary',
         outline: 'none',
@@ -128,7 +127,12 @@ export function Button({
       // Full-width buttons in one row share it evenly.
       flexShrink={fullWidth ? 1 : 0}
       gap={{ md: '8px', sm: '6px' }[size]}
-      h={{ md: ['48px', '40px'], sm: ['44px', '32px'] }[size]}
+      h={
+        {
+          md: ['var(--buttonHeight, 40px)', '40px'],
+          sm: ['36px', '32px'],
+        }[size]
+      }
       justifyContent="center"
       pos="relative"
       px={

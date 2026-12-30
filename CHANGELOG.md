@@ -11,6 +11,8 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 - In light mode, the row of a table under the pointer is lighter, with a hint of blue, so that it does not look like the head of the table.
 - On phones, cards are closer together: on the dashboard, and in media, plugins, and search results. So are the parts of editors and of a member. The bottom of the menu has less empty space.
+- On phones, buttons and fields are lower: 40px, 36px for small buttons, and 44px in bars, in dialogs, and before signing in. Buttons still react to fingers in 44px. The buttons of plugins that use `Button`, `IconButton`, or the fields change with them.
+- The trash says only that items are gone for good after 30 days, right below its title. The text below the title of a page is 14px.
 
 ## [0.1.1] - 2026-12-29
 

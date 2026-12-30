@@ -91,6 +91,13 @@ function PluginCard({ plugin }: { plugin: ListedPlugin }) {
           <Link
             aria-label={text.settingsOf(title.replace(/ 설정$/, ''))}
             className={css({
+              // 44px for fingers.
+              _before: {
+                content: '""',
+                display: ['block', 'none'],
+                inset: '-3px',
+                pos: 'absolute',
+              },
               _focusVisible: {
                 boxShadow: '0 0 0 2px $primary',
                 outline: 'none',
@@ -103,8 +110,9 @@ function PluginCard({ plugin }: { plugin: ListedPlugin }) {
               color: '$text',
               display: 'flex',
               gap: '8px',
-              h: ['48px', '40px'],
+              h: '40px',
               justifyContent: 'center',
+              pos: 'relative',
               px: '20px',
               textDecoration: 'none',
               typography: 'body600',

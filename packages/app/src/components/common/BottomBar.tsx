@@ -23,8 +23,8 @@ export function BottomBar({
         display={['block', 'none']}
         h={
           note
-            ? 'calc(var(--above-bar, 72px) + var(--toast-room, 0px))'
-            : 'calc(72px + var(--toast-room, 0px))'
+            ? 'calc(var(--above-bar, 68px) + var(--toast-room, 0px))'
+            : 'calc(68px + var(--toast-room, 0px))'
         }
       />
       <Flex
@@ -43,6 +43,7 @@ export function BottomBar({
         px="16px"
         right="0"
         selectors={{ '& > button': { flex: '1' } }}
+        styleVars={{ buttonHeight: '44px' }}
         zIndex={10}
       >
         {note && <Box w="100%">{note}</Box>}

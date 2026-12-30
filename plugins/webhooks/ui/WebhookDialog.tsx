@@ -195,7 +195,7 @@ function WebhookForm({
             id={FIELDS.ADDRESS_INVALID}
             label={words.address}
           >
-            <Box aria-busy={isFetching} h={['48px', '40px']}>
+            <Box aria-busy={isFetching} h="40px">
               <Skeleton height="100%" width="100%" />
             </Box>
           </Field>

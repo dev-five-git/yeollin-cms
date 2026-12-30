@@ -342,7 +342,7 @@ function Responses() {
         ) : (
           // Every form has columns of its own, so there is no file of all. The
           // list stays where it is with the button.
-          <Box h={['48px', '40px']} />
+          <Box h="40px" />
         )
       }
       item={response ? { onBack: close } : undefined}

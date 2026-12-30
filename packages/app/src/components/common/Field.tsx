@@ -170,7 +170,7 @@ export function ControlBox({
       borderRadius="8px"
       boxShadow={invalid ? 'inset 0 0 0 1px $error' : 'none'}
       gap="8px"
-      h={compact ? '32px' : ['48px', '40px']}
+      h={compact ? '32px' : '40px'}
       pos="relative"
       px="12px"
       transition="160ms ease-out"

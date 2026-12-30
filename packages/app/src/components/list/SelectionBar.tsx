@@ -41,7 +41,7 @@ export function SelectionBar({
         bottom={['0', '24px']}
         boxShadow="0 4px 16px $shadow"
         flexDirection={['column', 'row']}
-        gap={['12px', '24px']}
+        gap={['8px', '24px']}
         left={['0', 'auto']}
         m={['0', '0 auto']}
         p={[
@@ -50,6 +50,7 @@ export function SelectionBar({
         ]}
         pos={['fixed', 'sticky']}
         right={['0', 'auto']}
+        styleVars={{ buttonHeight: '44px' }}
         zIndex={10}
       >
         <Flex alignItems="center" justifyContent="space-between">
