@@ -95,7 +95,7 @@ function PluginCard({ plugin }: { plugin: ListedPlugin }) {
               _before: {
                 content: '""',
                 display: ['block', 'none'],
-                inset: '-3px',
+                inset: '-3px 0',
                 pos: 'absolute',
               },
               _focusVisible: {

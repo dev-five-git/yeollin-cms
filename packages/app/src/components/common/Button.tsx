@@ -75,7 +75,7 @@ export function Button({
       _before={{
         content: '""',
         display: ['block', 'none'],
-        inset: { md: '-3px', sm: '-5px -3px' }[size],
+        inset: { md: '-3px 0', sm: '-5px -3px' }[size],
         pos: 'absolute',
       }}
       _focusVisible={{
