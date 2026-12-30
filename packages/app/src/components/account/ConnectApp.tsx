@@ -108,6 +108,13 @@ export function ConnectApp({
               {secret.match(/.{1,4}/g)?.join(' ')}
             </Text>
             <ButtonBase
+              // 44px for fingers.
+              _before={{
+                content: '""',
+                display: ['block', 'none'],
+                inset: '-3px',
+                pos: 'absolute',
+              }}
               _focusVisible={{
                 boxShadow: '0 0 0 2px $containerBackground, 0 0 0 4px $primary',
                 outline: 'none',
@@ -118,7 +125,7 @@ export function ConnectApp({
               bg="$containerBackground"
               border="solid 1px $border"
               borderRadius="8px"
-              boxSize={['46px', '38px']}
+              boxSize={['40px', '38px']}
               color="$text"
               cursor="pointer"
               display="flex"
@@ -128,6 +135,7 @@ export function ConnectApp({
                 copyText(secret, text.code.copied, text.copyFailed)
               }
               p="0"
+              pos="relative"
               type="button"
             >
               <CopyIcon aria-hidden="true" size={20} />
