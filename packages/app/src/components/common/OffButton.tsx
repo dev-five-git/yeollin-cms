@@ -35,6 +35,12 @@ export function OffButton({
         content={reason}
       >
         <Plain
+          _before={{
+            content: '""',
+            display: ['block', 'none'],
+            inset: '-5px -3px',
+            pos: 'absolute',
+          }}
           _focusVisible={{
             boxShadow: '0 0 0 2px $containerBackground, 0 0 0 4px $primary',
             outline: 'none',
@@ -48,7 +54,8 @@ export function OffButton({
           cursor="not-allowed"
           display="inline-flex"
           gap="6px"
-          h={['44px', '32px']}
+          h={['36px', '32px']}
+          pos="relative"
           px="8px"
           type="button"
           typography="caption600"

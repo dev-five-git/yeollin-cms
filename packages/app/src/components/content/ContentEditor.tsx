@@ -1351,7 +1351,7 @@ export function ContentEditor({
           {own?.fields?.(ownTools)}
         </VStack>
 
-        <VStack gap="24px">
+        <VStack gap={['16px', '24px']}>
           {translationCard}
           {own ? (
             <Box ref={ownCards} display="contents">

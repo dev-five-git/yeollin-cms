@@ -14,6 +14,17 @@ export function IconButton({
   return (
     <Button
       {...props}
+      // 44px for fingers.
+      _before={
+        outlined
+          ? {
+              content: '""',
+              display: ['block', 'none'],
+              inset: '-3px',
+              pos: 'absolute',
+            }
+          : undefined
+      }
       _disabled={{
         bg: outlined ? '$gray100' : 'transparent',
         borderColor: outlined ? '$borderLight' : 'transparent',
@@ -31,13 +42,14 @@ export function IconButton({
       border="solid 1px"
       borderColor={outlined ? '$border' : 'transparent'}
       borderRadius="8px"
-      boxSize={['44px', '36px']}
+      boxSize={[outlined ? '40px' : '44px', '36px']}
       color="$text"
       cursor="pointer"
       display="inline-flex"
       flexShrink={0}
       justifyContent="center"
       p="0"
+      pos="relative"
       type="button"
     >
       {children}

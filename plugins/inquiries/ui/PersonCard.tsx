@@ -27,6 +27,13 @@ export function PersonCard({
             action: member && (
               <Link
                 className={css({
+                  // 44px for fingers.
+                  _before: {
+                    content: '""',
+                    display: ['block', 'none'],
+                    inset: '-5px -3px',
+                    pos: 'absolute',
+                  },
                   _focusVisible: {
                     boxShadow:
                       '0 0 0 2px $containerBackground, 0 0 0 4px $primary',
@@ -40,7 +47,8 @@ export function PersonCard({
                   color: '$text',
                   display: 'inline-flex',
                   flexShrink: 0,
-                  h: ['44px', '32px'],
+                  h: ['36px', '32px'],
+                  pos: 'relative',
                   px: '8px',
                   textDecoration: 'none',
                   typography: 'caption600',

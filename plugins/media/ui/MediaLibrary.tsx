@@ -328,7 +328,7 @@ function Library({ menu }: { menu: Menu }) {
                 aria-busy={!data || isPlaceholderData}
                 aria-label={data ? text.title : words.loading}
                 as="ul"
-                gap="16px"
+                gap={['8px', '16px']}
                 gridTemplateColumns={[
                   'repeat(auto-fill, minmax(136px, 1fr))',
                   'repeat(auto-fill, 172px)',

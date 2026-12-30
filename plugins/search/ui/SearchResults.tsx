@@ -78,7 +78,7 @@ export function SearchResults({
   }
 
   return (
-    <VStack as="ul" gap="12px" listStyle="none" m="0" p="0">
+    <VStack as="ul" gap={['8px', '12px']} listStyle="none" m="0" p="0">
       {!results &&
         LOADING_ROWS.map((row) => (
           <VStack key={row} {...card} as="li">

@@ -36,6 +36,7 @@ export function AuthCard({
       pb={['32px', centered ? '48px' : '24px']}
       pt={['64px', centered ? '48px' : 'min(239px, 26.6vh)']}
       px="24px"
+      styleVars={{ buttonHeight: '44px' }}
     >
       <VStack
         bg="$containerBackground"
