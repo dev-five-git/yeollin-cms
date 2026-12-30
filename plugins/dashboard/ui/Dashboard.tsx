@@ -121,13 +121,13 @@ export function Dashboard({ menu }: { menu: Menu }) {
       )}
       {widgets && shortcuts && !empty && (
         <Grid
-          columnGap="20px"
+          columnGap={['8px', '20px']}
           gridTemplateColumns={[
             'repeat(2, minmax(0, 1fr))',
             null,
             'repeat(4, minmax(0, 1fr))',
           ]}
-          rowGap={['20px', '24px']}
+          rowGap={['8px', '24px']}
         >
           {widgets.map((widget) => {
             if (widget.kind === 'shortcuts') {

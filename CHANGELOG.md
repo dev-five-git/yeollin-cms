@@ -10,6 +10,7 @@ The project is pre-1.0, so breaking changes can appear in any release.
 ### Changed
 
 - In light mode, the row of a table under the pointer is lighter, with a hint of blue, so that it does not look like the head of the table.
+- On phones, cards are closer together: on the dashboard, and in media, plugins, and search results. So are the parts of editors and of a member. The bottom of the menu has less empty space.
 
 ## [0.1.1] - 2026-12-29
 

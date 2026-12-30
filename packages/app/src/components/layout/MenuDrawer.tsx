@@ -206,7 +206,7 @@ export function MenuDrawer({
           <VStack
             borderTop="solid 1px $border"
             flexShrink={0}
-            pb="24px"
+            pb="calc(8px + env(safe-area-inset-bottom))"
             pt="8px"
             px="12px"
           >
