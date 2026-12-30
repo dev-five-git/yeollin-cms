@@ -123,12 +123,7 @@ export function DisplayCard({ saved }: { saved?: Display }) {
               value={String(atOnce)}
             />
           </Flex>
-          <Flex
-            alignItems="center"
-            gap="12px"
-            minH={['48px', '40px']}
-            w={['100%', 'auto']}
-          >
+          <Flex alignItems="center" gap="12px" minH="40px" w={['100%', 'auto']}>
             <Text color="$text" typography="body" whiteSpace="nowrap">
               {text.autoAdvance}
             </Text>

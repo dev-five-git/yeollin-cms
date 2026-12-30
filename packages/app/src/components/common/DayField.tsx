@@ -45,7 +45,7 @@ export function DayField({
         aria-label={label}
         classNames={{
           field: css({
-            h: ['48px', '40px'],
+            h: '40px',
             selectors: {
               '& > button': { pos: 'relative' },
               // Fingers need more room than the 16px that show.

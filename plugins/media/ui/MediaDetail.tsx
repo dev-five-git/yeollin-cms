@@ -244,7 +244,7 @@ export function MediaDetail({
             border="solid 1px $border"
             borderRadius="8px"
             flex="1"
-            h={['48px', '40px']}
+            h="40px"
             minW="0"
             px="12px"
           >

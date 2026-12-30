@@ -3,7 +3,6 @@
 import { Box, Flex, Text, VStack } from '@devup-ui/react'
 import { ArrowCounterClockwiseIcon } from '@phosphor-icons/react/dist/ssr/ArrowCounterClockwise'
 import { FolderIcon } from '@phosphor-icons/react/dist/ssr/Folder'
-import { InfoIcon } from '@phosphor-icons/react/dist/ssr/Info'
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/ssr/MagnifyingGlass'
 import { TrashIcon } from '@phosphor-icons/react/dist/ssr/Trash'
 import { WifiSlashIcon } from '@phosphor-icons/react/dist/ssr/WifiSlash'
@@ -310,25 +309,8 @@ export function TrashList() {
     ) : null
 
   return (
-    <PageBody title={text.title}>
+    <PageBody note={text.note} title={text.title}>
       <VStack gap="16px">
-        <Flex
-          alignItems={['flex-start', 'center']}
-          bg="$gray100"
-          borderRadius="8px"
-          gap="8px"
-          mb={['0', '8px']}
-          mt={['0', searchable ? '-8px' : '0']}
-          px="16px"
-          py="10px"
-        >
-          <Flex aria-hidden="true" color="$caption" flexShrink={0}>
-            <InfoIcon size={20} />
-          </Flex>
-          <Text color="$text" flex="1" typography="body" wordBreak="keep-all">
-            {text.note}
-          </Text>
-        </Flex>
         {searchable && (
           <ListTools
             filters={

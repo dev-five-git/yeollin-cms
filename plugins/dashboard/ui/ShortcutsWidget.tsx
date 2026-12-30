@@ -80,7 +80,7 @@ export function ShortcutsWidget({
       </Flex>
       <Grid
         as="ul"
-        gap="12px"
+        gap={['8px', '12px']}
         gridTemplateColumns={[
           'repeat(2, minmax(0, 1fr))',
           null,

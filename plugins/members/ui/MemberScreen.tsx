@@ -296,7 +296,7 @@ function Screen({
         flexDirection={['column', null, null, 'row']}
         gap={['16px', '24px']}
       >
-        <VStack flex="1" gap="24px" minW="0">
+        <VStack flex="1" gap={['16px', '24px']} minW="0">
           <InfoCard
             detail={detail}
             onChangeKind={() => setAsking('kind')}

@@ -481,6 +481,7 @@ export function ModalActions({ children }: { children: ReactNode }) {
           top: '-13px',
         },
       }}
+      styleVars={{ buttonHeight: '44px' }}
     >
       {children}
     </Flex>

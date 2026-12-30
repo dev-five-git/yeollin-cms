@@ -37,7 +37,7 @@ export function PeriodField({
   const field = (
     <PeriodPicker
       aria-label={label}
-      classNames={{ field: css({ h: ['48px', '40px'] }) }}
+      classNames={{ field: css({ h: '40px' }) }}
       colors={{
         icon: 'var(--caption)',
         inputBackground: 'var(--innerBg)',

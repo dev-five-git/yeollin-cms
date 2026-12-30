@@ -150,7 +150,7 @@ export function PageBody({
           {action}
         </Flex>
         {note && (
-          <Text color="$caption" typography="body" wordBreak="keep-all">
+          <Text color="$caption" typography="bodySm" wordBreak="keep-all">
             {note}
           </Text>
         )}

@@ -57,7 +57,7 @@ export function SelectField({
         className={css({
           borderColor: '$border',
           fontSize: compact ? '14px' : '15px',
-          h: compact ? '32px' : ['48px', '40px'],
+          h: compact ? '32px' : '40px',
           // The same edge as the other fields have while they are used.
           selectors: {
             '&:hover:not(:disabled, :focus-visible, [aria-expanded=true], [aria-invalid=true])':

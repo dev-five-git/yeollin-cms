@@ -248,7 +248,7 @@ export function Attachments({
               border="dashed 1px $primary"
               borderRadius="8px"
               color="$link"
-              h={['44px', '32px']}
+              h={['36px', '32px']}
               justifyContent="center"
               typography="caption600"
               w="100%"
