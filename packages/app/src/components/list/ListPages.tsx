@@ -81,23 +81,25 @@ export function ListPages({
               aria-label={text.pages}
               as="nav"
               display={['flex', 'none']}
-              gap="8px"
+              gap="16px"
               justifyContent="center"
             >
               <IconButton
                 aria-label={text.previous}
                 disabled={page <= 1}
                 onClick={() => onChange(page - 1)}
+                outlined
               >
                 <CaretLeftIcon aria-hidden="true" size={20} />
               </IconButton>
-              <Text aria-live="polite" color="$text" typography="body">
+              <Text aria-live="polite" color="$title" typography="body600">
                 {text.pageOf(page, pages)}
               </Text>
               <IconButton
                 aria-label={text.next}
                 disabled={page >= pages}
                 onClick={() => onChange(page + 1)}
+                outlined
               >
                 <CaretRightIcon aria-hidden="true" size={20} />
               </IconButton>
