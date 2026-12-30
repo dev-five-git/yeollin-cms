@@ -14,6 +14,10 @@ The project is pre-1.0, so breaking changes can appear in any release.
 - On phones, buttons and fields are lower: 40px, 36px for small buttons, and 44px in bars, in dialogs, and before signing in. The buttons to the other pages of a list have a border. Buttons still react to fingers in 44px. The buttons of plugins that use `Button`, `IconButton`, or the fields change with them.
 - The trash says only that items are gone for good after 30 days, right below its title. The text below the title of a page is 14px.
 
+### Fixed
+
+- A backup that finished while the page of backups was loading could be missing from the list although the page told when it was made.
+
 ## [0.1.1] - 2026-12-29
 
 Install this one instead of 0.1.0.

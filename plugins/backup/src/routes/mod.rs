@@ -129,6 +129,8 @@ pub async fn list_backups(
 ) -> Result<Json<BackupsResponse>, PluginError> {
     current.require_role("admin")?;
     let own = &site.backups;
+    // Before the list, or a backup that is done in between would count without being in it.
+    let record = own.record().await.map_err(refuse)?;
     let state_of = |error| match error {
         BackupError::FolderMissing => Ok("missing"),
         BackupError::FolderOfAnother => Ok("ofAnother"),
@@ -149,7 +151,6 @@ pub async fn list_backups(
     let all = all.unwrap_or_default();
     let clock = Clock::read(&db).await?;
     let settings = BackupSettings::read(&db).await?;
-    let record = own.record().await.map_err(refuse)?;
     let fates = schedule::fates(&all, &record.damaged, settings, &clock);
     let next = schedule::next_day(&clock);
     let items = all.iter().zip(fates).map(|(backup, fate)| BackupItem {
