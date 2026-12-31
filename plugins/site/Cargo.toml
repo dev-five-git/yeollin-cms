@@ -1,6 +1,6 @@
 [package]
 name = "site"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
 license = "MIT"
 description = "Site identity shared by the admin and public clients of Yeollin CMS"

@@ -7,6 +7,13 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-31
+
+### Upgrading
+
+- Coming from 0.1.1, there is nothing to do on the server. **Coming straight from 0.1.0, also do what *Upgrading* of 0.1.1 says below.**
+- If you have plugins of your own, look at their pages on a phone once, as buttons and fields are lower there now.
+
 ### Changed
 
 - In light mode, the row of a table under the pointer is lighter, with a hint of blue, so that it does not look like the head of the table.
