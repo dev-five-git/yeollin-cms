@@ -11,7 +11,8 @@ The project is pre-1.0, so breaking changes can appear in any release.
 
 ### Upgrading
 
-- There is nothing to do on the server. If you have plugins of your own, look at their pages on a phone once, as buttons and fields are lower there now.
+- Coming from 0.1.1, there is nothing to do on the server. **Coming straight from 0.1.0, also do what *Upgrading* of 0.1.1 says below.**
+- If you have plugins of your own, look at their pages on a phone once, as buttons and fields are lower there now.
 
 ### Changed
 
