@@ -92,3 +92,13 @@ jobs:
       - name: Build release binary
         if: github.ref == 'refs/heads/main'
         run: cargo build --release -p example-app
+
+      # For our test server. Customers build their own app from a version.
+      - name: Keep the release binary
+        if: github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v7
+        with:
+          name: example-app-linux-x64
+          path: target/release/example-app
+          if-no-files-found: error
+          retention-days: 7
