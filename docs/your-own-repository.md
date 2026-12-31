@@ -23,8 +23,8 @@ plugins/<name>/         # your features
 ```toml
 # Cargo.toml
 [workspace.dependencies]
-yeollin-app = { git = "https://github.com/dev-five-git/yeollin-cms", tag = "v0.1.1" }
-yeollin-plugin = { git = "https://github.com/dev-five-git/yeollin-cms", tag = "v0.1.1" }
+yeollin-app = { git = "https://github.com/dev-five-git/yeollin-cms", tag = "v0.1.2" }
+yeollin-plugin = { git = "https://github.com/dev-five-git/yeollin-cms", tag = "v0.1.2" }
 vespera = "0.11"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -51,7 +51,7 @@ The CLI brings the frontend template with it, so it has to be of the same commit
 framework in `Cargo.lock`:
 
 ```bash
-cargo install --locked --git https://github.com/dev-five-git/yeollin-cms --tag v0.1.1 yeollin-cli
+cargo install --locked --git https://github.com/dev-five-git/yeollin-cms --tag v0.1.2 yeollin-cli
 ```
 
 ## Build the same admin again

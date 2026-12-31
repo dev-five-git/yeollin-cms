@@ -1,6 +1,6 @@
 [package]
 name = "inquiries"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
 license = "MIT"
 description = "Questions of visitors, and the answers by mail, for Yeollin CMS"

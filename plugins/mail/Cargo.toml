@@ -1,6 +1,6 @@
 [package]
 name = "mail"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
 license = "MIT"
 description = "Mails of every plugin, with templates and a history, for Yeollin CMS"
